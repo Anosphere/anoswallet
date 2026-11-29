@@ -1110,6 +1110,37 @@ variable and no npm package.
             picture of their type, or more than 320 pixels wide or high)
     a masterpod of before: 404, as for any route it does not have
 
+(Since 2026-11-28, the masterpod's spec, section 38: the masterpod has
+an image scanner, which two lines of its settings switch on. With
+neither line this route is as the block above has it. With the scanner
+on, a picture that passed the checks above is drawn again as a fresh
+JPEG by a small program on a server of its own, that JPEG is judged by a
+model on a second server, and on a pass the masterpod stores the redrawn
+JPEG, not the bytes that came: the stored type is then image/jpeg,
+whatever type was sent. The body and the `200` answer are as above.
+Three answers are new. Each comes after the checks above, and with each
+nothing is stored and the room keeps the picture it has: `422 picture
+stopped: <rule>`, a status that the masterpod did not answer before,
+when the model stopped the picture, where `<rule>` is the rule's name as
+the second server gave it, a word of 2 to 20 lowercase letters (the four
+rules of 2026-11-28 are `sexual`, `violence`, `hate` and `monarchy`);
+`400 invalid picture: image could not be read`, when the first server
+could not open the picture; and `503 picture check unavailable`, when
+one of the two servers gave no answer in time or none that can be used.
+The `400 invalid picture: image must be at most 100000 bytes` of the
+checks above now also answers a redrawn JPEG that is heavier than that.
+An answer can take up to about 20 seconds: the masterpod waits up to 5
+seconds for the first server and up to 15 for the second. "The same
+picture sent again answers the pictureAt of before" then holds only if
+the first server hands back the same bytes for the same picture, which
+was not tried. The tab that set the picture keeps the JPEG that it sent
+and does not read the stored one back, for as long as its page is not
+loaded again and the room keeps that picture (8.2, Chat, "Room picture";
+room-picture-cache.service, 8.3); every other tab and device reads the
+redrawn JPEG, and so does that tab once its page is loaded again. The
+wallet's side of the new answers is 8.2, Chat, "Room picture": a
+sentence of its own for the `422` and for the `503`.)
+
     POST /get-chat-room-picture (setup), new
     body: { chatRoomId }
     answer: 200 { chatRoomId, picture: { contentType, image }, pictureAt }
@@ -5239,6 +5270,39 @@ browser cannot read as a picture is refused with the camera's sentence,
 "The browser cannot read this file as a picture. Pick another photo.",
 in the conversation's red line, and nothing is sent. A refusal of the
 masterpod shows in the same red line, and the picture of before stays.
+(Since 2026-11-28, 4.15 and the masterpod's spec, section 38: two
+refusals of the masterpod's image scanner show in that red line as a
+sentence of the wallet's own, in the wallet's language, with no "HTTP"
+and no status in front. `pictureCheckSentence`, a function of
+chat-room.page.ts that stands in front of `dayKey`, picks the sentence
+from the answer's status and its `error` words together, and
+`pictureChosen` asks it whenever the call did not come back as a 2xx.
+Status 503 with the words `picture check unavailable`, exactly: "The
+picture check is not answering right now, so this picture was not saved.
+Please try again in a few minutes." Status 422 with words that begin
+with `picture stopped:` and a space, by the rule's name that follows
+them. `sexual`: "The picture check stopped this picture: it seems to
+show nudity or sex. Please pick another picture." `violence`: "The
+picture check stopped this picture: it seems to show violence or a bad
+injury. Please pick another picture." `hate`: "The picture check stopped
+this picture: it seems to show a hate sign. Please pick another
+picture." Every other name, `monarchy` among them, and no name at all:
+"The picture check stopped this picture. Please pick another picture."
+That general sentence names no reason, so the red line names no rule for
+a picture that the rule `monarchy` stopped (the plan's decision 16), and
+a rule that is added on the AI server later needs no change here. The
+Log page (8.2, Log) still shows the masterpod's answer as it came, the
+rule's name in it. Every other answer that is no 2xx shows as before,
+"HTTP" with the status and, when the answer has them, its `error` words:
+a `422` or a `503` with other words, the scanner's `400 invalid picture:
+image could not be read`, and an answer whose body has no `error` text
+among them. With the scanner on the masterpod's answer can take up to
+about 20 seconds. The page sets no time limit of its own on this request
+(the wallet's proxy gives every backend 120 seconds, section 2). For
+that time the file box, Send and the page's other buttons are switched
+off, the page's 3-second read of new messages is not made, and the page
+shows no words of its own. The Thai of the five sentences is in th.ts;
+it is the build chat's, and no Thai reader has read it.)
 The file box is switched off while an action of the page runs. The
 panel closes when the page goes on to another conversation. The creator
 puts another picture in its place the same way, at any time, and cannot
@@ -20593,6 +20657,12 @@ server/ only the words of one comment, after the build's report.
     that works takes the red line away. The red line stands between
     the thread and the message box, and the message box stays inside
     the frame.
+    (Since 2026-11-28, 4.15 and 8.2, "Room picture": a refusal still
+    shows in red as "HTTP", the status and the masterpod's words, the
+    one tried here too, except two of the four refusals of the
+    masterpod's image scanner, `422 picture stopped: <rule>` and `503
+    picture check unavailable`, which show as a sentence of the wallet's
+    own.)
   - From the creator's room straight to another chat, which keeps the
     same page: the panel is closed.
   - Find public rooms with 50 rows, 25 of them with a picture: 25
@@ -20663,6 +20733,11 @@ server/ only the words of one comment, after the build's report.
     browser's, in the browser's language and not the wallet's.
   - A photo of 1 by 1 pixel is sent as it is; the masterpod takes any
     picture inside its limits.
+    (Since 2026-11-28, 4.15 and the masterpod's spec, section 38: with
+    its image scanner on, the masterpod stores a picture inside its
+    limits only when the scanner passes it, and then as the JPEG that it
+    had drawn again. The wallet still sends a photo of 1 by 1 pixel as
+    it is.)
 - Not checked: a real phone; iPhone Safari; a photo from a phone's own
   picture list or its camera, and its weight (the made-up photos went
   out at 1,900 to 9,200 bytes; a real one is some 15,000 to 30,000 by
