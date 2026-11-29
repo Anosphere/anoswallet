@@ -1098,6 +1098,12 @@ Only the creator of a public room sets its picture, and can put another
 in its place at any time; no route takes a picture away. A picture is
 at most 320 pixels wide and high and at most 100,000 bytes there. No env
 variable and no npm package.
+(Since 2026-11-28 the masterpod has two env variables for a room's
+picture, `PICTURE_REDRAW_URL` and `PICTURE_CHECK_URL`, which switch its
+image scanner on: the paragraph under the block of
+/set-chat-room-picture. It still has no npm package for it: the library
+that draws a picture again is in the redraw program, on a server of its
+own.)
 
     POST /set-chat-room-picture (setup), new
     body: { chatRoomId, picture: { contentType, image } }; contentType is image/jpeg, image/png or
@@ -1148,6 +1154,10 @@ sentence of its own for the `422` and for the `503`.)
             public); 404 no picture
     the caller need not be a member of the room
     a masterpod of before: 404, as for any route it does not have
+
+(Since 2026-11-28: a picture that was set while the masterpod's image
+scanner was on comes back as the redrawn JPEG, with the contentType
+image/jpeg, whatever type was sent.)
 
     POST /list-chat-rooms and POST /list-public-chat-rooms (setup), one field more
     answer: as before, and each room carries pictureAt after name: an ISO 8601 string, or null for a
