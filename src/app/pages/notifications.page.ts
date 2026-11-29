@@ -4,8 +4,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatChipListboxChange, MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
+import { isBusinessSession } from '../business.match';
 import { NOTIFICATIONS_PAGE } from '../constants';
 import { ChatService } from '../services/chat.service';
+import { ConfigService } from '../services/config.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
@@ -14,12 +16,12 @@ import { NotificationItem, SessionService } from '../services/session.service';
 /** The five filters over the list: all the rows, or the rows of one group. */
 type Group = 'all' | 'security' | 'chat' | 'cases' | 'vouching';
 
-/** The four groups of the twenty-one kinds (2026-11-25; wallet spec 4.22). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
+/** The four groups of the twenty-four kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
 const GROUPS: Record<Exclude<Group, 'all'>, string[]> = {
   security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
   chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined'],
   cases: ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed', 'recoveryCaseScheduled'],
-  vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched'],
+  vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched', 'businessVouchApproved', 'businessVouchDeclined', 'businessPodApproved'],
 };
 
 /** The icon of each group: a shield with a lock for Security, and for the three others the icon that the side menu has for Chat, Cases and Vouch requests. */
@@ -32,12 +34,14 @@ const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'ca
  * The notifications page (wallet spec 8.2 and 4.22), with a new look since
  * 2026-11-25 (the plan is forclaude/notifications-page-plan-1.md). A frame
  * of at most 720 pixels: the title, a row of five filters (All, Security,
- * Chat, Cases, Vouching) that scrolls sideways on a phone, and the rows. A
+ * Chat, Cases, and Vouching, which reads Approval in a business pod's
+ * wallet) that scrolls sideways on a phone, and the rows. A
  * row is a round icon for its group, the kind's sentence whole on as many
  * lines as it needs, and under it the time ("Just now", "5 min ago", "3 h
  * ago", then as the chat list words a day). The whole row is the link, for
- * the fourteen kinds that were links before and for vouchRequest; the
- * other six kinds are no link.
+ * the fourteen kinds that were links before, for vouchRequest and for a
+ * business pod's three kinds (wallet spec 14.4); the other six kinds are no
+ * link.
  *
  * The page draws the list in memory (session.notifications), which the
  * shell's poll keeps: it asks the masterpod for no rows when it opens,
@@ -76,7 +80,7 @@ const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'ca
           <mat-chip-option value="security">{{ t().notifications.security }}</mat-chip-option>
           <mat-chip-option value="chat">{{ t().nav.chat }}</mat-chip-option>
           <mat-chip-option value="cases">{{ t().nav.cases }}</mat-chip-option>
-          <mat-chip-option value="vouching">{{ t().nav.vouching }}</mat-chip-option>
+          <mat-chip-option value="vouching">{{ businessPod() ? t().nav.approval : t().nav.vouching }}</mat-chip-option>
         </mat-chip-listbox>
       </div>
       @if (error(); as text) {
@@ -161,8 +165,11 @@ export class NotificationsPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
+  private readonly config = inject(ConfigService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
+  /** True in a business pod's wallet: its filter reads Approval where a person's reads Vouching, because the moderators approve a business pod and no seed vouches for it (wallet spec 14.4). */
+  protected readonly businessPod = computed(() => isBusinessSession(this.session, this.config));
 
   /** The filter that is on. */
   protected readonly group = signal<Group>('all');
@@ -383,7 +390,7 @@ export class NotificationsPage {
     return this.chat.shortWhen(iso);
   }
 
-  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
+  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
   protected linkOf(kind: string, referenceId: string): string[] | null {
     if (CASE_KINDS.includes(kind)) return ['/cases', referenceId];
     if (kind === 'recoveryCaseScheduled') return ['/cases/recovery', referenceId];
@@ -393,6 +400,8 @@ export class NotificationsPage {
     if (kind === 'chatInvite' || kind === 'joinRequest') return ['/chat/requests'];
     if (kind === 'inviteAccepted' || kind === 'inviteDeclined' || kind === 'joinApproved') return ['/chat', referenceId];
     if (kind === 'vouchRequest') return ['/seed'];
+    // A business pod's three kinds (wallet spec 14.4) lead to its own page of the approval, which says where its request stands.
+    if (kind === 'businessVouchApproved' || kind === 'businessVouchDeclined' || kind === 'businessPodApproved') return ['/vouching'];
     return null;
   }
 }

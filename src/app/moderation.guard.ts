@@ -8,6 +8,8 @@ import { SessionService } from './services/session.service';
  * spec 12.2): anyone without a session goes to the landing page, as
  * sessionGuard sends them; a session in the wallet edition goes there too.
  * Whether the pod is a moderator is the masterpod's call, shown on the page.
+ * The moderators' page Business pods (wallet spec 14.3) stands behind this
+ * guard too.
  */
 export const moderationGuard: CanActivateFn = async () => {
   const session = inject(SessionService);

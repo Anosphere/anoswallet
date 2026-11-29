@@ -10,6 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { millionthsToAnos } from '../amounts';
+import { BusinessCaseFactsComponent } from '../components/business-case-facts.component';
 import { CaseChatStartComponent } from '../components/case-chat-start.component';
 import { CASES_POLL_MS } from '../constants';
 import { imageObjectUrl } from '../images';
@@ -117,11 +118,16 @@ function accepted(result: SentResult): boolean {
  * answer, then /sign-off-trade-case), Send to the
  * validators once the case is decided (the stored attestations posted to
  * /attestation and /mark-attestor-case-sent; run at once on the page whose
- * signature decided the case), and Dismiss behind a confirmation.
+ * signature decided the case), and Dismiss behind a confirmation. For a
+ * business pod (wallet spec 14.3) the block is headed "The business pod",
+ * one line says whose selfie and ID the buckets hold, and three rows stand
+ * under the name, from the answer's `business`: the kind with the
+ * registration number, the country, and the person behind it
+ * (business-case-facts.component.ts).
  */
 @Component({
   selector: 'app-attesting-trade-case-page',
-  imports: [FormsModule, RouterLink, MatCardModule, MatButtonModule, MatListModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule, CaseChatStartComponent],
+  imports: [FormsModule, RouterLink, MatCardModule, MatButtonModule, MatListModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule, CaseChatStartComponent, BusinessCaseFactsComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header>
@@ -147,7 +153,10 @@ function accepted(result: SentResult): boolean {
         }
 
         @if (data(); as d) {
-          <h3>{{ t().common.thePerson }}</h3>
+          <h3>{{ d.business ? t().businessCase.title : t().common.thePerson }}</h3>
+          @if (d.business; as business) {
+            <p class="muted">{{ business.kind === 'registered' ? t().businessCase.whatRegistered : t().businessCase.whatSolo }}</p>
+          }
           <div class="person">
             @if (d.profile?.selfie; as selfie) {
               <img class="selfie" [src]="'data:' + selfie.contentType + ';base64,' + selfie.image" [alt]="t().common.publicSelfie" />
@@ -156,6 +165,9 @@ function accepted(result: SentResult): boolean {
               <div class="facts">
                 <div><span class="label">{{ t().common.username }}</span><span class="value">{{ d.profile?.username ?? t().common.unknownPod }}</span></div>
                 <div><span class="label">{{ t().common.name }}</span><span class="value">{{ d.profile?.firstName }} {{ d.profile?.lastName }}</span></div>
+                @if (d.business; as business) {
+                  <app-business-case-facts [business]="business" />
+                }
                 <div><span class="label">{{ t().common.status }}</span><span class="value">{{ t().common.statusOpened(t().caseStatus[d.case.status] ?? d.case.status, lang.dateTime(d.case.createdAt)) }}</span></div>
               </div>
               <app-case-chat-start [caseId]="caseId()" [person]="d.profile" [open]="!final()" />

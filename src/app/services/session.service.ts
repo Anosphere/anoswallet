@@ -17,6 +17,23 @@ export interface StatusAnswer {
   bucketTwoInfos: number;
   /** The pod's live appointment (masterpod spec 16): moderator, attestor, validator or masterPod (the last two since 2026-11-10, masterpod spec 16.7), or null when it holds none; an older masterpod sends no field. */
   role?: 'moderator' | 'attestor' | 'validator' | 'masterPod' | null;
+  /** A business pod's facts and where its vouching by the moderators stands (masterpod spec 39.6; wallet spec 14.4); null for a personal anoPod; an older masterpod sends no field. */
+  business?: BusinessStatus | null;
+}
+
+/** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval. */
+export interface BusinessStatus {
+  kind: 'solo' | 'registered';
+  name: string;
+  country: string;
+  registrationNumber: string | null;
+  person: { anopodId: string; username: string } | null;
+  requestedAt: string | null;
+  approvals: number;
+  declinedAt: string | null;
+  vouchedAt: string | null;
+  anoCheckedAt: string | null;
+  anoCheck: 'pending' | 'checked' | null;
 }
 
 /** The two ids of docs/public-ledger-id.md, hex. */
@@ -140,6 +157,8 @@ export class SessionService {
   readonly isSeed = computed(() => (this.status()?.isSeed || this.status()?.isSuperSeed) ?? false);
   /** The pod's appointed role from the status (wallet spec 4.3, 2026-11-08): moderator, attestor, validator or masterPod (the last two since 2026-11-10); null when it holds none; undefined while there is no status, or the masterpod sent no role. */
   readonly role = computed(() => this.status()?.role);
+  /** The business pod's part of the status (wallet spec 14.4): null for a personal anoPod, while there is no status, and from a masterpod that sent no such field. */
+  readonly business = computed(() => this.status()?.business ?? null);
 
   /**
    * Opens the session: the pod, its session keys, its profile. Everything

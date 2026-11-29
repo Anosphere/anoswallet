@@ -1,8 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { LogService, reasonOf } from './log.service';
 
-/** The three editions of the app (wallet spec 12.1, 13.1): the wallet, or the same app with the moderator or the attestor section switched on. */
-export type Edition = 'wallet' | 'moderator' | 'attestor';
+/** The four editions of the app (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, or the business edition, where a business pod is made and used. */
+export type Edition = 'wallet' | 'moderator' | 'attestor' | 'business';
 
 /** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id and the three lock numbers; the browser never sees an address. */
 export interface WalletConfig {
@@ -39,12 +39,25 @@ export class ConfigService {
   /** True in the attestor edition (wallet spec 13.1), once the configuration is loaded. */
   readonly attestorEdition = computed(() => this.config()?.edition === 'attestor');
 
-  /** GET /api/config, once; later calls share the first. */
+  /** True in the business edition (wallet spec 14.1), once the configuration is loaded. */
+  readonly businessEdition = computed(() => this.config()?.edition === 'business');
+
+  /** Why the last read of the configuration failed; null before a read, while one runs and after a good one. Without the configuration the wallet does not know which edition it is, so the first page shows this reason and Create waits (business.match.ts, wallet spec 14.2). */
+  readonly unreadable = signal<string | null>(null);
+
+  /** GET /api/config, once; later calls share the first. A read that failed is made again by the next call, and its reason is kept for the first page (unreadable). */
   load(): Promise<WalletConfig> {
-    this.loading ??= this.fetch().catch((err) => {
-      this.loading = null;
-      throw err;
-    });
+    this.loading ??= this.fetch().then(
+      (config) => {
+        this.unreadable.set(null);
+        return config;
+      },
+      (err) => {
+        this.loading = null;
+        this.unreadable.set(err instanceof Error ? err.message : String(err));
+        throw err;
+      },
+    );
     return this.loading;
   }
 

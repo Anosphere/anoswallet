@@ -43,7 +43,8 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * wallet spec 13.1, named "Attestor"). The toolbar's name is a link to
  * Home once setup is complete. Since 2026-11-24 it is one short word in
  * bold letters of 18 px ("anoPod" in the wallet edition; the word
- * "wallet" went out of all three names), and the username beside it ends
+ * "wallet" went out of all three names; "Business" in the business
+ * edition, wallet spec 14.1), and the username beside it ends
  * in "…" when the top bar has no room for all of it, so the bar is never
  * wider than a phone's screen. The toolbar's words come from
  * the dictionary (wallet spec 8.8), and the language service is created

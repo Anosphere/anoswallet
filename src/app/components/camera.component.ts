@@ -40,7 +40,10 @@ const SIZES: Record<CameraQuality, { width: number; height: number; jpeg: number
  * page: the frame, or the chosen file, goes out as the middle of the
  * picture as a square of at most 320 by 320 (squareJpeg and redrawSquare
  * in ../images), the camera is shown as that square, and the photo taken
- * is shown at 160 pixels.
+ * is shown at 160 pixels. With `pick` set (wallet spec 14.3: the picture
+ * of a business pod, which can be a logo) the file input has no capture,
+ * so a phone offers its own pictures as well as its camera, and the line
+ * above it says so.
  */
 @Component({
   selector: 'app-camera',
@@ -65,8 +68,8 @@ const SIZES: Record<CameraQuality, { width: number; height: number; jpeg: number
         }
       }
       <label class="file">
-        <span class="muted">{{ t().camera.orPick }}</span>
-        <input type="file" accept="image/*" [attr.capture]="facing()" (change)="fileChosen($event)" />
+        <span class="muted">{{ pick() ? t().camera.orPickPicture : t().camera.orPick }}</span>
+        <input type="file" accept="image/*" [attr.capture]="pick() ? null : facing()" (change)="fileChosen($event)" />
       </label>
       @if (fileError(); as text) {
         <p class="error">{{ text }}</p>
@@ -88,6 +91,8 @@ const SIZES: Record<CameraQuality, { width: number; height: number; jpeg: number
 export class CameraComponent implements OnDestroy {
   readonly quality = input<CameraQuality>('normal');
   readonly facing = input<CameraFacing>('user');
+  /** True leaves `capture` off the file input, so a phone offers the pictures it holds as well as its camera: for a picture that need not be a photo taken now, such as a business's logo. */
+  readonly pick = input(false);
   readonly photo = output<Photo>();
   readonly cleared = output<void>();
 

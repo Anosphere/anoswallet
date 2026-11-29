@@ -501,6 +501,49 @@ export class ChatService {
     return invited;
   }
 
+  /**
+   * The ordinary private chat with one anoPod, for a button outside New
+   * chat (wallet spec 14.3: a moderator's "Chat with this person" on the
+   * Business pods page): the Message someone flow of New chat, which
+   * refuses one's own anoPod as that page does. The room list is read
+   * first; with no list in memory and a read that failed, nobody knows
+   * whether the two have a room, so the refusal is the answer and no room
+   * is made. When the two already have a private room of just the two of
+   * them that is about no listing and no case, its id is the answer.
+   * Otherwise the person's chat public keys (read first, so a person
+   * without them makes no room), a new room key wrapped to this pod,
+   * /create-chat-room private, the key kept, the person invited with the
+   * key wrapped to theirs, the room list refreshed. The answer is the
+   * room's id, or the refusal of the call that failed.
+   */
+  async openPrivateChat(anopodId: string): Promise<string | ApiResponse<unknown>> {
+    const me = this.session.anopodId();
+    const chat = this.session.getChatKeys();
+    if (me === null || !chat) throw new Error(this.lang.words().common.noChatKeys);
+    if (anopodId === me) throw new Error(this.lang.words().chatNew.thatIsYou);
+    const read = await this.refreshRooms();
+    if (!read.ok && this.session.chatRooms() === null) return read;
+    const existing = (this.session.chatRooms()?.rooms ?? []).find((room) => {
+      if (room.type !== 'private' || room.listingId || room.caseId) return false;
+      const ids = [...room.members, ...room.invited].map((m) => m.anopodId);
+      return ids.length === 2 && ids.includes(me) && ids.includes(anopodId);
+    });
+    if (existing) return existing.chatRoomId;
+    const keys = await this.api.getChatPublicKeys([anopodId]);
+    const theirs = keys.ok ? keys.body.keys.find((k) => k.anopodId === anopodId) : undefined;
+    if (!theirs) throw new Error(this.lang.words().common.podHasNoChatKeys);
+    const roomKey = this.crypto.newRoomKey();
+    const ownKey = await this.crypto.wrapRoomKey(roomKey, this.crypto.toHex(chat.p256Public), this.crypto.toHex(chat.kemPublic));
+    const created = await this.api.createChatRoom('private', undefined, this.crypto.toHex(ownKey));
+    if (!created.ok) return created;
+    const chatRoomId = created.body.chatRoomId;
+    this.session.roomKeys.set(chatRoomId, roomKey);
+    const theirKey = this.crypto.toHex(await this.crypto.wrapRoomKey(roomKey, theirs.chatPublicKey, theirs.chatPublicKeyPq));
+    const invited = await this.api.inviteToChatRoom(chatRoomId, anopodId, theirKey);
+    await this.refreshRooms();
+    return invited.ok ? chatRoomId : invited;
+  }
+
   /** For a person who declined: invited again into the same room, with the room's key wrapped to theirs; the room list refreshed. */
   async inviteAgain(room: RoomItem, anopodId: string): Promise<ApiResponse<{ inviteId: string }>> {
     const theirKey = await this.wrapFor(room.chatRoomId, anopodId);

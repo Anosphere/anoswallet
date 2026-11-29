@@ -20,7 +20,10 @@ npm start           # ng serve on 4200; proxy.conf.json sends /api to 4300
 ```
 
 Open <http://localhost:4200>. The passkey ceremonies happen on that origin,
-which is the masterpod's `WEB_ORIGIN` and `RP_ID` (localhost).
+which is the masterpod's `WEB_ORIGIN` and `RP_ID` (localhost). A business
+pod's passkeys are tied to a second name, the masterpod's
+`BUSINESS_RP_ID`, which is localhost too on this machine while that line
+is not set (spec 14.1, 14.5).
 
 For a production-like check, `npm run build` then `npm run server` serves
 the build from 4300 as well.
@@ -77,7 +80,9 @@ writes no script into the page (`"inlineCritical": false` in
 3, `DEPOSIT_FLOOR_PERCENT` 80, `DEFAULT_VALIDATOR` 1 (it no longer picks
 the validator: the browser picks one per session, at random, and moves to
 the next one when it does not answer; the variable stays for tabs loaded
-before that change), `DIST_DIR`, `RP_ID` localhost,
+before that change), `DIST_DIR`, `RP_ID` localhost (on the wallet servers
+the business edition's unit sets its own, spec 14.1), `EDITION` wallet
+(`wallet`, `moderator`, `attestor` or `business`: spec 12.1, 13.1, 14.1),
 `GUARDED_LOCK_MINUTES` 1, `VAULT_LOCK_MINUTES` 2, `LOCK_OFFSET_MINUTES` 1
 (the validators' lock numbers, answered in `/api/config`).
 
@@ -100,7 +105,7 @@ src/app/
   i18n/en.ts, th.ts        the words of each language, one section per page (spec 8.8)
   unlock.ts                the unlock flow, shared by the landing page, setup, the finish of a recovery and the walk-through of the locked-out page; at its end a login stores the first key blob, pair one alone, of each anos account that has none yet (spec 4.11)
   passkey-check.ts         the passkey check before the wallet signs with an account's key: the device is asked for the passkey that opened the session. Two functions: askSigningPasskey, for everything a signing server signs but a new account, asks for exactly what was built, and its answer goes to the signing server with the request; checkSessionPasskey, the wallet's own check, is left for the box before a new anos account and a moderator's Sign (spec 8.9)
-  components/camera.component.ts   the camera: live preview, Take photo, a file input as the fallback
+  components/camera.component.ts   the camera: live preview, Take photo, a file input as the fallback; with `pick` set the file input offers the pictures a phone holds as well as its camera, for a business pod's picture (spec 14.3)
   components/note-form.component.ts   the note form under a history row: the kind, the money and the currency, the memo (spec 8.2)
   components/confirm-dialog.component.ts   the confirmation box before a send, before a new anos account, before the cancel of a locked transfer, before a release, a dispute and a cancel on the escrow trade page and before the start and the release of a trade in the marketplace chat's pinned card (the Start box and the Release box), with the passkey asked before every send and stake, before a new anos account, before the cancel of a locked transfer, in the escrow trade's Release, Dispute and Cancel boxes and in the card's Start box, with `approve`, the caller's own step that the second button runs to build what is signed and ask the passkey for it, and `ready`, what that button waits for under a moving bar (the read of the account's latest transaction id, in the Send box and the Start box), and a red button for the cancel of a locked transfer and for a dispute, and askConfirm and askChoice; since 2026-11-22 also a box with one button (`single`), the shell's "You are logged out"; since 2026-11-24 also three boxes that ask no passkey, before a new chat with Joy, before Delete all on the page of Joy's memory and before the delete of a person's own chat message, the last two with a red button (spec 8.9)
   components/escrow-strip.component.ts   the status box of an escrow trade: whether the anos are in escrow, the step of the four, and what to do and not to do, in green, amber or grey (spec 8.7)
@@ -109,8 +114,8 @@ src/app/
   components/find-passkey.component.ts   the walk-through in front of the locked-out stepper, "Find your passkey first": five screens that name where a passkey may be and ask about each, with the start page's Log in on the first (spec 12.3)
   components/room-picture.component.ts   a room's round mark on the chat pages: the picture of a public room when it has one, else the grey disc with the icon of the room's kind (spec 8.6)
   pages/                   one file per route: landing, create, recover, vouching, identity, setup,
-                           wallet, noted-transactions, account, account-home, account-recovery-home, account-recovery, account-protect, account-passkeys, account-ledger-id, account-alerts, chat, joy, joy-memory, marketplace, notifications, seed, log
-  pages/notifications.page.ts   the notifications, with a new look since 2026-11-25: a round icon for a row's group, the sentence whole and the time under it ("5 min ago"), the whole row as the link, five filters (All, Security, Chat, Cases, Vouching), "Show older" under the list, and everything marked read when the page opens, with no button (spec 4.22, 8.2)
+                           wallet, noted-transactions, account, account-home, account-recovery-home, account-recovery, account-protect, account-passkeys, account-ledger-id, account-alerts, chat, joy, joy-memory, marketplace, notifications, seed, log; and for the business pods (spec 14.3) business-create, Create at the business address, business-vouching, a business pod's page of the approval, and business-pods, the moderators' page of the requests
+  pages/notifications.page.ts   the notifications, with a new look since 2026-11-25: a round icon for a row's group, the sentence whole and the time under it ("5 min ago"), the whole row as the link, five filters (All, Security, Chat, Cases, and Vouching, which reads Approval in a business pod's wallet), "Show older" under the list, and everything marked read when the page opens, with no button (spec 4.22, 8.2)
   pages/my-recovery-case.page.ts   the person's recovery case, /cases/recovery/:caseId: the status, the video call with its time and its link, the chat with the attestor, the accounts being moved, the timeline (spec 13.3)
   services/
     config.service.ts      GET /api/config once
@@ -119,7 +124,7 @@ src/app/
     session.service.ts     the pod, its keys and ids in RAM, the status, the next-step rule, sign()
     masterpod-api.service.ts, keyholder-api.service.ts, anos-api.service.ts, signing.service.ts
                            one method per route of each backend, through the proxy
-    crypto.service.ts      every derivation, blob, builder and signature; public-ledger-id.ts beside it
+    crypto.service.ts      every derivation, blob, builder and signature; public-ledger-id.ts beside it, which also makes a business pod's two ids (docs/public-ledger-id.md section 9)
     passkey.service.ts     the two WebAuthn ceremonies with the PRF extension; the exclude list of an add and of a recovery case's opening; the one-passkey assert of an add and of the passkey check, whose answer goes to the signing server with everything it signs but a new account
     shares.service.ts      the deposit rule of spec section 6: deposit(secret, shareType)
     log.service.ts         the activity log, and the HTTP plumbing every call goes through
@@ -203,25 +208,30 @@ servers from a chat. On each server:
 - The code is the clone of this repository at `/opt/wallet/web_app`,
   owned by the system user `wallet`, home `/opt/wallet`. The Angular build
   is made there with `npx ng build`; `dist/` stays out of git.
-- Three units from `deploy/`: `wallet.service` (EDITION wallet, port
-  4300), `wallet-attestor.service` (attestor, 4301) and
-  `wallet-moderator.service` (moderator, 4302). Each runs
+- Four units from `deploy/`: `wallet.service` (EDITION wallet, port
+  4300), `wallet-attestor.service` (attestor, 4301),
+  `wallet-moderator.service` (moderator, 4302) and
+  `wallet-business.service` (business, 4303). Each runs
   `node --env-file=network/wallet.env server/index.js` as `wallet`.
 - The environment is the committed `network/wallet.env`: the masterpod,
   the validators and the keyholders in registry order, the signing
   servers, the threshold, the default validator, RP_ID and the three lock
   numbers, equal to the validators'. Nothing in it is secret and both
-  servers hold it byte for byte; EDITION and PORT come from the unit. No
-  `.env` exists on the servers.
+  servers hold it byte for byte; EDITION and PORT come from the unit. The
+  business unit sets RP_ID too, `business.wallet.anocloud.com`: a
+  business pod's passkeys are tied to that address's own name, and a
+  variable of the unit wins over the same line of the file (spec 14.1).
+  No `.env` exists on the servers.
 - nginx ends TLS for https://wallet.anocloud.com,
-  https://attestor.wallet.anocloud.com and
-  https://moderator.wallet.anocloud.com with the site
+  https://attestor.wallet.anocloud.com,
+  https://moderator.wallet.anocloud.com and
+  https://business.wallet.anocloud.com with the site
   `deploy/nginx/wallet.conf`, each name to its edition's port on
   loopback. The certificate is the operator's, at
   `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a
   renewal hook that ends in `systemctl reload nginx`. The site adds
   `Strict-Transport-Security: max-age=31536000` to every answer under
-  the three names: a browser that has seen it uses https only for that
+  the four names: a browser that has seen it uses https only for that
   name for a year, and shows an error with no way past it if the
   certificate ever runs out.
 - The site sends the build's script and style files gzip-compressed to a
@@ -229,8 +239,8 @@ servers from a chat. On each server:
   HTML is compressed already, by nginx's own default. The answers under
   `/api` are not compressed.
 - The closed page, `deploy/nginx/closed.html`: nginx shows it in place of
-  the wallet, on all three names, while the file `/etc/wallet/closed`
-  exists, and whenever the wallet proxy does not answer. The three units
+  the wallet, on all four names, while the file `/etc/wallet/closed`
+  exists, and whenever the wallet proxy does not answer. The four units
   keep running behind it and the balancer's `/api/health` check is let
   through, so both servers stay in the rotation. Closing the wallet is
   `touch /etc/wallet/closed` as root on each server, opening it is
@@ -241,19 +251,19 @@ servers from a chat. On each server:
   last five minutes before the launch hour the page plays a show, by
   `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and
   its music are the one thing nginx serves while the wallet is closed,
-  from `/var/www/wallet/launch` under `/launch/` on all three names.
+  from `/var/www/wallet/launch` under `/launch/` on all four names.
   The folder is copied onto each server by hand, is removed after the
   launch, and is in no repository.
 - `scripts/install-system-files.sh`, run as root from the repo root, puts
   the deploy files in place (the TLS folder, the nginx site, the closed
-  page, the three units) and restarts the three units. It runs twice at setup: before the
+  page, the four units) and restarts the four units. It runs twice at setup: before the
   certificate exists it skips the site, after it installs the site; and
   again after any pull that touched `deploy/`.
 
 Updating, wallet1 first, then wallet2 minutes later (the plan, section
 10): the pull as `wallet`, `npm ci` when the pull names
 `package-lock.json`, the build after every pull, then the install script,
-which restarts the three units.
+which restarts the four units.
 
     sudo -iu wallet git -C /opt/wallet/web_app pull --ff-only
     sudo -iu wallet bash -c 'cd /opt/wallet/web_app && npm ci'
@@ -262,4 +272,4 @@ which restarts the three units.
 
 A change to `network/wallet.env` alone, a new validator or another
 threshold, is the pull and then
-`systemctl restart wallet wallet-attestor wallet-moderator`.
+`systemctl restart wallet wallet-attestor wallet-moderator wallet-business`.

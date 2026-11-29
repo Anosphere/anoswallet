@@ -222,7 +222,7 @@ export class FindPasskeyComponent {
   /** The box of the last screen. */
   protected readonly ticked = signal(false);
 
-  /** The name a password list shows for the wallet's passkeys: the relying-party id of the configuration (wallet.anocloud.com in production, in all three editions); the page's host name until the configuration has loaded. */
+  /** The name a password list shows for the wallet's passkeys: the relying-party id of the configuration (in production wallet.anocloud.com in the wallet, the moderator and the attestor edition, and business.wallet.anocloud.com in the business edition, wallet spec 14.1); the page's host name until the configuration has loaded. */
   protected readonly site = computed(() => this.config.config()?.rpId ?? location.hostname);
   /** The address a person opens on another device: this page's own host, so each edition names its own. */
   protected readonly address = location.host;

@@ -70,6 +70,12 @@ on this machine).
     VAULT_LOCK_MINUTES    2    the same on a vault account (30 days, 43200; 20 before)
     LOCK_OFFSET_MINUTES   1    how much more than its lock a guarded or vault transfer may be dated ahead (10; 5 before)
 
+(Since 2026-11-29, section 14.1, the business edition's unit sets `RP_ID`
+itself, to `business.wallet.anocloud.com`, which is the masterpod's
+`BUSINESS_RP_ID`: a variable of the process wins over the same line of
+the env file. The table has no row for `EDITION`: 12.1, 13.1 and 14.1
+tell it, and it is `wallet`, `moderator`, `attestor` or `business`.)
+
 The three lock numbers are the validators' (anossoftware's
 network/testnet.env); the wallet dates a guarded or vault transfer the
 lock plus the offset ahead and a validator refuses one outside its
@@ -98,6 +104,8 @@ Routes
                                       the three counts are the list lengths (signingServers since 2026-11-13); the browser
                                       never sees an address; defaultValidator is DEFAULT_VALIDATOR,
                                       still answered and no longer read by the browser (2026-11-10, above)
+                                      (Since 2026-11-29, section 14.1: edition has a fourth value, "business",
+                                      and the business edition's rpId is its own address's name.)
     GET  /api/health                  200 { status: "ok" }
     ANY  /api/masterpod/<path>        forwarded to MASTERPOD_URL/<path>
     POST /api/masterpod/ask-joy       a message to Joy (2026-11-24, 4.18; the point on a message to Joy, below): forwarded
@@ -151,6 +159,8 @@ is no service worker, and every load still comes from the proxy. An
 iPhone settles at the moment of adding whether an icon is an app or a
 bookmark (seen on iOS 18.6, section 11), so a change of the display
 mode reaches only a wallet that is added after it.
+(Since 2026-11-29, section 14.1, the one manifest serves the business
+edition too, so all four show "anoPod".)
 
 Behaviour
 - Bodies are streamed, never parsed: no express.json in front of the
@@ -161,7 +171,10 @@ Behaviour
   proxy, the cookies, the Referer (the address of the wallet page the
   person is on), the browser's name and the person's languages among
   them. The Origin goes through as received, so the backends' CORS
-  rules see http://localhost:4200 as they do today. The Connection
+  rules see http://localhost:4200 as they do today. (Since 2026-11-29,
+  section 14.1, the business address's Origin goes through the same
+  way. The masterpod's list names it. The validators' and the
+  keyholders' lists do not, and they answer without it.) The Connection
   header is the one the proxy library writes itself, for each side:
   "close" to the masterpod, a keyholder and a signing server,
   "keep-alive" to a validator (2026-11-11, the point on the connections
@@ -202,7 +215,9 @@ Behaviour
   lists and is sent once. A fourth header is not the proxy's: nginx on
   the wallet servers adds "Strict-Transport-Security: max-age=31536000"
   to every answer under the three wallet names, where TLS is
-  (deploy/nginx/wallet.conf), as on the monitor. A browser that has
+  (deploy/nginx/wallet.conf), as on the monitor. (Since 2026-11-29,
+  section 14.1, under the four wallet names: the business address has a
+  block of its own in that file.) A browser that has
   seen it uses https only for that name for a year. Accepted with it:
   if the certificate of a wallet name ever runs out, such a browser
   shows an error with no way to go on, where a browser that has not
@@ -474,6 +489,9 @@ signing.service, which sends that account's creation (8.3).
 
 ## 4. Masterpod changes
 
+(Since 2026-11-29, 4.25 tells what the business pods change at the
+masterpod, as the wallet meets it. The app's part is section 14.)
+
 ### 4.1 identity_blob
 
 anopods gets one column, identity_blob BYTEA CHECK (octet_length <=
@@ -511,6 +529,12 @@ for one of them may stake for it, and the appointment opens nothing
 else. The account page's Stake for list reads the role (8.2). An older
 masterpod sends no role field, and the wallet then shows daoVote and
 guardian only (since 2026-11-10; until then it showed all six purposes).
+
+(Since 2026-11-29, 4.25 and section 14.4, the answer also carries
+`business`: null for a personal anoPod, and for a business pod its facts
+and where its approval by the moderators stands. An older masterpod
+sends no such field, and the wallet then takes the pod for a personal
+one.)
 
 ### 4.4 anos accounts
 
@@ -2428,6 +2452,8 @@ variable and no npm package.
                  since
           before: only the rows with a seq below it, a whole number from 1 to 9007199254740991
           kinds: only rows of these kinds, a list of 1 to 21 of the twenty-one kind names, each once
+                 (Since 2026-11-29, 4.25: 1 to 24 of the twenty-four kind names. A masterpod of before
+                 refuses a list that holds one of the three new names: invalid kinds.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -3111,6 +3137,136 @@ Left as it is.
   keyboard is up, as it does after a tap into the box itself (the
   frame's 100vh; not this section's).
 
+### 4.25 The business pods: one changed request, one more field in four answers, five new routes
+
+Added 2026-11-29 (`forclaude/business-pod-application-plan-1.md`, its step
+2; section 11 has no note for it: the build's note is 14.7). A business
+pod is an anoPod of a business, made at the wallet's fourth address with
+a passkey of its own, and approved by two moderators in place of the
+seeds' vouching. The user: "I would say that business.wallet.anopod.com
+is a separate thing, kind of like wallet.anopod.com and you sign up
+exactly as if it were a personal anopod, except you go through the
+business flow." And: "For verification, instead of requesting to be
+vouched by a seed, the request with auto go to the moderators." The
+masterpod's part is its spec's section 39, which has every body, every
+check in its order and every answer. This part tells what the wallet
+sends and reads. The app's part is section 14. The proxy needs no
+change for any of it: it forwards everything under /api/masterpod, with
+no list of paths (section 2).
+
+The requests, each a POST with a JSON body. "Session request" is the
+signed envelope of every route at level session or above.
+
+- `/create-anopod`, changed (masterpod 39.3). The business Create page
+  sends the envelope it sends for a person, with `business` and with no
+  `firstName` and no `lastName`:
+
+      { anopodId, challenge, username,
+        business: { kind: "solo" | "registered", name, country, registrationNumber },
+        selfie: { contentType, image }, passkey, ephemeralAuthKey, ephemeralAuthKeyPq }
+
+  `registrationNumber` is a text for a registered business and null for
+  a solo one; an empty text is refused. New refusals: `400 bad request
+  shape` for a `business` that is no object, or beside a first or last
+  name; `400 invalid business kind`, `400 invalid business name`, `400
+  invalid business country`, `400 invalid business registrationNumber`.
+  The name is 1 to 100 characters, with no space at either end and no
+  bar, the full-width bar included. The passkey is checked under the
+  masterpod's `BUSINESS_RP_ID`. The answer is the one of today. On 201
+  the masterpod has written the business's name as the anoPod's first
+  name, with an empty last name, so every list and page that prints a
+  first and a last name prints the business's name. A payload without
+  `business` is treated as before.
+- `/check-anopod-status`, one more field (masterpod 39.6). The answer
+  gains `business`: null for a personal anoPod, and for a business pod
+
+      business: { kind, name, country, registrationNumber,
+                  person: { anopodId, username } | null,
+                  requestedAt, approvals, declinedAt,
+                  vouchedAt, anoCheckedAt, anoCheck }
+
+  `person` is the personal anoPod that the open request names and, once
+  the pod is approved, the one the approved request named; null before
+  the first request and after a decline. `approvals` is 0, 1 or 2.
+  `vouchedAt` is the moment of the second approval. `anoCheckedAt` is
+  that moment plus three months, and `anoCheck` is null until the pod is
+  approved, then `pending`, and `checked` from `anoCheckedAt` on.
+  `vouchCount`, which counts seeds' vouches, is 0 for a business pod. An
+  older masterpod sends no `business`.
+- `/request-business-vouch`, new, a session request of the business pod
+  (masterpod 39.4). Body `{ anopodId }`, the person's own personal
+  anoPod, found with `/search-usernames`, which is not changed. `201 {
+  anopodId, requestedAt }`. Refusals, in the masterpod's order: `400 bad
+  request shape`, `403 not a business pod`, `409 already vouched`, `400
+  invalid anopodId`, `404 anopod not found`, `409 not a personal anopod
+  with setup complete`, `409 request already open`. Nobody is notified.
+- `/list-business-vouch-requests`, new, a session request of a moderator
+  with an empty body (masterpod 39.5). `{ requests: [ ... ] }`, the open
+  requests, the oldest first, each
+
+      { anopodId, username, name, kind, country, registrationNumber, createdAt, requestedAt,
+        person: { anopodId, username, firstName, lastName },
+        approvedBy: { anopodId, username, at } | null,
+        declinedBefore: { username, at } | null }
+
+  with no picture: the page reads the two pictures of a card with
+  `/get-anopod-profile`, once for each anoPod. `403 not a moderator` for
+  anybody else.
+- `/approve-business-pod` and `/decline-business-pod`, new, a
+  moderator's (masterpod 39.5). Body `{ anopodId, requestedAt }`: the
+  business pod, and the moment of its request as the list gave it, which
+  says which request the moderator looked at. An approval answers `200 {
+  anopodId, approvals: 1, vouched: false }` or `200 { anopodId,
+  approvals: 2, vouched: true }`; a decline `200 { anopodId, declined:
+  true }`. Refusals, after `403 not a moderator` and the three of the
+  body (`400 bad request shape`, `400 invalid anopodId`, `400 invalid
+  requestedAt`): `404 request not found` (no request is open, or the pod
+  is approved already), `409 request changed` (the pod was declined and
+  has asked again since the list was read), and for an approval `403
+  your own business` and `409 already approved by you`.
+- `/get-anopod-id`, new, with no login (masterpod 39.7). Body `{
+  username }`. `200 { username, anopodId }`; `400 invalid username: 3 to
+  32 characters, a-z, 0-9 and _`; `404 username not found`. The
+  locked-out page of the business address asks it.
+- `/get-recovery-case`, `/get-break-glass-case` and `/get-trade-case`,
+  one more field each (masterpod 39.10). Beside `profile` the answer
+  carries `business`: null for a personal anoPod, and for a business pod
+
+      business: { kind: "solo" | "registered", country, registrationNumber,
+                  person: { anopodId, username, firstName, lastName } | null }
+
+  `person` is the personal anoPod that two moderators approved for the
+  pod, and null while the pod is not approved. No picture is in it. An
+  older masterpod sends no such field, and the case page then reads as
+  it did.
+- `/list-notifications` (4.22): `kinds` takes three more names,
+  `businessVouchApproved` (the first approval), `businessVouchDeclined`
+  and `businessPodApproved` (the second approval). There are twenty-four
+  kinds. A business pod gets no row of the kind `vouched`.
+
+What the wallet never sends. `/send-vouch-request` for a business pod:
+its page of the approval has no such button, and the masterpod answers
+`403 not for a business pod`, as it does to a seed's
+`/approve-vouch-request` of a request that a business pod has (masterpod
+39.9).
+
+The passkey checks (masterpod 39.2). There are six: the one of
+`/create-anopod`, which is told above, and those of `/unlock`,
+`/add-passkey`, `/check-signing-passkey`, `/open-recovery-case` and
+`/unlock-recovery-pod`, which keep their bodies and their answers. Each
+checks the passkey under the name of the kind of the pod: `RP_ID` for a
+personal anoPod, `BUSINESS_RP_ID` for a business pod. A passkey that was
+made under one name is refused under the other with `401 passkey
+verification failed`. The page takes its name from the proxy (`rpId` of
+`/api/config`, 14.1), so it never asks a phone for the other kind.
+
+Against a masterpod of before. A business pod cannot be made or logged
+in. And the Notifications page's last filter asks with the three new
+kind names, which that masterpod refuses, so the filter fails for every
+anoPod at every address. So on the network the masterpod's part goes out
+on all three servers before the wallet's (14.7). A case page needs
+nothing: it gets no `business` and reads as it did.
+
 ## 5. Validator changes (anossoftware)
 
 ### 5.1 A nonces table and two variables
@@ -3315,6 +3471,11 @@ what the keyholder test app sends, with the stand-ins replaced:
 
 - publicLedgerId: the real PLID, 32 bytes (docs/public-ledger-id.md).
 - lookupId: the real rule, section 6 there.
+  (Since 2026-11-29, section 14.3: for a business pod both ids are made
+  as section 9 there makes them, from the business's name and the id of
+  the person's personal anoPod as well as the birth record. At the
+  business address the locked-out stepper's step 1 asks the business's
+  name and the username of that anoPod.)
 - shareType: backupcode at setup, securitybucket1 and securitybucket2 at
   each bucket add, and breakglasskey at each anos account creation, the
   type nothing sent before.
@@ -3361,6 +3522,8 @@ Everything the three test apps compute stays as the records say
 flows/how_a_wallet_builds_a_transaction.md). New or changed:
 
     PLID, lookupId      docs/public-ledger-id.md; scrypt from @noble/hashes/scrypt, SHA-256 from @noble/hashes
+                        (Since 2026-11-29, section 14.4: a business pod's two ids by section 9 of that file,
+                        with the same scrypt and the same SHA-256.)
     identityBlob        AES-256-GCM under the encryption key of PLID (32) || lookupId (32): iv || ciphertext || tag, 92 bytes
     break-glass seed    32 random bytes per anos account. breakGlassKey: P-256 scalar = HKDF(seed, "anos/break-glass-p256/v1", 48)
                         as an integer mod (n - 1), plus 1, the backup code's rule; breakGlassPostQuantumKey: ML-DSA-87
@@ -3510,6 +3673,12 @@ kept the same way, in the same place; 4.23, section 11.)
     /seed                    the vouch request inbox (seeds only)
     /log                     the activity log, newest 40 calls, polls excepted (the test apps' Log)
 
+(Since 2026-11-29, section 14.2, two paths have a second route in front
+of their own: /create shows the business pod's Create page in the
+business edition, and /vouching shows a business pod's page of the
+approval when the anoPod of the session is a business pod. The moderator
+edition has one page more, /business-pods.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -3538,6 +3707,11 @@ editions "Moderator" (12.1) and "Attestor" (13.1). It read "anoPod
 wallet", "Moderator wallet" and "Attestor wallet" before, in letters of
 22 px. The username beside it ends in "…" when the top bar has no room
 for all of it.
+(Since 2026-11-29, section 14.3, a business pod's entry for /vouching
+reads "Approval" where a person's reads "Vouching": two moderators
+approve a business pod, and no seed vouches for it. The moderator
+edition has the entry "Business pods" after Moderation, with a number of
+its own. And the brand reads "Business" in the business edition, 14.1.)
 
 Two more entries carry a number since 2026-11-12 (section 11; the plan
 is forclaude/wallet-case-chats-plan-1.md, its decisions 15 and 25): the
@@ -3731,6 +3905,13 @@ window nothing is written.
 
 ### 8.2 The screens
 
+(Since 2026-11-29, section 14.3 tells the screens of a business pod: the
+first page and Create at the business address, the page of the approval,
+the step "Business paperwork" of the recovery details, the two boxes of
+the locked-out page, the moderators' page "Business pods" and the new
+part of the three case pages. The paragraphs below tell a personal
+anoPod's.)
+
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
 (the test-site notice is gone; 2026-11-13, section 11). From the top of
@@ -3779,6 +3960,10 @@ Create, a linear Material stepper
    201: the session is open; "Your anoPod is created, now get vouched",
    Continue to /vouching. If the registration returned a PRF output it is
    kept; otherwise setup will unlock first, as the test app does.
+   (Since 2026-11-29, section 14.3, the business address has a Create
+   page of its own in this one's place: the kind of business, its name,
+   its country and its registration number in the first step, and in
+   the third a picture that can be picked from the phone.)
 
 Vouching. Title "Get vouched". Until vouched: the subtitle "Someone who
 already has an anoPod confirms they know you."; the status line
@@ -3796,6 +3981,10 @@ this session. Once vouched, all of that is gone and the card shows only a
 big "You've been vouched", "N people vouched for you. You can continue to
 the next step." (1 person when it is one) and a big Continue to
 /identity. A seed approving or declining uses /seed.
+(Since 2026-11-29, section 14.3, this is a personal anoPod's page. A
+business pod has a page of its own at the same address, "Get your
+business pod approved": it asks the moderators with
+/request-business-vouch, and its menu entry reads "Approval".)
 
 Identity, three panes
 1. Why: the plain-English explanation, in these points: step 6 of setup
@@ -3821,6 +4010,12 @@ Identity, three panes
    goes back; "All information is correct" computes the PLID and the
    lookup id (scrypt takes well under a second), drops the answers, and
    goes to /setup.
+   (Since 2026-11-29, section 14.3, for a business pod the two ids are
+   made from the business's name and the id of the person's personal
+   anoPod as well, both taken from the pod's status, by section 9 of
+   docs/public-ledger-id.md. The Why pane has a paragraph in front, the
+   review has two rows more, and until two moderators have approved the
+   pod the Why pane's Continue is off.)
 
 Setup. A Start button. In order: generate the encryption key, the backup
 code, the backup code keys, the chat pair, blob1, blob2,
@@ -3905,6 +4100,9 @@ above the steps. It replaced the two bucket pages on 2026-11-05 (section
 Then the done view: "Done. On file for a recovery: 1 selfie, 2 photos
 and 4 details." (the status counts), "You can add more any time under
 Account." and Go to wallet, by the next-step rule.
+(Since 2026-11-29, section 14.3, a business pod has one step more, after
+the ID: "Business paperwork". Its photos go to bucket two with the ID's
+at Finish and count towards the five photos of a visit.)
 
 On a first visit, until the details are on file (an image and three
 infos, the next-step rule's line), steps 2 to 5 are required: each Next
@@ -3915,6 +4113,10 @@ phone before Next on the selfie and Finish at the end, so Back costs
 nothing; each send makes one key with the keyholders, which is why the
 details go in one batch. A failed deposit or call shows the error and
 Retry, which starts that send again with a fresh key.
+(Since 2026-11-29, section 14.3: on a first visit a registered business
+also needs one photo of its paperwork, so that step is required too and
+Finish waits for five pieces. While it has given none, the ID step takes
+four photos and keeps the fifth for it.)
 
 Account. "Your account", at /account, in the navigation once setup is
 complete, after DAO. Since 2026-11-18 (section 11; the plan is
@@ -3966,6 +4168,9 @@ photos and 4 details on file", "None on file yet"). The status only
 counts, since everything is encrypted, so the rows say how many, never
 which. The next-step rule (8.1) and Home's Things to do do not pass
 this page: they open the walkthrough directly.
+(Since 2026-11-29, section 14.3, the row Recovery details opens the
+walkthrough at step 2 for a business pod too: its paperwork step is the
+step after it, and its photos count among that row's photos.)
 
 Protect your passkey (2026-11-07, section 11), at /account/protect,
 reached from Home's Things to do on an Android phone while the recorded
@@ -4043,7 +4248,9 @@ it is read); then the success line and, in red, the error line.
    password manager.", the button "Save the new passkey". The passkey
    registration of Create, over the same challenge: the anoPod's id as
    the user id, the username, the first and last name as the display
-   name (the username when both are empty), the PRF extension, and
+   name (the username when both are empty; since 2026-11-29, 4.25, for
+   a business pod the business's name, which stands where a first name
+   stands, with an empty last name), the PRF extension, and
    every credential id of the list as the exclude list, so a place that
    already holds a passkey of this anoPod refuses instead of replacing
    it. That refusal, the browser's InvalidStateError, shows "This place
@@ -4138,6 +4345,10 @@ under the row (the card's padding and border, the page's padding). The
 page is then at its end, Check stands where it was pressed and the three
 lines stand above it. Nothing moves when all of that is on the screen
 already.
+(Since 2026-11-29, section 14.3, a business pod's id is checked as it is
+made: from the business's name and the personal anoPod's id of the pod's
+status, and the nine typed answers. A paragraph under the page's first
+names the two things more that a locked-out business pod is found by.)
 
 Security alerts (2026-11-21, section 11; the plan is
 forclaude/security-alerts-plan-1.md, its step 3, and the masterpod's
@@ -4296,7 +4507,9 @@ button with a line to itself is "Turn on alerts for this phone".
 Home (2026-11-06, section 11), at /home, where an unlock lands once
 setup is complete, first in the navigation; no outer card. Top to
 bottom: the greeting, the person's avatar (8.6, 56 px) and "Hello,
-Somchai" (the first name, the username when it is empty); the balance
+Somchai" (the first name, the username when it is empty; since
+2026-11-29, 4.25, for a business pod the business's name, which stands
+where a first name stands); the balance
 card of the Wallet paragraph below, the same component, with its rows
 and the sheets they open (2026-11-10, section 11); "Things to do",
 a short list of links, the heading and the list hidden when none
@@ -6636,6 +6849,13 @@ and shows under All only. Gone are the subtitle "Newest first; refreshed
 every 5 seconds", the envelope, the date with seconds, the 16 characters
 of the reference id, and the two buttons under the list, "Mark N read"
 and "Refresh".
+(Since 2026-11-29, section 14.4, there are twenty-four kinds. The group
+Vouching also holds a business pod's three, businessVouchApproved,
+businessVouchDeclined and businessPodApproved, so the four groups hold
+5, 6, 6 and 7 kinds. In a business pod's wallet that group's filter
+reads "Approval". A row of any of the three is a link, to the pod's own
+page of the approval at /vouching: eighteen kinds are links, and the
+other six are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -6691,7 +6911,9 @@ excepted, with the keyholder and anos calls included.
     session.service         signals: anopodId, username, firstName, lastName, the session keys, the PRF output
                             while needed and the key blob key derived from it (2026-11-08), the encryption key,
                             the chat keys, the PLID and lookup id, the status
-                            from /check-anopod-status, the keyholder receiving keys, the
+                            from /check-anopod-status (since 2026-11-29, section 14.4: with `business`, and the
+                            signal `business` beside it, null for a personal anoPod; a business pod's firstName
+                            is the business's name and its lastName is empty), the keyholder receiving keys, the
                             accounts (keyBlob ciphertext and creation, never open keys), the chat rooms (the
                             latest /list-chat-rooms answer), the seen positions with markSeen and the unread
                             rooms (2026-11-05); the next-step rule; passkeyCredentialId (2026-11-18, section 11),
@@ -6731,7 +6953,9 @@ excepted, with the keyholder and anos calls included.
                             putNotificationsRead(upTo), after a mark's answer; NotificationItem carries `seq`,
                             optional, and NotificationsAnswer is the answer's type, its three numbers optional
     masterpod-api.service   the keyholder test app's api.service.ts, base path /api/masterpod, the two changed
-                            routes and the four new ones added; the marketplace routes of 2026-11-06: getListing,
+                            routes and the four new ones added (since 2026-11-29, section 14.4: also one method
+                            for each of the five routes of the business pods, masterpod 39); the marketplace
+                            routes of 2026-11-06: getListing,
                             listingId on createChatRoom, mine and status any on listListings, no hpkeKey on
                             createListing, the fuller RoomListing and the listing on an invite; the four noted
                             transaction routes and the two settings routes (2026-11-07); listMyBreakGlassMoves
@@ -6924,7 +7148,10 @@ excepted, with the keyholder and anos calls included.
                             complete, Chat and Notifications with their unread counts; the side panel and the
                             Home tiles both draw it; DAO after Marketplace and before Account (2026-11-08);
                             Moderation and Attesting with the counts of work-badge.service, the next line
-                            (2026-11-12, section 11); Joy after Chat and before Marketplace, with the icon
+                            (2026-11-12, section 11; since 2026-11-29, section 14.4: Business pods after
+                            Moderation in the moderator edition, with a count of its own, and the label
+                            "Approval" on the entry of /vouching for a business pod); Joy after Chat and
+                            before Marketplace, with the icon
                             auto_awesome and no count, once setup is complete, in every edition (2026-11-24,
                             section 11; 4.18)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
@@ -7444,6 +7671,11 @@ That holds for the live camera's frame and for a chosen file alike. The
 live camera is shown as that square, 320 pixels wide at most, and the
 photo taken is shown at 160 pixels, the largest any page draws a public
 selfie. The other two qualities are as they were.
+(Since 2026-11-29, section 14.3, the component has an input `pick`.
+With it the file input has no capture, so a phone offers the pictures it
+holds as well as its camera, and the line above the input reads "Or pick
+a picture from your phone". The business pod's Create page uses it, with
+the quality `publicSelfie`. Without it the file input is as it was.)
 
 ### 8.5 The copy button
 
@@ -7712,7 +7944,9 @@ word, id, code, path, field name and key ("Send guardedAnosTransfer",
 browser tab's titles; Material's screen-reader labels ("Open calendar"
 and the like); the developer-worded errors of crypto.service.ts. Every edition
 speaks both languages, the staff pages of the moderator and attestor
-editions too. The Thai was written by the build chat from the plan's
+editions too. (Since 2026-11-29, section 14.3: the business edition too,
+and the moderators' page "Business pods". Two words stay as they are in
+every language: "pending anoCheck" and "anoChecked".) The Thai was written by the build chat from the plan's
 style and glossary, for Thai readers to correct; a correction is an
 edit of th.ts.
 
@@ -8071,7 +8305,9 @@ both files are `subtitle`, "Newest first; refreshed every 5 seconds",
 and `markRead`, "Mark 2 read", with the subtitle and the button.
 `title`, `none` and the twenty-one `labels` are as they were. The four
 other filters take words that exist: `common.all`, `nav.chat`,
-`nav.cases` and `nav.vouching`. The row of filters is named
+`nav.cases` and `nav.vouching`. (Since 2026-11-29, section 14.4, there
+are twenty-four `labels`, and in a business pod's wallet the last filter
+takes `nav.approval` in the place of `nav.vouching`.) The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
 order: "ความปลอดภัย", "ใหม่", "ก่อนหน้านี้", "แสดงรายการเก่ากว่า",
@@ -8405,6 +8641,11 @@ https://attestor.wallet.anocloud.com and https://moderator.wallet.anocloud.com
 and the one id wallet.anocloud.com, the proxy's RP_ID, and the proxy's URLs
 point at the real servers through the committed network/wallet.env
 (section 11, Deploy build 1).
+(Since 2026-11-29, section 14.1 and 14.5: on the network there are four
+origins, https://business.wallet.anocloud.com among them, and two ids:
+wallet.anocloud.com, the proxy's RP_ID in three editions, and
+business.wallet.anocloud.com, the business unit's own RP_ID and the
+masterpod's BUSINESS_RP_ID. On this machine both ids are localhost.)
 
 The three lock numbers come from the proxy: on this machine its defaults
 1, 2 and 1 match the local validators and no env file is needed; on the
@@ -8582,6 +8823,10 @@ Cloud machines.
   before a new one can be opened; and what the two answers give out:
   the masterpod sees the lookup id one step earlier, and anyone who
   knows an anoPod id can learn the credential ids of its passkeys.
+  (Since 2026-11-29, 4.25, anyone can also learn the id of the anoPod
+  that has a username, with no login: /get-anopod-id, which the
+  locked-out page of the business address asks. It tells nothing that
+  /search-usernames does not tell every logged-in anoPod.)
 - From the public ledger id check plan
   (forclaude/wallet-ledger-id-check-plan-1.md, 2026-11-18, its section
   3): a way to change a public ledger id (nothing changes one after
@@ -8853,7 +9098,8 @@ that differed from the plan and why.
   replaces its one selfie, the bucket pages keep a list with Remove.
 - The camera's live preview needs `getUserMedia`; a refused or absent camera
   shows a line and leaves the file input, `accept="image/*"
-  capture="user"`, which is always there.
+  capture="user"`, which is always there. (Since 2026-11-29, section
+  14.3: with the component's `pick` the file input has no capture.)
 - `ng build` clean. The browser checks (a pod created through the stepper
   appears in the masterpod; the vouch round trip between two tabs) wait for
   the user's ng serve and the reset masterpod; they are part of step 11's
@@ -8993,7 +9239,8 @@ plan's line numbers matched the tree (web_app at 13d9760, signingserver at
 ceremonies and no longer reads the page's host. New: `network/wallet.env`,
 the three units, the nginx site, the install script, `LICENSE`, the
 README section "The wallet servers", the `RP_ID` row and `rpId` in
-section 2. In signingserver: its unit, its install script, `LICENSE`,
+section 2. (Since 2026-11-29, section 14.1, there are four units:
+`wallet-business.service` is the fourth.) In signingserver: its unit, its install script, `LICENSE`,
 `"license": "Apache-2.0"`, the README section "On signing1".
 
 Chosen where the plan was silent:
@@ -9013,7 +9260,10 @@ Chosen where the plan was silent:
 - The six appendix B files were copied out of the plan by line range, so
   they are byte-identical to it; `wallet-attestor.service` and
   `wallet-moderator.service` are `wallet.service` with the three lines
-  the plan names replaced and nothing else (diff checked). Mode 644, like
+  the plan names replaced and nothing else (diff checked). (Since
+  2026-11-29, section 14.1, `wallet-business.service` is the fourth: the
+  same file with those three lines its own and four lines more, its
+  `Environment=RP_ID` line under three lines of comment.) Mode 644, like
   the doorman's scripts: they run with `sh`. `LICENSE` is the masterpod's
   file, same SHA-256 in both repositories.
 - In `PasskeyService` the `await this.config.load()` is the first line of
@@ -9037,7 +9287,9 @@ Checked here, with Node 24.22.0 from nvm:
   `{"status":"ok"}`, and the boot lines ended `edition attestor`,
   `rp id wallet.anocloud.com`; with `RP_ID=` empty the boot stopped with
   `Error: RP_ID must not be empty`, exit code 1; without the variable
-  `/api/config` answered `"rpId":"localhost"`. One more boot, with
+  `/api/config` answered `"rpId":"localhost"`. (Since 2026-11-29, section
+  14.7: the business edition was booted the same way, with `RP_ID` in
+  the process's own environment over the env file's line.) One more boot, with
   `--env-file=network/wallet.env` as the units run it, answered
   `{"validators":8,"keyholders":8,"shareThreshold":3,"defaultValidator":1,"edition":"wallet","rpId":"wallet.anocloud.com"}`
   and printed the eight doormen, api.anocloud.com and signing1 in its boot
@@ -10938,6 +11190,9 @@ masterpod keeps storing exactly what it receives.
   server and reads the selfie's length on the Log page, expecting a few
   hundred thousand characters, not millions, and the preview the right way
   up.
+- (Since 2026-11-29, section 14.3, a file can also be picked through a
+  file input without capture, the component's `pick`. What the component
+  does with a picked file today is told in 8.4.)
 
 ### The DAO, step 4 (2026-11-08)
 
@@ -12392,7 +12647,9 @@ the build's script as it is, 2,116,082 bytes (`main-FHPDFECC.js`), 4 to
 told the other types. The site `deploy/nginx/wallet.conf` now says so,
 inside each of the three named server blocks: `gzip on`, `gzip_vary on`,
 `gzip_comp_level 6` and
-`gzip_types text/css text/javascript application/javascript`.
+`gzip_types text/css text/javascript application/javascript`. (Since
+2026-11-29, section 14.1: four named server blocks, the business
+address's with the same four lines.)
 
 - On the wire: a browser that sends `Accept-Encoding: gzip` gets the
   script and the style file with `content-encoding: gzip`; at level 6
@@ -12828,6 +13085,7 @@ the doormen, the masterpod, the keyholders or the signing server.
   the calls beyond the waiting connections only miss the saving. With
   two wallet servers and three editions each, that is at most 192
   waiting connections on one doorman, and in practice far fewer.
+  (Since 2026-11-29, section 14.1: four editions each, so at most 256.)
 - Unchanged: the masterpod's forward, the keyholders' loop and the two
   signing forwards, which give no agent, so those backends get a new
   connection for every call (decision 3). The text of the two signing
@@ -12940,7 +13198,8 @@ the doormen, the masterpod, the keyholders or the signing server.
   run-through is the user's, after the deploy (the plan's section 3).
   Only the wallet has something to deploy, wallet1 and then wallet2;
   the step takes effect when the three units restart, which the
-  install script does, and a wallet tab needs no reload. This line,
+  install script does, and a wallet tab needs no reload. (Since
+  2026-11-29, section 14.1: four units.) This line,
   from any machine, prints three times. Before this step the second
   and the third are about equal (0.5 to 0.65 seconds from the user's
   Mac on 2026-11-11). After it the third is clearly shorter:
@@ -14352,7 +14611,7 @@ closed page (`deploy/nginx/closed.html`): the plan does, and the README's
 point "The closed page" names the show. Changed: `closed.html`,
 `deploy/nginx/wallet.conf` (the block `location /launch/` in each of the
 three server blocks, and its header comment), the README's point, this
-note. The photos are in no repo. Step 4, the music, came the same day;
+note. (Since 2026-11-29, section 14.1: four server blocks.) The photos are in no repo. Step 4, the music, came the same day;
 its part is at the end of this note, and it changed the show's times.
 
 What the build chose where the plan was silent:
@@ -18036,7 +18295,8 @@ policy are the plan's steps 2 to 4 and are not in this build.
   in full. Its decision 9: a page under another address can no longer
   read an answer through the wallet's `/api`, because the backends'
   CORS headers are dropped with the rest. No page does: each of the
-  three wallet names calls its own `/api`.
+  three wallet names calls its own `/api`. (Since 2026-11-29, section
+  14.1: four wallet names.)
 - What follows from the plan's code, written here so that it is not
   taken for a fault. What the proxy does in each case was seen in the
   run below. A body sent in pieces has no length, so the backend sees
@@ -18170,7 +18430,8 @@ site of the wallet servers. There is no route, no line of
 validators, the doormen, the masterpod, the keyholders and the signing
 servers are not touched, and no validator has to pull. The page's
 content security policy is the plan's steps 3 and 4 and is not in this
-build.
+build. (Since 2026-11-29, section 14.1, the wallet has four names, where
+this paragraph says three.)
 
 - `server/app.js`, as the plan's 2.1 gives it. The constant
   `PAGE_HEADERS` with its comment, in front of `API_HEADERS`. In
@@ -18183,7 +18444,8 @@ build.
   nine times, three for each of the three wallet names: in the name's
   `server` block after its `access_log` line, and inside its
   `location = /closed.html` and inside its `location /launch/`, in
-  both after the `add_header Cache-Control` line. It is the monitor's
+  both after the `add_header Cache-Control` line. (Since 2026-11-29,
+  section 14.1: twelve times, three for each of the four wallet names.) It is the monitor's
   line, character for character
   (`monitorsoftware/deploy/nginx/monitor.conf`). The two locations
   need their own copy, because an `add_header` inside a `location`
@@ -18200,7 +18462,8 @@ build.
   beside step 1's three; `nosniff` is in both lists and is sent once.
 - The https-only header (decisions 11 and 12). nginx adds
   `Strict-Transport-Security: max-age=31536000` to every answer under
-  the three names, the proxy's answers and its own. A browser that has
+  the three names, the proxy's answers and its own. (Since 2026-11-29,
+  section 14.1: the four names.) A browser that has
   seen it uses https only for that name for a year. Accepted by the
   plan with it: if the certificate of a wallet name ever runs out,
   such a browser shows an error with no way to go on, where a browser
@@ -18338,7 +18601,8 @@ build.
   place, runs `nginx -t` and reloads nginx. If `nginx -t` refuses the
   file, the script stops there: nginx keeps running with the file it
   had, and the three units are not restarted, so the program of
-  before keeps running too. A wallet page that was open before the
+  before keeps running too. (Since 2026-11-29, section 14.1: the four
+  units.) A wallet page that was open before the
   deploy keeps working.
 
 ### The page's content security policy, report-only (2026-11-19)
@@ -18841,7 +19105,8 @@ was sent. Try again in a moment."
   opened the blob before. A login of a vouched anoPod whose setup is
   complete reads the account list itself and puts it into the session,
   once, and once more after a store; before, the pages read it. The
-  store runs in all three editions.
+  store runs in all three editions. (Since 2026-11-29, section 14.1: in
+  all four.)
 - Readings where the plan left a detail open. BUILD-DATE is 2026-11-20.
   The Thai line is in the words of the group's other lines. A new
   import line stands where the planning chat's tried copy has it, so
@@ -19363,6 +19628,9 @@ not planned when this was written.
   the masterpod's folder and outside this step: the comment at line 51
   of `src/anopods/anopods.service.js` ("The wallet sends one of about
   1280") and line 1816 of its `docs/schemas.md`.
+- (Since 2026-11-29, section 14.3, a business pod's picture is cut the
+  same way, with the quality `publicSelfie`: the middle of the picture as
+  a square of at most 320 pixels, also when it is a picked logo.)
 
 ### The sentences on what a verdict does, turned the right way round (2026-11-21)
 
@@ -19498,7 +19766,9 @@ signing servers are not touched, and no validator has to pull.
   it is switched off in the app). A passkey is the phone's and not the
   browser's, so the same passkey logs in from the app. The three
   editions are three addresses, so each is an icon of its own, with
-  the same name and the same picture.
+  the same name and the same picture. (Since 2026-11-29, section 14.1:
+  four editions and four addresses, the business address with the same
+  name and the same picture too.)
 - Readings where the plan left a detail open. The wording of section
   2's paragraph, of the README's lines and of this note is this
   build's. The paragraph stands after the routes of section 2, under
@@ -19518,7 +19788,9 @@ signing servers are not touched, and no validator has to pull.
      the sizes above.
   3. The proxy's own `createApp` over that build, in a script of the
      moment, on 127.0.0.1 alone and on a port the system picked, once
-     for each of the three editions: 180 checks, all as expected. `GET
+     for each of the three editions: 180 checks, all as expected. (Since
+     2026-11-29, section 14.1, there is a fourth edition, which was no
+     part of these checks.) `GET
      /manifest.webmanifest` answers 200 as `application/manifest+json;
      charset=utf-8`, with the three safety headers and the page's
      policy, character for character. Each of the three pictures
@@ -19604,6 +19876,8 @@ signing servers are not touched, and no validator has to pull.
   and then on wallet2, as GitHub's main 07ad832 (pull request 41),
   together with the masterpod's step 1 (the plan's 6.2). Looked at
   from the build's Mac afterwards: each of the three wallet names
+  (since 2026-11-29, section 14.1, there is a fourth, which did not
+  exist at this look)
   answered `/manifest.webmanifest` as `application/manifest+json`,
   byte for byte the file of `public/`, from both wallet servers; the
   three pictures answered as `image/png`, byte for byte; and the page
@@ -19979,7 +20253,8 @@ touched by it.
   verified (the user's word). Then this step went out on wallet1 and on
   wallet2 as GitHub's main 78b9582 (pull request 42), whose tree is the
   one that was checked. Looked at from the build's Mac afterwards: each
-  of the three wallet names answered `/alerts-worker.js` as
+  of the three wallet names (since 2026-11-29, section 14.1, there is a
+  fourth, which did not exist at this look) answered `/alerts-worker.js` as
   `text/javascript`, byte for byte the file of `public/`, and its page
   named `main-OPBCOZNH.js`, on ten of ten new connections each. Then the
   user made the trial of the plan's 6.4 on two phones, each opened from
@@ -21324,7 +21599,8 @@ new package and nothing new under `deploy/`.
   before its first restart (the masterpod's spec, 28). Then the wallet,
   the user's two lines on wallet1 and then on wallet2, with no `npm ci`
   (no package file changed); the second line's install script restarts
-  the three units, which the changed `server/app.js` needs. Against a
+  the three units, which the changed `server/app.js` needs. (Since
+  2026-11-29, section 14.1: the four units.) Against a
   masterpod of before, each conversation that is opened asks
   /list-stickers once and gets 404, and nothing shows. A wallet that
   is open on a phone meanwhile keeps the script it has until it is
@@ -21928,7 +22204,9 @@ script only six words of the two dictionaries and one comment.
   a scratch copy of it with the change, the same looks in both.
   (1) The top bar by itself: Home in the three editions, usernames of 3
   to 32 letters, eight widths (320, 360, 375, 390, 393, 402, 412 and
-  430 px), English and Thai, 608 looks in each build. In the build of
+  430 px), English and Thai, 608 looks in each build. (Since 2026-11-29,
+  section 14.1, there is a fourth edition, whose brand reads "Business";
+  it was no part of these looks.) In the build of
   5d8495c 349 of them can be pushed sideways and the Lock button is off
   the screen in 346; in the build with the change none can and it is
   off in none, and no text or part outside the top bar stands
@@ -21959,7 +22237,8 @@ script only six words of the two dictionaries and one comment.
   newest call. No other text or part stands elsewhere.
   (3) While the Update button shows: the three editions, usernames of 3
   to 32 letters, seven widths from 320 to 600 px, both languages, 252
-  looks in each build. No look can be pushed sideways in either. The
+  looks in each build. (Since 2026-11-29, section 14.1, there is a
+  fourth edition, which was no part of these looks.) No look can be pushed sideways in either. The
   build of 5d8495c cuts the brand with "…" at 320 px in every edition
   and both languages, at 360 px in three of those six (Thai in the
   wallet and the attestor edition, English in the moderator edition)
@@ -22562,7 +22841,8 @@ key for Anthropic.
   routes. Then the wallet, the user's two lines on wallet1 and then on
   wallet2, with no `npm ci` (no package file changed); the install
   script restarts the three units, which ends an answer that is being
-  written at that moment. In the minutes between the two servers, a
+  written at that moment. (Since 2026-11-29, section 14.1: the four
+  units.) In the minutes between the two servers, a
   page of the new build can be answered by the server of before. Joy
   then still answers, but as plain text that nginx collects, so the
   words come in lumps or all at the end, and an answer from which
@@ -23934,7 +24214,8 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   trial's between the two wrote down every request and its answer and
   could hold an answer back, refuse a request or change an answer. The
   database is the one the masterpod's trial left its tools for: ten
-  pods and 439 notifications of all twenty-one kinds. The login was
+  pods and 439 notifications of all twenty-one kinds. (Since 2026-11-29,
+  section 14.4, there are twenty-four kinds.) The login was
   made up (no passkey: fresh session keys from the wallet's own code,
   written onto a pod's row). Everything after it was real: every
   request signed by the wallet's code and checked by the masterpod's,
@@ -24037,7 +24318,9 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   - A masterpod server on the code of before step 1 (f6348af on the new
     tables): every answer came without `seq`, every read asked for the
     first page, the page drew the 30 rows and sent no mark; under a
-    filter it showed the newest 30 rows of every kind. With the two
+    filter it showed the newest 30 rows of every kind. (Since 2026-11-29,
+    section 14.4, the last filter asks with three kind names more, a
+    business pod's.) With the two
     kinds of server answering in turn, the wallet asked for the first
     page after an answer without `seq` and with `since` after one with
     it, and a mark that reached the old code was refused with 400 bad
@@ -24089,7 +24372,9 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   after a tap on it. Measured in each: nothing wider than the screen,
   no sentence cut, the five filters in one row that scrolls inside its
   strip on a phone (the last filter ends at 406 of 390 in English and
-  at 444 of 360 in Thai) and stands whole on a computer, the frame 720
+  at 444 of 360 in Thai; since 2026-11-29, section 14.3, that filter
+  reads "Approval" in a business pod's wallet, which was not measured)
+  and stands whole on a computer, the frame 720
   wide in the middle of its room at 1024 and at 1280. Row for row the
   built page is the plan's picture, with one difference: for ten rows
   there is no "Show older", since nothing older is left.
@@ -24731,6 +25016,8 @@ pointing at the same backends; the masterpod lists both origins in
 `WEB_ORIGIN`. On this machine the user restarts the proxy with
 `EDITION=moderator npm run server` to work as a moderator; both editions
 live on 4200 through the same `proxy.conf.json`, one at a time.
+(Since 2026-11-29, section 14.1, there are four editions and four
+origins: `business` is the fourth, at business.wallet.anocloud.com.)
 
 What the edition changes: the navigation shows Moderation (12.3) when the
 edition is moderator and a session is open; the landing card's title says
@@ -24743,6 +25030,10 @@ else. A moderator's pod is an ordinary pod
 (username starting with `moderator`, vouched by a super seed, setup
 complete, a spending account staked 1000 anos for moderator through the
 account page's Send, as today); every other page works as it does.
+(Since 2026-11-29, section 14.3, the moderator edition changes two
+things more: the navigation shows Business pods after Moderation, and a
+wallet whose anoPod has finished its setup reads the business pods' open
+requests every 15 seconds, for the number on that entry.)
 
 ### 12.2 Routes and guards
 
@@ -24757,6 +25048,9 @@ recovery session (`RecoveryService.hasSession`), else `/recover`.
 `/moderation` and `/moderation/:caseId` need a session (`sessionGuard`) and
 the moderator edition; a pod that is not a moderator sees the masterpod's
 `403 not a moderator` as "This anoPod is not a moderator" on the page.
+(Since 2026-11-29, section 14.2, the moderator edition has a third page,
+/business-pods, behind the same guard. And at the business address
+/recover/open asks two things more in its first step, 14.3.)
 
 ### 12.3 The screens
 
@@ -24776,6 +25070,10 @@ their Apple or Google account; the phone number in it since
 2026-11-12, section 11; until then "your birth record and an
 email"). Button: Start, to `/recover/open`, which since 2026-11-18
 opens with the walk-through below.
+(Since 2026-11-29, section 14.3, the sentence is the same at the
+business address, and a person needs two things more there: the name of
+the business and the username of their personal anoPod. The stepper's
+first step says so.)
 "Continue
 a recovery": "Already opened a case on this device? Unlock it with the
 passkey you made then." Button: Continue, which runs `/challenge`
@@ -24805,7 +25103,9 @@ shows the screen before; on screen 1 it opens `/recover`. A new
 screen or view starts at its top: the page scrolls there. No host
 name is typed into a sentence: <site> below is the configuration's
 `rpId`, the name a password list shows, and <address> is the page's
-own host; in the wallet edition both read wallet.anocloud.com.
+own host; in the wallet edition both read wallet.anocloud.com. (Since
+2026-11-29, section 14.1, in the business edition both read
+business.wallet.anocloud.com.)
 
 1 of 5, "Try your passkey here": "There is no password, so there is
 nothing to reset. You made a passkey when you made your anoPod. Your
@@ -24911,6 +25211,16 @@ top. Leaving the screen unticks the box.
    A masterpod refusal shows as `/challenge: <reason>`. Once found, with
    the form empty, a line says the account was found and the answers
    dropped, and that filling the form in again starts over.
+   (Since 2026-11-29, section 14.3, at the business address step 1 asks
+   two things more above the birth record: the name of the business and
+   the username of the person's personal anoPod. Next asks the masterpod
+   for that anoPod's id, /get-anopod-id, and makes the lookup id with
+   `businessIdsOf`. The line above the form reads "We turn the name of
+   the business and this birth record into the same lookup id you made
+   at setup, on this device, and neither is sent. The username is sent,
+   to find your personal anoPod." A miss reads "No business pod was set
+   up with these three. Check the name of the business, the username
+   and each field of the birth record, and try again.")
    Since 2026-11-18 (4.9, section 11) the `/challenge` request carries
    the lookup id too. When a case is already open for it the masterpod
    answers `409`, and the page shows, in red as every line there, "A
@@ -24935,6 +25245,9 @@ top. Leaving the screen unticks the box.
    at least 6 digits. The spaces around either are dropped first; a box
    with nothing else in it counts as empty. Nobody types a username;
    there is no username path.
+   (Since 2026-11-29, section 14.3, at the business address a username
+   is typed in step 1: the personal anoPod's, as one of the three things
+   a business pod is found by. It is no path of its own to a case.)
 3. Open my case: one button. `/challenge` (openCase, the anoPod id) gives
    a fresh challenge and the username; the passkey registration with the
    PRF extension, that id as user handle and the username as name and
@@ -25157,6 +25470,12 @@ hands the ids of the cases it read that are open or in review to
 work-badge.service (8.3, `seeModeration`): they are what the number on
 the Moderation entry counts (8.1), and this device has seen them all
 then, so the number clears when the page is opened.
+(Since 2026-11-29, section 14.3, the moderator edition has a second
+page with a list, "Business pods" at /business-pods: the business pods
+that ask to be approved. Its requests count on its own entry, not on
+Moderation. And in the list of recovery cases above, the row of a
+business pod's case prints the business's name where a person's two
+names stand, and does not say that it is a business pod's, 14.6.)
 
 **Case** (`/moderation/:caseId`), from `/get-recovery-case`, refreshed by a
 button and every 15 s
@@ -25167,6 +25486,11 @@ button and every 15 s
   required has both, a case of before has at least one of the two, and
   until then the Email row always showed), the lookup id with Copy, the
   status.
+  (Since 2026-11-29, section 14.3, for a business pod this block is
+  headed "The business pod", one sentence under the heading says whose
+  selfie and ID the buckets hold, and three rows stand under the name,
+  from the answer's `business`: the kind with the registration number,
+  the country, and the person behind it.)
 - The timeline: every event, the acting moderator's username, the details
   in words (a note shown as typed).
 - Schedule: a date-time and a meeting link, Save (`/schedule-recovery-case`).
@@ -25211,7 +25535,9 @@ button and every 15 s
                             2026-11-12), set by the locked-out stepper at the open and by every /get-recovery-pod
                             answer (applyPod), emptied by close(); RecoveryPodAnswer carries contactPhone and
                             anosAccounts, both optional, since a masterpod of before sends neither
-    masterpod-api.service   one method per new route (masterpod 12.4); challenge() takes the three new purposes,
+    masterpod-api.service   one method per new route (masterpod 12.4; since 2026-11-29, section 14.4, also `business` in
+                            RecoveryCaseAnswer, and getAnopodId for the locked-out page of the business
+                            address); challenge() takes the three new purposes,
                             openCase with the anoPod id the keyholders named, and answers its username
                             (2026-11-08); since 2026-11-18 (4.9) challenge() takes the lookup id too for
                             openCase, and its answer carries credentialIds; listAnosAccounts items carry
@@ -25244,17 +25570,22 @@ button and every 15 s
     config.service          edition in WalletConfig
     identity form           the nine-field form of the identity page becomes a component both the identity page
                             and the locked-out stepper use; the identity page's behaviour does not change
+                            (since 2026-11-29, section 14.3: the form itself is as it was; at the business
+                            address the stepper has two boxes above it, and a business pod's identity page
+                            a paragraph in front of its Why pane)
     find passkey            the walk-through in front of the locked-out stepper (2026-11-18), a component the
                             locked-out page shows first: five screens, the start page's unlockWithPasskey behind
                             "Try Log in now", and done, at which the page shows its stepper; it keeps nothing, and
                             it asks the masterpod only what a Log in asks
     shell                   Moderation in the navigation when edition is moderator and a session is open
+                            (since 2026-11-29, section 14.3: and Business pods after it)
 
 ### 12.5 Running it on this machine
 
     masterpod       npm run db:setup (the new tables and alters), restart; WEB_ORIGIN unchanged locally
     keyholders      RECOVERY_POD_HOSTS default (localhost) already covers the masterpod
     the proxy       npm run server as today; EDITION=moderator npm run server to work as a moderator
+                    (since 2026-11-29, section 14.5: EDITION=business npm run server for the business address)
     pods            a person's pod with setup, both buckets and an anos account or two (its break-glass
                     seeds deposited); a moderator pod moderatorjoy vouched by the super seed, setup complete,
                     a spending account funded from another account and staked 1000 anos for moderator; a
@@ -25351,7 +25682,9 @@ clean. What this section left open and how it was decided:
 
 - `EDITION` is read by `server/config.js` through a `oneOf` helper:
   `wallet` or `moderator`, `wallet` by default, anything else refused at
-  boot (`EDITION must be one of wallet, moderator, got "x"`); `server/app.js`
+  boot (`EDITION must be one of wallet, moderator, got "x"`; since
+  2026-11-29, section 14.1, the list is wallet, moderator, attestor,
+  business); `server/app.js`
   answers it in `/api/config` as `edition`. `ConfigService` gets the
   `Edition` type, `edition` in `WalletConfig` and a `moderatorEdition`
   computed. A proxy started before this build answers no `edition`, which
@@ -25424,7 +25757,9 @@ clean. What this section left open and how it was decided:
   browser: `/moderation` without a session lands on the landing page;
   the shell renders. The edition flag was checked on a throwaway proxy on
   port 4399: `EDITION=moderator` answers `"edition":"moderator"`, the
-  default answers `wallet`, `EDITION=bogus` refuses to boot. The
+  default answers `wallet`, `EDITION=bogus` refuses to boot. (Since
+  2026-11-29, section 14.1, `EDITION=business` boots, as the fourth
+  edition.) The
   moderation pages themselves need a moderator session, the live
   keyholders and the validators' stake: the user's run-through (12.5).
 
@@ -25558,6 +25893,9 @@ is the app's part. Three builds in three fresh chats, planned in
 pointing at the same backends; the masterpod lists its origin in
 `WEB_ORIGIN`. On this machine the user restarts the proxy with
 `EDITION=attestor npm run server`.
+(Since 2026-11-29, section 14.1, `EDITION` has a fourth value: `wallet`,
+`moderator`, `attestor` or `business`. A fourth proxy serves it, and the
+masterpod lists its origin too.)
 
 What the edition changes: the navigation shows Attesting (13.3) when the
 edition is attestor and a session is open; the toolbar's brand reads
@@ -25604,7 +25942,9 @@ The Trades tab: the `assistedAnosTransfer` rows of `/list-assisted-transfers`
 from the session's validator (8.3, 2026-11-10; since 2026-11-08 the list carries the
 break-glass moves too, told apart by `type`; those belong to the Recoveries
 tab's case pages), each row the sender as a person (`/list-anos-account-profiles` once for
-the whole list: selfie, username, names; an unknown account shows its id
+the whole list: selfie, username, names (since 2026-11-29, section 14.6:
+for a business pod its picture and the business's name, and the row does
+not say that it is one); an unknown account shows its id
 and "not on this masterpod"), the amount in anos, when the trade was made,
 and the case state from `/list-attestor-cases` matched by transaction id:
 "No case yet" with an Open a case button, or the status in words (Open, In
@@ -25643,7 +25983,12 @@ then, so the number clears when the page is opened.
 **Trade case** (`/attesting/trade/:caseId`), from `/get-trade-case`,
 refreshed by a button and every 15 s. Top to bottom:
 
-- The person: public selfie, username, names, the status in words. Under
+- The person: public selfie, username, names, the status in words.
+  (Since 2026-11-29, section 14.3, for a business pod this block is
+  headed "The business pod", one sentence under the heading says whose
+  selfie and ID the buckets hold, and three rows stand under the name,
+  from the answer's `business`: the kind with the registration number,
+  the country, and the person behind it.) Under
   these facts, since 2026-11-12 (section 11), the chat with the person
   (8.7, `<app-case-chat-start>`): Start chat while the case is open or in
   review, which makes a private room about the case (`/create-chat-room`
@@ -25757,6 +26102,9 @@ every 15 s, the trade case's frame. Top to bottom:
 
 - The person: public selfie, username, names, the status in words; the
   Start chat button under these facts, as on the trade case (2026-11-12).
+  (Since 2026-11-29, section 14.3, a business pod's block reads as on
+  the trade case: the heading "The business pod", the sentence under it
+  and the three rows.)
 - The recovery: the recovery case's status in words and the moderators'
   approvals, each "username · time".
 - The moves: per move the old account with its type, the new account with
@@ -26138,7 +26486,9 @@ and how it was decided:
   served bundle carries the new routes. The edition flag on a throwaway
   proxy on port 4399: `EDITION=attestor` answers `"edition":"attestor"`,
   the default answers `wallet`, `EDITION=bogus` refuses to boot with
-  `EDITION must be one of wallet, moderator, attestor, got "bogus"`. The
+  `EDITION must be one of wallet, moderator, attestor, got "bogus"`.
+  (Since 2026-11-29, section 14.1: `EDITION must be one of wallet,
+  moderator, attestor, business, got "bogus"`.) The
   attestor pages themselves need an attestor session, the live keyholders
   and the validators' stake; the Cases pages a person's session with a
   case: the user's run-through (13.5).
@@ -26254,3 +26604,606 @@ was decided:
   the second sign-off to decide the case and post two attestations per
   move, and the lost accounts' cards to read "being written" and then
   "Moved to …".
+
+## 14. The business edition
+
+Design settled 2026-11-29 (`forclaude/business-pod-application-plan-1.md`,
+final that day on the user's word; its decisions and readings are cited
+below by their numbers). A business pod is an anoPod for a business. It
+is made at a fourth address of the wallet, business.wallet.anocloud.com,
+with a passkey of its own. No seed vouches for it: it asks the
+moderators, the request names the person's own personal anoPod, and two
+moderators approve it. The masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 39 (the table, the five
+routes, the two passkey names, the three case reads). Part 4.25 above
+tells what the wallet sends and reads, and
+`docs/public-ledger-id.md` section 9 a business pod's two ids. This
+section is the app's part. The validators, the keyholders, the doormen
+and the signing servers are not changed: a business pod is to them an
+anoPod like any other. One build, 14.7.
+
+The user's rule for every sentence a person reads (decision 67): "I
+don't think business pods are part of the vouching system. They're
+outisde of that. The vouching system is for anoPods, not the business
+pods." So a business pod's pages say that it is approved, and never that
+it is vouched: the one sentence of them that holds the word, on its page
+of the approval, says that no seed vouches for it. The names inside the
+code keep the word: the routes `/request-business-vouch`
+and `/list-business-vouch-requests`, the kinds `businessVouchApproved`
+and `businessVouchDeclined`, the file `business-vouching.page.ts`, and
+the wallet's address `/vouching`, which a person can read in the address
+bar. The one thing a business pod shares with the seeds' vouching is the
+flag `vouched` of its status, which the second approval sets and every
+gate reads.
+
+### 14.1 A fourth edition
+
+`EDITION` (12.1, 13.1) gains `business`: `wallet`, `moderator`,
+`attestor` or `business`, `wallet` by default, anything else refused at
+boot (`EDITION must be one of wallet, moderator, attestor, business, got
+"x"`). `ConfigService` gets `businessEdition` beside the two others, and
+`unreadable` (14.4).
+
+The four addresses and the two passkey names:
+
+    address                        edition    port on a wallet server  the passkey name its page uses
+    wallet.anocloud.com            wallet     4300                     wallet.anocloud.com
+    attestor.wallet.anocloud.com   attestor   4301                     wallet.anocloud.com
+    moderator.wallet.anocloud.com  moderator  4302                     wallet.anocloud.com
+    business.wallet.anocloud.com   business   4303                     business.wallet.anocloud.com
+
+A passkey is tied for good to the name it was made under, and a phone
+offers it only to a page that asks under that name. The page takes the
+name from its own proxy (`rpId` of `GET /api/config`, section 2). The
+three older units leave `RP_ID` to the shared file `network/wallet.env`.
+The business unit, `deploy/wallet-business.service`, sets it itself,
+`Environment=RP_ID=business.wallet.anocloud.com`, beside its `EDITION`
+and its `PORT`: Node lets a variable of the process win over the same
+line of a file given with `--env-file`. So a personal anoPod can be
+logged in at the first three addresses and not at the fourth, and a
+business pod at the fourth alone. A person with both has two passkeys,
+and each address shows the one that belongs to it. The two are two
+anoPods, each with a session of its own: a person can be logged in at
+wallet.anocloud.com and at business.wallet.anocloud.com at the same
+moment. The masterpod has both names, `RP_ID` and `BUSINESS_RP_ID`, and
+checks each passkey under the name of its pod's kind (4.25).
+
+Under `deploy/`: the fourth unit; in `deploy/nginx/wallet.conf` a fourth
+`server` block, the moderator's with the name and the port, and the name
+in the block of port 80; `scripts/install-system-files.sh` installs,
+enables and restarts four units. The certificate on the wallet servers
+is for every name under wallet.anocloud.com, so the new name needs none.
+The masterpod lists the fourth origin in `WEB_ORIGIN`.
+
+What the edition changes. The toolbar's brand reads "Business". The
+first page has words of its own. `/create` shows the business pod's
+Create page. The locked-out page asks two things more. Nothing else: by
+decision 13 a business pod has everything a personal anoPod has ("a
+business pod should have everything a personal pod has"), so after its
+sign-up the menu and every page are the wallet's. The moderator edition
+gains the page "Business pods" (14.3). The one manifest serves this
+edition too: on a phone's Home Screen the business address has the
+wallet's own name and picture, "anoPod" (reading 52).
+
+### 14.2 Routes and matchers
+
+    /create           the business pod's Create page (business edition)
+    /vouching         the business pod's page of the approval (a session whose anoPod is a business pod)
+    /business-pods    the business pods that ask to be approved (moderator edition)
+
+The first two paths are the personal pages' own. In `app.routes.ts` each
+has a second route in front of the personal one, with a matcher of
+`business.match.ts` in `canMatch`. The router takes the route when its
+matcher says yes and goes on to the personal route when it says no, so
+the two personal pages are the ones they were.
+
+- `businessEditionMatch`, on `/create`: yes when the proxy's edition is
+  `business`. It waits for the configuration, so the page is the right
+  one from its first draw. When the configuration cannot be read, nobody
+  knows which Create page this address has, and a passkey made on the
+  wrong one opens nothing: the answer is then the first page, `/`, which
+  shows the reason, and the next tap reads the configuration again. That
+  holds at all four addresses (reading 62).
+- `businessPodMatch`, on `/vouching`, in front of `sessionGuard`: yes
+  when the anoPod of the session is a business pod. It is
+  `isBusinessSession(session, config)`: the status's `business` when a
+  status is there, and the edition in the moment before, because a
+  log-in opens the session a moment before it reads the status. At the
+  business address every session is a business pod's, since no personal
+  passkey logs in there. It asks nothing of the masterpod, so a tap on
+  the menu's entry never waits.
+
+`/business-pods` stands behind `moderationGuard`, as the two Moderation
+pages do (12.2): a session and the moderator edition. A pod that is no
+moderator sees the masterpod's `403 not a moderator` as "This anoPod is
+not a moderator". `/recover/open` is one route in every edition. The
+browser tab's titles are "Create your business pod", "Get approved" and
+"Business pods".
+
+### 14.3 The screens
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8), in the
+sections `landingBusiness`, `businessCreate`, `businessVouching`,
+`businessPods` and `businessCase`, and as single keys in `shell`, `nav`,
+`camera`, `identity`, `accountLedgerId`, `recovery`, `recoverOpen` and
+`notifications.labels`. Two words stay as they are in every language:
+"pending anoCheck" and "anoChecked".
+
+**The first page** in the business edition: the card of 8.2 with words
+of its own. "Your business pod", "An anoPod for your business. Log in
+with its passkey, or create one.", the buttons "Log in" and "Create
+business pod", and "Lost your passkey?" with the link Recover account.
+After a Log in that failed, the authenticator's own message and "No
+passkey for this site on this device? A business pod has a passkey of
+its own. The passkey of your personal anoPod does not work here. Create
+a business pod instead." In every edition: when the configuration could
+not be read, the reason stands in red where a failed log-in's stands
+(`ConfigService.unreadable`). For the moment before the configuration
+has arrived the page shows the wallet's own words.
+
+**Create** (`/create`, `business-create.page.ts`). A card "Create your
+business pod" with one paragraph on what a business pod is and that the
+person needs a personal anoPod that has finished its setup, then a
+linear stepper of four steps.
+
+1. "Your business". "What kind of business is it?" with two choices,
+   "I run it as myself, for example as a freelancer, a coach, a blogger
+   or with a shop of my own" (`solo`) and "It is registered with a
+   government, for example a company or a partnership" (`registered`).
+   Neither is picked beforehand, because the kind cannot be changed
+   later (reading 57). "Name of the business", at most 100 characters;
+   with a bar in it, the full-width bar included, its hint turns red and
+   reads as the birth record form's line on the bar. "Country", the list
+   the birth record's form has. For a registered business "Registration
+   number", at most 100 characters. "The kind, the name, the country and
+   the registration number cannot be changed later." Next waits for a
+   kind, a name, a country and, for a registered business, a number.
+2. Username: the personal Create page's step, checked as typed.
+3. "Picture". The camera component with the quality `publicSelfie` and
+   `pick` (8.4): a photo taken now, or a picture picked from the phone
+   under "Or pick a picture from your phone", cut as a selfie is, the
+   middle as a square of at most 320 pixels (reading 50). It is not
+   scanned: two moderators look at it (decision 12).
+4. Create: one button, "Create business pod". `/challenge` (create), the
+   passkey registration with the PRF extension under the page's own
+   `rpId`, with the business's name as the display name, the two
+   ephemeral keys, `/create-anopod` with `business` (4.25). On 201 the
+   session is open. The status is set in the same step from what was
+   just sent, so the menu and `/vouching` know from the first moment
+   that this is a business pod, and the masterpod's own status is read
+   after it. "Your business pod is created. Next, ask the moderators to
+   approve it." Continue to `/vouching`.
+
+**The page of the approval** (`/vouching` for a business pod,
+`business-vouching.page.ts`). Title "Get your business pod approved",
+and until the approval the subtitle "Two moderators check that a real
+person stands behind this business." What it shows follows the pod's
+status, which the shell reads every 5 seconds, so the page changes by
+itself.
+
+- No request open. "How it works", in three paragraphs: "A business pod
+  is not vouched for by seeds. Two moderators approve it."; that the
+  person first says which personal anoPod is theirs, that a moderator
+  then writes to that anoPod in a chat and may ask questions, set up a
+  video call and ask to see the ID or the business's paperwork on the
+  call; and that the page changes by itself after two approvals. "Find
+  your own personal anoPod": a username box and Search
+  (`/search-usernames`), the anoPod found with its picture, its name and
+  its username, and the button "This is me. Send the request."
+  (`/request-business-vouch`). The refusal for an anoPod that cannot be
+  named reads "Pick a personal anoPod that has finished its setup. A
+  business pod, or an anoPod that is still being set up, cannot be
+  named."; any other shows as it came. After a decline a line in front
+  says "The moderators declined your request on <day>. You can ask
+  again."
+- A request open. "Your request is with the moderators", "You asked on
+  <when> and named <username>.", "<n> of 2 moderators have approved.",
+  and "What to expect" in three points (reading 32): "A moderator will
+  send a chat request to your personal anoPod, <username>. Log in to
+  your personal wallet, open Chat and accept it."; "A moderator's
+  username starts with the word moderator."; "A moderator never asks you
+  to send anos." Two grey lines: the page checks every few seconds and
+  Log in brings the pod back here; and "Named the wrong anoPod? It
+  cannot be changed here, and you cannot take the request back. Once the
+  moderators decline it, you can ask again."
+- Approved. "Your business pod is approved", then "Two moderators
+  approved it. You can continue to the next step." until the setup is
+  done and "Two moderators approved it." after (reading 78). Then "For
+  now it is "pending anoCheck". If nobody shows us that it is a fake, it
+  becomes "anoChecked" on <day>.", or "It is anoChecked." once
+  `anoCheck` is `checked`. A big Continue, to where the next-step rule
+  says: the birth record until the setup is done, then a recovery step
+  that is still open, and the wallet after those.
+
+While the pod is not approved, the menu's entry for this page reads
+"Approval" (`nav.approval`), where a person's reads "Vouching".
+
+**Identity** for a business pod. The nine answers are those of the
+person behind the business. The pod's two ids are made by
+`businessIdsOf`, from the business's name and the personal anoPod's id
+of the status, and the nine answers. Nobody types the two. The Why pane
+has a paragraph in front: "This is the birth record of the person who
+runs <name>: you. Give the same answers as for your personal anoPod.
+…". The review has two rows more, "Business" and "Your personal
+anoPod". The ids are made only once the pod is approved, because only
+then is the personal anoPod the approved one (reading 45): until then
+the paragraph reads "The public ledger id of a business pod is made once
+two moderators have approved it. Come back here after the approval." and
+Continue is off.
+
+**Public ledger id** under Account, for a business pod: the check makes
+the id the same way. Under the page's first paragraph: "A business pod
+is found by two things more: the name of the business, <name>, and the
+username of your personal anoPod, <username>. If you are ever locked
+out, you type those two as well."
+
+**Account recovery** for a business pod: one step more, after the ID,
+"Business paperwork". A registered business reads "Now photos of your
+business's paperwork: its registration paper or its license, the page
+that shows the name of the business and its number. Usually that is one
+page. …", and on a first visit it needs at least one photo (decision
+68). A person who runs the business as themselves reads "If your
+business has a license or a permit, add a photo of it. If it has none,
+press Next.", and the step is optional (reading 42). The photos go to
+bucket two with the ID's, in the one request of Finish, and count
+towards the five photos of a visit (reading 43). While a registered
+business has given no paperwork photo on its first visit, the ID step
+takes four photos and then reads "Four photos for now. The fifth of this
+visit is kept for your business's paperwork, the next step." (reading
+59). While Finish is off, the line under it reads for a registered
+business "At least one photo of your ID, one photo of the business's
+paperwork, your email, your phone and a friend or family member." The
+selfie and the ID are the person's
+own (decision 63). The paperwork is read where the rest of bucket two is
+read: by a moderator and by an attestor on a recovery case, and by an
+attestor on a transfer out of an assisted account once the pod has
+shared its lookup id (decision 65). Not at the approval.
+
+**Locked out** (`/recover/open`) in the business edition. Step 1 has two
+boxes above the birth record, under "A business pod is found by three
+things: the name of the business, the username of your personal anoPod,
+and your birth record.": "Name of the business" ("As you typed it when
+you made the business pod. Capital letters and extra spaces make no
+difference.") and "Username of your personal anoPod" ("The anoPod that
+you named when you asked the moderators."). The line above the form
+reads "We turn the name of the business and this birth record into the
+same lookup id you made at setup, on this device, and neither is sent.
+The username is sent, to find your personal anoPod." Next reads the
+configuration first, because the address decides how the ids are made.
+Then it asks the masterpod for the personal anoPod's id
+(`/get-anopod-id`, with no login), makes the lookup id with
+`businessIdsOf` and asks the keyholders who owns it, as before. "No
+anoPod has this username. Check the username of your personal anoPod."
+for a `404` or a `400`; "No business pod was set up with these three.
+Check the name of the business, the username and each field of the birth
+record, and try again." for a miss, and for a name with a bar, which is
+told before the masterpod is asked. From there the page is the one it is
+for a person, and the recovery passkey is made under the business
+address's own name.
+
+**Notifications**. Three kinds more, in the last group (14.4): "A
+moderator approved your business pod. One more approval is needed.",
+"The moderators declined the request of your business pod. You can ask
+again." and "Two moderators approved your business pod." In a business
+pod's wallet that group's filter reads "Approval". Each row leads to the
+pod's page of the approval, for good.
+
+**Business pods** (`/business-pods`, moderator edition,
+`business-pods.page.ts`). Title "Business pods", subtitle "Business pods
+that ask to be approved. Each one names the personal anoPod of the
+person behind it. Write to that person in a chat, check that the
+business is real and that this person really made the business pod, then
+approve or decline. It takes two moderators to approve, and one to
+decline." The open requests from `/list-business-vouch-requests`, the
+oldest first, one card each; "No open requests." without one; "Fetching…"
+until the first answer; Refresh under the list. The list is read when
+the page opens, by Refresh, and quietly every 15 seconds while the page
+is open. A moderator sees no paper here (decision 7).
+
+A card: the business's picture, its name and its username; "Registered
+business, number <number>" or "A person who runs the business as
+themselves", and the country's name with its two letters; "asked
+<when>". Under "The person behind it": that anoPod's picture, name and
+username, and the button "Chat with this person". Then one line on the
+approvals: "No approval yet. Two are needed.", "<username> approved on
+<when>. One more approval is needed." or "You approved this. Another
+moderator has to give the second approval." Where it holds: "This
+request names your own anoPod, so other moderators have to approve it."
+and "A request of this business pod was declined before, by <username>
+on <when>." The two pictures are read with `/get-anopod-profile`, once
+for each anoPod (reading 46).
+
+Three buttons.
+
+- "Chat with this person" opens the wallet's ordinary private chat with
+  that anoPod: the room the two already have, or a new one
+  (`ChatService.openPrivateChat`, reading 47). There is no tooling of
+  its own (decision 5).
+- Approve is one tap, `/approve-business-pod`. The first approval stays
+  on the card. The second, by another moderator, approves the pod, and
+  the card goes. It is off on a request that names the moderator's own
+  anoPod, where the chat button is off as well, and on one the moderator
+  has approved.
+- Decline asks once, in the confirmation box: "Decline this request?",
+  "<name> is told that the moderators declined. It can ask again.", and
+  a red Decline. Then `/decline-business-pod`, and the card goes. One
+  moderator is enough.
+
+Both name the request as the card shows it, the pod and the moment of
+its request (reading 56). A pod that was declined can ask again and name
+another anoPod, so a tap on a card of the request before is refused
+(`409 request changed`): the list is read again, and the card reads
+"This business pod was declined and has asked again since this page read
+the list. Press Refresh, and look at its new request before you approve
+or decline." A `404` takes the card away: another moderator gave the
+second approval, or declined. Any other refusal stays on the card as it
+came.
+
+The menu's entry "Business pods" stands after Moderation, with a number:
+the requests that this device has not seen yet (reading 53). A good read
+of the page marks them all seen, so the number clears when the page is
+opened. Every wallet that is logged in at the moderator address with an
+anoPod whose setup is complete reads the list every 15 seconds for that
+number, on every page but this one. Moderators get no notification.
+
+**A business pod on a case page**: on the moderators' recovery case
+(12.3, Case), the attestors' recovery case and the attestors' trade case
+(13.3), each only when the answer's `business` is there (4.25). The
+block's heading reads "The business pod" where it reads "The person".
+Under it one sentence in grey: "This anoPod is a business pod. The
+selfie and the ID in its buckets are those of the person behind it. The
+business's paperwork is in bucket two, with the ID." for a registered
+business, and "This anoPod is a business pod of a person who runs the
+business as themselves. The selfie and the ID in its buckets are that
+person's. A license or a permit is in bucket two only if they added
+one." for the other kind. And under the row of the name three rows
+(`<app-business-case-facts>`): "Business pod", with "Registered
+business, number <number>" or "A person who runs the business as
+themselves"; "Country", with the country's name and its two letters; and
+"The person behind it", with that anoPod's public picture, name and
+username, or "Not approved yet: two moderators have not approved a
+person for this business pod." The picture is not in the case's answer,
+which the page reads again every 15 seconds: it comes from the profile
+that the wallet reads once for a pod in a tab. For a made-up registered
+business the block reads, on the moderators' case page:
+
+    The business pod
+    This anoPod is a business pod. The selfie and the ID in its buckets are those of
+    the person behind it. The business's paperwork is in bucket two, with the ID.
+
+    Username               somnoodles
+    Name                   Som's Noodles Co., Ltd.
+    Business pod           Registered business, number 0105561234567
+    Country                Thailand (TH)
+    The person behind it   [that person's picture] Som Fifth som
+    Email, Phone, Lookup id, Status, as before
+
+On the two attestors' pages the row of the status alone follows the
+three rows. A case of a personal anoPod reads on all three pages as it
+did. A page
+shows these four facts of a business pod and no more: not who approved
+it, not when, and not whether it is "pending anoCheck" or "anoChecked".
+
+### 14.4 Services and state, new or changed
+
+    business.match.ts       the two matchers and isBusinessSession (14.2): true when the anoPod of the session is a
+                            business pod, by its status when one is there and by the edition in the moment before;
+                            the menu and the Notifications page ask it for the word "Approval"
+    config.service          Edition gains `business`; businessEdition; unreadable, why the last read of the
+                            configuration failed: null until a read has failed, and null again after a good one,
+                            so while the read after a failed one runs it still holds that reason; a read that
+                            failed is made again by the next load()
+    session.service         BusinessStatus, the `business` of /check-anopod-status (4.25), optional in the status,
+                            since an older masterpod sends none; the signal business, null for a personal anoPod and
+                            while there is no status
+    masterpod-api.service   getAnopodId (no login), requestBusinessVouch, listBusinessVouchRequests (with the quiet
+                            flag), approveBusinessPod and declineBusinessPod; BusinessVouchRequestItem; and
+                            BusinessCaseFacts, the optional `business` in the answers of the three case reads
+    public-ledger-id.ts     holdsBar, BUSINESS_LABEL, BusinessParts, businessPartsValid, assembleBusiness and
+                            businessIdsOf (docs/public-ledger-id.md section 9); identityIdsOf is as it was
+    chat.service            openPrivateChat(anopodId), New chat's "Message someone" as a function: the room list is
+                            read first; the private room of just the two that is about no listing and no case is
+                            the answer when there is one; else the person's chat public keys, a new room key,
+                            /create-chat-room private, the invite, and the room's id. It refuses one's own anoPod,
+                            and makes no room when nobody knows whether the two have one (no list in memory and a
+                            read that failed). The New chat page keeps its own copy
+    work-badge.service      a third list beside Attesting and Moderation: businessIds, businessCount, seeBusiness,
+                            and WorkSeen.business on this device. One thing is one request of one pod,
+                            businessRequestId: the pod's id, a colon and the moment of the request, so a pod that
+                            asks again after a decline counts anew. In the moderator edition, for a session whose
+                            setup is complete, the list is read every 15 seconds (CASES_POLL_MS), quietly, on
+                            every page but /business-pods
+    navigation.service      the entry of /vouching reads nav.approval for a business pod's session; Business pods
+                            after Moderation in the moderator edition, with the icon business_center and
+                            businessCount
+    notifications page      the group Vouching holds seven kinds, the last three a business pod's; its filter reads
+                            nav.approval when isBusinessSession says yes; the three kinds lead to /vouching
+    camera component        the input `pick` (8.4): no capture on the file input, and the line camera.orPickPicture
+    business-case-facts     components/business-case-facts.component.ts, the three rows of a business pod on a case
+                            page; its host and its rows are `display: contents`, so they fall into the two columns
+                            of the page's own list of facts
+    the pages of 14.3       business-create, business-vouching and business-pods, new; landing, identity,
+                            account-ledger-id, account-recovery, recover-open, moderation-case,
+                            attesting-recovery-case and attesting-trade-case, changed
+    shell                   the brand "Business" in the business edition
+
+The three kinds of notification, which the masterpod writes (4.25) and
+the wallet draws in the group Vouching:
+
+    businessVouchApproved   the first approval of the open request      "A moderator approved your business pod. One more approval is needed."
+    businessVouchDeclined   a decline                                   "The moderators declined the request of your business pod. You can ask again."
+    businessPodApproved     the second approval                         "Two moderators approved your business pod."
+
+With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
+All three are links, to `/vouching`. A business pod gets no row of the
+kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
+
+### 14.5 Running it on this machine
+
+    masterpod       npm run db:setup (the table business_pods and the widened check on last_name), restart;
+                    WEB_ORIGIN and RP_ID unchanged locally; without a line BUSINESS_RP_ID that name is RP_ID's,
+                    localhost
+    the proxy       EDITION=business npm run server to work at the business address; EDITION=moderator npm run
+                    server for the page Business pods
+    pods            a person's pod with setup complete, to be named; two moderator pods (an approval asks for
+                    the appointment alone, and no stake: reading 49); the business pod itself is made at the
+                    business edition's Create
+
+With the one name localhost a browser offers both kinds of passkey at
+every address, and the masterpod's check by the kind of pod is never
+met. Two names on one machine are a name that ends in `.localhost`: the
+business edition's proxy with `RP_ID=business.localhost`, its page
+opened at `http://business.localhost:<port>`, and the masterpod with
+`BUSINESS_RP_ID=business.localhost` and that origin in `WEB_ORIGIN`.
+The build's walk ran so (14.7), in Google Chrome, which reads every name
+that ends in `.localhost` as this machine. Safari and Firefox were not
+tried.
+
+### 14.6 Out of scope, not built
+
+- The fee of a business pod, the record of prices and the validator's
+  question at a payment: the next plan of the addition. Sites, posts and
+  the Inbox, the Report business button and the complaints, which join
+  the page "Business pods": the plan after it. A payments tab of a
+  business pod, and paying for Joy: later plans.
+- Drawing "pending anoCheck" and "anoChecked" anywhere but on the pod's
+  own page of the approval. The sites draw them.
+- A button that takes a request back, or changes the anoPod it names.
+  Only a decline ends an open request, and the waiting page says so.
+- A history of a pod's earlier requests: the masterpod keeps the last
+  decline alone.
+- Anything that takes an approval away again, or stops the three months:
+  there is no route for it. The page says "If nobody shows us that it is
+  a fake", and when somebody does, it is a line of SQL by hand.
+- A mark in a chat that its writer is a moderator. Anybody can take a
+  username that starts with "moderator" today; the three sentences of
+  the waiting page are what a person has until that start is reserved
+  (after production, decision 16).
+- The two lists of cases, the moderators' and the attestors', do not say
+  that a row is a business pod's: a row prints the business's name where
+  a person's two names stand, and the case's own page says the rest. The
+  attestors' page of an escrow dispute, which opens no bucket, does not
+  say it either.
+- A clean-up of business pods that were declined or abandoned, a second
+  person who can recover a business pod, and icons of their own for the
+  wallet's four addresses on a phone's Home Screen: after production
+  (decisions 16 and 70).
+- Joy: no file of hers is touched (decision 69). She learns of business
+  pods at the end of the series, from
+  `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until then she
+  answers a question about one from files that do not know one.
+- A change to the kind, the name, the country or the number of a
+  business pod, or to the personal anoPod once the pod is approved.
+- A business pod as a moderator or an attestor: those addresses ask for
+  a personal passkey.
+
+### 14.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-29)
+
+Step 2 of `forclaude/business-pod-application-plan-1.md`, built on main
+at 84bdc53 with the working tree clean, against the masterpod of the
+plan's step 1 (masterpodsoftware 2b4954d).
+
+- The code is the plan's, letter for letter: the 134 places of its
+  appendix B in 27 files and its 6 new files
+  (`deploy/wallet-business.service`, `src/app/business.match.ts`,
+  `components/business-case-facts.component.ts` and the pages
+  `business-create`, `business-vouching` and `business-pods`), put in by
+  the plan's own tool from the plan file, every Old exactly once. The 33
+  files are byte for byte the files the planning chats tried: their
+  patch fits 84bdc53, and what it makes differs from this build in
+  `th.ts` alone, where the patch holds English marks.
+- `th.ts`: the 96 sentences and 5 new sections of `en.ts`, the same keys
+  in the same places, written by the build chat from the glossary and
+  the style of `forclaude/wallet-languages-plan-1.md` 1.6. Readings
+  where the glossary has no word. "business pod" stays in Latin letters,
+  as anoPod and seed do. "approve" is อนุมัติ, the glossary's word, and
+  never รับรอง, the word of the seeds' vouching (decision 67). The word
+  "moderator" in "starts with the word moderator" stays in Latin
+  letters: it is a part of a username. "paperwork" is เอกสารของธุรกิจ and
+  "registration paper" เอกสารจดทะเบียน. The two words "pending anoCheck"
+  and "anoChecked" are as they are. No Thai reader has read it.
+- The papers. This section and 4.25. `docs/public-ledger-id.md`: a
+  section 9 and two sentences in section 7. README: fifteen texts at the
+  thirteen places of the plan's list, changed in place. And in this file
+  78 clauses that begin "Since 2026-11-29" (fourteen of them with a
+  small s, inside a sentence), one at each place that part
+  2.3 and the front part of the plan's list
+  (`business-pod-application-plan-1-tools/documentation-places.md`) name
+  here; places that stand in one paragraph share a clause. The dated
+  notes and sentences of earlier builds got one too, 31 of the 78: each
+  keeps its words, which were true on its day. The two notes on the size
+  of Joy's wallet file got none: Joy's files are no step's work
+  (decision 69).
+- Checked, each from a scratch copy of the working folder:
+  - The ids, by the planning chat's `ledger-id-trial.mjs`: 18 checks,
+    "everything as expected", and its print is the kept print line for
+    line. It holds the wallet's file against Node's own scrypt and
+    SHA-256.
+  - The production build, with `node_modules` as a clone: no error and
+    no warning; `main-P24GT5CB.js`, 2.49 MB (416.88 kB as it travels),
+    and `styles-HGVKDO6M.css`, 8.56 kB.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> wallet`): the
+    masterpod of 2b4954d as a clean copy, this wallet as it lay, built
+    there to the same `main-P24GT5CB.js`, in four editions, the business
+    edition at `http://business.localhost:46303` with the passkey name
+    `business.localhost`. Six made-up people, then the planning chat's
+    eight step files one after the other, each with code 0, in 5 minutes
+    and 31 seconds. It ran twice, each time in a fresh copy with people
+    of its own: once before the second reader's findings in the Thai
+    were mended, and again on the wallet as it is committed. What the
+    steps walk: a registered business made by a person whose Chrome
+    holds the personal passkey, which is not offered at the business
+    address; the two moderators, with the number on the menu, the chat
+    button, the first and the second approval; the pod's road to its
+    wallet, with the paperwork step and four ID photos before it; a lost
+    passkey, from the two boxes to "You're back in.", with the
+    moderators' case page of a business pod; a decline and a second
+    request of a business that a person runs as themselves; the
+    attestors' signatures under the recovered pod's moves, with their
+    recovery case page; a transfer out of an assisted account of the
+    business pod, with the attestors' page of it and both buckets
+    pulled, and a person's own recovery case, which reads as it did; and
+    the second kind of business pod on an attestor's case page. Each
+    print of the second run is the planning chat's kept print line for
+    line, but for ids, times and the validator a page picked.
+  - `sh -n` and `dash -n` on `scripts/install-system-files.sh`: clean.
+  - Beyond the plan's list: the planning chat's `unit-trial.mjs`, which
+    starts `server/index.js` as a unit does. With `EDITION=business` and
+    `RP_ID=business.wallet.anocloud.com` in the process's environment
+    and a made-up settings file whose line says
+    `RP_ID=wallet.anocloud.com`, `/api/config` answered
+    `"edition":"business","rpId":"business.wallet.anocloud.com"`; as the
+    moderator edition with no `RP_ID` of its own,
+    `"rpId":"wallet.anocloud.com"`.
+- Two second readers, each with none of the build chat's conclusions.
+  One held the 96 Thai sentences against their English and the
+  glossary: 85 stood, and 11 were mended, three of which could be read
+  as saying something else than the English; four more got a smaller
+  change of wording. One held these papers against the code, the
+  masterpod's section 39 and the plan, about 580 statements: 13 were
+  mended, three that were wrong, two clauses that broke the sentence
+  after them, three wrong section numbers and five that said a little
+  more than the code. It ran the ids' trial, the build and the
+  comparison with the tried copy again, with the same prints.
+- Not tried: a phone, where the two passkey names meet a real passkey
+  list for the first time; the new pages in Thai in a browser; the two
+  names of the network as real addresses; nginx with the fourth block
+  (`nginx -t` runs on a wallet server, in the install script); Safari
+  and Firefox with a name that ends in `.localhost`; this wallet against
+  a masterpod of before; `ng serve`.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the fee and the sites go out as one update (decision 15). In
+  that update the masterpod's part is done on all three servers first.
+  Then the wallet, the user's two lines on wallet1 and then on wallet2,
+  with no `npm ci` (no package changed). The install script's last line
+  then reads "The four units were restarted", and one line more on each
+  server shows the fourth: `systemctl is-active wallet-business; curl -s
+  http://127.0.0.1:4303/api/config; echo`, which prints `active` and a
+  line with `"edition":"business","rpId":"business.wallet.anocloud.com"`.
+  Before it, at deSEC: an A and an AAAA record for `business.wallet`,
+  with the balancer's two addresses.

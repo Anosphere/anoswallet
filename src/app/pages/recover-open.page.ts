@@ -9,12 +9,13 @@ import { MatStepper, MatStepperModule } from '@angular/material/stepper';
 import { Router, RouterLink } from '@angular/router';
 import { FindPasskeyComponent } from '../components/find-passkey.component';
 import { IdentityFormComponent, IdentityFormState } from '../components/identity-form.component';
+import { ConfigService } from '../services/config.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
 import { PasskeyService, Registration } from '../services/passkey.service';
-import { identityIdsOf } from '../services/public-ledger-id';
+import { businessIdsOf, holdsBar, identityIdsOf } from '../services/public-ledger-id';
 import { RecoveryService } from '../services/recovery.service';
 import { SharesService } from '../services/shares.service';
 
@@ -69,6 +70,17 @@ function isContactPhone(value: string): boolean {
  * walk-through "Find your passkey first" (find-passkey.component.ts),
  * and the stepper shows once the person has gone through it in this
  * visit; nothing keeps that.
+ *
+ * In the business edition (wallet spec 14.3) step 1 asks two things more,
+ * above the birth record: the name of the business, and the username of
+ * the person's personal anoPod. Next asks the masterpod for that anoPod's
+ * id (/get-anopod-id, which needs no login), and makes the lookup id as a
+ * business pod's is made (docs/public-ledger-id.md, section 9). So at this
+ * address one typed thing is sent, the username, and the line above the
+ * birth record says so. From there the page is the one it is for a
+ * personal anoPod: the recovery passkey is made under the business
+ * address's own name. Which address this is decides how the ids are made,
+ * so Next reads the configuration before it looks anything up.
  */
 @Component({
   selector: 'app-recover-open-page',
@@ -86,7 +98,22 @@ function isContactPhone(value: string): boolean {
         <mat-card-content>
           <mat-stepper linear orientation="vertical" #stepper>
             <mat-step [completed]="anopodId() !== null" [label]="t().recoverOpen.stepRecord">
-              <p>{{ t().recoverOpen.recordText }}</p>
+              @if (config.businessEdition()) {
+                <p>{{ t().recoverOpen.businessText }}</p>
+                <div class="fields">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ t().recoverOpen.businessName }}</mat-label>
+                    <input matInput [ngModel]="businessName()" (ngModelChange)="businessName.set($event)" autocomplete="organization" />
+                    <mat-hint>{{ t().recoverOpen.businessNameHint }}</mat-hint>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ t().recoverOpen.personUsername }}</mat-label>
+                    <input matInput [ngModel]="personUsername()" (ngModelChange)="personUsername.set($event)" autocapitalize="none" autocorrect="off" spellcheck="false" />
+                    <mat-hint>{{ t().recoverOpen.personUsernameHint }}</mat-hint>
+                  </mat-form-field>
+                </div>
+              }
+              <p>{{ config.businessEdition() ? t().recoverOpen.businessRecordText : t().recoverOpen.recordText }}</p>
               <app-identity-form [state]="form" />
               @if (computing()) {
                 <mat-progress-bar mode="indeterminate"></mat-progress-bar>
@@ -101,7 +128,7 @@ function isContactPhone(value: string): boolean {
               @if (anopodId() !== null && !form.complete()) {
                 <p class="muted">{{ t().recoverOpen.computed }}</p>
               }
-              <button mat-flat-button type="button" (click)="next(stepper)" [disabled]="computing() || (!form.complete() && anopodId() === null)">{{ t().common.next }}</button>
+              <button mat-flat-button type="button" (click)="next(stepper)" [disabled]="computing() || (!recordComplete() && anopodId() === null)">{{ t().common.next }}</button>
             </mat-step>
 
             <mat-step [completed]="whoDone()" [label]="t().recoverOpen.stepWho">
@@ -166,12 +193,18 @@ export class RecoverOpenPage {
   private readonly shares = inject(SharesService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  protected readonly config = inject(ConfigService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
   /** The person went through the walk-through (find-passkey.component.ts) in this visit, and the stepper shows. Nothing keeps it: a reload or a new visit starts the walk-through again. */
   protected readonly checked = signal(false);
   protected readonly form = new IdentityFormState();
+  /** The business edition's two boxes above the birth record (wallet spec 14.3): the name of the business, and the username of the person's personal anoPod. */
+  protected readonly businessName = signal('');
+  protected readonly personUsername = signal('');
+  /** Step 1 can be sent: the birth record is whole and, in the business edition, both boxes are filled in. */
+  protected readonly recordComplete = computed(() => this.form.complete() && (!this.config.businessEdition() || (this.businessName().trim() !== '' && this.personUsername().trim() !== '')));
   /** What step 1 ends with: the lookup id, the anoPod id the keyholders named for it, and that pod's username from the masterpod. */
   protected readonly lookupId = signal<string | null>(null);
   protected readonly anopodId = signal<string | null>(null);
@@ -194,7 +227,7 @@ export class RecoverOpenPage {
   protected readonly whoDone = computed(() => isContactEmail(this.email().trim()) && isContactPhone(this.phone().trim()));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.form.reset());
+    inject(DestroyRef).onDestroy(() => this.dropRecord());
     // The walk-through ends at the bottom of its last screen; the card that takes its place starts at its top.
     afterRenderEffect(() => {
       if (this.checked()) this.formTop()?.nativeElement.scrollIntoView({ block: 'nearest' });
@@ -215,17 +248,46 @@ export class RecoverOpenPage {
    */
   protected async next(stepper: MatStepper): Promise<void> {
     const answers = this.form.answers();
-    if (answers) {
+    if (answers && this.recordComplete()) {
       this.computing.set(true);
       this.lookupError.set(null);
       this.caseOpen.set(false);
       try {
         // Let the progress bar paint before scrypt blocks the thread.
         await new Promise((resolve) => setTimeout(resolve, 20));
-        const ids = identityIdsOf(answers);
+        // The address decides how the ids are made. Without the configuration the page would look for a personal anoPod at the business address, so it is read first; when it only arrives now, the two boxes of the business edition have just shown and are empty, and Next waits for them.
+        let business: boolean;
+        try {
+          business = (await this.config.load()).edition === 'business';
+        } catch (err) {
+          this.lookupError.set(err instanceof Error ? err.message : String(err));
+          return;
+        }
+        if (!this.recordComplete()) {
+          // The configuration has only just arrived, at this tap: the two boxes of the business edition show now, above the birth record, and are empty.
+          this.lookupError.set(this.t().recoverOpen.businessText);
+          return;
+        }
+        let ids;
+        if (business) {
+          // A name with a bar is no business pod's name: told before the masterpod is asked.
+          if (holdsBar(this.businessName())) {
+            this.lookupError.set(this.t().recoverOpen.notFoundBusiness);
+            return;
+          }
+          // A business pod's ids hold the id of the person's personal anoPod: the masterpod is asked for it by its username, with no login.
+          const person = await this.api.getAnopodId(this.personUsername().trim().toLowerCase());
+          if (!person.ok) {
+            this.lookupError.set(person.status === 404 || person.status === 400 ? this.t().recoverOpen.noSuchUsername : `/get-anopod-id: ${reasonOf(person)}`);
+            return;
+          }
+          ids = businessIdsOf({ name: this.businessName(), personAnopodId: person.body.anopodId }, answers);
+        } else {
+          ids = identityIdsOf(answers);
+        }
         const owner = await this.shares.findOwner(ids.lookupId);
         if (!owner.found) {
-          this.lookupError.set(owner.answered > 0 ? this.t().recoverOpen.notFound : this.t().recoverOpen.keyholdersUnreachable);
+          this.lookupError.set(owner.answered === 0 ? this.t().recoverOpen.keyholdersUnreachable : business ? this.t().recoverOpen.notFoundBusiness : this.t().recoverOpen.notFound);
           return;
         }
         // The account's username. This challenge is never used: CHALLENGE_SECONDS
@@ -238,7 +300,7 @@ export class RecoverOpenPage {
           if (challenge.status === 409) {
             this.lookupError.set(this.t().recoverOpen.alreadyOpen);
             this.caseOpen.set(true);
-            this.form.reset();
+            this.dropRecord();
             return;
           }
           this.lookupError.set(`/challenge: ${reasonOf(challenge)}`);
@@ -247,7 +309,7 @@ export class RecoverOpenPage {
         this.lookupId.set(ids.lookupId);
         this.anopodId.set(owner.anopodId);
         this.foundUsername.set(challenge.body.username ?? '');
-        this.form.reset();
+        this.dropRecord();
       } finally {
         this.computing.set(false);
       }
@@ -256,6 +318,13 @@ export class RecoverOpenPage {
       await new Promise<void>((resolve) => afterNextRender(() => resolve(), { injector: this.injector }));
     }
     if (this.anopodId() !== null) stepper.next();
+  }
+
+  /** Drops what step 1 holds: the birth record and, in the business edition, the two boxes above it. */
+  private dropRecord(): void {
+    this.form.reset();
+    this.businessName.set('');
+    this.personUsername.set('');
   }
 
   /**

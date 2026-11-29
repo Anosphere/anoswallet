@@ -1,4 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { isBusinessSession } from '../business.match';
 import { ConfigService } from './config.service';
 import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
@@ -15,10 +16,13 @@ export interface NavItem {
 /**
  * The navigation (wallet spec 8.1): the one list the side panel and the
  * Home tiles both draw, so they cannot drift apart. Which entries it holds
- * follows the status: vouching until vouched; identity and setup until
+ * follows the status: vouching until vouched (for a business pod that
+ * entry reads Approval: the moderators approve it and no seed vouches for
+ * it, wallet spec 14.3); identity and setup until
  * setup is complete; Home first, then wallet, cases, chat, Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
- * and account once it is; Moderation in the moderator edition and Attesting in
+ * and account once it is; Moderation and, since the business pods (wallet
+ * spec 14.3), Business pods in the moderator edition and Attesting in
  * the attestor edition (wallet spec 12.1, 13.1); Notifications; Vouch
  * requests when the pod is a seed; Log. The labels come from the
  * dictionary, so the side panel and the Home tiles follow the language
@@ -36,7 +40,7 @@ export class NavigationService {
     const status = this.session.status();
     if (!this.session.hasSession()) return [];
     const items: NavItem[] = [];
-    if (!status?.vouched) items.push({ path: '/vouching', label: nav.vouching, icon: 'how_to_reg' });
+    if (!status?.vouched) items.push({ path: '/vouching', label: isBusinessSession(this.session, this.config) ? nav.approval : nav.vouching, icon: 'how_to_reg' });
     if (!status?.setupComplete) {
       items.push({ path: '/identity', label: nav.identity, icon: 'badge' }, { path: '/setup', label: nav.setup, icon: 'key' });
     } else {
@@ -51,7 +55,12 @@ export class NavigationService {
         { path: '/account', label: nav.account, icon: 'manage_accounts' },
       );
     }
-    if (this.config.moderatorEdition()) items.push({ path: '/moderation', label: nav.moderation, icon: 'gavel', badge: this.workBadge.moderationCount() });
+    if (this.config.moderatorEdition()) {
+      items.push(
+        { path: '/moderation', label: nav.moderation, icon: 'gavel', badge: this.workBadge.moderationCount() },
+        { path: '/business-pods', label: nav.businessPods, icon: 'business_center', badge: this.workBadge.businessCount() },
+      );
+    }
     if (this.config.attestorEdition()) items.push({ path: '/attesting', label: nav.attesting, icon: 'fact_check', badge: this.workBadge.attestingCount() });
     items.push({ path: '/notifications', label: nav.notifications, icon: 'notifications', badge: this.session.unread() });
     if (status?.isSeed || status?.isSuperSeed) items.push({ path: '/seed', label: nav.vouchRequests, icon: 'verified_user' });

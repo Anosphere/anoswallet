@@ -1,9 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
+import { ConfigService } from '../services/config.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
@@ -19,6 +20,11 @@ import { unlockWithPasskey } from '../unlock';
  * picker is what says whether a passkey exists; with none, the
  * authenticator's own message shows and the page suggests Create. In
  * Thai, the button Switch to English under the card (wallet spec 8.8).
+ * In the business edition (wallet spec 14.3) the page has words of its
+ * own: it is the first page of a business pod, and its passkeys are the
+ * business address's own. Which edition this is comes with the
+ * configuration: when that cannot be read, the page says why, in every
+ * edition, and Create opens no page until it can (business.match.ts).
  */
 @Component({
   selector: 'app-landing-page',
@@ -27,20 +33,22 @@ import { unlockWithPasskey } from '../unlock';
     <mat-card appearance="outlined" class="landing">
       <mat-card-content class="body">
         <img class="logo" src="logo.png" width="72" height="72" alt="anoPod" />
-        <h1 class="title">{{ t().landing.title }}</h1>
-        <p class="subtitle">{{ t().landing.subtitle }}</p>
+        <h1 class="title">{{ words().title }}</h1>
+        <p class="subtitle">{{ words().subtitle }}</p>
         @if (busy()) {
           <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-          <p>{{ t().landing.unlocking }}</p>
+          <p>{{ words().unlocking }}</p>
         } @else if (error(); as text) {
           <p class="error">{{ text }}</p>
-          <p>{{ t().landing.noPasskey }}</p>
+          <p>{{ words().noPasskey }}</p>
+        } @else if (config.unreadable(); as text) {
+          <p class="error">{{ text }}</p>
         }
         <div class="actions">
-          <button mat-flat-button type="button" (click)="unlock()" [disabled]="busy()"><mat-icon>fingerprint</mat-icon>{{ t().landing.unlock }}</button>
-          <a mat-stroked-button routerLink="/create" [class.disabled]="busy()">{{ t().landing.create }}</a>
+          <button mat-flat-button type="button" (click)="unlock()" [disabled]="busy()"><mat-icon>fingerprint</mat-icon>{{ words().unlock }}</button>
+          <a mat-stroked-button routerLink="/create" [class.disabled]="busy()">{{ words().create }}</a>
         </div>
-        <p class="recover">{{ t().landing.lostPasskey }} <a routerLink="/recover">{{ t().common.recoverAccount }}</a></p>
+        <p class="recover">{{ words().lostPasskey }} <a routerLink="/recover">{{ t().common.recoverAccount }}</a></p>
       </mat-card-content>
     </mat-card>
     @if (lang.language() === 'th') {
@@ -73,6 +81,9 @@ export class LandingPage {
   private readonly router = inject(Router);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
+  protected readonly config = inject(ConfigService);
+  /** The page's own words: the business edition's at the business address (wallet spec 14.3), the wallet's at the three others. */
+  protected readonly words = computed(() => (this.config.businessEdition() ? this.t().landingBusiness : this.t().landing));
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);

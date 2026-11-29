@@ -12,6 +12,9 @@ import { AttestingDisputeCasePage } from './pages/attesting-dispute-case.page';
 import { AttestingRecoveryCasePage } from './pages/attesting-recovery-case.page';
 import { AttestingTradeCasePage } from './pages/attesting-trade-case.page';
 import { AttestingPage } from './pages/attesting.page';
+import { BusinessCreatePage } from './pages/business-create.page';
+import { BusinessPodsPage } from './pages/business-pods.page';
+import { BusinessVouchingPage } from './pages/business-vouching.page';
 import { CasesPage } from './pages/cases.page';
 import { ChatNewPage } from './pages/chat-new.page';
 import { ChatPage } from './pages/chat.page';
@@ -50,6 +53,7 @@ import { TransactionHistoryPage } from './pages/transaction-history.page';
 import { VouchingPage } from './pages/vouching.page';
 import { WalletPage } from './pages/wallet.page';
 import { attestingGuard } from './attesting.guard';
+import { businessEditionMatch, businessPodMatch } from './business.match';
 import { moderationGuard } from './moderation.guard';
 import { recoveryGuard } from './recovery.guard';
 import { sessionGuard } from './session.guard';
@@ -59,14 +63,22 @@ import { sessionGuard } from './session.guard';
  * and the three Recover pages needs a session; /recover/case needs a
  * recovery session instead; the two Moderation pages need a session and the
  * moderator edition; the four Attesting pages a session and the attestor
- * edition; the three Cases pages a session.
+ * edition; the three Cases pages a session. Since the business pods (wallet
+ * spec 14.2) two paths have a second route in front of their own, each with
+ * a matcher of business.match.ts: /create shows the business pod's Create
+ * page in the business edition, and /vouching shows the business pod's
+ * vouching page when the anoPod of the session is a business pod. And
+ * /business-pods, the moderators' page, needs a session and the moderator
+ * edition, as the two Moderation pages do.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
   { path: 'recover', component: RecoverPage, title: 'Recover account' },
   { path: 'recover/open', component: RecoverOpenPage, title: 'Locked out' },
   { path: 'recover/case', component: RecoverCasePage, canActivate: [recoveryGuard], title: 'My recovery' },
+  { path: 'create', component: BusinessCreatePage, canMatch: [businessEditionMatch], title: 'Create your business pod' },
   { path: 'create', component: CreatePage, title: 'Create your anoPod' },
+  { path: 'vouching', component: BusinessVouchingPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Get approved' },
   { path: 'vouching', component: VouchingPage, canActivate: [sessionGuard], title: 'Vouching' },
   { path: 'identity', component: IdentityPage, canActivate: [sessionGuard], title: 'Public ledger id' },
   { path: 'setup', component: SetupPage, canActivate: [sessionGuard], title: 'Setup' },
@@ -115,6 +127,7 @@ export const routes: Routes = [
   { path: 'seed', component: SeedPage, canActivate: [sessionGuard], title: 'Vouch requests' },
   { path: 'moderation', component: ModerationPage, canActivate: [moderationGuard], title: 'Moderation' },
   { path: 'moderation/:caseId', component: ModerationCasePage, canActivate: [moderationGuard], title: 'Case' },
+  { path: 'business-pods', component: BusinessPodsPage, canActivate: [moderationGuard], title: 'Business pods' },
   { path: 'attesting', component: AttestingPage, canActivate: [attestingGuard], title: 'Attesting' },
   { path: 'attesting/trade/:caseId', component: AttestingTradeCasePage, canActivate: [attestingGuard], title: 'Trade case' },
   { path: 'attesting/dispute/:caseId', component: AttestingDisputeCasePage, canActivate: [attestingGuard], title: 'Dispute case' },

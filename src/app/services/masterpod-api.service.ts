@@ -234,6 +234,21 @@ export interface VouchRequestItem {
   createdAt: string;
 }
 
+/** One open request of /list-business-vouch-requests (masterpod spec 39.5; wallet spec 14.4): the business pod and its facts, when it asked, the personal anoPod it names, the first approval if there is one, and the last decline if there was one. */
+export interface BusinessVouchRequestItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'solo' | 'registered';
+  country: string;
+  registrationNumber: string | null;
+  createdAt: string;
+  requestedAt: string;
+  person: { anopodId: string; username: string; firstName: string; lastName: string };
+  approvedBy: { anopodId: string; username: string; at: string } | null;
+  declinedBefore: { username: string; at: string } | null;
+}
+
 /** The eight fields of /complete-setup (wallet spec 4.1). */
 export interface SetupFields {
   blob1: string;
@@ -596,10 +611,19 @@ export interface BankerPacket {
   hybridKey: HybridPublicKey | null;
 }
 
-/** What /get-recovery-case answers. */
+/** What a case page is told of a business pod (masterpod spec 39.10; wallet spec 14.3), beside the pod's profile: its kind, its country, its registration number (null for a business that a person runs as themselves), and `person`, the personal anoPod that two moderators approved for it (null while the pod is not approved). */
+export interface BusinessCaseFacts {
+  kind: 'solo' | 'registered';
+  country: string;
+  registrationNumber: string | null;
+  person: { anopodId: string; username: string; firstName: string; lastName: string } | null;
+}
+
+/** What /get-recovery-case answers. `business` is null for a personal anoPod; an older masterpod sends no such field. */
 export interface RecoveryCaseAnswer {
   case: { caseId: string; status: CaseStatus; lookupId: string; contactEmail: string | null; contactPhone?: string | null; createdAt: string; updatedAt: string };
   profile: Profile | null;
+  business?: BusinessCaseFacts | null;
   events: CaseEvent[];
   shares: CaseShare[];
   bankerPacket: BankerPacket;
@@ -699,6 +723,8 @@ export interface TradeCaseAnswer {
     updatedAt: string;
   };
   profile: Profile | null;
+  /** A business pod's facts for the page when the sender is one (masterpod spec 39.10); null for a personal anoPod; an older masterpod sends no such field. */
+  business?: BusinessCaseFacts | null;
   events: CaseEvent[];
 }
 
@@ -809,6 +835,8 @@ export interface BreakGlassCaseAnswer {
     updatedAt: string;
   };
   profile: Profile | null;
+  /** A business pod's facts for the page (masterpod spec 39.10); null for a personal anoPod; an older masterpod sends no such field. */
+  business?: BusinessCaseFacts | null;
   moves: BreakGlassMove[];
   events: CaseEvent[];
 }
@@ -937,6 +965,11 @@ export class MasterpodApiService {
     return this.post('/create-anopod', envelope);
   }
 
+  /** The id of the anoPod with this username (masterpod spec 39.7), asked with no login by the locked-out page of the business edition: a business pod's public ledger id holds the id of the person's personal anoPod, and the person types that anoPod's username. 404 username not found. */
+  getAnopodId(username: string): Promise<ApiResponse<{ username: string; anopodId: string }>> {
+    return this.post('/get-anopod-id', { username });
+  }
+
   unlock(envelope: Envelope): Promise<ApiResponse<UnlockAnswer>> {
     return this.post('/unlock', envelope);
   }
@@ -989,6 +1022,11 @@ export class MasterpodApiService {
 
   sendVouchRequest(anopodIdTo: string): Promise<ApiResponse<{ vouchIdNumber: string }>> {
     return this.signed('/send-vouch-request', { anopodIdTo });
+  }
+
+  /** A business pod asks the moderators to vouch for it (masterpod spec 39.4): `anopodId` is the personal anoPod of the person behind the business. 409 not a personal anopod with setup complete, 409 request already open, 409 already vouched. */
+  requestBusinessVouch(anopodId: string): Promise<ApiResponse<{ anopodId: string; requestedAt: string }>> {
+    return this.signed('/request-business-vouch', { anopodId });
   }
 
   /** /list-notifications (2026-11-25; wallet spec 4.22; masterpod spec 34). The wallet sends four bodies: { limit } for the first page, { since } every 5 seconds for the rows above that number, { limit, kinds } for the first page of a filter, and { limit, before }, with `kinds` under a filter, for the rows below that number. Every answer carries the pod's three numbers beside the rows; a masterpod of before knows `limit` alone and answers the rows alone. Until 2026-11-25 the wallet sent { unreadOnly: false } and got the newest 100. */
@@ -1347,6 +1385,23 @@ export class MasterpodApiService {
 
   dismissRecoveryCase(caseId: string, reason: DismissReason, note: string): Promise<ApiResponse<{ caseId: string; status: 'dismissed' }>> {
     return this.signed('/dismiss-recovery-case', { caseId, reason, note });
+  }
+
+  // --- level moderator: a business pod's vouching (masterpod spec 39.5) -----
+
+  /** The business pods that ask to be approved, the oldest first. */
+  listBusinessVouchRequests(quiet = false): Promise<ApiResponse<{ requests: BusinessVouchRequestItem[] }>> {
+    return this.signed('/list-business-vouch-requests', {}, quiet);
+  }
+
+  /** One moderator's approval of a business pod's open request, named by the pod and by the moment of the request as the list gave it: `approvals` is 1 after the first, and 2 with `vouched` true after the second, which another moderator gives. 404 request not found, 409 request changed (the pod was declined and has asked again since the list was read), 403 your own business, 409 already approved by you. */
+  approveBusinessPod(anopodId: string, requestedAt: string): Promise<ApiResponse<{ anopodId: string; approvals: number; vouched: boolean }>> {
+    return this.signed('/approve-business-pod', { anopodId, requestedAt });
+  }
+
+  /** One moderator declines a business pod's open request, named the same way; the pod can ask again. 404 request not found, 409 request changed. */
+  declineBusinessPod(anopodId: string, requestedAt: string): Promise<ApiResponse<{ anopodId: string; declined: boolean }>> {
+    return this.signed('/decline-business-pod', { anopodId, requestedAt });
   }
 
   // --- level attestor, reads (masterpod 13.4.3) ------------------------------
