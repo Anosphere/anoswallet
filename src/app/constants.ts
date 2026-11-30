@@ -64,6 +64,18 @@ export const POST_MAX_CHARS = 5000;
 export const SITE_ABOUT_MAX_CHARS = 1000;
 export const REPORT_MAX_CHARS = 2000;
 
+/** The anoBox page reads this many posts at a time, of the anoBox or of a folder, and Show older as many again (wallet spec 17.2; masterpod spec 42). */
+export const ANOBOX_PAGE = 20;
+
+/** The masterpod counts the new posts of an anoBox to this at the most (its spec, section 42): from here on the menu's number reads one less with a plus sign, "99+". */
+export const ANOBOX_NEW_MAX = 100;
+
+/** A folder's name has at most this many characters (masterpod spec 42). The page's boxes take no more, so a person sees the limit before the masterpod refuses. */
+export const ANOBOX_FOLDER_NAME_MAX_CHARS = 40;
+
+/** A mark of the anoBox that got no answer is sent again this many times at the most, each time after the shell has read the status (wallet spec 17.2). */
+export const ANOBOX_MARK_RESENDS = 3;
+
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;
 

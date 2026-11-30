@@ -11,7 +11,7 @@ import { BalancesService } from '../services/balances.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
-import { NavigationService } from '../services/navigation.service';
+import { NavigationService, anoBoxCount } from '../services/navigation.service';
 import { SessionService } from '../services/session.service';
 import { SettingsService } from '../services/settings.service';
 
@@ -38,7 +38,9 @@ interface TodoLine {
  * while the recorded answer is skipped (2026-11-07); the tiles, one per
  * side-panel entry except Home itself
  * and Log, drawn from navigation.service so the two cannot drift apart,
- * Chat and Notifications carrying their unread counts. On open the
+ * Chat and Notifications carrying their unread counts, and the anoBox
+ * the number of posts that arrived since it was last opened, which is
+ * also a line of "Things to do" (wallet spec 17.1). On open the
  * accounts are listed (/list-anos-accounts, quiet) into the session and
  * the balances read; every 5 seconds while an account is not on the
  * ledger yet or any anos are held or pending, those accounts are read
@@ -159,6 +161,9 @@ export class HomePage {
     const rooms = this.session.chatRooms();
     const requests = rooms ? rooms.invites.length + rooms.joinRequests.length : 0;
     if (requests > 0) lines.push({ path: '/chat/requests', icon: 'mail', words: home.chatRequests(requests) });
+    // The new posts in the anoBox (wallet spec 17.1), from the status, which the shell reads every five seconds: no request is made for the line.
+    const newPosts = this.session.anoBoxNew();
+    if (newPosts > 0) lines.push({ path: '/anobox', icon: 'inbox', words: home.newPosts(anoBoxCount(newPosts)) });
     const openVotes = this.openVotes();
     if (openVotes > 0) lines.push({ path: '/dao', icon: 'how_to_vote', words: home.openVotes(openVotes) });
     if (this.openFundVote()) lines.push({ path: '/dao/guardians', icon: 'shield', words: home.openFundVote });

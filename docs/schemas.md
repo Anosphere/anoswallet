@@ -555,6 +555,9 @@ masterpod, as the wallet meets it. The app's part is section 15.)
 (Since 2026-11-30, 4.27 tells what the business sites change at the
 masterpod, as the wallet meets it. The app's part is section 16.)
 
+(Since 2026-11-30, 4.28 tells what the anoBox changes at the masterpod,
+as the wallet meets it. The app's part is section 17.)
+
 ### 4.1 identity_blob
 
 anopods gets one column, identity_blob BYTEA CHECK (octet_length <=
@@ -604,6 +607,13 @@ pod also carries `paidUntil` and `active`: the date its license is paid
 until, and whether that date is still ahead. An older masterpod sends
 neither, and the wallet then has no entry License in its menu and no
 line of a license on Home.)
+
+(Since 2026-11-30, 4.28 and section 17.1, the answer also carries
+`anoBoxNew`, a whole number from 0 to 100: how many posts arrived in the
+pod's anoBox since the pod last opened it, counted to 100 at the most.
+It is the number on the menu's entry anoBox. An older masterpod sends no
+such field, and the wallet then takes the number for 0: the entry stands
+with no number.)
 
 ### 4.4 anos accounts
 
@@ -1588,6 +1598,12 @@ that a member writes and the masterpod reads.
 the clear and are kept there in the clear. A post on a business pod's
 site and the few lines of a site are for every anoPod to read, and the
 words of a report about a business are for the moderators.)
+(Since 2026-11-30, section 17: a fourth text reaches the masterpod in
+the clear and is kept there in the clear, the name of a folder of a
+pod's anoBox, at most 40 characters; it is handed to that pod alone. The
+masterpod also keeps in the clear, though nobody types it, which post a
+pod moved into which folder or deleted from its anoBox, and how far the
+pod has seen its anoBox, 4.28.)
 The conversation and the
 opened memory file travel in the clear inside the signed request, pass
 through the masterpod's memory and go to Anthropic, whose model reads
@@ -1747,6 +1763,8 @@ Decided while building, each a small thing the talk had not named:
   `auto_awesome`, for every pod whose setup is complete, in all three
   editions: the list of such a pod is the same in each, and the
   masterpod's routes ask for no more than level setup.
+  (Since 2026-11-30, section 17.1: two entries stand between Chat and
+  Joy, anoBox and then Sites, 16.1.)
 - The memory file has a page of its own, /joy/memory, reached by Memory
   on the Joy page, so a phone's Back goes from it to the chat.
 - New chat and Delete all each ask in the confirmation box first (8.9),
@@ -3584,6 +3602,15 @@ wrong type, which no page of the wallet sends.
   nobody is told. Refusals: `400 invalid anopodId`, `404 site not
   found`, and `400 your own site`, which the page does not bring about:
   a pod's own site has no Follow.
+  (Since 2026-11-30, 4.28 and section 17.4: neither route's body, answer
+  or code is changed. A follow now also fixes where the site begins in
+  the follower's anoBox: the masterpod's database writes the running
+  number of the site's newest standing post into the follow's row, and
+  the site's later posts arrive in the anoBox. An unfollow takes the
+  site's posts out of the anoBox, but for the ones in folders, and a
+  follow anew does not bring them back. "Nobody is asked" stays true of
+  the masterpod; the wallet asks the person once, in the confirmation
+  box, before it sends an unfollow.)
 - `/report-business`, new (masterpod 41.7). Body `{ anopodId, words }`:
   the business, and what is wrong in the sender's own words, as they
   were typed. The masterpod takes the blanks and line ends off both
@@ -3719,6 +3746,10 @@ thirty days. The wallet's page no longer lists the post. Thirty days
 where a sticker has a year, because a sticker is never taken away. The
 masterpod's own answer for a picture carries no "Cache-Control": the
 thirty days are this program's, one line of `server/app.js`.
+(Since 2026-11-30, 4.28 and section 17, the masterpod hands a post's id
+out at a fourth place, still only inside a signed request: in the list
+of a pod's anoBox and of its folders, `/list-anobox`. The anoBox page
+draws a post's pictures by the same address.)
 
 Two requests that were there:
 
@@ -3763,6 +3794,9 @@ by the page "Business pods" while it is open and by `work-badge.service`
 on every other page (16.5). The page also sends the two when it opens,
 at its Refresh, after a good answer or a `404` of one of its four
 buttons, and after the `409 request changed` of a request's card (14.3).
+(Since 2026-11-30, section 17.2, the picture of a business is drawn at a
+fourth place, above each post of the anoBox page, and is read the same
+way. How often the anoBox's own requests travel is in 4.28.)
 
 Against a masterpod of before. It has none of the thirteen routes. The
 Sites page shows the refusal of its read in red, and a site's page reads
@@ -3775,6 +3809,235 @@ fails; the five others are as they were. The address of a post's picture
 gets that masterpod's `404`, which is not kept. So on the network the
 masterpod's part goes out on all three servers before the wallet's
 (16.9).
+
+### 4.28 The anoBox: eight new requests, one more number in the status, and what a follow and an unfollow now do
+
+Added 2026-11-30 (`forclaude/anobox-plan-1.md`, its step 2; section 11
+has no note for it: the build's note is 17.7). Every anoPod that has
+finished its setup has an anoBox: the posts that the business sites it
+follows wrote since it began to follow each, the newest first, with
+folders of the pod's own. The user: "So, we will also add another tab,
+called inbox. This is where a person received messages from personal
+sites and business sites that they follow." And: "1. That sounds good, I
+do want to add that I want to call the inbox the anoBox." The
+masterpod's part is its spec's section 42, which has every body, every
+check in its order and every answer. This part tells what the wallet
+sends and reads. The app's part is section 17. The proxy needs no
+change: it forwards everything under /api/masterpod, with no list of
+paths (section 2). A post's picture comes by its address, as on a site;
+that address and the proxy's part of it are as 4.27 tells them.
+
+Two forms come back in the answers.
+
+- A post, as `/list-anobox` hands it out (masterpod 42.3; the wallet's
+  type `AnoBoxPostItem`):
+
+      { postId, seq, body, pictures: [ { number, width, height } ],
+        createdAt, editedAt,
+        site: { anopodId, username, name, anoCheck, following },
+        canGoBack }
+
+  The first six fields are the post as its own site's list has it
+  (4.27), without `takenDown`: a post that its business deleted, or that
+  a moderator took down, is in no anoBox and in no folder. `site` is the
+  business whose site the post is on: the business pod's id, which is
+  the site's id; its username; `name`, the business's name that two
+  moderators looked at; and `anoCheck`, `pending` or `checked`, as the
+  masterpod works it out at this read. `following` says whether the
+  caller follows that site at this moment. `canGoBack` says whether the
+  post stands in the caller's anoBox once it is in no folder: the caller
+  follows its site, and began to before the post was written. In the
+  anoBox's own list both are true for every post. In a folder's list
+  both are false for a post of a site that the caller no longer follows,
+  and `canGoBack` alone is false for a post of a site that the caller
+  follows anew since after the post. The business's kind and country are
+  not in it, and neither is its picture, which the page reads as every
+  face is read (8.6). The wallet's type takes null for `anoCheck` too,
+  which only a row that was changed by hand has; the page then draws
+  neither word.
+- A folder, as `/list-anobox-folders` hands it out (masterpod 42.5;
+  `AnoBoxFolderItem`):
+
+      { folderId, name, posts, cannotGoBack }
+
+  `posts` is how many posts the folder holds that stand on their sites.
+  `cannotGoBack` is how many of those cannot go back to the anoBox: they
+  are gone with the folder when it is deleted (17.3).
+
+The requests, each a POST with a JSON body. All eight are session
+requests, the signed envelope of every route at level session or above,
+and all eight are at the level setup: to a pod that is not vouched or
+approved, or has not finished its setup, the masterpod answers `403
+anopod not vouched` or `403 setup not complete` before anything of the
+route. Each reads and writes the caller's own things alone: the caller
+is the pod of the session, and no request names another pod. The wallet
+sends an id as the masterpod handed it out, 64 small hex characters.
+
+- `/list-anobox`, new (masterpod 42.3). Body `{ folderId, before, limit
+  }`, all optional. The wallet always sends `limit: 20` (`ANOBOX_PAGE`);
+  `folderId` when it reads a folder's list, and none for the anoBox's
+  own; and `before` at Show older, the running number of the oldest post
+  it has read. `200 { posts: [ post ], seenSeq }`, the newest first:
+  without `folderId` the posts of the caller's anoBox, with it the posts
+  that the caller moved into that folder. `seenSeq` is the caller's mark
+  as it stands, 0 for a pod that has none: a post with a higher number
+  arrived since the pod last opened its anoBox. A read marks nothing. An
+  answer with fewer than 20 posts is the list's end, and the page then
+  has no Show older. Refusals: `400 bad request shape`, `400 invalid
+  folderId`, `400 invalid before` and `400 invalid limit`, none of which
+  the page brings about; and `404 folder not found`, for a folder that
+  is gone, after which the page shows the anoBox itself (17.2).
+- `/mark-anobox-seen`, new (masterpod 42.4). Body `{ upTo }`: the
+  running number of the newest post on the screen. The page sends it by
+  itself, always quiet, after a read of the anoBox's own list that
+  brought a post above the mark (17.2); nothing else sends it. `200 {
+  seenSeq, anoBoxNew }`: the mark as this request left it, and how many
+  posts are above the mark a moment later, which is 0 unless a post
+  arrived meanwhile. The wallet puts that number into its status at once
+  (17.1). The masterpod never lowers a mark, and never sets one above
+  the highest number that a post has. Refusal: `400 invalid upTo`, which
+  the page does not bring about.
+- `/move-anobox-post`, new (masterpod 42.6). Body `{ postId, folderId
+  }`: a post that the caller holds, and the folder it goes into, or
+  `null` for back to the anoBox. The wallet always sends both fields.
+  `200 { postId, folderId }`. A post that goes from the anoBox into a
+  folder leaves the anoBox's list; one that goes back stands at its old
+  place. Refusals: `400 bad request shape`, `400 invalid postId` and
+  `400 invalid folderId`, which the page does not bring about; `404
+  folder not found`, after which the page reads the folders again; `404
+  post not found`, when the caller does not hold the post any more,
+  after which the post leaves the screen; and `409 post cannot go back`,
+  for a move back of a post in a folder whose `canGoBack` is false, for
+  which the page has a line (17.3).
+- `/delete-anobox-post`, new (masterpod 42.6). Body `{ postId }`: a post
+  that the caller holds, in the anoBox or in a folder. `200 { postId,
+  deleted: true }`. From then on the post is in no list of the caller's,
+  and nothing brings it back; the post itself stays on its site.
+  Refusals: `400 bad request shape` and `400 invalid postId`, which the
+  page does not bring about, and `404 post not found`, after which the
+  page takes the post off the screen as after a good answer.
+- `/list-anobox-folders`, new (masterpod 42.5). An empty body, and the
+  page sends it quiet. `200 { folders: [ folder ] }`: the caller's
+  folders in the order of their names, capital and small letters alike.
+  It has no refusal of its own.
+- `/create-anobox-folder`, new (masterpod 42.5). Body `{ name }`: the
+  name as it was typed. The masterpod takes the blanks off its ends and
+  wants 1 to 40 characters, none of them a control character, which a
+  line end and a tab are, or a line or paragraph separator, and not
+  blanks and format characters alone. `201 { folderId, name }`, the name
+  as it was stored. Refusals: `400 bad request shape`, which the page
+  does not bring about; and `400 invalid name`, `403 folder limit
+  reached`, at 50 folders, and `409 folder name taken`, capital and
+  small letters alike, for each of which the page has a sentence (17.5).
+- `/rename-anobox-folder`, new (masterpod 42.5). Body `{ folderId, name
+  }`: a folder of the caller's and its new name, as for a new folder.
+  `200 { folderId, name }`. Refusals: `400 bad request shape` and `400
+  invalid folderId`, which the page does not bring about; `400 invalid
+  name` and `409 folder name taken`, with the sentences of a new folder;
+  and `404 folder not found`, after which the page reads the folders and
+  shows the anoBox itself.
+- `/delete-anobox-folder`, new (masterpod 42.5). Body `{ folderId }`.
+  `200 { folderId, deleted: true }`. Each post of the folder whose
+  `canGoBack` is true is back in the caller's anoBox; a post whose
+  `canGoBack` is false is in no list of the caller's any more, and stays
+  on its site. The answer does not say how many posts went which way:
+  the page reads the folders right before its box and says the number
+  there (17.3). Refusals: `400 bad request shape` and `400 invalid
+  folderId`, which the page does not bring about; and `404 folder not
+  found`, which the page takes as done.
+
+A move and a delete raise the mark (masterpod 42.6). Before a post goes
+from the anoBox into a folder, and before a post is deleted from the
+anoBox itself, the masterpod raises the caller's mark to that post's
+number, when the mark stands below it. Every post up to that number then
+counts as seen, and the status's number follows at its next read. In a
+wallet whose mark was answered this changes nothing: the page marks
+right after it has read the list, before a person can press a button. It
+shows only after a mark that failed (17.2).
+
+Who can read what. A pod's anoBox, its folders and its mark are handed
+to that pod alone: no route hands them to anybody else. The business is
+told nothing of what a pod does with a post: not that it was moved, not
+that it was deleted from an anoBox, and not that somebody unfollowed.
+The masterpod keeps all of it readable, in the clear: each pod's folders
+with their names, which post each pod moved into which folder or deleted
+from its anoBox, and how far each pod has seen its anoBox (masterpod
+42.1). Who follows which site was kept before (4.27).
+
+Four requests that were there:
+
+- `/check-anopod-status` (4.3): one field more, `anoBoxNew`, a whole
+  number from 0 to 100: how many posts of the caller's anoBox have a
+  running number above the caller's mark, counted to 100 at the most. A
+  post that the pod moved into a folder or deleted is not counted. A pod
+  that has not finished its setup is answered 0. Every other field is as
+  it was. The wallet's type has the field optional: a masterpod of
+  before sends none, and the wallet then takes 0 (17.1).
+- `/follow-site` and `/unfollow-site` (4.27): neither's body, answer or
+  code is changed. The row that a follow writes now also says where the
+  follow begins: the masterpod's database writes the running number of
+  the site's newest standing post into it, and the follower's anoBox
+  holds the site's posts with a higher number. So a follow brings what
+  the site writes from then on, and none of its earlier posts. An
+  unfollow deletes the row, as before: from that moment the site's posts
+  are in the pod's anoBox no more, but for the ones that the pod moved
+  into a folder, and a follow anew begins at the site's newest post. The
+  wallet asks the person once before it sends an unfollow (17.4).
+- `/list-notifications` (4.22) is as it was: a new post of a followed
+  site writes no notification, and there are twenty-eight kinds still.
+
+How often the requests travel. Nothing new is read on a timer. Every 5
+seconds the status that the shell reads anyway (8.2, Notifications) has
+one number more in its answer: some 15 bytes, and in the build's walk a
+status's answer had 265 bytes. `/list-anobox` and
+`/list-anobox-folders`, the two together: when the anoBox page opens, at
+a tap on a chip, at Refresh, at Show, after the delete of a folder, when
+the open folder turns out to be gone, at a tap on the menu's entry with
+a folder open, after a good answer or a `404 post not found` of a post's
+button whose list is no longer on the screen, and once more when a
+button's answer came while such a read was on its way. `/list-anobox`
+alone at Show older, and once more in the same case.
+`/list-anobox-folders` alone: after a move, also one that was refused
+with `404 folder not found`; after every answer of Create and of Save, a
+refusal too; in "Create and move", after a create that was answered `409
+folder name taken` and after a refused move; after the delete of a post
+that was in a folder; after a post in a folder that turned out to be
+gone; and when Delete folder is pressed, for its box.
+`/mark-anobox-seen`: once after a read of the anoBox's own list that
+brought a post above the mark; and when it got no answer, or an error of
+a server, once more after each of the shell's next reads of the status,
+three times at the most (`ANOBOX_MARK_RESENDS`), and only while the page
+is open. One request for each press of a folder's button in the box
+"Move this post to", of Back to the anoBox, of Create and of Save, and
+of Delete, Unfollow and Delete folder in their boxes. "Create and move"
+is the move alone when the page knows a folder of that name; else the
+making of the folder and then the move, with a read of the folders
+between the two when the masterpod says that the name is taken. A post's
+picture is fetched by its address when it comes near the screen, once in
+thirty days for each browser, so a person who saw the post on its site
+has it already (4.27). The picture of the business above a post is read
+as every face is, with `/get-anopod-profile`, once for each anoPod until
+the page is loaded again (8.6). In the build's walk the three answers of
+an opening, the folders, the list and the mark, had 14, 897 and 27
+bytes, with two posts in the list and no folder; each of the three
+requests carried about 9,600 bytes up, nearly all of them signatures. A
+post's text has at most 5,000 characters, so the twenty posts of one
+read are 100,000 characters at the very most. The folders' answer
+travels with every first page of a list and after most buttons. By the
+plan's reckoning it is about 110 bytes for each folder with a name of
+ten letters, and 11,063 bytes at the most, for fifty folders with names
+of forty Thai letters; no trial measured it.
+
+Against a masterpod of before. It has none of the eight routes, and its
+status has no `anoBoxNew`. By the code the menu's entry anoBox then
+stands with no number, Home has no line for it, and the anoBox page
+shows the refusal of its read in red under its chips, with the line that
+the folders could not be read. And three sentences say what following
+does on a masterpod of this build alone: the Sites page's first
+sentence, a site's line beside Unfollow, and the box before an unfollow.
+That was read in the code and not tried in a browser. So on the network
+the masterpod's part goes out on all three servers before the wallet's
+(17.7).
 
 ## 5. Validator changes (anossoftware)
 
@@ -4197,6 +4460,10 @@ page.)
 the list above does not hold: /sites, the Sites page, and
 /sites/:anopodId, one site of a business pod.)
 
+(Since 2026-11-30, section 17.2, every wallet has one page more, which
+the list above does not hold: /anobox, the anoBox, where the posts of
+the sites a pod follows arrive.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -4237,6 +4504,14 @@ masterpod's status says whether its license is paid.)
 right after Chat and in front of Joy, once the setup is complete, in
 every edition. And the number on the moderator edition's entry "Business
 pods" counts the open reports about a business too, 16.5.)
+(Since 2026-11-30, section 17.1, every menu has one entry more,
+"anoBox", once the setup is complete, in every edition. It is the entry
+right after Chat, and "Sites" stands after it, still in front of Joy.
+The entry carries a number: how many posts arrived in the pod's anoBox
+since the pod last opened it, 100 at the most, drawn as "99+" from a
+hundred on. The masterpod counts it for the pod and the wallet reads it
+with the status, so it is the same on every device of the pod; the two
+numbers of the next paragraph are a device's own.)
 
 Two more entries carry a number since 2026-11-12 (section 11; the plan
 is forclaude/wallet-case-chats-plan-1.md, its decisions 15 and 25): the
@@ -4443,6 +4718,9 @@ the License page, where it pays its license.)
 (Since 2026-11-30, sections 16.1 to 16.5 tell two more screens of every
 wallet, the Sites page and one site, and the second list of the
 moderators' page "Business pods", the reports about a business.)
+
+(Since 2026-11-30, section 17.2 tells one more screen of every wallet:
+the anoBox page, at /anobox.)
 
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
@@ -5091,6 +5369,13 @@ it was the unread rows among the newest 100.
 line in front of all of these, to /license: "Pay your business license"
 while its license is not paid, and "Your business license ends in 13
 days" while fewer than 14 days are left. And its tiles have "License".)
+(Since 2026-11-30, section 17.1, "Things to do" has one line more, to
+/anobox, right after the line of the chat requests and in front of the
+lines of the votes: "3 new posts in your anoBox", "1 new post in your
+anoBox" for one, and "99+ new posts in your anoBox" from a hundred on.
+It shows while the status's `anoBoxNew` is above 0, and no request is
+made for it. And the tiles have "anoBox", after Chat, with the same
+number at its top right.)
 
 Wallet. Titled "Wallet" (the subtitle left on 2026-11-06, section 11).
 On top the balance card (balance-card.component over balances.service,
@@ -6759,6 +7044,8 @@ conversation", above.
 Joy (2026-11-24, section 11; 4.18): two screens. The chat, at /joy, in
 the navigation and on Home once setup is complete, after Chat. (Since
 2026-11-30, section 16.1, the entry Sites stands between Chat and Joy.)
+(Since 2026-11-30, section 17.1, two entries stand between them: anoBox,
+and then Sites.)
 One
 frame as high as the screen leaves under the top bar, as the Chat page
 is, at most 820 px wide and centred on a desktop. From its top: a
@@ -7357,6 +7644,12 @@ anoPod"; neither links anywhere. alertSettingsChanged, one kind for
 every change of the pod's alert list, reads "Your security alerts were
 changed" and links to the Security alerts page, /account/alerts; its
 reference id is the pod's own id, which the link does not use.
+(Since 2026-11-30, section 17.1, the poll's status read also brings
+`anoBoxNew`, the number on the menu's entry anoBox, on its Home tile and
+in Home's line. No request is added to the poll. A status that was asked
+for before the answer of a mark of the anoBox came does not take the
+number back: the wallet keeps its own. A new post of a followed site
+writes no notification and rings nothing: the kinds stay twenty-eight.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -7502,6 +7795,12 @@ excepted, with the keyholder and anos calls included.
                             seq, count, unread), the rows of a read with `since`, put on top; and
                             putNotificationsRead(upTo), after a mark's answer; NotificationItem carries `seq`,
                             optional, and NotificationsAnswer is the answer's type, its three numbers optional
+                            (Since 2026-11-30, section 17.1: the status's type, StatusAnswer, has `anoBoxNew`, optional, since a
+                            masterpod of before sends none; anoBoxNew, a signal beside it, is that number, or 0 while there is
+                            no status or no such field: the menu's entry anoBox, its Home tile and Home's line draw it, and the
+                            anoBox page's line with Show reads it; anoBoxMarks, a plain field, is how many answers of a mark of
+                            the anoBox have come, which the shell looks at before and after its read of the status; and
+                            putAnoBoxSeen(anoBoxNew) puts a mark's answer into the status in memory and counts it.)
     masterpod-api.service   the keyholder test app's api.service.ts, base path /api/masterpod, the two changed
                             routes and the four new ones added (since 2026-11-29, section 14.4: also one method
                             for each of the five routes of the business pods, masterpod 39) (Since 2026-11-29,
@@ -7599,6 +7898,11 @@ excepted, with the keyholder and anos calls included.
                             query as the body and answers a NotificationsAnswer (session.service, above), where it
                             took unreadOnly and sent { unreadOnly }; and markNotificationsRead(upTo), which sends
                             { upTo } and is always quiet, where it took the ids of the rows to mark and sent them
+                            (Since 2026-11-30, section 17 and 4.28: also one method for each of the eight routes of the anoBox,
+                            masterpod 42, with the types AnoBoxPostItem and AnoBoxFolderItem: listAnoBox(query, quiet),
+                            markAnoBoxSeen(upTo), which is always quiet, moveAnoBoxPost(postId, folderId),
+                            deleteAnoBoxPost(postId), listAnoBoxFolders(quiet), createAnoBoxFolder(name),
+                            renameAnoBoxFolder(folderId, name) and deleteAnoBoxFolder(folderId).)
     keyholder-api.service   the keyholder test app's, base path /api/keyholder/<n>
     anos-api.service        the anos test app's account-api.service.ts, base path /api/anos/<the session's
                             validator> (2026-11-10, below; /api/anos/<defaultValidator> until then),
@@ -7712,6 +8016,11 @@ excepted, with the keyholder and anos calls included.
                             the icon card_membership and no count, for a business pod whose status carries
                             `active`.) (Since 2026-11-30, section 16.1: Sites right after Chat and in front of Joy,
                             with the icon web and no count, once setup is complete, in every edition.)
+                            (Since 2026-11-30, section 17.1: anoBox right after Chat, with the icon inbox and a count, the
+                            status's `anoBoxNew`, once setup is complete, in every edition; Sites stands after it, still in
+                            front of Joy. A NavItem's badge is a number or a text, since that count reads "99+" from 100 on. And
+                            anoBoxCount, a plain function of this file, is what the menu, Home's line and the anoBox page draw
+                            the count with.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -8290,6 +8599,8 @@ the conversation's "Invite an attestor" panel (8.2, Chat; 40 px).
 px), at the top of a site (72 px), and on the cards of the reports on
 the moderators' page "Business pods": 72 px for the business and 48 px
 for each of the two people.)
+(Since 2026-11-30, section 17.2: also above each post of the anoBox
+page, 40 px: the business whose site the post is on.)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -8899,6 +9210,10 @@ order: "ความปลอดภัย", "ใหม่", "ก่อนหน�
 for letter (its section 7; compared by a script), which the user read
 with the plan. The Thai is the planning chat's, and no Thai reader has
 read it.
+(Since 2026-11-30, section 17.5, the dictionary has the anoBox's
+sentences: a new section `anobox`, one entry more in `nav` and one in
+`home`, two more in `site`, and new words for two sentences that were
+there, `sites.what` and `site.youFollow`. Section 17.5 tells them.)
 
 ### 8.9 The confirmation box
 
@@ -9152,6 +9467,14 @@ a post and before a moderator's Take down, and the moderators' page
 has a title, no rows and one note, and keeps Cancel. Three of the four
 give `danger`, and Dismiss does not. None gives `passkey`: nothing on a
 site and nothing about a report is signed with an account's key.)
+(Since 2026-11-30, sections 17.3 and 17.4, three more boxes are opened,
+each with `askConfirm`, at four places: on the anoBox page before the
+delete of a post from the pod's anoBox, before the delete of a folder
+and before an unfollow, and on a site's page before an unfollow. So a
+site's page opens it at a third place, and the anoBox page is one more
+page that opens it. Each box has a title, no rows and one note, keeps
+Cancel and gives `danger`. None gives `passkey`: nothing of an anoBox is
+signed with an account's key.)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -27710,6 +28033,13 @@ the column `ano_check_from` of `business_pods`, masterpod 41.2. Without
 them the masterpod of this build answers `500` for a business pod's
 status.)
 
+(Since 2026-11-30, section 17, it also brings what the anoBox needs: the
+three tables `anobox_folders`, `anobox_posts` and `anobox_marks`, the
+column `from_seq` of `site_follows` with the trigger that sets it, one
+more index of `site_posts`, and two functions of the database, masterpod
+42.2. Without them the masterpod of this build answers `500` for the
+status of every pod whose setup is complete, and for the anoBox.)
+
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
 met. Two names on one machine are a name that ends in `.localhost`: the
@@ -27736,10 +28066,15 @@ tried.
   pods", are built too; the masterpod's part is its spec's section 41.
   The Inbox, which is to be called the anoBox, is the plan after it. A
   payments tab and paying for Joy are later plans still.)
+  (Since 2026-11-30, section 17: the Inbox is built too, under the name
+  anoBox; the masterpod's part is its spec's section 42. A payments tab
+  and paying for Joy are later plans still.)
 - Drawing "pending anoCheck" and "anoChecked" anywhere but on the pod's
   own page of the approval. The sites draw them.
   (Since 2026-11-30, sections 16.1, 16.2 and 16.5: a row of the Sites
   page, the top of a site and a report's card draw them.)
+  (Since 2026-11-30, section 17.2: the anoBox page draws them too, above
+  each post.)
 - A button that takes a request back, or changes the anoPod it names.
   Only a decline ends an open request, and the waiting page says so.
 - A history of a pod's earlier requests: the masterpod keeps the last
@@ -27883,6 +28218,8 @@ plan's step 1 (masterpodsoftware 2b4954d).
   line with `"edition":"business","rpId":"business.wallet.anocloud.com"`.
   Before it, at deSEC: an A and an AAAA record for `business.wallet`,
   with the balancer's two addresses.
+  (Since 2026-11-30, section 17: the one update holds a fourth thing,
+  the anoBox, 17.7.)
 
 ## 15. The business license
 
@@ -28337,6 +28674,9 @@ would show as it came, as a validator's own refusal does.
   guard and no matcher of the wallet reads `active`: a site's page reads
   the site's own `active`, and the masterpod refuses the three writes.
   The Inbox, the anoBox, is not built with the sites.)
+  (Since 2026-11-30, section 17: the anoBox is built. A business pod
+  that is not paid loses nothing of it: it has an anoBox as every pod
+  has, and the posts of its site stay in its followers' anoBoxes, 17.6.)
 - A reminder before a license ends: a notification or an email. The
   wallet's own pages are what a business has (decision 13).
 - A wait that outlives the wallet. The masterpod runs no timer for the
@@ -28529,6 +28869,8 @@ step was built).
   Then the last part of the walk on a phone: the menu's entry and Home's
   line, a spending account with 1 anos, "Pay 1 anos", "Paid.", and the
   history's row.
+  (Since 2026-11-30, section 17: the one update holds a fourth thing,
+  the anoBox, 17.7.)
 
 ## 16. Business sites
 
@@ -28580,6 +28922,10 @@ moderators' words (reading 52). And no sentence names the anoBox, which
 the design calls the Inbox, where the new posts of followed sites will
 arrive: it is the plan after this one (decision 15), and until it is
 built a person opens a site to read its posts.
+(Since 2026-11-30, section 17, the anoBox is built, and a followed
+site's new posts arrive there. Three sentences of the sites' pages name
+it: the Sites page's first sentence, a site's line beside Unfollow, and
+the box before an unfollow, 17.4.)
 
 The files, new or changed:
 
@@ -28627,6 +28973,9 @@ Chat does (reading 40). Home's tiles draw the same list (8.2), so Home
 has a tile "Sites" too. The address is behind the session's guard alone:
 a pod that has not finished its setup and opens it all the same reads
 the masterpod's refusal in red.
+(Since 2026-11-30, section 17.1, the entry right after Chat is "anoBox",
+with a number, and "Sites" stands after it, still in front of Joy and
+still with no number. Home has a tile "anoBox" too.)
 
 **The page** is one frame of at most 720 pixels, in the middle of its
 room. Top to bottom:
@@ -28635,6 +28984,11 @@ room. Top to bottom:
   business in the anoSphere. Two moderators approved every business that
   has one. Open a site to read its posts, and follow the sites you want
   to find again."
+  (Since 2026-11-30, section 17.4, the sentence ends in other words: "A
+  site is the page of a business in the anoSphere. Two moderators
+  approved every business that has one. Open a site to read its posts.
+  When you follow a site, what it posts from then on arrives in your
+  anoBox.")
 - In a business pod's wallet alone, a part on a tinted ground: the
   heading "Your site", and one of two things by the pod's status
   (`SessionService.business`). When the status's `paidUntil` is set, so
@@ -28751,6 +29105,11 @@ A site is one frame of at most 720 pixels. Top to bottom:
   two values go onto the row (decision 2, point 20). Nobody is shown
   who follows a site, only how many. A site whose license is not paid
   can be followed and unfollowed.
+  (Since 2026-11-30, section 17.4, the line beside Unfollow reads "You
+  follow this site. Its new posts arrive in your anoBox." And Unfollow
+  is no longer one tap: the page asks once in the confirmation box, with
+  the red button, and sends `/unfollow-site` at that button. Follow
+  stays one tap, and nobody is told, as before.)
 - The page's red line: a refusal of Follow, of Unfollow or of the
   owner's Save of the few lines, or a read of the site that failed while
   a site is on the screen.
@@ -29165,6 +29524,11 @@ English is the plan's section 4, letter for letter, and the user's to
 change. Where
 each stands is told in 16.1 to 16.6. The Thai is the build chat's
 (16.9).
+(Since 2026-11-30, section 17.5, two of these entries have new words,
+`sites.what` and `site.youFollow`: their English is the anoBox plan's
+section 4. And `site` has two entries more, `unfollowTitle` and
+`unfollowText`, the second a function: 60 entries, 12 of them functions.
+The Thai of all four is the build chat's of 17.7.)
 
 **The License page** (15.1) has one sentence more, a paragraph of its
 own right under its first sentences, always (`license.whatActive`): "A
@@ -29227,6 +29591,9 @@ read of the page "Business pods" has its route in front of that
   and both go live in the one update. Until it is built, a followed
   site's new posts arrive nowhere: a person opens the site to read them,
   and finds it again under "Following".
+  (Since 2026-11-30, section 17: the anoBox is built. A followed site's
+  new posts arrive there, and a person no longer has to open the site to
+  read them.)
 - A sticker, a like or a comment on a post (reading 24): likes and
   comments are a later plan, and the stickers go with them. And a Report
   button on a single post: the button stands on a site.
@@ -29573,3 +29940,1001 @@ commit, and they are that commit's files, byte for byte).
   "Saved.", a post with a photo, a personal wallet that finds the site,
   follows it and reports it, and a moderator who takes the post down and
   dismisses the report.
+  (Since 2026-11-30, section 17.7: the anoBox goes out in the same
+  update, in the same order: the masterpod's schema line, then its code
+  on all three servers, then the wallet. Its reason is one more: the
+  masterpod's new code on a database without the anoBox's part answers
+  `500` for the status of every pod whose setup is complete, which every
+  open wallet asks every five seconds. And the walk on a phone has a
+  last part for the anoBox.)
+
+## 17. The anoBox
+
+Design settled 2026-11-30 (`forclaude/anobox-plan-1.md`, final that day
+on the user's word; what it decided is cited below by its numbers: the
+user's decisions 1 to 11 and 43, the points 12 to 16 of the planning
+chat's first message, and the planner's readings 17 to 42). Every wallet
+has an anoBox: a page that holds the posts of the business sites a pod
+follows, the newest first, each whole as on its site. The user (decision
+1): "So, we will also add another tab, called inbox. This is where a
+person received messages from personal sites and business sites that
+they follow." And (decision 2): "They'll view them here, similar to have
+facebook works. But instead of being random or pre sorted for you,
+they'll be in order you received, like email." And (decision 5): "1.
+That sounds good, I do want to add that I want to call the inbox the
+anoBox." A post arrives when a followed site writes it, so a pod gets
+what a site posts after the pod began to follow it. The menu's entry
+anoBox carries a number: how many posts arrived since the pod last
+opened its anoBox. A person can move a post into a folder of their own,
+move it back, or delete it from their anoBox, and can unfollow a site
+from one of its posts. A post that its business deletes, or that a
+moderator takes down, is gone from every anoBox and every folder. The
+masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 42 (what an anoBox is, the
+three tables, the number that says where a follow begins, the eight
+routes, the mark, the status's number). Part 4.28 above tells what the
+wallet sends and reads. This section is the app's part. The wallet's own
+server and nginx are not changed, and neither are the validators, the
+doormen, the signing servers, the keyholders, the redraw program and the
+AI server's program. One build, 17.7.
+
+What the wallet gets: one page, one more entry in every menu with a
+number, one more line on Home, and an Unfollow that asks once, on the
+new page and on a site's page. No new setting, no new npm package and no
+new service. Nothing of an anoBox is signed with an account's key, so no
+page of this section asks for a passkey.
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B, and none says "Inbox" (decision 5). "anoBox",
+"pending anoCheck" and "anoChecked" stay as they are in every language.
+No sentence of this section says "vouched": the rule of section 14 holds
+here too. The personal sites' posts are not in an anoBox: personal sites
+are a later plan (decision 8).
+
+The files, new or changed:
+
+    pages/anobox.page.ts      new: the anoBox page (17.2 to 17.4)
+    masterpod-api.service     eight methods, one for each route of 4.28: listAnoBox (with the quiet flag), markAnoBoxSeen (always
+                              quiet), moveAnoBoxPost, deleteAnoBoxPost, listAnoBoxFolders (with the quiet flag), createAnoBoxFolder,
+                              renameAnoBoxFolder and deleteAnoBoxFolder; the types AnoBoxPostItem and AnoBoxFolderItem; and one
+                              sentence more in the comment of unfollowSite, and one in the comment of followSite (the second on
+                              the user's word, 17.7)
+    constants.ts              ANOBOX_PAGE 20, ANOBOX_NEW_MAX 100, ANOBOX_FOLDER_NAME_MAX_CHARS 40, ANOBOX_MARK_RESENDS 3
+    app.routes.ts             the route (17.2)
+    navigation.service        the entry anoBox with its number; a NavItem's badge is a number or a text; anoBoxCount (17.1)
+    session.service           anoBoxNew in the status's type, the signal anoBoxNew, anoBoxMarks and putAnoBoxSeen (17.1); and
+                              the comment over StatusAnswer, which names the two later fields (on the user's word, 17.7)
+    app.ts                    the shell's 5-second read keeps the wallet's own number when a mark's answer came meanwhile (17.1)
+    pages/home.page.ts        the line under "Things to do" (17.1)
+    pages/site.page.ts        Unfollow asks once (17.4)
+    i18n/en.ts, i18n/th.ts    the sentences (17.5)
+    components/confirm-dialog.component, components/avatar.component and sites.ts
+                              comments alone: where the box is opened and which boxes are red, where the avatar is drawn, and
+                              that the anoBox page takes a post's picture and a refusal's words from sites.ts too
+    server/app.js             a comment alone, on where a post's id is handed out (on the user's word, 17.7)
+
+### 17.1 The menu's entry and its number, with Home's tile and line
+
+**The entry.** `navigation.service` puts one entry right after Chat and
+in front of Sites: "anoBox" (`nav.anobox`), with the icon `inbox`, to
+`/anobox`. It stands in all four editions once the setup is complete, as
+Chat does (reading 26). A business pod has an anoBox too, since a
+business pod can follow another business's site; its own posts never
+arrive in it.
+
+**The number.** The entry's badge is `anoBoxCount(session.anoBoxNew())`:
+how many posts arrived in the pod's anoBox since the pod last opened it
+(decision 10). `anoBoxCount`, a plain function of
+`navigation.service.ts`, gives the number itself, and the text "99+"
+from 100 on (`ANOBOX_NEW_MAX`), where the masterpod stops counting
+(reading 19). So a `NavItem`'s `badge` is a number or a text since this
+build. A number of 0 is not drawn: the side panel and Home draw a badge
+only when it has one. The number is the masterpod's count for the pod,
+and one mark for each pod lives there (masterpod 42.4): a phone and a
+computer of one pod show the same number, and opening the anoBox on one
+clears it on the other. A post that the pod moved into a folder or
+deleted is not counted. No single post is read or unread: opening the
+anoBox clears the number, whether the person scrolled to every new post
+or not.
+
+**Where it comes from.** `SessionService.anoBoxNew`, a signal: the
+`anoBoxNew` of the status in memory, and 0 while there is no status and
+for a status without the field, which a masterpod of before sends. The
+status is the answer of `/check-anopod-status`, which the shell reads
+every five seconds (8.2, Notifications): the field is one more of the
+type `StatusAnswer`, optional. So the number reaches a follower's menu
+within about five seconds of a post, with no request of its own and no
+timer of its own. In the build's walk a follower's entry read "anoBox
+[2]" 3.6 seconds after the second of two new posts stood, with nothing
+pressed. The anoBox page reads the same signal for its line with Show
+(17.2).
+
+**How it goes.** The anoBox page sends the mark after it has read the
+list (17.2), and `SessionService.putAnoBoxSeen` puts the `anoBoxNew` of
+the mark's answer, 0 unless a post arrived meanwhile, into the status in
+memory at once. The menu's number is gone before the next status comes.
+The same call counts the answer in `anoBoxMarks`, a plain field of the
+service.
+
+**A status that was asked for before a mark's answer came** can still
+carry the number of before the mark. The shell (`app.ts`) notes
+`anoBoxMarks` before its three reads, and looks again when all three
+have come: when the count moved meanwhile, it puts the status in with
+the wallet's own number in the place of the answer's, and the next
+status's number is taken as it comes.
+
+**Home.** Home's tiles draw the menu's list (8.2), so Home has a tile
+"anoBox" after Chat, with the same number at its top right. And "Things
+to do" has one line more (reading 28), with the icon `inbox`, to
+`/anobox`, after the line of the unread chats and the line of the chat
+requests and in front of the lines of the votes: "3 new posts in your
+anoBox", "1 new post in your anoBox" for one, and "99+ new posts in your
+anoBox" from a hundred on (`home.newPosts`, with `anoBoxCount`). It
+shows while the number is above 0. It comes from the status alone: no
+request is made for it. A business pod's line of its license stays the
+first (15.4).
+
+**Nothing else rings** (decision 11): a new post of a followed site
+writes no row of the Notifications page and plays no sound. The number
+is the sign.
+
+Left as it is (reading 42): `services/license.service.ts` puts a status
+into the session without the shell's look, so for a business pod whose
+license payment ends in the very moment in which its anoBox page marks,
+the menu can show the number of before for up to five seconds.
+`pages/account-recovery.page.ts` puts a status in the same way after its
+own read, which the plan does not name. And after two visits to the page
+in a row, with a post written in between and the first visit's mark
+answered after the second's, the menu can show the older answer's number
+for up to five seconds.
+
+### 17.2 The anoBox page
+
+    /anobox                 the anoBox: what it is, the anoBox itself and the pod's folders as chips, the posts of the chip that is on
+
+One route, in `app.routes.ts` in front of `sites`, behind `sessionGuard`
+and the same in every edition. The browser tab's title is "anoBox". The
+page is `pages/anobox.page.ts` (`AnoBoxPage`). The address is behind the
+session's guard alone: by the code, a pod that has not finished its
+setup and opens it all the same reads the masterpod's refusal in red,
+and under the chips the line that its folders could not be read.
+
+**The page** is one frame of at most 720 pixels, in the middle of its
+room. Top to bottom:
+
+- The title "anoBox", and under it, always (`anobox.what`): "Your anoBox
+  is where the posts of the sites you follow arrive, the newest first. A
+  site's posts arrive from the moment you follow it. You can move a post
+  to a folder of your own, or delete it."
+- A row of chips, named "The anoBox and your folders" for a screen
+  reader. The first chip is "anoBox", the anoBox itself. Then one chip
+  for each folder of the pod's, in the masterpod's order, which is the
+  order of the names, capital and small letters alike (reading 30); a
+  folder that holds posts has their number behind its name, "Recipes ·
+  2", and a folder that holds none has its name alone. The row scrolls
+  sideways when the chips do not fit. A tap on a chip brings that list
+  onto the screen and reads it. A tap on the chip that is on changes
+  nothing.
+- When the last read of the folders failed, a red line: "Your folders
+  could not be read. Press Refresh." The chips then stay as they were.
+- The folders' buttons, or the name box in their place (17.3).
+- The page's red line, for Delete folder: the masterpod's refusal of it,
+  or that the folders could not be read for its box (17.3).
+- The reason of a list's read that failed, when it belongs under the
+  chips (below).
+- While posts have arrived and the page is open on the anoBox, the line
+  with Show (below).
+- The posts of the chip that is on, the newest first.
+- With no post on the screen, once a read has come back and no older
+  posts are left: in the anoBox itself, "Your anoBox is empty. When a
+  site that you follow posts something, it arrives here.", with the
+  button "To the Sites page", to `/sites`; in a folder, "This folder is
+  empty."
+- The reason of a list's read that failed, when it belongs at the foot
+  (below).
+- "Show older", while the last read came back full, and "Refresh".
+
+**A post** is drawn whole, as on its site (16.2), with the business
+above it (point 12):
+
+- The business, as a link to its site, `/sites/<the business pod's id>`:
+  its picture, round, 40 pixels (the avatar, 8.6); its name; and one
+  grey line, "pending anoCheck" or "anoChecked" as the masterpod says of
+  the business (reading 29; the second in the primary colour; neither
+  word for an `anoCheck` that is null), then the post's moment in the
+  time of the person's own device, and "edited" once its text was
+  changed: "pending anoCheck · Nov 30, 2026, 8:08:36 AM", or "anoChecked
+  · Nov 30, 2026, 8:08:36 AM · edited".
+- The text, as plain text with its line breaks; nothing for a post of
+  pictures alone.
+- The pictures, as a site's page draws them: each a plain picture tag at
+  `/site-pictures/<post id>/<number>` (`sitePictureSrc` of
+  `src/app/sites.ts`; 4.27), with the width and the height that the
+  answer gives, fetched when it comes near the screen; one picture as
+  wide as the post, two to four in two columns. A picture that could not
+  be fetched has a line in its place until the next read of the list:
+  "This picture could not be loaded. Press Refresh."
+  (`site.pictureFailed`).
+- In a folder, for a post that cannot go back to the anoBox, the grey
+  line that says so and why (17.3).
+- The box "Move this post to", while it is open (17.3).
+- In red, a refusal of one of the post's own buttons (17.3).
+- The post's buttons (17.3; Unfollow in 17.4). While the box "Move this
+  post to" is open they give way to it.
+
+**The list** is `/list-anobox` (4.28), 20 posts at a time
+(`ANOBOX_PAGE`; reading 20). A list's first page is read when the page
+opens, when a chip is tapped, by Refresh and by Show (`load`), and the
+folders are read beside it each time, with `/list-anobox-folders`.
+Nothing is read on a timer (point 15). "Show older" (`loadOlder`) reads
+the next 20 below the oldest post that was read and adds them under the
+posts on the screen, leaving out a post that is shown already; the
+folders are not read with it.
+
+**"New" and "Earlier"**, in the anoBox's own list alone (point 12): the
+answer's `seenSeq` is the pod's mark, and the `seenSeq` of the page's
+first read of that list is the line between the two for as long as the
+page is open (`freshFrom`). The posts with a higher number stand under
+"New", the rest under "Earlier", with the two headings of the
+Notifications page (`notifications.fresh` and `notifications.earlier`).
+With no new post the list has no heading, and "Earlier" stands only when
+a new post stands above it. A folder's list has no heading.
+
+**The mark** (reading 21). After a read of the anoBox's own list whose
+newest post has a number above the answer's `seenSeq`, the page sends
+`/mark-anobox-seen` by itself, with that post's number (`mark`), and the
+menu's number becomes what the answer says (17.1). A read that brought
+nothing above the mark sends none: in the build's walk a Refresh sent
+the folders and the list and no second mark. A page that was left before
+its list came sends no mark: the person saw nothing of it. Only the
+latest mark's answer is taken, and it goes into the status only while
+the pod of the session is still the pod that sent it.
+
+**A mark that got no good answer.** Until a mark is answered, the page
+does not draw the line with Show (below): the status's number may then
+still count posts that stand on the screen. A mark that got no answer at
+all, or an error of a server, is sent again by the page after the shell
+has read the status, three times at the most (`ANOBOX_MARK_RESENDS`);
+the masterpod may have written it all the same, and then the shell's
+next status brings the number. A mark that the masterpod refused, with a
+status from 400 to 499, is not sent again. After that the next read of
+the anoBox's own list marks anew. The shell writes a status only after a
+good answer, so while the masterpod cannot be reached nothing is sent
+again. A move into a folder and a delete raise the mark too, at the
+masterpod, to the number of the post, when it stood above the mark
+(4.28). So after a mark that failed, with three new posts on the screen,
+a person who deletes the middle one sees the menu's number go from 3 to
+1 at the next status: the older post counts as seen with the deleted
+one. That is meant (reading 21). In a wallet whose mark was answered it
+changes nothing.
+
+**The line with Show** (reading 27). While the anoBox's own list is on
+the screen, a read of it has come back, no read and no mark is on its
+way, and the last mark, when one was sent, got a good answer, the page
+looks at the status's number, which the shell reads every five seconds.
+While it is above 0, a line on a tinted ground stands above the posts:
+"2 new posts have arrived.", "1 new post has arrived." for one, and "99+
+new posts have arrived." from a hundred on (`anobox.arrived`), with the
+button "Show", which reads the list again. The page reads nothing
+because a post arrived, and nothing on a timer, so a post never jumps in
+under a finger. In a folder the line does not show.
+
+**Where the reason of a failed read stands.** Above "Show older" and
+"Refresh" when one of those two was pressed. Under the chips for every
+other read: Show, a chip, the page's own first read, and a read that the
+page makes by itself after a button. It is the status and the
+masterpod's own words, as everywhere in the wallet, or the error's own
+message. The posts on the screen stay; a tap on a chip has emptied the
+list before its read, so there the reason stands alone.
+
+**A read that is made again** (reading 33). The page counts the answers
+of its buttons (`answers`). A read of a list that began before the
+latest of them may hold the list of before that answer, and is made
+again, as a site's page does it (16.2). So a slow Refresh cannot put a
+post back that the person has just moved or deleted. An answer for a
+list that the page has left is dropped, and of the reads of the folders
+only the latest one's answer is put onto the screen.
+
+**A button and the list on the screen** (reading 33). A button changes
+the list on the screen by itself only when that list is still the one it
+was pressed on: it takes a post out by its id, or changes it in place.
+When the person tapped a chip meanwhile, the list that is on the screen
+now is read again instead, since it may have been read before the
+masterpod did the button's work.
+
+**A chip's number is the masterpod's**, never the page's own sum
+(reading 31): the folders are read again after every button that changed
+a folder or a folder's posts (17.3). A read of the folders that failed
+leaves the chips as they were and shows the red line under them.
+
+**A folder that is gone.** When the masterpod has no such folder for the
+pod (`404 folder not found` to a read of its list), or a read of the
+folders comes back without the folder that is open, the anoBox itself
+comes onto the screen and is read.
+
+**A tap on the menu's entry while the page is open** (reading 32). The
+router skips a link to the address that is open already, and says so
+(`NavigationSkipped`, with `IgnoredSameUrlNavigation`). With a folder on
+the screen the page then shows the anoBox itself, where the new posts
+are, and reads it; the mark follows when a post is new. With the anoBox
+itself on the screen such a tap does nothing, and nothing is read.
+
+**What the page remembers** (reading 32). One thing: which list was open
+when the page was last left, and for which pod (`remembered` in
+`anobox.page.ts`, in the page's own memory; nothing of it is written to
+the device). It is taken up only when the browser itself brings the page
+back, at a step back or a step forward, and only by the pod that left
+it: so a step back from a post's site lands in the folder the person was
+reading, and the row of chips is moved so that this folder's chip is in
+sight. Every other opening is the anoBox itself: a tap on the menu's
+entry, on Home's tile or on Home's line. Not kept over a step back: the
+line between "New" and "Earlier" (a step back is a new opening, and by
+then the posts were seen), and the posts beyond the first twenty. A new
+load of the wallet starts with the anoBox itself.
+
+**When the page is left**, no read begins any more, an answer that comes
+afterwards changes nothing on it, and no mark is sent for it. The answer
+of a mark that was on its way already still goes into the status.
+
+Left as they are (reading 42). With more than twenty new posts, opening
+the anoBox clears the number for all of them, and the ones that Show
+older never brought onto the screen stand under "Earlier" at the next
+visit. A post can come to light under a pod's mark and is then never
+counted: two followed sites post within milliseconds of each other, and
+the pod's page is open in that same moment. After a step back onto a
+folder, when the read of the folders fails, the folder's posts stand
+under a row of chips that holds "anoBox" alone, with the line that the
+folders could not be read; Refresh brings the chips. And a second window
+of the same wallet is not kept in step: what it changed shows in the
+first window at its next read.
+
+### 17.3 A post's buttons, and the folders
+
+**Under a post** stand its buttons (point 13): "Move to a folder"; in a
+folder, for a post that can go back, "Back to the anoBox"; "Delete";
+and, while the pod follows the post's site, "Unfollow" (17.4). While one
+button's call is on its way, the buttons of every post and of the
+folders wait. The chips, Show, Show older and Refresh do not.
+
+**Move to a folder** opens a box inside the post, in the place of the
+post's buttons. Its first line is "Move this post to:". Then a button
+for each of the pod's other folders, by its name: all but the folder
+that is open. With no such button to draw, one grey line stands in their
+place. When the last read of the folders failed: "Your folders could not
+be read. Press Refresh." Otherwise, once a read of the folders has come
+back: "You have no folder yet. Give your first folder a name, and the
+post goes into it." for a pod with no folder, and "You have no other
+folder. Give a new folder a name, and the post goes into it." in a
+folder that is the pod's only one. Then the name box, "Name of a new
+folder", which takes 40 characters (`ANOBOX_FOLDER_NAME_MAX_CHARS`;
+reading 20), with "Create and move", which is off while the box holds
+nothing but blanks, and "Cancel".
+
+- A folder's button sends `/move-anobox-post` with that folder (4.28).
+  After the good answer the post leaves the list on the screen, the box
+  closes, and the folders are read again for their numbers. A move asks
+  nothing: it can be taken back (reading 25).
+- "Create and move" (reading 30) puts the post into the folder with the
+  typed name (`createAndMove`). A folder of that name that the page
+  knows is taken as it is: the folder with exactly that name, the blanks
+  at the typed name's ends aside, or else the one folder that differs
+  from it only in capital and small letters. Otherwise
+  `/create-anobox-folder` makes the folder, and the post goes into it.
+  When the masterpod answers that the pod has a folder of that name
+  already, which this page did not know, the folders are read again and
+  the post goes into that one, by that read's own answer. Where the page
+  finds no such folder, or more than one, or the folder is the one that
+  is open, it does not guess: "You already have a folder with this
+  name." stands in red in the post, and the folders' buttons are there
+  to press. Any other refused name has its sentence (17.5), and the post
+  stays where it is. A folder that "Create and move" made stays when the
+  move is then refused: the folders are read again, and its chip stands.
+  With the name of a folder that another window of the pod deleted, the
+  post shows the masterpod's words, the folders are read and the folder
+  goes; a second press makes the folder anew (reading 42).
+- A move into a folder that is gone (`404 folder not found`: another
+  window of the same pod deleted it) shows the masterpod's words in the
+  post, and the folders are read again, so the folder's button goes.
+
+**Back to the anoBox** stands under a post in a folder whose `canGoBack`
+is true. It sends `/move-anobox-post` with `folderId: null`, and the
+post leaves the folder's list; in the anoBox it stands at its old place.
+
+**A post that cannot go back** (reading 22). A post in a folder cannot
+go back to the anoBox when the pod no longer follows its site, or began
+to follow it again after the post was written: the anoBox holds only
+what a followed site wrote after the follow. Such a post is kept in its
+folder alone, and a grey line in the post says so:
+
+- For a post of a site that the pod no longer follows (`site.following`
+  is false): "You no longer follow this site. This post is kept only in
+  this folder: it cannot go back to your anoBox." It has no Back to the
+  anoBox and no Unfollow.
+- For a post of a site that the pod follows anew since after the post
+  (`canGoBack` alone is false): "You began to follow this site again
+  after this post was written. This post is kept only in this folder: it
+  cannot go back to your anoBox." It has no Back to the anoBox.
+- For a post whose Back to the anoBox the masterpod refused (`409 post
+  cannot go back`): the page offers that button only while it believes
+  that the post can go back, so this is for a follow that ended in
+  another window meanwhile. The post keeps its place, the button goes,
+  and one line stands in the place of the two above until the next read
+  of the list: "This post cannot go back to your anoBox: you no longer
+  follow its site, or you began to follow it again after this post was
+  written. It is kept only in this folder." It names both reasons, since
+  the masterpod does not say which of the two holds. No red line stands
+  beside it.
+
+Such a post can still go into another folder, and it can be deleted.
+
+**Delete** asks once in the confirmation box (8.9; reading 25), with
+`askConfirm`: the title "Delete this post?", no rows, one note, "You
+will not see it in your anoBox or in a folder again. The post itself
+stays where Som's Noodles Co., Ltd. wrote it, on its site.", with the
+business's name in it, and the buttons Cancel and "Delete", the second
+red. Then `/delete-anobox-post`: the post leaves the screen and is in no
+list of the pod's any more, and when it was in a folder the folders are
+read again. Delete has no trash (reading 23): nothing brings the post
+back into an anoBox, and it stays on its site.
+
+**A refusal of a post's own button** stands in red inside that post: the
+status and the masterpod's own words, as everywhere in the wallet, or
+the error's own message. A post that the pod no longer holds when one of
+its buttons is pressed (`404 post not found`: its business deleted it, a
+moderator took it down, or the pod deleted it or stopped following its
+site in another window) leaves the screen, with no sentence (reading
+39).
+
+**The folders' buttons** stand under the chips (reading 30): "New
+folder" always, and "Rename" and "Delete folder" beside it while a
+folder is open. A person makes folders by name, and there is none at
+first (decision 9); a pod has at most 50, and a folder has no folders
+inside it.
+
+- "New folder" and "Rename" open the name box under the chips, in the
+  place of the buttons: "Name of the folder", empty or with the open
+  folder's name, which takes 40 characters; "Create" for a new folder or
+  "Save" for a new name, off while the box holds nothing but blanks; and
+  "Cancel". The page sends `/create-anobox-folder` or
+  `/rename-anobox-folder` with the name as it was typed; the masterpod
+  takes the blanks off its ends. After the good answer the answer's own
+  name goes onto the chip at once and the box closes; then the folders
+  are read again, so that the chips stand in the masterpod's order. A
+  new folder is not opened by itself. A refused name stands in red in
+  the box, with its sentence (17.5) or the masterpod's own words, and
+  the box stays open; the folders are read again after it too. But for
+  `404 folder not found` to Save, when another window deleted the
+  folder: the folders are read, the box closes and the anoBox itself
+  comes onto the screen, with no sentence.
+- "Delete folder" (`deleteFolder`) asks once, and reads the folders
+  first: the box says how many of the folder's posts cannot go back to
+  the anoBox, by that read's own answer, whatever other read of the
+  folders is on its way (reading 22). So the number is the masterpod's
+  count at the moment the button is pressed. When that read fails, no
+  box opens, and the line that the folders could not be read stands
+  under the chips. No box opens either when the person tapped a chip
+  meanwhile, or when the folder is gone. The box: the title "Delete this
+  folder?", no rows, one note (`anobox.deleteFolderText`, by the
+  folder's name, its `posts` and its `cannotGoBack`; the forms are in
+  17.5), and the buttons Cancel and "Delete folder", the second red.
+  Then `/delete-anobox-folder`. After its good answer, and after a
+  `404`, the folder's chip goes and the anoBox itself comes onto the
+  screen, read again with the folders: the folder's posts that can go
+  back are in it. When the person tapped a chip while the delete was on
+  its way, the list that is on the screen is read again instead. Any
+  other refusal stands in red under the chips.
+- The posts of a deleted folder go back into the anoBox (decision 9),
+  but for the posts that cannot go back: those are gone from the pod's
+  lists with the folder, and each stays on its site (reading 22). The
+  box says so before the person confirms, with the number.
+
+### 17.4 Unfollow, in the anoBox and on a site's page
+
+**The box.** An unfollow takes a site's posts out of the pod's anoBox,
+and a follow anew does not bring them back. So Unfollow asks once
+(decision 4; point 16; reading 24), in the anoBox and on a site's page
+alike, in the confirmation box (8.9), with `askConfirm`: the title
+"Unfollow this site?" (`site.unfollowTitle`), no rows, one note
+(`site.unfollowText`, with the business's name), "The posts of Som's
+Noodles Co., Ltd. leave your anoBox. The ones you moved to a folder stay
+there. If you follow the site again later, only what it posts from then
+on arrives.", and the buttons Cancel and "Unfollow" (`site.unfollow`),
+the second red. The title holds no name: a business's name can end with
+a full stop, which reads badly in front of a question mark (reading 40).
+The box asks for no passkey. Its red button sends `/unfollow-site`
+(4.27), which is as it was.
+
+**In the anoBox**, "Unfollow" stands under every post whose site the pod
+follows. After the good answer, in the anoBox's own list every post of
+that site leaves the screen. In a folder the site's posts stay, and each
+loses its Back to the anoBox and its Unfollow and gets the line that the
+pod no longer follows the site (17.3). No chip's number changes with it.
+A folder's number of posts that cannot go back does, and the page does
+not read it here: Delete folder reads it for itself.
+
+**On a site's page** (16.2), Unfollow was one tap until this build, and
+`site.page.ts` now opens the same box first. Follow stays one tap, the
+business is not asked, and after the answer the row is as before, with
+"Follow" and the site's number of followers.
+
+**Two sentences of the sites' pages say where a followed site's posts
+arrive** (point 14), each reworded:
+
+    sites.what        the Sites page, under its title (16.1)
+                      until now:  "A site is the page of a business in the anoSphere. Two moderators approved every business that has
+                                  one. Open a site to read its posts, and follow the sites you want to find again."
+                      now:        "A site is the page of a business in the anoSphere. Two moderators approved every business that has
+                                  one. Open a site to read its posts. When you follow a site, what it posts from then on arrives in
+                                  your anoBox."
+    site.youFollow    a site, beside Unfollow (16.2)
+                      until now:  "You follow this site."
+                      now:        "You follow this site. Its new posts arrive in your anoBox."
+
+**Nobody is told** (reading 37): the business learns nothing of what a
+person does with a post, and not that somebody unfollowed. A site still
+shows how many follow it.
+
+**What an unfollow cannot give back.** The site's posts leave the anoBox
+at once, and a follow anew starts at the site's newest post: nothing old
+comes back. The posts that the pod moved into a folder stay there. The
+box says these three things. It does not say that each of the kept posts
+is then kept in its folder alone (17.3), nor that all of the site's
+posts are still on the site.
+
+### 17.5 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): one new
+section, `anobox`, between `site` and `license`, with 32 entries, 4 of
+them functions; two more entries in `site`, right after `youFollow`:
+`unfollowTitle` and `unfollowText`, a function; and two single keys,
+`nav.anobox`, after `chat`, and `home.newPosts`, a function, after
+`chatRequests`. That is 36 entries, 6 of them functions. Two entries
+that were there have new words, `sites.what` and `site.youFollow`
+(17.4). With them each file holds 1,850 entries, where it held 1,814.
+The page also uses sentences that were there: `common.save`,
+`common.cancel` and `common.refresh`; `notifications.fresh` and
+`notifications.earlier`, the two headings; `sites.pending` and
+`sites.checked`; and of `site` the entries `edited`, `showOlder`,
+`picture`, `pictureFailed` and `unfollow`. The English is the plan's
+section 4, letter for letter, and the user's to change;
+`anobox.folders`, the name of the row of chips for a screen reader, is
+in the plan's appendix B alone. Where each sentence stands is told in
+17.1 to 17.4. The Thai is the build chat's (17.7).
+
+**The note of the box before a folder is deleted**
+(`anobox.deleteFolderText`) is put together from the folder's name, how
+many posts it holds and how many of those cannot go back, as the
+masterpod counted them when the button was pressed. Its nine forms:
+
+    every post in it can go back      "The folder "Recipes" is deleted. The posts in it go back to your anoBox."
+    the same, with one post in it     "The folder "Recipes" is deleted. The post in it goes back to your anoBox."
+    some of its posts cannot go back  "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. The other posts go back to your anoBox. Every post stays on its site."
+    several cannot, and one can       "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. The other post goes back to your anoBox. Every post stays on its site."
+    one cannot, and several can       "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. The other posts go back to your anoBox. Every post stays on its site."
+    one cannot, and one can           "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. The other post goes back to your anoBox. Every post stays on its site."
+    none of its posts can go back     "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. Every post stays on its site."
+    its one post cannot go back       "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. Every post stays on its site."
+    an empty folder                   "The folder "Recipes" is deleted."
+
+**The refusals.** Three answers to a folder's name have a sentence of
+their own, which the page finds by the status and the masterpod's own
+words (`folderSentence` in `anobox.page.ts`, with `refusalOf` of
+`src/app/sites.ts`). The dictionary's keys are names and not the
+masterpod's words, so no translation can break the lookup. Each stands
+in red in the name box under the chips, or inside the post for "Create
+and move":
+
+    the masterpod's answer         the dictionary's key     the page says
+    409 folder name taken          anobox.folderTaken       "You already have a folder with this name."
+    403 folder limit reached       anobox.folderLimit       "You have as many folders as an anoBox can hold. Delete one first."
+    400 invalid name               anobox.folderNameBad     "A folder's name has 1 to 40 characters. It cannot hold a line break or a tab, and it
+                                                            needs a character that shows."
+    409 post cannot go back        anobox.cannotGoBack      the grey line in the post, with both reasons (17.3), and no red one
+    404 post not found             (no key)                 nothing: the post leaves the screen (17.3)
+    404 folder not found           (no key)                 to a read of a folder's list, to Delete folder and to Save of a new name nothing: the
+                                                            anoBox itself comes onto the screen; to a move the words as they came, in the post
+    none of these                  (no key)                 the status and the reason as they came, such as "HTTP 403: setup not complete"
+
+The first sentence also stands where "Create and move" does not guess
+(17.3). The page's boxes take 40 characters, and a box of plain blanks
+alone sends nothing, so the third sentence is for what is left: a name
+that is made of format characters, such as zero-width ones, with or
+without blanks, and one that holds a control character, such as a tab.
+Other characters that show nothing are taken. A folder's name is shown
+to nobody but its owner (reading 35). Every other refusal of the page
+shows as it came, with its status in front.
+
+### 17.6 Out of scope, not built
+
+- The Home screen's own change, where the balance card leaves Home and
+  three short lists come (decision 8): a plan of its own. Home gets only
+  the tile with its number and the one line.
+- Personal sites, and with them a personal site's posts in the anoBox: a
+  later plan. So are likes, comments and stickers on a post, paying on a
+  business site, and the move of pictures to the buckets. And a Report
+  button on a post in the anoBox: Report business stands on the site
+  (16.4).
+- A notification or a sound for a new post (decision 11).
+- A read mark for each post (decision 10): no single post is read or
+  unread, and with more than twenty new posts the ones that were never
+  on the screen are seen all the same.
+- A copy of a post for a person. A post that its business deletes, or
+  that a moderator takes down, is gone from every anoBox and every
+  folder: it leaves the screen at the next read, or when one of its
+  buttons is pressed.
+- A trash. A post that was deleted from an anoBox cannot be brought
+  back, and neither can the posts that an unfollow took out of it. Both
+  boxes say so.
+- A site's earlier posts. A pod that starts to follow a site gets what
+  it writes from then on; the site's page has the rest.
+- A way to keep a post that cannot go back when its folder is deleted,
+  and a way to put such a post back into the anoBox (reading 22). The
+  masterpod could have refused to delete such a folder; it does not, and
+  the box says how many posts go.
+- Folders inside a folder, more than 50 folders, and a limit on how many
+  posts a pod keeps in folders. A folder's page reads all of that pod's
+  rows to find its twenty. And a limit on how many sites a pod follows,
+  as before this build.
+- A timer, and a read because a post arrived: a post that arrives while
+  the page is open comes onto the screen at Show or at Refresh.
+- Over a step back in the browser: the line between "New" and "Earlier",
+  the place the person had scrolled to, and the posts beyond the first
+  twenty.
+- A second window of the same wallet that is kept in step (reading 42).
+  What it changed shows in the first window at its next read, or as the
+  masterpod's own words when a button meets a folder that is gone.
+- A refusal of the name "anoBox" for a folder: a person can name one so.
+- A word on a post of a site whose license ran out. Such a site keeps
+  its posts in the anoBoxes and writes no new one (reading 36). A site
+  that was taken away by hand in the database keeps them too, and a tap
+  on the business above such a post leads to "There is no such site."
+- Anything that a business pod loses of its own anoBox while its license
+  is not paid. By the masterpod's code the eight routes ask for a
+  finished setup and nothing of a license (15.6).
+- A word to the business. It is told nothing of what a person does with
+  a post, and not that somebody unfollowed (reading 37).
+- Joy: no file of hers is touched. What she has to learn of the anoBox
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about it from files that do not know it.
+
+### 17.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 2 of `forclaude/anobox-plan-1.md`, built on main at 2ed1833 with
+the working tree clean, against the masterpod of the plan's step 1
+(masterpodsoftware a75b0af, which the user committed on 2026-11-30 while
+this step was built: the first walk ran that step's fourteen files as
+they lay before the commit, on a6ff384, and they are that commit's
+files, byte for byte; the second walk ran the commit).
+
+- The code is the plan's, letter for letter: the 33 places of its
+  appendix B in 12 files and its one new file, `pages/anobox.page.ts`,
+  put in by the plan's own tool from the plan file, every Old exactly
+  once. Put in so, the 13 files were byte for byte the files that the
+  planning chat tried: its patch fits 2ed1833, and what it makes
+  differed from the code of this build in `th.ts` alone, where the patch
+  holds English marks. Then came four comments that the user asked for
+  on the same day (the point "Places that the plan does not name",
+  below): since then three of the 13 files, and `server/app.js`, which
+  the plan does not touch, differ from the tried ones, in comments
+  alone.
+- `th.ts`: the 36 new entries of `en.ts`, the same keys in the same
+  places, and the two reworded sentences written anew where each stands,
+  by the build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word.
+  "anoBox" stays as it is, in Latin letters, in every sentence. A
+  "folder" is โฟลเดอร์, the word that Thai apps have for one. "Arrive"
+  is เข้ามา, the file's own word for a chat message that arrives
+  (`accountHome.soundLine`); straight after another verb it is read with
+  that verb, so in the anoBox's first sentence จะ stands between "the
+  sites you follow" and it. "Move" is ย้าย, as the file has it for money
+  that moves, and "Rename" the file's own เปลี่ยนชื่อ. "Back to the
+  anoBox", the button under a post in a folder, is ย้ายกลับไปที่ anoBox,
+  "move back to the anoBox": the file's กลับไปที่ … alone is a link that
+  leads somewhere ("Back to the sites"), and this button moves the post;
+  the two lines of a post that cannot go back end on the same words.
+  "Create and move" is สร้างและย้าย, with และ, as the file's other
+  button of two acts has it ("Check and finish"): a short label with
+  แล้ว reads as "done" in this file. "Is kept" is the file's ถูกเก็บไว้,
+  and "stay" its ยังคงอยู่. "New" and "Earlier" are the Notifications
+  page's own ใหม่ and ก่อนหน้านี้. A count of posts stands in front of
+  its noun, as Home's other lines have theirs: "3 โพสต์ใหม่ใน anoBox
+  ของคุณ". Thai has no plural, so one form serves "1 new post" and "3
+  new posts", and the note of the box before a folder is deleted has one
+  form where the English has two, at each of its three places. The three
+  questions of the boxes end in หรือไม่, as the file's do. Thai marks a
+  sentence's end by a space alone, so some sentences carry a word that
+  keeps them apart. Where a condition could be read with the sentence
+  before it, the sentence that it belongs to takes ก็ ("ก็จะ…":
+  `sites.what` and `anobox.none`, and `site.unfollowText`, where และ
+  also stands in front of the condition). In the box before a folder is
+  deleted, the sentence after "will be deleted" begins with ส่วน, "as
+  for", or with มี, "there are", so that "deleted" cannot be read with
+  the posts. "A new folder" is "your new folder" in
+  `anobox.noOtherFolder`, since the plain words also read "give the
+  folder a new name". And "the post" is "this post" in the two sentences
+  of the box "Move this post to", where โพสต์ alone could be read as the
+  verb. A tab in a folder's name is อักขระแท็บ, "a tab character", since
+  แท็บ alone is a browser's tab everywhere in the file; and "a character
+  that shows" is "at least one character that can be seen", with อักขระ,
+  the file's word for a character of any kind. "anoBox" and "anoSphere"
+  stay as they are, and no new sentence holds another of the system's
+  names, nor the word for "vouch".
+  No Thai reader has read it.
+- The papers. This section and 4.28. In this file 32 clauses that begin
+  "Since 2026-11-30" and name this section or 4.28, each beside the old
+  words: no old line of this file was changed. 30 of them stand at the
+  35 places that the plan's list
+  (`anobox-plan-1-tools/documentation-places.md`, its part 2.2) names in
+  this file: five times two places share a clause (the menu's entries
+  and the clause of Sites in 8.1; Home's lines and Home's tiles; the row
+  of `navigation.service` and its clause of Sites; the two of the first
+  point of 14.6; and the two of the first point of 15.6). The 31st
+  stands at a place that the planning chat's answer to one of the list's
+  open points names: the sentence of 4.27 on where a post's id is handed
+  out. The 32nd stands at a place that neither names, on the user's
+  word: the second point of 14.6 (the point "Places that the plan does
+  not name", below). Three clauses stand inside rows of 8.3, in that
+  block's own long lines. README: two lines changed in place, the two of
+  the list's part 2.1, as that file is kept.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-7RF2XFPB.js`,
+    2,651,607 bytes (2.65 MB, 437.75 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave
+    `main-BOOXAZKX.js`, 2,611,142 bytes (2.61 MB, 431.93 kB).
+  - Beyond the plan's checks, the deploy's look at the page that a
+    wallet server serves, by the plan's own line, with the port of the
+    moment in the place of 4300: this program's own server on 127.0.0.1,
+    twice. With this build's page the line printed `1`, and with the
+    page of the commit before `0`. The line holds no dollar sign.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`, then the plan's `rig-copy-business-edition.mjs`): the
+    masterpod of step 1 and this wallet as they lay, the page built
+    there to the same `main-7RF2XFPB.js` with no warning, in four
+    editions, the business edition at `http://business.localhost:46303`;
+    five validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own with no window.
+    Ten step files, one after the other, each with code 0, in 9 minutes
+    and 18 seconds: the sign-up plan's `business-1-create.mjs` and
+    `business-2-moderators.mjs`, the license plan's
+    `license-0-setup.mjs` and `license-1-pay.mjs`, the sites plan's
+    `sites-1-the-business.mjs`, and this plan's `anobox-1-arrives.mjs`,
+    `anobox-2-folders.mjs`, `anobox-3-unfollow.mjs`, `anobox-4-many.mjs`
+    and `anobox-5-slow-answers.mjs`. It ran twice, each time in a fresh
+    copy with people of its own: once with the first draft of the Thai,
+    and again with the code and the Thai as they are committed, before
+    the four comments of the point "Places that the plan does not name",
+    below, came in. The papers went in after it. The page that the
+    second walk ran is the page of the build above, byte for byte, also
+    with those comments in, and `server/app.js` differs from what that
+    walk ran by one comment. The first five make the business pod
+    somnoodles, have two moderators approve it, pay its license for
+    twelve months and give its site three posts. What this plan's five
+    walk, as ploy, a person: the menu with anoBox after Chat and in
+    front of Sites, and an anoBox with nothing in it; a follow, after
+    which none of the site's three posts arrives; two new posts, the
+    number 2 on the menu within some seconds with nothing pressed and
+    nothing asked but what was asked before, Home's line and tile, and
+    the page with both posts under "New", the business above each, two
+    pictures fetched by their addresses, and the number gone; Refresh,
+    which sends no second mark; a third post while the page is open, the
+    line with Show, and still two posts until Show is pressed; the entry
+    in the menus of the business, the moderator and the attestor
+    edition, and a business pod's own anoBox, which is empty. Then "Move
+    to a folder" with no folder yet, "Create and move" with a name typed
+    with blanks around it, the chip "Recipes · 1", Back to the anoBox
+    with the post at its old place, a name that is taken in other
+    letters, a forty-first letter that cannot be typed, Rename with the
+    chips in the order of the names, a post from folder to folder,
+    Delete with Cancel and with Delete, and Delete folder with its two
+    posts back in the anoBox. Then Unfollow with Cancel and with
+    Unfollow, the post that stays in its folder with its line and
+    without two of its buttons, a follow anew that brings nothing old
+    back, Unfollow on the site's page, a post that its business deleted,
+    which leaves the screen when one of its buttons is pressed, and one
+    that a moderator took down, which is gone after Refresh, and Delete
+    folder on the folder with the post that cannot go back, whose box
+    says what goes. Then 120 posts at once: "anoBox [99+]", "99+ new
+    posts in your anoBox", twenty posts under "New", and Show older tap
+    after tap to 121 posts, each once and in the order of the numbers,
+    with nothing wider than a phone's screen. And, with requests of the
+    page held in Chrome itself or ended as a broken line ends them: a
+    Refresh whose held answer does not bring a moved post back; a move's
+    answer that comes after a tap on a chip; a step back in the browser
+    onto the folder that was open, and the menu's entry, which shows the
+    anoBox itself; a failed read of the folders with its line, and
+    Refresh; "Create and move" with the name of a folder that the page
+    did not know; Show older and Show with their requests ended, each
+    reason at its place; a page that was left before its list came,
+    which sends no mark; a mark that was ended and is sent again after
+    the shell's next status; a move back that the masterpod refuses,
+    with the grey line; and Delete folder with another read of the
+    folders on its way, whose box says the masterpod's number. Four
+    kinds of things are done by hand in the copy's own database, each
+    said by its step: the 120 posts, where a site can post a hundred in
+    a day through its page; two single posts in the fifth step, while
+    ploy's page is open; and a folder made and a follow taken away, as
+    another window of the same person would have done it. Each of the
+    ten prints is the kept print of the plan's tools line for line, but
+    for ids, times of day and seconds, the step file's own path and
+    which validator a page picked, and, in the lines of what Chrome
+    itself recorded, the numbers of its notes and the order of the
+    entries. The rig's masterpod runs with the picture check off.
+- Second readers, each with none of the build chat's conclusions.
+  One held the 47 rows of the new and the reworded Thai sentences, row
+  by row, against their English, the glossary and the file's older
+  entries, and had the Thai alone translated back by a reading that was
+  given no English. It found no changed meaning, no missing number or
+  warning, and every gap of the English in the Thai; 31 rows stood, 12
+  it would leave with a remark, and 4 needed a change, three lines: the
+  anoBox's first sentence, in which "follow" and "arrive" stood side by
+  side and read as one verb; the line for a person's only folder, which
+  also read "give the folder a new name"; and the box before a folder is
+  deleted, in which "deleted" stood right in front of "the posts in this
+  folder". All three were mended with the reader's own lines, and so was
+  every line of its remarks: the three lines of a post that cannot go
+  back, "Create and move", the box before an unfollow, the line of an
+  empty anoBox, the sentence for a pod with no folder yet, the box
+  before a post is deleted, the last sentence of the box before a folder
+  is deleted, and the sentence for a refused name. It would keep every
+  term but the one of "Create and move". It is a model reading Thai, not
+  a Thai person.
+  The other held these papers against the code, the plan, the plan's
+  list of places, the masterpod's section 42 with its code, and the
+  prints of the first run, in a copy of 14:49. It found right: every
+  body, answer, status and refusal word of 4.28 against the masterpod,
+  and what the page does after each; every quoted sentence against the
+  dictionary, letter for letter; every name of a function, a signal, a
+  constant, a type and a key but one; the cited numbers of the plan; the
+  counts of 17.5; 17.1 to 17.4 and 17.6 against the code, each claim
+  followed to its lines; each of the 31 clauses in its place, with no
+  old line of this file changed, and true but for one count; and the
+  figures of the build and of the walk against their prints. It found 43
+  things, of which 3 were wrong, all in these notes: they said that step
+  1 was not committed, which it was by then; they named a key of the
+  dictionary that does not exist; and they said that everything that was
+  behind stood as it stood. All were mended but one that is left on
+  purpose: the clause on the poll stands at the end of its paragraph in
+  8.2, some 25 lines under the poll's own sentences, since nearer to
+  them it would cut an old line in two. Mended with them: 4.28's account
+  of how often each request travels, which said less than the code (the
+  folders after a refused name and in three more cases, both lists when
+  the open folder is gone and at a tap on the menu's entry, a mark sent
+  again after a server's error) and more in one case; that a move and a
+  delete raise the mark, and who can read what, neither of which the two
+  parts had told; which buttons wait for which; the three forms of the
+  note before a folder is deleted that the table lacked; what "Create
+  and move" leaves behind after a refused move; the Save of a new name
+  for a folder that is gone; which names the masterpod still refuses;
+  the count of the confirmation box's places; and this section's
+  heading, which carried the build's date where the sections around it
+  carry none. It searched for what the build had not touched and found
+  three of the five places of the next point. What was mended after its
+  read was read by the build chat alone, and so were those five places
+  after they were brought in line.
+- Places that the plan does not name, brought in line on the user's
+  word. This build made one comment untrue and left one sentence of this
+  file and three comments short, and neither the plan nor its list names
+  them. The build left them, listed them and asked; the user said on the
+  same day: "Yes, fix them". Untrue until then: the comment over the
+  proxy's second address in `server/app.js`, "the address holds the
+  post's id, which only the signed list of a site's posts hands out",
+  where the list of a pod's anoBox hands a post's id out too; it now
+  says that the masterpod hands the id out only inside a signed request,
+  that 4.27 names where, and that the list of a pod's anoBox and of its
+  folders is one more place (4.28). Short until then: the second point
+  of 14.6 in this file, whose clause of 2026-11-30 names three places
+  that draw "pending anoCheck" and "anoChecked", and which got a clause
+  for the fourth, the anoBox page (17.2); the comment of `followSite` in
+  `services/masterpod-api.service.ts`, which now says that what the site
+  posts from then on arrives in the pod's anoBox, and none of its
+  earlier posts; and the comment over `StatusAnswer` in
+  `services/session.service.ts`, which now names `business` and
+  `anoBoxNew`. And one of the plan's own new sentences said more than
+  the code, in the head comment of `src/app/sites.ts`: "The anoBox's
+  page (wallet spec 17) draws the same posts and takes both from here
+  too", where "both" were the address of a post's picture and the words
+  for a picture that the masterpod refused; it now says that the page
+  takes the address and the masterpod's own words of a refusal
+  (`refusalOf`). No line of code changed with the four comments, and
+  `server/app.js` is changed by this build in that one comment alone.
+  With all of it in, every file of the production build is the same,
+  byte for byte, as before the comments; the checks were run again on
+  the files as they are committed, and the walk was not.
+- Where the plan's text and the code of its appendix differ, this
+  section and 4.28 follow the code.
+  The plan's reading 21 says that a mark that got no answer is sent
+  again; by the code a mark that a server answered with an error outside
+  400 to 499 is sent again too, and only a refusal from 400 to 499 ends
+  it (17.2). The plan's reading 31 and its part "How much travels" say
+  when the folders are read; the code reads them in four more cases
+  (4.28). The plan's section 4 has no row for `anobox.folders`, the name
+  of the row of chips for a screen reader, which its appendix has. The
+  plan's section 2 names two things of `masterpod-api.service.ts`, the
+  eight requests and the two types, where its appendix has a third place
+  there, the comment of `unfollowSite`. And the plan gives the most that
+  twenty posts can be as 100,000 bytes, which is their characters: a
+  Thai letter travels as three bytes.
+- Behind before this build, and not this build's to put right: what 16.9
+  lists as behind (four comments that count what they name only up to an
+  earlier build; 8.6 and 8.9 of this file; section 1; two lines of
+  README). What was behind in each is behind still. Three of the four
+  comments, section 1 and the two README lines stand as they stood, and
+  two of those comments, of `CONFIRM_ARM_MS` in `constants.ts` and of
+  `.danger` in `src/styles.css`, are three boxes with a red button
+  shorter now; the comment of `NavItem` got the anoBox by the plan's own
+  place, and 8.6 and 8.9 each got a clause for the anoBox. Besides:
+  README's line of `components/confirm-dialog.component.ts`, which has
+  no word of the Decline box of the page "Business pods"; the poll's
+  paragraph of 8.2, which names "the status (vouched, counts)" and has
+  no word of `role` and `business`; the Home paragraph of 8.2, which has
+  no word of the number on the tile "Business pods"; the point of 4.18
+  on Joy's entry, which says "in all three editions" where the wallet
+  has four; 8.8, whose running list of the dictionary's later sections
+  stops at 2026-11-25, so that 14.3, 15.5, 16.7 and now 17.5 tell their
+  own; and README's part Layout, which names neither
+  `navigation.service.ts` nor `pages/home.page.ts` nor
+  `components/avatar.component.ts`.
+- Not tried: a real phone, an iPhone simulator and an Android emulator
+  (the walk ran in Google Chrome with no window, at a phone's width of
+  390 points for its pictures); the page in Thai in a browser (the walk
+  reads the English), and its width on a phone in Thai; this wallet
+  against a masterpod of before, and a wallet of before against this
+  masterpod, in a browser (4.28 tells the first by the code); the
+  shell's keeping of the wallet's own number when a status was asked
+  before a mark's answer came (read in the code; the planning chat's
+  readers brought that order of answers about against a made-up
+  masterpod, and the walk did not); a second window of the same wallet
+  (the walk stood in for it by hand, in the copy's database); the
+  fifty-first folder with its sentence, a name that the masterpod calls
+  invalid with its sentence, and a row of fifty chips; a business that
+  is "anoChecked" above a post, and a post with " · edited"; a picture
+  that could not be fetched, with its line; a business pod whose license
+  is not paid in its own anoBox, and a pod without a finished setup at
+  /anobox (both read in the code); the planning chat's 95 named trials
+  and its walks of the page against a made-up masterpod, which this
+  build did not run again: the page's file is the tried one, byte for
+  byte; Safari and Firefox; `ng serve`; a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites and the anoBox go out as one update, and
+  this is the anoBox's part of it. Nothing new has to be true first:
+  every validator runs version 4 and the picture check is switched on,
+  as the plans before ask (15.7, 16.9). In that update the masterpod's
+  part is done on all three servers first, its schema line and then its
+  code: the masterpod's new code on a database without the anoBox's part
+  answers `500` for the status of every pod whose setup is complete,
+  which every open wallet asks every five seconds, and the new page asks
+  routes that a masterpod of before does not have. Then the wallet, the
+  user's two lines on wallet1 and then on wallet2, the same pull and the
+  same build as the sign-up's part (14.7), the license's (15.7) and the
+  sites' (16.9), with no `npm ci` (no package changed), no new setting,
+  no new name at deSEC and no change to nginx. Then one look on each
+  wallet server that the page it serves is the new one: `curl -s
+  http://127.0.0.1:4300/ | grep -o 'main-[A-Z0-9]*[.]js' | head -1 |
+  xargs -I NAME curl -s http://127.0.0.1:4300/NAME | grep -c
+  'list-anobox'` prints `1` or a higher number, where a wallet server
+  that still serves the page of before prints `0`. That line was tried
+  on this Mac against this program's own server, with this build's page
+  and with the page of the commit before. Then the last part of the walk
+  on a phone, with the business pod of the walks before and the personal
+  wallet that follows its site: the menu has anoBox after Chat, and the
+  page says what the anoBox is; the business posts, and within some
+  seconds the entry has the number 1 and Home the line "1 new post in
+  your anoBox"; the post stands under "New", with the business above it,
+  and the number is gone; Move to a folder with a typed name and "Create
+  and move", and the chip with "· 1"; Back to the anoBox, and "This
+  folder is empty."; and Unfollow, whose box asks once, after which the
+  page says "Your anoBox is empty." Taking it back: the wallet first,
+  since the new page needs the new masterpod.

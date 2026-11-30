@@ -40,8 +40,9 @@ interface PickedPicture {
  * becomes anoChecked. The words are drawn by this page from what the
  * masterpod answers, never from anything a site wrote. A business whose
  * license is not paid has one more line, which says that it is not
- * active. Then how many follow the site, Follow or Unfollow (one tap; the
- * business is not asked), Report business, the few lines the business
+ * active. Then how many follow the site, Follow (one tap; the business
+ * is not asked) or Unfollow, which since the anoBox (wallet spec 17.4)
+ * asks once in the confirmation box, Report business, the few lines the business
  * wrote about itself, and the posts, the newest first: the day, the text,
  * the pictures.
  *
@@ -500,9 +501,14 @@ export class SitePage {
     return this.act(async () => this.followed(await this.api.followSite(this.anopodId())));
   }
 
-  /** Unfollow: one tap. */
-  protected unfollow(): Promise<void> {
-    return this.act(async () => this.followed(await this.api.unfollowSite(this.anopodId())));
+  /** Unfollow: the confirmation box first, since the anoBox (wallet spec 17.4): an unfollow takes the site's posts out of this pod's anoBox, and a follow anew does not bring them back. Then /unfollow-site. */
+  protected async unfollow(): Promise<void> {
+    const site = this.site();
+    if (site === null) return;
+    const words = this.t().site;
+    const yes = await askConfirm(this.dialog, { title: words.unfollowTitle, lines: [], notes: [words.unfollowText(site.name)], confirmLabel: words.unfollow, danger: true });
+    if (!yes) return;
+    await this.act(async () => this.followed(await this.api.unfollowSite(site.anopodId)));
   }
 
   private followed(res: ApiResponse<{ anopodId: string; following: boolean; followers: number }>): ApiResponse<unknown> {

@@ -1,16 +1,22 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { isBusinessSession } from '../business.match';
+import { ANOBOX_NEW_MAX } from '../constants';
 import { ConfigService } from './config.service';
 import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
 import { WorkBadgeService } from './work-badge.service';
 
-/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1). */
+/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"). */
 export interface NavItem {
   path: string;
   label: string;
   icon: string;
-  badge?: number;
+  badge?: number | string;
+}
+
+/** The number of new posts in the anoBox as the menu, Home's tile and Home's line draw it: the number itself, and "99+" from ANOBOX_NEW_MAX on, where the masterpod stops counting. */
+export function anoBoxCount(anoBoxNew: number): number | string {
+  return anoBoxNew >= ANOBOX_NEW_MAX ? `${ANOBOX_NEW_MAX - 1}+` : anoBoxNew;
 }
 
 /**
@@ -20,7 +26,8 @@ export interface NavItem {
  * entry reads Approval: the moderators approve it and no seed vouches for
  * it, wallet spec 14.3); identity and setup until
  * setup is complete; Home first, then wallet, for a business pod License
- * (wallet spec 15), cases, chat, Sites (the sites of business pods,
+ * (wallet spec 15), cases, chat, anoBox (where the posts of the sites a
+ * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
  * wallet spec 16), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
  * and account once it is; Moderation and, since the business pods (wallet
@@ -53,6 +60,7 @@ export class NavigationService {
         ...(this.session.business()?.active !== undefined ? [{ path: '/license', label: nav.license, icon: 'card_membership' }] : []),
         { path: '/cases', label: nav.cases, icon: 'folder_shared' },
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
+        { path: '/anobox', label: nav.anobox, icon: 'inbox', badge: anoBoxCount(this.session.anoBoxNew()) },
         { path: '/sites', label: nav.sites, icon: 'web' },
         { path: '/joy', label: nav.joy, icon: 'auto_awesome' },
         { path: '/marketplace', label: nav.marketplace, icon: 'storefront' },

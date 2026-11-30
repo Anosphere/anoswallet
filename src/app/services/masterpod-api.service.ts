@@ -317,6 +317,26 @@ export interface SitePostItem {
   takenDown: boolean;
 }
 
+/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. */
+export interface AnoBoxPostItem {
+  postId: string;
+  seq: number;
+  body: string;
+  pictures: { number: number; width: number; height: number }[];
+  createdAt: string;
+  editedAt: string | null;
+  site: { anopodId: string; username: string; name: string; anoCheck: 'pending' | 'checked' | null; following: boolean };
+  canGoBack: boolean;
+}
+
+/** One folder of this pod's anoBox as /list-anobox-folders hands it out (masterpod spec 42.5): its id, its name, how many posts it holds that stand on their sites, and how many of those cannot go back to the anoBox: they would be gone with the folder. */
+export interface AnoBoxFolderItem {
+  folderId: string;
+  name: string;
+  posts: number;
+  cannotGoBack: number;
+}
+
 /** One open report of /list-business-reports (masterpod spec 41.7; wallet spec 16.5): the report's id, when it was sent and its words; the business it is about, with the facts a moderator is handed (the registration number and the person behind the business among them), where its anoCheck stands, whether its license is paid, and how many reports about it were closed before; and the anoPod that sent it. */
 export interface BusinessReportItem {
   reportId: string;
@@ -1147,12 +1167,12 @@ export class MasterpodApiService {
     return this.signed('/list-site-posts', { anopodId, ...query }, quiet);
   }
 
-  /** This pod follows the site from now on. Nobody is asked: a business site is public. 400 your own site. */
+  /** This pod follows the site from now on. Nobody is asked: a business site is public. Since the anoBox (masterpod spec 42) what the site posts from then on arrives in this pod's anoBox, and none of its earlier posts. 400 your own site. */
   followSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
     return this.signed('/follow-site', { anopodId });
   }
 
-  /** This pod no longer follows the site. */
+  /** This pod no longer follows the site. Since the anoBox (masterpod spec 42) the site's posts are gone from this pod's anoBox with the follow, and a follow anew does not bring them back; a post that this pod moved into a folder stays there. */
   unfollowSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
     return this.signed('/unfollow-site', { anopodId });
   }
@@ -1180,6 +1200,48 @@ export class MasterpodApiService {
   /** Deletes a post of this business pod's own site, also while its license is not paid. 404 post not found. */
   deleteSitePost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
     return this.signed('/delete-site-post', { postId });
+  }
+
+  // --- level setup: the anoBox (masterpod spec 42) ---------------------------
+
+  /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. 404 folder not found. */
+  listAnoBox(query: { folderId?: string; before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number }>> {
+    return this.signed('/list-anobox', query, quiet);
+  }
+
+  /** This pod has seen its anoBox up to the post with the number `upTo`: the masterpod raises the pod's mark, and answers the mark and how many new posts are left, 0 unless one arrived meanwhile. Always quiet: the anoBox page sends it by itself, after a read that brought a post above the mark. */
+  markAnoBoxSeen(upTo: number): Promise<ApiResponse<{ seenSeq: number; anoBoxNew: number }>> {
+    return this.signed('/mark-anobox-seen', { upTo }, true);
+  }
+
+  /** Moves a post that this pod holds, in its anoBox or in a folder, into the folder `folderId`, or, with null, back to the anoBox. 404 post not found, 404 folder not found, 409 post cannot go back for a post in a folder that does not stand in the anoBox by itself: this pod does not follow its site, or began to follow it only after the post was written. */
+  moveAnoBoxPost(postId: string, folderId: string | null): Promise<ApiResponse<{ postId: string; folderId: string | null }>> {
+    return this.signed('/move-anobox-post', { postId, folderId });
+  }
+
+  /** Deletes a post from this pod's anoBox, or from the folder it is in: it is in no list of this pod any more. The post stays on its site. 404 post not found. */
+  deleteAnoBoxPost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
+    return this.signed('/delete-anobox-post', { postId });
+  }
+
+  /** The folders of this pod's anoBox, by their names, each with how many posts it holds and how many of those cannot go back to the anoBox. */
+  listAnoBoxFolders(quiet = false): Promise<ApiResponse<{ folders: AnoBoxFolderItem[] }>> {
+    return this.signed('/list-anobox-folders', {}, quiet);
+  }
+
+  /** A new folder of this pod's anoBox. 400 invalid name, 409 folder name taken, 403 folder limit reached. */
+  createAnoBoxFolder(name: string): Promise<ApiResponse<{ folderId: string; name: string }>> {
+    return this.signed('/create-anobox-folder', { name });
+  }
+
+  /** A new name for a folder of this pod's anoBox. 404 folder not found, 400 invalid name, 409 folder name taken. */
+  renameAnoBoxFolder(folderId: string, name: string): Promise<ApiResponse<{ folderId: string; name: string }>> {
+    return this.signed('/rename-anobox-folder', { folderId, name });
+  }
+
+  /** Deletes a folder of this pod's anoBox. Its posts are in no folder any more: each is back in the anoBox, when this pod still follows its site since before the post. 404 folder not found. */
+  deleteAnoBoxFolder(folderId: string): Promise<ApiResponse<{ folderId: string; deleted: boolean }>> {
+    return this.signed('/delete-anobox-folder', { folderId });
   }
 
   /** /list-notifications (2026-11-25; wallet spec 4.22; masterpod spec 34). The wallet sends four bodies: { limit } for the first page, { since } every 5 seconds for the rows above that number, { limit, kinds } for the first page of a filter, and { limit, before }, with `kinds` under a filter, for the rows below that number. Every answer carries the pod's three numbers beside the rows; a masterpod of before knows `limit` alone and answers the rows alone. Until 2026-11-25 the wallet sent { unreadOnly: false } and got the newest 100. */

@@ -434,8 +434,10 @@ export function createApp(config) {
   // the stickers' way: GET /site-pictures/<post id>/<number> is asked of
   // the masterpod as /site-post-picture/<post id>/<number>, a read that
   // needs no login. Whoever has a picture's address can open that picture;
-  // the address holds the post's id, which only the signed list of a
-  // site's posts hands out. None of the browser's headers goes with the
+  // the address holds the post's id, which the masterpod hands out only
+  // inside a signed request: wallet spec 4.27 names where, and since the
+  // anoBox the list of a pod's anoBox and of its folders is one more
+  // place (4.28). None of the browser's headers goes with the
   // ask. Whatever is under /site-pictures and is not answered as a picture
   // is marked "no-store": an answer of the masterpod's that is no picture
   // (ownSitePictureHeaders), a masterpod that does not answer (502), and

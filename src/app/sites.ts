@@ -11,7 +11,9 @@ import { ApiError, ApiResponse } from './services/log.service';
  *
  * This file holds what the pages share and what needs no service: the
  * address of a post's picture, and the words for a picture that the
- * masterpod refused.
+ * masterpod refused. The anoBox's page (wallet spec 17) draws the same
+ * posts and takes the address from here too, and with it the masterpod's
+ * own words of a refusal (refusalOf).
  */
 
 /**
@@ -20,8 +22,8 @@ import { ApiError, ApiResponse } from './services/log.service';
  * and the browser fetches the picture by itself and keeps it, as it does
  * for a sticker (stickers.ts). Nothing is signed: whoever has the address
  * can open that one picture. The address is made of the post's id and the
- * picture's number alone, and both come with the list of the site's
- * posts, which is a signed request.
+ * picture's number alone, and both come with a list of posts, a site's
+ * or the anoBox's, which is a signed request.
  */
 export function sitePictureSrc(postId: string, number: number): string {
   return `/site-pictures/${postId}/${number}`;

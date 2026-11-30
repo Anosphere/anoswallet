@@ -7,6 +7,7 @@ import { AccountPasskeysPage } from './pages/account-passkeys.page';
 import { AccountProtectPage } from './pages/account-protect.page';
 import { AccountRecoveryHomePage } from './pages/account-recovery-home.page';
 import { AccountRecoveryPage } from './pages/account-recovery.page';
+import { AnoBoxPage } from './pages/anobox.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
 import { AttestingDisputeCasePage } from './pages/attesting-dispute-case.page';
 import { AttestingRecoveryCasePage } from './pages/attesting-recovery-case.page';
@@ -77,7 +78,8 @@ import { sessionGuard } from './session.guard';
  * /business-pods, the moderators' page, needs a session and the moderator
  * edition, as the two Moderation pages do. The two pages of the business
  * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
- * a session and are the same in every edition.
+ * a session and are the same in every edition. So does /anobox, the
+ * anoBox (wallet spec 17).
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -119,6 +121,7 @@ export const routes: Routes = [
       { path: ':chatRoomId', component: ChatRoomPage, title: 'Chat' },
     ],
   },
+  { path: 'anobox', component: AnoBoxPage, canActivate: [sessionGuard], title: 'anoBox' },
   { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
   { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
