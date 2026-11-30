@@ -15,6 +15,7 @@ import {
   GuardianVotePayload,
   LockedTransferCancelPayload,
   PairOne,
+  PaymentToFundTransaction,
   StakePurpose,
   TransferToFundTransaction,
   Verdict,
@@ -248,7 +249,8 @@ export interface FundListFilters {
  * The nine reads go through `read`: each waits at most
  * VALIDATOR_READ_TIMEOUT_MS and, with no answer, is asked again on the
  * next validator, each validator at most once per call; when none answers
- * the last failure is returned. The nine submissions go through `write`:
+ * the last failure is returned. The ten submissions go through `write`
+ * (ten since a business pod's license payment, /payment-to-fund):
  * one try, no time limit, and never sent again by the wallet on its own,
  * because a submission that got no answer may still have been taken (a
  * validator knows it by its transaction id and refuses a second copy).
@@ -277,6 +279,11 @@ export class AnosApiService {
   /** POST /transfer-to-fund: a stake. */
   transferToFund(tx: TransferToFundTransaction): Promise<ApiResponse<Accepted>> {
     return this.write('/transfer-to-fund', tx);
+  }
+
+  /** POST /payment-to-fund: a payment to the fund that is no stake, a business pod's license payment (anossoftware spec 35; wallet spec 15). The validator asks the masterpod before it takes it; a no comes back as a 400 with the masterpod's reason, and nothing has left the account. */
+  paymentToFund(tx: PaymentToFundTransaction): Promise<ApiResponse<Accepted>> {
+    return this.write('/payment-to-fund', tx);
   }
 
   /** POST /fund-proposal. */

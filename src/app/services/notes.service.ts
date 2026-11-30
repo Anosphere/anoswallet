@@ -124,12 +124,15 @@ export class NotesService {
    * proposer, other; a creation or a proposal, other; a transfer between
    * two of the pod's own accounts, toOwn on the sender's history and
    * fromOwn on the receiver's; otherwise sold when the anos left this
-   * account, else bought.
+   * account, else bought. A payment to the fund, a business pod's license
+   * payment, is other: nothing was sold.
    */
   presetKind(t: TransactionItem, accountId: string, accounts: AnosAccountItem[]): NoteKind {
     switch (t.type) {
       case 'transferToFund':
         return 'toStake';
+      case 'paymentToFund':
+        return 'other';
       case 'transferFromFund':
         return t.accountIdTo === accountId ? 'income' : 'other';
       case 'accountCreation':

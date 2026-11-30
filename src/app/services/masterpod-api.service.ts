@@ -234,6 +234,36 @@ export interface VouchRequestItem {
   createdAt: string;
 }
 
+/** One thing a business pod can pay now (masterpod spec 40): a number of months, what it costs in millionths, and the date the pod would then be paid until. */
+export interface LicenseOffer {
+  months: number;
+  amount: string;
+  until: string;
+}
+
+/** One license payment of a business pod as the masterpod counted it (masterpod spec 40): the payment as the chain has it, and what it bought. `months` is 0 and both dates are null for a payment that bought nothing. */
+export interface LicensePayment {
+  transactionId: string;
+  accountId: string;
+  amount: string;
+  createdAt: string | null;
+  months: number;
+  from: string | null;
+  until: string | null;
+}
+
+/** What /check-business-license answers (masterpod spec 40; wallet spec 15). `checked` is false when the masterpod reached no validator in time: the rest is then the pod's row as it was, with no payments, and the page offers no payment. `active` says whether the pod is paid now, and `paidUntil` until when; null for a pod that has bought nothing. `price` is what one month costs today, in millionths, and `nextPrice` the next price of the masterpod's record with its first day, or null. `offers` are what can be paid at this moment, for 1 month, 2 months and so on, as many as fit; empty when none fits. `canAddFrom` is, for a pod to which no month can be added, the moment from which one can. `payments` are the pod's license payments, the newest first, at most 50. */
+export interface BusinessLicense {
+  checked: boolean;
+  active: boolean;
+  paidUntil: string | null;
+  price: { amount: string; since: string } | null;
+  nextPrice: { amount: string; from: string } | null;
+  offers: LicenseOffer[];
+  canAddFrom: string | null;
+  payments: LicensePayment[];
+}
+
 /** One open request of /list-business-vouch-requests (masterpod spec 39.5; wallet spec 14.4): the business pod and its facts, when it asked, the personal anoPod it names, the first approval if there is one, and the last decline if there was one. */
 export interface BusinessVouchRequestItem {
   anopodId: string;
@@ -1027,6 +1057,11 @@ export class MasterpodApiService {
   /** A business pod asks the moderators to vouch for it (masterpod spec 39.4): `anopodId` is the personal anoPod of the person behind the business. 409 not a personal anopod with setup complete, 409 request already open, 409 already vouched. */
   requestBusinessVouch(anopodId: string): Promise<ApiResponse<{ anopodId: string; requestedAt: string }>> {
     return this.signed('/request-business-vouch', { anopodId });
+  }
+
+  /** A business pod's license as the License page shows it (masterpod spec 40; wallet spec 15). For this answer the masterpod reads the pod's payments from a validator and works out anew until when the pod is paid, so it is asked only when the License page opens, by its Refresh, right before its Pay box opens, and by the license service while a payment is waited for, once that payment has left the account's waiting list. 403 not a business pod. */
+  checkBusinessLicense(quiet = false): Promise<ApiResponse<BusinessLicense>> {
+    return this.signed('/check-business-license', {}, quiet);
   }
 
   /** /list-notifications (2026-11-25; wallet spec 4.22; masterpod spec 34). The wallet sends four bodies: { limit } for the first page, { since } every 5 seconds for the rows above that number, { limit, kinds } for the first page of a filter, and { limit, before }, with `kinds` under a filter, for the rows below that number. Every answer carries the pod's three numbers beside the rows; a masterpod of before knows `limit` alone and answers the rows alone. Until 2026-11-25 the wallet sent { unreadOnly: false } and got the newest 100. */

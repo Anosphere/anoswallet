@@ -15,6 +15,12 @@ import { NavigationService } from '../services/navigation.service';
 import { SessionService } from '../services/session.service';
 import { SettingsService } from '../services/settings.service';
 
+/** A business pod's license has a line under Things to do while fewer than this many days are left of it (wallet spec 15). */
+const LICENSE_SOON_DAYS = 14;
+
+/** A day in milliseconds. */
+const DAY_MS = 86_400_000;
+
 /** One line of Things to do: where it goes, its icon and its words. */
 interface TodoLine {
   path: string;
@@ -125,11 +131,18 @@ export class HomePage {
   /** The tiles: the side panel's entries except Home itself and Log. */
   protected readonly tiles = computed(() => this.navigation.items().filter((i) => i.path !== '/home' && i.path !== '/log'));
 
-  /** The Things to do lines, in the plan's order, each only when it applies; a lost account (its keyBlob does not open, 2026-11-08) gets no line. */
+  /** The Things to do lines, in the plan's order, each only when it applies; a lost account (its keyBlob does not open, 2026-11-08) gets no line. For a business pod the first line is its license (wallet spec 15): "Pay your business license" while the pod is not paid, and how many whole days are left once fewer than LICENSE_SOON_DAYS are; both lead to the License page. They are read from the status, which the shell reads every five seconds; no request is made for them. */
   protected readonly todo = computed((): TodoLine[] => {
     const home = this.t().home;
     const lines: TodoLine[] = [];
     const status = this.session.status();
+    const business = this.session.business();
+    if (business?.active === false) {
+      lines.push({ path: '/license', icon: 'card_membership', words: home.payLicense });
+    } else if (business?.active && business.paidUntil) {
+      const left = Date.parse(business.paidUntil) - Date.now();
+      if (left < LICENSE_SOON_DAYS * DAY_MS) lines.push({ path: '/license', icon: 'card_membership', words: home.licenseEnds(Math.max(Math.floor(left / DAY_MS), 0)) });
+    }
     if (status?.bucketOneImages === 0) lines.push({ path: '/account/recovery/selfie', icon: 'photo_camera', words: home.addSelfie });
     if (status && (status.bucketTwoImages === 0 || status.bucketTwoInfos < 3)) {
       lines.push({ path: '/account/recovery/details', icon: 'badge', words: home.addDetails });

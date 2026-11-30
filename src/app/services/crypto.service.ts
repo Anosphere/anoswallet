@@ -217,6 +217,20 @@ export interface TransferToFundTransaction {
   signatures: TransferSignatures;
 }
 
+/** What a business pod's license payment carries in its paymentFor (masterpod spec 40; wallet spec 15). */
+export const LICENSE_PURPOSE = 'businessLicense';
+
+/** A payment to the fund that is no stake (anossoftware spec 35): the transfer payload with the fund as the receiver and paymentFor, one word that says what the payment is for. The validators check the word's form alone; the masterpod knows the purposes. */
+export interface PaymentToFundPayload extends Omit<AnosTransferPayload, 'transactionType'> {
+  transactionType: 'paymentToFund';
+  paymentFor: string;
+}
+
+export interface PaymentToFundTransaction {
+  payload: PaymentToFundPayload;
+  signatures: TransferSignatures;
+}
+
 /** One payment of a fund proposal; stakeFor marks a payout that returns stake. */
 export interface Payout {
   accountIdTo: string;
@@ -994,6 +1008,20 @@ export class CryptoService {
       accountIdTo: FUND_ACCOUNT_ID,
       createdAt: new Date().toISOString(),
       stakeFor,
+    });
+    return { payload, signatures: this.signAsPairOne(pairOne, payload) };
+  }
+
+  /** A payment to the fund of `amount` (millionths) for `paymentFor`, dated now (anossoftware spec 35). It adds no stake. The date is the moment of the build, in the form the masterpod counts by: ISO 8601 in UTC with milliseconds. */
+  buildPaymentToFund(pairOne: PairOne, accountId: string, previousTransactionId: string, amount: bigint, paymentFor: string): PaymentToFundTransaction {
+    const payload = this.withTransactionId({
+      accountId,
+      previousTransactionId,
+      transactionType: 'paymentToFund' as const,
+      amount: amount.toString(),
+      accountIdTo: FUND_ACCOUNT_ID,
+      createdAt: new Date().toISOString(),
+      paymentFor,
     });
     return { payload, signatures: this.signAsPairOne(pairOne, payload) };
   }

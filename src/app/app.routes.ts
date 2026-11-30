@@ -32,6 +32,7 @@ import { HomePage } from './pages/home.page';
 import { IdentityPage } from './pages/identity.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
 import { JoyPage } from './pages/joy.page';
+import { LicensePage } from './pages/license.page';
 import { LandingPage } from './pages/landing.page';
 import { ListingNewPage } from './pages/listing-new.page';
 import { ListingPage } from './pages/listing.page';
@@ -67,7 +68,10 @@ import { sessionGuard } from './session.guard';
  * spec 14.2) two paths have a second route in front of their own, each with
  * a matcher of business.match.ts: /create shows the business pod's Create
  * page in the business edition, and /vouching shows the business pod's
- * vouching page when the anoPod of the session is a business pod. And
+ * vouching page when the anoPod of the session is a business pod. One
+ * route more carries that matcher, with no personal route behind it:
+ * /license, a business pod's License page (wallet spec 15.1), which is no
+ * page for a personal anoPod. And
  * /business-pods, the moderators' page, needs a session and the moderator
  * edition, as the two Moderation pages do.
  */
@@ -94,6 +98,7 @@ export const routes: Routes = [
   { path: 'security/bucket-two', redirectTo: 'account/recovery/details', pathMatch: 'full' },
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },
   { path: 'wallet', component: WalletPage, canActivate: [sessionGuard], title: 'Wallet' },
+  { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },
   { path: 'wallet/:accountId', component: AccountPage, canActivate: [sessionGuard], title: 'Account' },
   { path: 'wallet/:accountId/escrow/:transactionId', component: EscrowTradePage, canActivate: [sessionGuard], title: 'Escrow trade' },

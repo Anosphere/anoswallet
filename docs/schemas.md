@@ -37,6 +37,13 @@ validators' new "account" level (section 5.3).
                                 a request is good (section 3 and 4.11; 2026-11-20, from the signing servers' own
                                 update on); on the network also Google Cloud KMS, which holds its wallet pairs
 
+(Since 2026-11-29, section 15 and 4.26, the masterpod answers one more
+question of a validator, `POST /check-fund-payment`, which a validator
+asks before it takes a payment to the fund (anossoftware spec 35, of
+2026-11-27). And the masterpod itself asks a validator, `POST
+/list-fund-payments`, for what a business pod paid into the fund:
+masterpod spec 40.)
+
 Ports on this machine: 4200 ng serve (the user runs it), 4300 the proxy,
 3300 the signing server, the rest as they are.
 
@@ -428,7 +435,8 @@ per session and asks the other when it does not answer (8.3).
                                    creation: { payload: object },
                                    passkey: { assertion: object, covers: [hex (32)] } }
                             transaction: what the browser built and signed with its own keys: a creation, a
-                            transfer, a transferToFund, a fundProposal or a follow-up.
+                            transfer, a transferToFund, a fundProposal or a follow-up. (Since 2026-11-29,
+                            section 15.2: or a paymentToFund, a business pod's license payment.)
                             creation: the creation of the signer's account, its payload alone (about 21 KB),
                             without its eight signatures, which the server does not read. It goes with every
                             request but a creation's own: there the transaction is the creation, and the
@@ -492,6 +500,9 @@ signing.service, which sends that account's creation (8.3).
 (Since 2026-11-29, 4.25 tells what the business pods change at the
 masterpod, as the wallet meets it. The app's part is section 14.)
 
+(Since 2026-11-29, 4.26 tells what the business license changes at the
+masterpod, as the wallet meets it. The app's part is section 15.)
+
 ### 4.1 identity_blob
 
 anopods gets one column, identity_blob BYTEA CHECK (octet_length <=
@@ -535,6 +546,12 @@ guardian only (since 2026-11-10; until then it showed all six purposes).
 and where its approval by the moderators stands. An older masterpod
 sends no such field, and the wallet then takes the pod for a personal
 one.)
+
+(Since 2026-11-29, 4.26 and section 15.4, the `business` of a business
+pod also carries `paidUntil` and `active`: the date its license is paid
+until, and whether that date is still ahead. An older masterpod sends
+neither, and the wallet then has no entry License in its menu and no
+line of a license on Home.)
 
 ### 4.4 anos accounts
 
@@ -3193,6 +3210,8 @@ signed envelope of every route at level session or above.
   approved, then `pending`, and `checked` from `anoCheckedAt` on.
   `vouchCount`, which counts seeds' vouches, is 0 for a business pod. An
   older masterpod sends no `business`.
+  (Since 2026-11-29, 4.26: `business` gains two fields at its end,
+  `paidUntil` and `active`, for the business license.)
 - `/request-business-vouch`, new, a session request of the business pod
   (masterpod 39.4). Body `{ anopodId }`, the person's own personal
   anoPod, found with `/search-usernames`, which is not changed. `201 {
@@ -3266,6 +3285,101 @@ kind names, which that masterpod refuses, so the filter fails for every
 anoPod at every address. So on the network the masterpod's part goes out
 on all three servers before the wallet's (14.7). A case page needs
 nothing: it gets no `business` and reads as it did.
+
+### 4.26 The business license: one new request, and two more fields of the status
+
+Added 2026-11-29 (`forclaude/business-pod-fee-plan-1.md`, its step 2;
+section 11 has no note for it: the build's note is 15.7). A business pod
+is active while its license is paid. One month costs 1 anos, and a pod
+can be paid 12 months ahead at the most. The user: "Business pods can be
+active or inactive. To be in active state they have to pay. Right now,
+while Anos are cheap, let's say 1 Anos per month. They can pay up to 1
+year in advance. So, if they pay 12 months, a month later they can add 1
+month." The masterpod's part is its spec's section 40, which has every
+body, every check in its order and every answer. This part tells the
+masterpod's two things that the wallet uses, as the wallet sends and
+reads them. The app's part is section 15. The proxy needs no change for
+any of it: it forwards everything under /api/masterpod, and everything
+under /api/anos/<n>, with no list of paths (section 2).
+
+- `/check-business-license`, new, a session request of a business pod
+  with an empty body (masterpod 40.4). For its answer the masterpod reads
+  from a validator what each spending account of the pod paid into the
+  fund, works out anew until when the pod is paid, writes that date on
+  the pod's row when the row has none or an earlier one, and answers
+  `200`:
+
+      { checked:    true | false,
+        active:     true | false,
+        paidUntil:  "<moment>" | null,
+        price:      { amount, since } | null,
+        nextPrice:  { amount, from } | null,
+        offers:     [ { months, amount, until } ],
+        canAddFrom: "<moment>" | null,
+        payments:   [ { transactionId, accountId, amount, createdAt, months, from, until } ] }
+
+  An amount is millionths of an anos as a decimal string, `"1000000"`
+  for 1 anos, and a moment is ISO 8601 in UTC with milliseconds.
+  `checked` is false when no validator answered the masterpod in time,
+  which is ten seconds at the worst: everything else is then worked out
+  from the pod's row as it was, and `payments` is empty. `active` says
+  whether the pod is paid at this moment, and `paidUntil` until when;
+  null for a pod that has bought nothing. `price` is what one month
+  costs today and the price's first moment; null when no price is in
+  force. `nextPrice` is the first price of the masterpod's record whose
+  first moment is still ahead, or null. `offers` are what can be paid at
+  this moment: one entry for 1 month, one for 2 months and so on, as
+  many as fit under the 12 months, each with its amount and with the
+  moment the pod would then be paid until; empty when no month fits or
+  no price is in force. `canAddFrom` is, for a pod to which no month can
+  be added now, the moment from which one can; else null. `payments` are
+  the pod's license payments as this count read them, the newest first,
+  at most 50, each with what it bought: `months` whole months from
+  `from` to `until`, or 0 and two nulls for a payment that bought
+  nothing. `createdAt` is whatever the payment's sender signed: the
+  wallet's type takes a text or null there, and the page shows no day
+  for a text that is no date. Refusals, after those of every
+  session request: `403 anopod not vouched` and `403 setup not complete`
+  (the route is at the level setup), then `403 not a business pod` for a
+  personal anoPod. When no validator answers, the answer is still a
+  `200`, with `checked: false`, and never a `503`.
+- `/check-anopod-status`, two more fields (masterpod 40.7). The
+  `business` of a business pod (4.25) gains at its end
+
+      paidUntil: "<moment>" | null,
+      active:    true | false
+
+  `paidUntil` is the date on the pod's row, null for a pod that has
+  bought nothing, and `active` whether that date is still ahead. No
+  validator is asked for them: the date is as fresh as the pod's last
+  `/check-business-license`, the one request that brings it up to date.
+  A personal anoPod's `business` stays null.
+
+What the wallet does not send. `/check-fund-payment` (masterpod 40.3) is
+asked by the validator that receives a payment to the fund, before it
+takes it. The wallet meets its answer as that validator's own: a `202`,
+or a `400` whose `error` is the masterpod's reason word for word (15.2,
+15.5). And the masterpod's own read from a validator,
+`/list-fund-payments` (masterpod 40.6), is made inside
+`/check-business-license`, each time the wallet sends that request: one
+question for each spending account of the pod, and one more for every
+further 200 payments of an account.
+
+How often the request travels. The wallet sends
+`/check-business-license` at four moments and at no other: when the
+License page opens; by the page's Refresh; right before the page's Pay
+box opens; and while a payment is waited for, once that payment has left
+the paying account's waiting list, every five seconds until the answer
+holds it or the wait ends, which as a rule is once (15.1, 15.3). The
+menu's entry and Home's line read the status, which the shell reads
+every five seconds as before, and cost no request of their own (15.4).
+
+Against a masterpod of before. Its status carries neither field, and
+both are optional in the wallet's type. The menu then has no entry
+License and Home no line (15.4), and a business pod's wallet is the one
+it was. The page, reached by its address alone, shows its failed read in
+red under its first sentences. So on the network the masterpod's part
+goes out on all three servers before the wallet's (15.7).
 
 ## 5. Validator changes (anossoftware)
 
@@ -3679,6 +3793,11 @@ business edition, and /vouching shows a business pod's page of the
 approval when the anoPod of the session is a business pod. The moderator
 edition has one page more, /business-pods.)
 
+(Since 2026-11-29, section 15.1, a business pod's wallet has one page
+more, which the list above does not hold: /license, the License page,
+where the pod pays its license. For a personal anoPod that path is no
+page.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -3712,6 +3831,9 @@ reads "Approval" where a person's reads "Vouching": two moderators
 approve a business pod, and no seed vouches for it. The moderator
 edition has the entry "Business pods" after Moderation, with a number of
 its own. And the brand reads "Business" in the business edition, 14.1.)
+(Since 2026-11-29, section 15.4, a business pod's menu has one entry
+more, "License", right after Wallet, once its setup is complete and the
+masterpod's status says whether its license is paid.)
 
 Two more entries carry a number since 2026-11-12 (section 11; the plan
 is forclaude/wallet-case-chats-plan-1.md, its decisions 15 and 25): the
@@ -3911,6 +4033,9 @@ the step "Business paperwork" of the recovery details, the two boxes of
 the locked-out page, the moderators' page "Business pods" and the new
 part of the three case pages. The paragraphs below tell a personal
 anoPod's.)
+
+(Since 2026-11-29, section 15.1 tells one more screen of a business pod:
+the License page, where it pays its license.)
 
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
@@ -4555,6 +4680,10 @@ of "4 unread notifications", and the one that the Notifications tile and
 the menu's entry carry, is the count of all of the pod's unread
 notifications, as the masterpod answers it with every read; until then
 it was the unread rows among the newest 100.
+(Since 2026-11-29, section 15.4, a business pod's "Things to do" has one
+line in front of all of these, to /license: "Pay your business license"
+while its license is not paid, and "Your business license ends in 13
+days" while fewer than 14 days are left. And its tiles have "License".)
 
 Wallet. Titled "Wallet" (the subtitle left on 2026-11-06, section 11).
 On top the balance card (balance-card.component over balances.service,
@@ -5026,6 +5155,9 @@ copy button, Position, When the full date and time. "Nothing on the
 ledger for this account yet." when empty without a range, "No
 transactions between these dates." with one; a failed read in red. Read
 when opened, by Refresh and by a range change only, no poll.
+(Since 2026-11-29, section 15.4, a payment to the fund, which is a
+business pod's license payment, reads "Paid to the fund" in the rows,
+and its kind in the details reads "payment to the fund".)
 
 A note per row (2026-11-07, section 11), the person's own record of what
 money a transaction was for, kept on the masterpod under the pod (4.6):
@@ -5057,6 +5189,8 @@ and each history has its own "Add a note" and its own note, "Transferred
 to own account" on the sender's and "Transferred from own account" on the
 receiver's. Before, the note was one per transaction, and the second
 account's history showed and edited the first account's note.
+(Since 2026-11-29, section 15.4, the row of a payment to the fund, a
+business pod's license payment, presets the kind Other.)
 
 Noted transactions (2026-11-07, section 11), at /wallet/notes, opened by
 the "Noted transactions" button on the Wallet page: the pod's notes over
@@ -6954,7 +7088,9 @@ excepted, with the keyholder and anos calls included.
                             optional, and NotificationsAnswer is the answer's type, its three numbers optional
     masterpod-api.service   the keyholder test app's api.service.ts, base path /api/masterpod, the two changed
                             routes and the four new ones added (since 2026-11-29, section 14.4: also one method
-                            for each of the five routes of the business pods, masterpod 39); the marketplace
+                            for each of the five routes of the business pods, masterpod 39) (Since 2026-11-29,
+                            section 15.1: also checkBusinessLicense, with the types BusinessLicense, LicenseOffer
+                            and LicensePayment, masterpod 40.4); the marketplace
                             routes of 2026-11-06: getListing,
                             listingId on createChatRoom, mine and status any on listListings, no hpkeKey on
                             createListing, the fuller RoomListing and the listing on an invite; the four noted
@@ -7084,7 +7220,8 @@ excepted, with the keyholder and anos calls included.
                             11) are tried once, with no time limit, and never sent again by the
                             wallet on its own, since one that got no answer may still have been taken: the
                             session moves on, the failure is shown as before, and the person's next try goes
-                            to the next validator
+                            to the next validator (Since 2026-11-29, section 15.2: ten submissions, with
+                            /payment-to-fund, paymentToFund, a business pod's license payment.)
     guardian-accounts.service
                             the pod's guardian accounts (2026-11-08): read(quiet), /get-account for each of the
                             session's accounts at once, quietly, signed by pair one opened from the keyBlob and
@@ -7153,7 +7290,9 @@ excepted, with the keyholder and anos calls included.
                             "Approval" on the entry of /vouching for a business pod); Joy after Chat and
                             before Marketplace, with the icon
                             auto_awesome and no count, once setup is complete, in every edition (2026-11-24,
-                            section 11; 4.18)
+                            section 11; 4.18) (Since 2026-11-29, section 15.4: License right after Wallet, with
+                            the icon card_membership and no count, for a business pod whose status carries
+                            `active`.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -7377,7 +7516,9 @@ excepted, with the keyholder and anos calls included.
                             key; pairOneFromKeyBlob opens both kinds of blob, 64 bytes inside or 128, and no
                             longer goes through unwrapKeyBlob, which stays the reader of the blob with both
                             pairs and is called by the login alone; fingerprint(payload) and
-                            signingChallenge(fingerprints); the constant SIGNING_PASSKEY_LABEL
+                            signingChallenge(fingerprints); the constant SIGNING_PASSKEY_LABEL (Since 2026-11-29,
+                            section 15.2: buildPaymentToFund, the types PaymentToFundPayload and
+                            PaymentToFundTransaction, and the constant LICENSE_PURPOSE.)
     passkey.service         the keyholder test app's; since 2026-11-18 (section 11) register() hands back the new
                             credential's id and its transports with the registration and takes an exclude list,
                             the credential ids the anoPod already has, so a place that holds one of them refuses
@@ -7620,6 +7761,11 @@ excepted, with the keyholder and anos calls included.
                             api.noAnswer as its reason, and in the middle of an answer `whole` is false, as it is
                             when the connection breaks. The Log's entry for such a call holds the status and
                             the two numbers, and none of the lines' text
+
+(Since 2026-11-29, section 15.1 and 15.3, the wallet has one service
+more, which the list above does not hold: license.service, a business
+pod's license as the wallet holds it, and the wait for a license payment
+that is on its way.)
 
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
@@ -8485,6 +8631,8 @@ but not before every other wait: `approve` opens pair one and builds
 first, which are steps inside the browser, and in the Send box and the
 Start box a read from a validator comes before the button can be
 pressed (`ready`).
+(Since 2026-11-29, section 15.2: in the Pay box of a business pod's
+License page too.)
 `approve` (2026-11-20), a function or left out, with `passkey`: the
 caller's own step, `() => Promise<void>`, which the second button runs
 straight from its click in place of `checkSessionPasskey`. The caller
@@ -8556,6 +8704,10 @@ the passkey line, "To
 confirm, this phone or computer will ask for your passkey, the one you
 log in with." (`passkeyCheck.note`). Each does nothing while a box is
 already open.
+(Since 2026-11-29, section 15.2, a sixth place beside these five uses
+it: the License page of a business pod, before a license payment, with
+`askConfirm`. Its box keeps Cancel, and gives `passkey`, `approve` and
+`ready`.)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -8610,7 +8762,12 @@ of a locked transfer, Release, Dispute, Cancel and Start) that
 makes fourteen buttons, which is every place the wallet signs with an
 account's key: twelve calls in ten files hand what they built to
 `SigningService.sign` (8.3), and the moderator's sign-off signs with
-pair one itself (`CryptoService.signSignOff`). What asks for no passkey:
+pair one itself (`CryptoService.signSignOff`).
+(Since 2026-11-29, section 15.2, the Pay box of a business pod's License
+page is an eighth box that asks. That makes fifteen buttons, and
+thirteen calls in eleven files hand what they built to
+`SigningService.sign`.)
+What asks for no passkey:
 every request to the masterpod, which is signed with the keys of the
 log-in (a chat message, "Send my account" in the card, a listing and its
 close, a DAO proposal, a support and a vote on one, and an attestor's or
@@ -26680,7 +26837,11 @@ first page has words of its own. `/create` shows the business pod's
 Create page. The locked-out page asks two things more. Nothing else: by
 decision 13 a business pod has everything a personal anoPod has ("a
 business pod should have everything a personal pod has"), so after its
-sign-up the menu and every page are the wallet's. The moderator edition
+sign-up the menu and every page are the wallet's.
+(Since 2026-11-29, section 15, a business pod's wallet has three things
+that a personal anoPod's has not: the License page, its entry in the
+menu, and one line on Home.)
+The moderator edition
 gains the page "Business pods" (14.3). The one manifest serves this
 edition too: on a phone's Home Screen the business address has the
 wallet's own name and picture, "anoPod" (reading 52).
@@ -26719,6 +26880,10 @@ moderator sees the masterpod's `403 not a moderator` as "This anoPod is
 not a moderator". `/recover/open` is one route in every edition. The
 browser tab's titles are "Create your business pod", "Get approved" and
 "Business pods".
+
+(Since 2026-11-29, section 15.1, one route more has a matcher: /license,
+the License page, with `businessPodMatch` in `canMatch`, as /vouching
+has it. Its tab's title is "Business license".)
 
 ### 14.3 The screens
 
@@ -27049,6 +27214,11 @@ kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
                     the appointment alone, and no stake: reading 49); the business pod itself is made at the
                     business edition's Create
 
+(Since 2026-11-29, section 15, the masterpod's `npm run db:setup` also
+brings what the business license needs: the table `license_prices` with
+its first price, and the column `paid_until` of `business_pods`,
+masterpod 40.8.)
+
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
 met. Two names on one machine are a name that ends in `.localhost`: the
@@ -27066,6 +27236,10 @@ tried.
   the Inbox, the Report business button and the complaints, which join
   the page "Business pods": the plan after it. A payments tab of a
   business pod, and paying for Joy: later plans.
+  (Since 2026-11-29, section 15: the fee, the record of prices and the
+  answer to the validator's question are built, as the business license;
+  the masterpod's part is its spec's section 40. The rest of this point
+  stands.)
 - Drawing "pending anoCheck" and "anoChecked" anywhere but on the pod's
   own page of the approval. The sites draw them.
 - A button that takes a request back, or changes the anoPod it names.
@@ -27207,3 +27381,638 @@ plan's step 1 (masterpodsoftware 2b4954d).
   line with `"edition":"business","rpId":"business.wallet.anocloud.com"`.
   Before it, at deSEC: an A and an AAAA record for `business.wallet`,
   with the balancer's two addresses.
+
+## 15. The business license
+
+Design settled 2026-11-29 (`forclaude/business-pod-fee-plan-1.md`, final
+that day on the user's word; its decisions and readings are cited below
+by their numbers). A business pod is active while its license is paid.
+One month costs 1 anos, and a pod can be paid 12 months ahead at the
+most. The user (decision 1): "Business pods can be active or inactive.
+To be in active state they have to pay. Right now, while Anos are cheap,
+let's say 1 Anos per month. They can pay up to 1 year in advance. So, if
+they pay 12 months, a month later they can add 1 month." And (decision
+3): "I think the business pod needs to pay from the business pod's
+wallet." The owner opens a page of the business pod's wallet, License,
+picks a number of months and a spending account of the pod, and pays.
+The payment is the validators' own type for a payment into the fund that
+is no stake, `paymentToFund` with the field `paymentFor` (anossoftware
+spec 35), which no program sent before this build. The validator that
+receives it asks the masterpod before it takes it. Once it is written,
+the masterpod reads the pod's payments from a validator and works out
+until when the pod is paid. The masterpod's part of this specification
+is `masterpodsoftware/docs/schemas.md` section 40 (the rule, the record
+of prices, the two routes, how a pod's date is worked out, the read from
+a validator, the two new fields of the status). Part 4.26 above tells
+what the wallet sends and reads. This section is the app's part. The
+validators, the doormen, the signing servers and the keyholders are not
+changed: their part was built before (anossoftware spec 35). One build,
+15.7.
+
+What the wallet gets: one page and one service behind it, one more entry
+in a business pod's menu, one more line on its Home, and the words of an
+account's history for the new kind of payment. No new setting and no new
+npm package. A personal anoPod's wallet does not change (decision 12).
+
+The word. "License" stands in the wallet already for a business's own
+paper: "its registration paper or its license", "a license or a permit"
+(14.3). So the page's first sentences say which license this is: "It is
+this business pod's own license in the anoSphere, not a license or a
+permit of your business." (reading 33). The rule of section 14 holds
+here too: a sentence that a person reads says that a business pod is
+approved, never vouched. One sentence of this section speaks of it, a
+refusal: "This business pod is not approved yet." (15.5). And the fund
+is written "the fund", in small letters, in every sentence a person
+reads, as the wallet's other pages have it.
+
+### 15.1 The page and what it reads
+
+    /license          the License page (a session whose anoPod is a business pod)
+
+One route, in `app.routes.ts` right after `/wallet`, with
+`businessPodMatch` (14.2) in `canMatch`, in front of `sessionGuard`. For
+a personal anoPod the route does not match, and the address goes where
+an address that the wallet does not know goes: to the first page. The
+browser tab's title is "Business license". The page is
+`pages/license.page.ts`. What it shows it takes from
+`services/license.service.ts` (`LicenseService`), which keeps two things
+while a pod is logged in: the masterpod's last answer of
+`/check-business-license` (4.26), and the wait for a license payment
+that is on its way (15.3). Both live in a service and not in the page,
+so that a wait goes on while the person is on another page of the
+wallet. Another pod's log-in, or none, clears both. Nothing of it is
+kept beyond the tab's life.
+
+What the page reads when it opens, by its Refresh button, and right
+before its Pay box opens (15.2), in this order (`load`):
+
+1. `/list-anos-accounts` (quiet), into the session's accounts. A failure
+   stands in red, `/list-anos-accounts: <reason>`. While it stands, a pod
+   with no account in the session is not told that it has none.
+2. At the same time: `/check-business-license`, and the balances
+   (`BalancesService.refresh`, quiet). A read of the balances that is
+   already running is waited for first, for five seconds at the most:
+   the balances' own refresh returns at once while one runs, and the
+   page wants a read that began after its own start. A failed read of
+   the license stands in red, `/check-business-license: <reason>`, and
+   leaves what the page had.
+3. A look whether a payment to the fund waits on one of the pod's
+   spending accounts already (15.3).
+
+While it reads, a bar moves under the first sentences, Pay and Refresh
+are off, and the red line under the offer is not drawn. When the read of
+the accounts and the read of the license both fail, the accounts' line
+alone shows. A read sets the months back to 1 when the number picked is
+no longer offered. An answer that comes back after a newer one is not
+taken: each read has a number, and the service keeps the answer of the
+highest.
+
+A business pod that is not approved yet, or has not finished its setup,
+has no entry for the page (15.4). Opened by its address all the same,
+the page shows the masterpod's refusal of its first read in red,
+`/list-anos-accounts: HTTP 403: …`, under its first sentences: both of
+its reads are at the level setup.
+
+These three moments, and one more during a wait (15.3), are the only
+ones at which the wallet asks `/check-business-license`. For each such
+request the masterpod asks a validator at least once for each spending
+account of the pod, and once more for every further 200 payments of an
+account (masterpod 40.6). The menu's entry and Home's line cost no
+request: they read the status (15.4).
+
+The page is one card, "Business license". Top to bottom:
+
+- The first sentences, always: "A business pod is active while its
+  license is paid. The license is paid in anos, by the month, from an
+  account of this business pod, and the anos go into the fund. It is
+  this business pod's own license in the anoSphere, not a license or a
+  permit of your business."
+- The state, one line in larger letters behind an icon, from the
+  answer's `active` and `paidUntil`: "Active. Paid until <moment>." in
+  the primary colour, with the icon `verified`; or, with the icon
+  `error`, "Not active. No license has been paid yet." for a pod with no
+  date and "Not active. The license ran out on <moment>." for a pod
+  whose date has passed.
+- When the answer's `checked` is false, in red: "The payments could not
+  be read just now. The date above may be behind, and nothing can be
+  paid from this page for the moment. Press Refresh in a moment." The
+  page then has no form (reading 29).
+- The price: "One month costs 1 anos.", or, when `price` is null, "No
+  price is set at the moment, so no license can be paid." When
+  `nextPrice` is there, a grey line under it: "From <moment> one month
+  costs 2 anos. Months that are paid stay paid."
+- One of three things:
+  - while a wait runs, the wait's line, in the form's place (15.3);
+  - else, with `checked` true and at least one offer, the heading "Pay"
+    and the form, which is told below;
+  - else, with `checked` true and a `canAddFrom`: "No month can be added
+    yet: a license can be paid 12 months ahead at the most. A month can
+    be added from <moment>."
+- The page's own line, in red: why Pay opened no box, or why a payment
+  was refused (15.2, 15.5). Under it the line that says how the last
+  wait ended (15.3).
+- "License payments": the answer's `payments`, one row each in three
+  columns: the day of the payment, the amount, and what it bought, "1
+  month, Nov 29, 2026 to Dec 29, 2026", or "added no month" for a
+  payment that bought nothing. With no payment: "No license payment
+  yet.", or, when `checked` is false, "The payments are not shown,
+  because they could not be read."
+- Refresh. It is off while a read runs, while a payment is being sent,
+  and while a wait runs.
+
+A moment is shown in the time of the person's own device, with the time
+of day (`LanguageService.dateTime`): the state, the next price, the
+moment from which a month can be added, and the line of a payment that
+is written. A day stands where the hour does not matter: the offer, the
+box's "Paid until" and the rows of the payments. A payment whose date is
+no date shows no day.
+
+**The form.** With no spending account whose keys open
+(`BalancesService.usableAccounts`, the type `spending`): "This business
+pod has no spending account to pay from yet. Open one on the Wallet page
+and send anos to it, for example from your personal wallet." and the
+button "To the Wallet page". Only a spending account can pay into the
+fund (anossoftware spec 35). With one, two lists stand side by side:
+"Months", one entry for each offer of the answer ("1 month", "3
+months"), with 1 picked at first; and "Pay from", one entry for each
+spending account, its name and what it can spend ("Spending account · 25
+anos"), and the name alone for an account that is not on the ledger or
+whose balance is not read. Until the person picks an account, the paying
+account is the first that can pay the offer, else the first. Under the lists the offer in words, "3 months
+for 3 anos. The license is then paid until Feb 28, 2027.", and the
+button "Pay 3 anos". The page works out no month and no date of its own:
+the months, the amount and the day are the offer's (reading 24).
+
+An account pays only when it is on the ledger, its balance is read, it
+has nothing waiting to be written, it sells in no open escrow trade, and
+it can spend the offer's amount. Otherwise Pay is off, and one red line
+under the offer says why, the first of these that holds:
+
+    the balances hold no entry of it, or its read failed    "This account's balance could not be read. Press Refresh."
+    it is not on the ledger yet                             "This account is not on the ledger yet." (common.notOnLedger)
+    its waiting list holds a row                            "A transfer of this account is waiting to be written. The account can pay once that is done."
+    it sells in an open escrow trade                        "An escrow trade is open. This account can send again when it closes." (account.escrowOpen)
+    it can spend less than the offer's amount               "This account holds less than 3 anos. Send anos to it, for example from your personal wallet, then press Refresh."
+
+An account has one waiting transaction at the most on a validator, which
+refuses a second while the first waits; so the page does not offer one.
+
+### 15.2 The payment
+
+Pay, the form's button (`askPay`). It does nothing while the page is
+busy or a box is open.
+
+1. Everything is read once more, as when the page opens (15.1), so that
+   the box shows what holds at this moment (reading 29). No box opens
+   when the read of the license failed, when the masterpod reached no
+   validator (`checked` false), or when a wait runs now, which is the
+   case when another device of the pod has a payment on its way: the
+   page then shows that state. When the months picked are no longer
+   offered, or cost another amount than the button said, the page's line
+   reads "What can be paid has changed since this page was read. Look at
+   the form and press Pay again." And when the picked account can no
+   longer pay, its line stands under the offer (15.1).
+2. The confirmation box opens (8.9), with `askConfirm`. The title: "Pay
+   3 anos for the business license?" Three rows: "For", with "Business
+   license, 3 months"; "From", with the account's name and its short id,
+   "Spending account · 19d16f43…1968", or the short id alone for an
+   account with no name; and "Paid until", with the day of the offer's
+   `until`. Two notes: "The anos go into the fund. A license payment is
+   not given back.", and the passkey line (`passkeyCheck.note`). The
+   buttons: Cancel and "Pay". The box gives `passkey`, `approve` and
+   `ready`.
+3. `ready`, from the moment the box opens: pair one of the paying
+   account, opened from its key blob, and the account's latest
+   transaction id (`/get-account`, quiet). Without one the box's button
+   stays off, under "No latest transaction on the ledger yet"
+   (`common.noLatest`).
+4. `approve`, the box's button. When the answer named a next price and
+   that price's first moment has come since, it stops, and the box
+   reads in red "The price has changed since this box opened. Close it
+   and pay at the new price.": the payment is dated now, and the
+   masterpod counts it at the price of its date. Otherwise it builds the
+   payment (`CryptoService.buildPaymentToFund`), which pair one signs,
+   and asks the device for the passkey that opened the session, for
+   exactly that payload (`askSigningPasskey`, 8.9).
+5. After the box: a signing server adds the wallet pair
+   (`SigningService.sign`, with the passkey's answer, section 3), and
+   the payment goes to the validator of the session, `POST
+   /payment-to-fund` (`AnosApiService.paymentToFund`). It is a
+   submission like the nine before it (8.3): one try, and never sent
+   again by the wallet on its own.
+
+The payment as the wallet builds it (anossoftware spec 35):
+
+    { "payload": {
+        "accountId":             "<the paying spending account>",
+        "transactionId":         "<the SHA-256 of the canonical payload without it>",
+        "previousTransactionId": "<the paying account's latest transaction id>",
+        "transactionType":       "paymentToFund",
+        "amount":                "<the offer's amount, in millionths>",
+        "accountIdTo":           "<the fund's account id>",
+        "createdAt":             "<the moment the box's button was pressed>",
+        "paymentFor":            "businessLicense"
+      },
+      "signatures": { "key1", "postQuantumKey1", "walletKey", "walletPostQuantumKey" } }
+
+`createdAt` is ISO 8601 in UTC with milliseconds, the one form the
+masterpod counts by (masterpod 40.5). `paymentFor` is the constant
+`LICENSE_PURPOSE`. A payment carries no months: the masterpod works them
+out from the amount and the price of the payment's own date (decision
+4).
+
+What comes back, and what the page does with it:
+
+    202 { transactionId }                    the validator took the payment: the wait begins (15.3)
+    no answer: status 0, 502, 503 or 504     the wait begins all the same, for the id the wallet gave the payment
+    a 500, or any other status from 500 up   the same: a validator may have taken the payment
+    any other refusal                        a red line under the form (15.5); no wait
+
+A send that got no answer is never shown as a refusal: the validator may
+have taken the payment, and a second press could then pay twice. An
+error on the way to the send (the signing server's, for one) stands in
+red under the form, as it came.
+
+Nothing is sent before Pay is pressed in the box and the passkey has
+answered for the payment that was built. A refusal means that nothing
+has left the account: the validator asks the masterpod before it stores
+anything.
+
+### 15.3 The wait
+
+After a payment is sent, the wallet waits for it to be written
+(`LicenseService`, reading 30). The wait is the service's, so it goes on
+while the person is on another page of the wallet: the payment's end is
+seen, the masterpod is asked, which writes the pod's date, and Home's
+line goes away by itself (15.4). While a wait runs, the License page has
+no form, so no second payment can be made from it. A bar moves, Refresh
+is off, and one line stands in the form's place:
+
+    a validator took the payment, or lists it as waiting      "The payment is on its way. This page shows the new date once it is written. That takes a few seconds."
+    the send got no answer, and no look has found it yet      "The wallet got no answer when it sent the payment. It is looking whether a validator took it. That can take a minute."
+    the account's history lists it, and the masterpod's       "The payment is written. The license date is being brought up to date."
+    count does not hold it yet
+
+Under it, in grey, once the clock's minute lies a full minute after the
+wait's start, which is one to two minutes into the wait: "This is taking
+longer than usual. A payment that is not written after about six minutes
+is dropped, and then nothing leaves the account." The clock's minute is
+`SessionService.minute` (8.3), which the shell's read of the
+notifications sets.
+
+**A look.** The first comes two seconds after the wait begins
+(`FIRST_LOOK_MS`), the others every five seconds (`ACCOUNT_POLL_MS`),
+and only while a payment waits. Two looks never run at once. One look:
+
+1. It reads the paying account's waiting list and its newest 20
+   transactions from the validator of the session (`/list-transactions`
+   with `limit: 20`, quiet), signed by pair one, which is opened from
+   the account's key blob for that one read. A read that fails, and keys
+   that are no longer in RAM, leave the wait as it is: the next look
+   tries again.
+2. When the payment is in the waiting list, nothing more is asked. A
+   send that had got no answer is known to be taken from here on, and
+   the line becomes the first of the three.
+3. When it is not, the masterpod is asked, `/check-business-license`
+   (quiet), which has it count the pod's payments anew. When that answer
+   is `checked` and its `payments` hold this payment, the wait ends:
+   with "Paid." when the payment has an `until`, and with the line of a
+   payment that added no month when it has none.
+4. Otherwise, when the account's newest transactions list the payment:
+   the first such look makes the line the third of the three, and every
+   later one is a miss.
+5. Otherwise, when the masterpod's answer is `checked`: a miss. The
+   payment is in no waiting list, in no history and in no count.
+6. Otherwise the look says nothing: the payment is not in the history,
+   and the masterpod could not look, or could not be asked.
+
+Twelve misses in a row (`LOOKS_BEFORE_THE_END`), which is one minute,
+end the wait: as `notWritten` when the history never listed the payment,
+and as `notCounted` when it did. A look that finds the payment waiting,
+or finds it in the history for the first time, starts the count anew.
+
+**The limit.** A wait lasts nine minutes at the most (`WAIT_LIMIT_MS`).
+The validators drop a payment that is not approved after five minutes,
+by a sweep that runs once a minute, and a minute of looks follows; so
+after nine minutes the wait has either seen the payment's end or cannot
+see it. A look that begins after the limit still runs whole, so that a
+device that slept through the limit still finds a payment that is
+written. Only when that look did not end the wait, the wait ends as
+`notSeen`.
+
+**How a wait ends.** One line under the form, in the primary colour for
+the first and in red for the others, by the wait's outcome
+(`LicenseOutcome`). It stays until the next Refresh or the next press of
+Pay:
+
+    paid          written, and it added its months                                   "Paid. The license is paid until <moment>."
+    paidNothing   written, and it added no month                                     "The payment is written, but it added no month: the license was already paid 12 months ahead. The anos are in the fund."
+    notWritten    not written: a minute long in no waiting list, history or count    "The payment was not written, and nothing left the account. You can pay again."
+    notCounted    written, and a minute long not in the masterpod's count            "The payment is written. The license date has not followed yet: press Refresh in a moment."
+    notSeen       no end seen in nine minutes                                        "The wallet could not see what became of the payment. Look for it on the account's page before you pay again."
+
+At the end of a wait the balances are read again (quiet): the payment
+has left the account, or the anos it held are free again. And the status
+is read (`/check-anopod-status`, quiet), at once and not at the shell's
+next read, so that Home's line follows the payment without a wait.
+
+**A payment that waits already.** After the page has read (15.1), and
+when no wait runs, the service looks through the balances as they were
+just read: the first spending account of the pod whose waiting list
+holds a `paymentToFund` gets a wait for that payment (`resume`). That is
+a payment that another device of the pod sent, or one that was sent
+before this page was loaded again. So on a second device Pay finds the
+waiting payment before any box opens, and the page offers none. The
+payment whose wait ended last is not taken up again: the balances can
+still list it as waiting for a moment.
+
+What a wait costs: one read of one account at a validator every five
+seconds; and `/check-business-license` from the look on in which the
+payment has left the waiting list, every five seconds until the wait
+ends, which as a rule is one request.
+
+### 15.4 The menu's entry, Home's line, the history's words and a note's kind
+
+**The menu.** `navigation.service` puts one entry right after Wallet:
+"License", with the icon `card_membership`, to `/license`. It stands for
+a session whose setup is complete and whose status carries `active` in
+its `business`: a business pod, on a masterpod that knows the license. A
+personal anoPod has no such entry (decision 12), and neither has a
+business pod on a masterpod of before, which sends no such field. Home's
+tiles draw the same list (8.2), so a business pod's Home has a tile
+"License" too.
+
+**Home.** A business pod's first line under "Things to do"
+(`home.page.ts`), in front of the lines that 8.2 lists, with the same
+icon, to `/license` (reading 31):
+
+    the status's `active` is false                                "Pay your business license"
+    active, and fewer than 14 days are left until `paidUntil`     "Your business license ends in 13 days"
+    the same, with one whole day left                             "Your business license ends in 1 day"
+    the same, on the last day                                     "Your business license ends in less than a day"
+
+The days are whole days, counted down: what is left until `paidUntil`
+by the device's clock, cut to whole days. The 14 is `LICENSE_SOON_DAYS`.
+With 14 days or more left there is no line. The line is read from the
+status, which the shell reads every five seconds (8.2, Notifications),
+and Home makes no request for it. So the line goes away a few seconds after a
+payment is written, and at once where the wait that saw the payment
+reads the status itself (15.3). A business is told that its license ends
+by these pages alone, with no notification and no email (decision 13:
+"We can update and make this better in the future.").
+
+**The history** (`history-words.ts`). A `paymentToFund` in an account's
+history reads "Paid to the fund" (`historyWords.paidToFund`), with the
+icon `card_membership` and the amount with a minus, "−1 anos". In the
+row's details its kind reads "payment to the fund"
+(`historyWords.kinds.fundPayment`), and "To" names the fund's account.
+
+**A note** (8.2). On the row of a `paymentToFund` the note form opens
+with the kind "Other" (`NotesService.presetKind` answers `other`):
+nothing was sold, and the payment has no kind of its own (reading 32).
+
+### 15.5 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): the section
+`license`, in front of `common`, with 51 entries, 15 of them functions;
+and five single keys, `nav.license`, `home.payLicense`,
+`home.licenseEnds` (a function), `historyWords.paidToFund` and
+`historyWords.kinds.fundPayment`. The page also uses sentences that were
+there: `common.notOnLedger`, `account.escrowOpen`, `common.noLatest`,
+`common.from`, `common.refresh`, `common.anos`, `common.notMyAccount`,
+`common.noKeyBlobKey`, the accounts' names of `accountKinds`, and of
+`passkeyCheck` the passkey line (`note`) and the sentences that the box
+shows when the passkey step fails. The English is the plan's
+section 4, letter for letter, and the user's to change. Where each
+stands is told in 15.1 to 15.4. The Thai is the build chat's (15.7).
+
+**A refusal** stands in red under the form. A validator hands the
+masterpod's reason on word for word, as `400 { "error": "<the reason>"
+}` (masterpod 40.3), and the wallet's own text of a refusal carries the
+status in front of it ("HTTP 400: …"). So the page looks for a known
+reason inside that text (`REFUSALS` and `refusal` in `license.page.ts`)
+and says it in a sentence of its own. The dictionary's keys are names
+and not the masterpod's words, so no translation can break the lookup:
+
+    the text holds                                    the dictionary's key              the page says
+    could not confirm                                 license.notConfirmed              "The payment could not be checked just now, and nothing left the account. Try again in a moment."
+    this would pay more than 12 months ahead          license.refusals.tooFarAhead      "This would pay more than 12 months ahead. Pick fewer months."
+    the amount is not the price of 1 to 12 months     license.refusals.wrongAmount      "The price has changed. Look at the new price and pay again."
+    there is no license price for this day            license.refusals.noPrice          "No price is set at the moment, so no license can be paid."
+    this account does not belong to a business pod    license.refusals.notABusinessPod  "Only an account of a business pod can pay a license."
+    this business pod is not approved                 license.refusals.notApproved      "This business pod is not approved yet."
+    none of these                                     license.refused                   "The payment was refused: " and the text as it came
+
+The first row is looked for first. It is the validator's own sentence,
+`the masterpod could not confirm this payment` (anossoftware spec 35.2),
+for a masterpod that gave it no answer. The five rows after it are five
+of the masterpod's nine reasons. Through the wallet's own page the first
+two of them can come about only when something changed while the box
+was open: another device of the pod paid, or a new price began in that
+minute. The three others cannot come about through the page. The
+masterpod's four other reasons (`this purpose is not known`, `the paying
+account cannot be read`, `the amount cannot be read`, `the payment date
+cannot be read`) are not met by a payment that this wallet built; one
+would show as it came, as a validator's own refusal does.
+
+### 15.6 Out of scope, not built
+
+- What an inactive business pod loses. In this plan it loses nothing: a
+  business pod that is not paid can log in, hold anos, chat, use Joy and
+  the marketplace, and pay. No guard and no matcher of the wallet reads
+  `active`, and the next-step rule (8.1) is as it was: a pod that is not
+  paid is not sent to the License page. What an inactive pod loses comes
+  with sites, posts and the Inbox, the next plan of the addition, which
+  also adds to the page's first sentences what an active business has.
+- A reminder before a license ends: a notification or an email. The
+  wallet's own pages are what a business has (decision 13).
+- A wait that outlives the wallet. The masterpod runs no timer for the
+  license and looks at the chain only when the wallet asks. A person who
+  closes the wallet before the payment is written, or whose phone dies
+  right after the send, has paid: the payment is written all the same.
+  But the pod's date stays behind, and Home keeps saying "Pay your
+  business license", until the License page is next opened. A wait is
+  not kept over a load of the page either: the License page takes a
+  payment up again only while it is still in the account's waiting list
+  (15.3).
+- Two devices of one pod that both press Pay within the same few
+  seconds. Both payments can be written. Near the 12 months the masterpod
+  then counts the months that fit, the others are not counted, and
+  their anos stay in the fund (masterpod 40.9). The wallet keeps the
+  pod's date fresh, by the read before the box and by offering no
+  payment while one waits, and does no more.
+- A payment that a validator took and another validator then refused. It
+  waits five minutes on the validators and is dropped, and the paying
+  account can send nothing else meanwhile. The page does not name that
+  case: it waits, shows its grey line from the second minute on, and
+  says a minute after the payment is gone that it was not written.
+- A device whose clock is wrong, around the moment a new price begins.
+  A payment is dated by the device's clock (15.2), and the masterpod
+  counts it at the price in force at that date, while the page shows
+  the price in force at the masterpod's clock. A device that runs
+  behind, in the first minutes of a new price, sends a payment that is
+  counted at the price of before: it is refused when the amount is no
+  whole number of months at that price, and else buys the months that
+  the amount covers at it. A device that runs ahead, in the last minutes
+  before a new price, gets the box's red line early, while the page
+  still shows the price of before, and cannot pay until the masterpod's
+  clock has reached the new price. A validator takes a payment only when
+  its date lies within ten minutes of its own clock.
+- Anything that gives a license payment back, or takes one back.
+- A price, or a rule of the months, in the wallet: both are the
+  masterpod's alone. A later price is one line on a masterpod server
+  (masterpod 40.2), and from then on every License page shows it as the
+  next price.
+- A payments tab of a business pod, and other purposes of a payment to
+  the fund, such as paying for Joy: later plans. `buildPaymentToFund`
+  takes the purpose as a word, so a later page calls it with another.
+- A kind of its own for the note of a license payment, and a mark for it
+  on the page "Noted transactions".
+- Joy: no file of hers is touched. What she has to learn of the license
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about it from files that do not know it.
+
+### 15.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-29)
+
+Step 2 of `forclaude/business-pod-fee-plan-1.md`, built on main at
+c720811 with the working tree clean, against the masterpod of the plan's
+step 1 (masterpodsoftware 9e744ff, which the user committed while this
+step was built).
+
+- The code is the plan's, letter for letter: the 23 places of its
+  appendix B in 10 files and its 2 new files (`pages/license.page.ts`
+  and `services/license.service.ts`), put in by the plan's own tool from
+  the plan file, every Old exactly once. Ten of the 12 files are byte
+  for byte the files that the planning chat tried. The two others,
+  `services/anos-api.service.ts` and `app.routes.ts`, differ from them
+  by one comment each, which came in on the user's word (the point
+  "Places that the plan does not name" below). The planning chat's patch
+  fits c720811, and what it makes differs from this build in those two
+  comments and in `th.ts`, where the patch holds English marks.
+- `th.ts`: the 56 new entries of `en.ts`, the section `license` and the
+  five single keys, the same keys in the same places, written by the
+  build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word. "License" is ใบอนุญาต, the word the file has for
+  a business's own license; the page's first sentences say which one is
+  meant, as the English does. A license is paid as ชำระค่าใบอนุญาต, "pay
+  the license's fee", since Thai does not pay a license itself. "Pay" is
+  ชำระ, a bank's word for paying a fee, where the file's จ่ายเงิน is a
+  buyer who pays a seller. "Active" is เปิดใช้งานอยู่, "switched on", and
+  not ใช้งานอยู่, which the file has for "in use". "Paid until" is
+  ชำระไว้ถึง, and "ends" and "ran out" are หมดอายุ. "Written" is the
+  file's own เขียน, and "dropped" its own ลบทิ้ง. "business pod" stays in
+  Latin letters, as in the build before. No Thai reader has read it.
+- The papers. This section and 4.26. In this file 20 clauses that begin
+  "Since 2026-11-29", at the 23 places that the plan's list
+  (`business-pod-fee-plan-1-tools/documentation-places.md`) names here:
+  the 21 of its part 2.2; the paragraph "Five places use it" of 8.9,
+  which its part 20 names and the plan's section 3 answers ("becomes
+  six"); and the list of the services in 8.3, by its part "Changed after
+  the search". Places that stand side by side share a clause, and one
+  place, the first point of 14.6, is a dated sentence of the build
+  before: it keeps its words. Three more such clauses came in on the
+  user's word (the point "Places that the plan does not name" below),
+  so this build wrote 23. README: three texts changed in place, the line
+  of the pages, a line for the new service, and the line of the
+  confirmation box.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning; `main-BRSBGVGI.js`, 2.53 MB (422.46 kB as it travels),
+    and `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave 2.49 MB
+    and 416.88 kB. Built again after the eight comments of the user's
+    word were in: every file of the build is the same, byte for byte.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`): the masterpod of 9e744ff and this wallet as it lay, built
+    there to the same `main-BRSBGVGI.js`, in four editions, the business
+    edition at `http://business.localhost:46303`; five validators behind
+    their doormen, two signing servers, and six made-up people. Four
+    step files, one after the other, each with code 0, in 4 minutes and
+    50 seconds: the sign-up plan's own `business-1-create.mjs` and
+    `business-2-moderators.mjs`, which make a business pod and have two
+    moderators approve it, then this plan's `license-0-setup.mjs` and
+    `license-1-pay.mjs`. It ran twice, each time in a fresh copy with
+    people of its own: once with the first draft of the Thai, and again
+    with the code and the Thai as they are committed. The eight comments
+    of the user's word came in after it, and they change no byte of the
+    page that the walk ran. What the last step walks: the
+    menu with License right after Wallet, and Home's line; the page
+    with no account, with an empty account, and with 25 anos; a payment
+    by a person who leaves the page at once, which is on all five
+    chains fourteen seconds later with Home's line gone; a payment by a
+    person who stays, "Paid." 2.5 seconds after Pay in the box; a
+    payment whose answer Chrome threw away, which the page still saw as
+    paid; a payment that Chrome did not let out, told as not written
+    after about a minute; the price doubled behind the open page (no
+    box, "What can be paid has changed") and while the box was open (the
+    real validator's refusal with the real masterpod's reason, "The
+    price has changed."); the pod's date moved twelve months ahead while
+    the box was open ("This would pay more than 12 months ahead."); an
+    answer for which the masterpod reached no validator (no form); an
+    account with a made-up transfer waiting (its line, Pay off); a
+    made-up waiting payment taken up and told as not written; a second,
+    empty account; the nine months that were left, and the page with no
+    form at twelve months; the history's row "Paid to the fund"; and a
+    personal anoPod, which has no entry, no line and no page. Each print
+    is the planning chat's kept print line for line, but for ids, times
+    of day and seconds.
+- Two second readers, each with none of the build chat's conclusions.
+  One held the 56 Thai entries against their English and the glossary.
+  It found no wrong and no missing meaning; 49 stood, and 7 were mended:
+  four in which two sentences could be read as one, and three for the
+  file's own older wording. One held these papers against the code, the
+  plan, the masterpod's section 40 and the validator's section 35. It
+  found no quoted sentence that was off by a letter and no clause that
+  broke its sentence, and ten things, all mended: the point of 15.6 on a
+  device whose clock is wrong, which had followed a sentence of the plan
+  where the plan's own code does otherwise; a clause that said more than
+  the code does (4.3); a wrong part number; a count; and what 15.1, 15.5
+  and 4.26 left out. It counted the clauses, the places and the lines
+  for itself, and searched for what the build had not touched: the
+  places of the next point, of which it found each one.
+- Places that the plan does not name, brought in line on the user's
+  word. The business license made each say something untrue, or left a
+  list short, and neither the plan nor its list names it. The build left
+  them and asked: "Bring the eight places that the plan does not name in
+  line before the commit?" The user, 2026-11-29: "Yes, fix them". In the
+  code, comments alone, eight places in five files: the class comment of
+  `services/anos-api.service.ts` (it said "The nine submissions go
+  through `write`", and there are ten); the first comment of
+  `business.match.ts` (it said that a route with a matcher stands in
+  front of the personal route with the same path, and `/license` has no
+  personal route behind it); the comment of `routes` in `app.routes.ts`,
+  on the routes that carry a matcher; four sentences in the comments of
+  `components/confirm-dialog.component.ts` (which boxes give `passkey`,
+  twice which give `ready`, and where the box opens); and the comment of
+  `passkey-check.ts` on the boxes that run `askSigningPasskey`. In this
+  file, three clauses that begin "Since 2026-11-29": two in 8.9, at the
+  sentence that counts seven boxes that ask, fourteen buttons, and
+  twelve calls in ten files (with the Pay box: eight, fifteen, and
+  thirteen calls in eleven files), and at the sentence on the boxes in
+  which a read from a validator comes before the button can be pressed;
+  and one at the head of section 4, which pointed to 4.25 alone.
+- Not tried: a phone; the License page in Thai in a browser (the walk
+  reads the English); a payment on the network; two devices of one pod
+  at once; a real payment that waits when the page opens, and an
+  account that sells in an open escrow trade (the first was seen with a
+  made-up row, the second was read in the code); a payment that the
+  validators drop; this wallet against a masterpod of before; Safari and
+  Firefox; `ng serve`.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the fee and the sites go out as one update. In that update the
+  masterpod's part is done on all three servers first (its schema line,
+  then its code): the License page asks a route that a masterpod of
+  before does not have, and the menu's entry and Home's line need the
+  two new fields of the status. Before it, every validator runs version
+  4, with its doorman on the new code, and both signing servers sign the
+  new kind. Then the wallet, the user's two lines on wallet1 and then on
+  wallet2, the same pull and the same build as the sign-up's part
+  (14.7), with no `npm ci` (no package changed) and no new setting.
+  Then the last part of the walk on a phone: the menu's entry and Home's
+  line, a spending account with 1 anos, "Pay 1 anos", "Paid.", and the
+  history's row.

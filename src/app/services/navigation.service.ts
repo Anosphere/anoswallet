@@ -19,7 +19,8 @@ export interface NavItem {
  * follows the status: vouching until vouched (for a business pod that
  * entry reads Approval: the moderators approve it and no seed vouches for
  * it, wallet spec 14.3); identity and setup until
- * setup is complete; Home first, then wallet, cases, chat, Joy (the wallet's
+ * setup is complete; Home first, then wallet, for a business pod License
+ * (wallet spec 15), cases, chat, Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
  * and account once it is; Moderation and, since the business pods (wallet
  * spec 14.3), Business pods in the moderator edition and Attesting in
@@ -47,6 +48,8 @@ export class NavigationService {
       items.push(
         { path: '/home', label: nav.home, icon: 'home' },
         { path: '/wallet', label: nav.wallet, icon: 'account_balance_wallet' },
+        // A business pod's license, right after Wallet (wallet spec 15). A personal anoPod has no such entry, and neither has a business pod while the masterpod's status says nothing of a license (a masterpod of before).
+        ...(this.session.business()?.active !== undefined ? [{ path: '/license', label: nav.license, icon: 'card_membership' }] : []),
         { path: '/cases', label: nav.cases, icon: 'folder_shared' },
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
         { path: '/joy', label: nav.joy, icon: 'auto_awesome' },
