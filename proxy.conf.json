@@ -8,5 +8,10 @@
     "target": "http://localhost:4300",
     "secure": false,
     "changeOrigin": false
+  },
+  "/site-pictures": {
+    "target": "http://localhost:4300",
+    "secure": false,
+    "changeOrigin": false
   }
 }

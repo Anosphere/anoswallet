@@ -50,6 +50,8 @@ import { RecoverOpenPage } from './pages/recover-open.page';
 import { RecoverPage } from './pages/recover.page';
 import { SeedPage } from './pages/seed.page';
 import { SetupPage } from './pages/setup.page';
+import { SitePage } from './pages/site.page';
+import { SitesPage } from './pages/sites.page';
 import { TransactionHistoryPage } from './pages/transaction-history.page';
 import { VouchingPage } from './pages/vouching.page';
 import { WalletPage } from './pages/wallet.page';
@@ -73,7 +75,9 @@ import { sessionGuard } from './session.guard';
  * /license, a business pod's License page (wallet spec 15.1), which is no
  * page for a personal anoPod. And
  * /business-pods, the moderators' page, needs a session and the moderator
- * edition, as the two Moderation pages do.
+ * edition, as the two Moderation pages do. The two pages of the business
+ * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
+ * a session and are the same in every edition.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -115,6 +119,8 @@ export const routes: Routes = [
       { path: ':chatRoomId', component: ChatRoomPage, title: 'Chat' },
     ],
   },
+  { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
+  { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },
   { path: 'marketplace', component: MarketplacePage, canActivate: [sessionGuard], title: 'Marketplace' },

@@ -32,7 +32,7 @@ export const MEMBERS_PAGE = 50;
 /** Find public rooms reads this many rooms at a time, and Show more as many again (wallet spec 8.2, Chat; 2026-11-22). */
 export const PUBLIC_ROOMS_PAGE = 50;
 
-/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). */
+/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1). */
 export const ROOM_SEARCH_DEBOUNCE_MS = 400;
 
 /** New public room shows at most this many rooms whose name holds the typed one (wallet spec 8.2, Chat; 2026-11-22). */
@@ -48,6 +48,22 @@ export const ROOM_PICTURE_READS_AT_ONCE = 5;
 /** A room picture read that failed is forgotten this long afterwards, and only then asked again (wallet spec 8.3; 2026-11-22). */
 export const ROOM_PICTURE_RETRY_MS = 30_000;
 
+/** The Sites page reads this many sites at a time, and Show more as many again (wallet spec 16.1; masterpod spec 41). */
+export const SITES_PAGE = 50;
+
+/** A site's page reads this many posts at a time, and Show older as many again (wallet spec 16.2). */
+export const SITE_POSTS_PAGE = 20;
+
+/** A picture of a post goes out redrawn (redrawImage in images.ts; wallet spec 16.3): its longer side at most this many pixels, a fresh JPEG at this factor. The masterpod takes a picture of at most as many pixels wide and high (its spec, section 41). */
+export const POST_PICTURE_SIDE = 720;
+export const POST_PICTURE_JPEG = 0.85;
+
+/** What the masterpod takes for a site (its spec, section 41): at most this many pictures in a post, and at most this many characters in a post's text, in the few lines about a business and in a report's words. The pages count with these numbers, so a person sees a limit before the masterpod refuses. */
+export const POST_MAX_PICTURES = 4;
+export const POST_MAX_CHARS = 5000;
+export const SITE_ABOUT_MAX_CHARS = 1000;
+export const REPORT_MAX_CHARS = 2000;
+
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;
 
@@ -57,7 +73,7 @@ export const CARD_MESSAGES_PAGE = 200;
 /** The pinned listing card reads an account's transactions since the chat was made this many at a time, the most /list-transactions answers (wallet spec 8.2, Chat). */
 export const CARD_TRANSACTIONS_PAGE = 200;
 
-/** The attesting lists, the three attestor case pages, My case and My recovery case refresh this often while open (wallet spec 13.3). Since 2026-11-12 work-badge.service also reads the lists behind the numbers on the Attesting and the Moderation entries this often, in that edition, on every page but the entry's own (wallet spec 8.1, 8.3). The moderators' page Business pods reads its list this often while open, and the work badge service reads it for that entry's number the same way (wallet spec 14.3). */
+/** The attesting lists, the three attestor case pages, My case and My recovery case refresh this often while open (wallet spec 13.3). Since 2026-11-12 work-badge.service also reads the lists behind the numbers on the Attesting and the Moderation entries this often, in that edition, on every page but the entry's own (wallet spec 8.1, 8.3). The moderators' page Business pods reads its list this often while open, and the work badge service reads it for that entry's number the same way (wallet spec 14.3). Since the business sites that page has a second list, the open reports about a business, which both read this often too (wallet spec 16.5). */
 export const CASES_POLL_MS = 15_000;
 
 /** How long one keyholder has to answer a deposit call, the receiving-key fetch or the share (wallet spec 6), and since 2026-11-08 the owner lookup of a locked-out person (12.3): a stopped VM otherwise holds the deposit for the proxy's two minutes. */

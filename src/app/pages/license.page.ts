@@ -43,7 +43,8 @@ type Hindrance = 'notOnLedger' | 'notRead' | 'waiting' | 'escrow' | 'notEnough' 
  * at /license, reached from the menu's entry License and from Home's line.
  * A business pod is active while its license is paid. The page says what
  * the license is, whether the pod is active and until when, what a month
- * costs, and it pays.
+ * costs, and it pays. Since the business sites (wallet spec 16.7) it also
+ * says what the license brings: the pod's site.
  *
  * What it shows is the masterpod's answer of /check-business-license,
  * which the license service keeps (license.service.ts). The page asks for
@@ -88,6 +89,7 @@ type Hindrance = 'notOnLedger' | 'notRead' | 'waiting' | 'escrow' | 'notEnough' 
       </mat-card-header>
       <mat-card-content>
         <p>{{ t().license.what }}</p>
+        <p>{{ t().license.whatActive }}</p>
         @if (busy() || store.reading() || waiting()) {
           <mat-progress-bar mode="indeterminate" />
         }

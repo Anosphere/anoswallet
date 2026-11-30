@@ -279,6 +279,67 @@ export interface BusinessVouchRequestItem {
   declinedBefore: { username: string; at: string } | null;
 }
 
+/** A site as /list-sites and /get-site hand it out (masterpod spec 41.3; wallet spec 4.27): the business pod's id and username, the business's name, kind and country, when two moderators approved it, `anoCheck` (pending, and checked from `anoCheckedAt` on, which a report that a moderator upheld sets to three months after the moment it was upheld), `active` (whether its license is paid at this moment), the few lines the business wrote about itself, how many pods follow it and whether this pod does. It holds no registration number and no person behind the business. `anoCheckedAt` is null once the business is checked: a site hands that day out only while the business is pending. `approvedAt` and `anoCheck` are null only for a row that was changed by hand. */
+export interface SiteItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'solo' | 'registered';
+  country: string;
+  approvedAt: string | null;
+  anoCheck: 'pending' | 'checked' | null;
+  anoCheckedAt: string | null;
+  active: boolean;
+  about: string;
+  followers: number;
+  following: boolean;
+}
+
+/** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw. */
+export type SiteRow = Omit<SiteItem, 'about'>;
+
+/** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. */
+export interface SitesQuery {
+  search?: string;
+  limit?: number;
+  offset?: number;
+  followed?: boolean;
+}
+
+/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. */
+export interface SitePostItem {
+  postId: string;
+  seq: number;
+  body: string;
+  pictures: { number: number; width: number; height: number }[];
+  createdAt: string;
+  editedAt: string | null;
+  takenDown: boolean;
+}
+
+/** One open report of /list-business-reports (masterpod spec 41.7; wallet spec 16.5): the report's id, when it was sent and its words; the business it is about, with the facts a moderator is handed (the registration number and the person behind the business among them), where its anoCheck stands, whether its license is paid, and how many reports about it were closed before; and the anoPod that sent it. */
+export interface BusinessReportItem {
+  reportId: string;
+  createdAt: string;
+  words: string;
+  /** True when this moderator sent the report, or a business pod that this moderator is the person behind did: another moderator has to close it. */
+  own: boolean;
+  business: {
+    anopodId: string;
+    username: string;
+    name: string;
+    kind: 'solo' | 'registered';
+    country: string;
+    registrationNumber: string | null;
+    anoCheck: 'pending' | 'checked' | null;
+    anoCheckedAt: string | null;
+    active: boolean;
+    person: { anopodId: string; username: string; firstName: string; lastName: string } | null;
+    earlier: { upheld: number; dismissed: number };
+  };
+  reporter: { anopodId: string; username: string; firstName: string; lastName: string };
+}
+
 /** The eight fields of /complete-setup (wallet spec 4.1). */
 export interface SetupFields {
   blob1: string;
@@ -1064,6 +1125,63 @@ export class MasterpodApiService {
     return this.signed('/check-business-license', {}, quiet);
   }
 
+  // --- level setup: the sites of business pods (masterpod spec 41) ----------
+
+  /** The sites, the most followed first; `search` narrows them by the business's name or username. With `followed` the sites this pod follows, the one followed last first. */
+  listSites(query: SitesQuery = {}, quiet = false): Promise<ApiResponse<{ sites: SiteRow[] }>> {
+    const body: Record<string, unknown> = {};
+    if (query.search) body['search'] = query.search;
+    if (query.limit !== undefined) body['limit'] = query.limit;
+    if (query.offset) body['offset'] = query.offset;
+    if (query.followed) body['followed'] = true;
+    return this.signed('/list-sites', body, quiet);
+  }
+
+  /** One site, by the id of its business pod. 404 site not found for a pod that has no site: no business pod, or one that has never paid a license. */
+  getSite(anopodId: string, quiet = false): Promise<ApiResponse<{ site: SiteItem }>> {
+    return this.signed('/get-site', { anopodId }, quiet);
+  }
+
+  /** A site's posts, the newest first; with `before`, the number of a post, the ones older than it. The site's own pod is also handed the posts that a moderator took down. */
+  listSitePosts(anopodId: string, query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: SitePostItem[] }>> {
+    return this.signed('/list-site-posts', { anopodId, ...query }, quiet);
+  }
+
+  /** This pod follows the site from now on. Nobody is asked: a business site is public. 400 your own site. */
+  followSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
+    return this.signed('/follow-site', { anopodId });
+  }
+
+  /** This pod no longer follows the site. */
+  unfollowSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
+    return this.signed('/unfollow-site', { anopodId });
+  }
+
+  /** A report about a business, in this pod's own words, to the moderators. 409 report already open: this pod has a report about that business that no moderator has closed yet. */
+  reportBusiness(anopodId: string, words: string): Promise<ApiResponse<{ reportId: string }>> {
+    return this.signed('/report-business', { anopodId, words });
+  }
+
+  /** The few lines a business writes about itself on its own site; an empty text takes them away. Only a business pod whose license is paid: 403 not a business pod, 403 license not paid. */
+  setSiteAbout(about: string): Promise<ApiResponse<{ anopodId: string; about: string }>> {
+    return this.signed('/set-site-about', { about });
+  }
+
+  /** A new post on this business pod's own site: a text and up to four pictures, each redrawn by the wallet first. With the masterpod's image scanner on, every picture is drawn again and judged before the post is stored: 422 picture <n> stopped: <rule>, 400 invalid picture <n>: ..., 503 picture check unavailable. 403 license not paid, 429 too many posts today. */
+  createSitePost(body: string, pictures: Image[]): Promise<ApiResponse<{ postId: string; seq: number; createdAt: string }>> {
+    return this.signed('/create-site-post', { body, pictures });
+  }
+
+  /** A new text for a post of this business pod's own site; its pictures stay. 404 post not found, 403 license not paid. */
+  editSitePost(postId: string, body: string): Promise<ApiResponse<{ postId: string; editedAt: string }>> {
+    return this.signed('/edit-site-post', { postId, body });
+  }
+
+  /** Deletes a post of this business pod's own site, also while its license is not paid. 404 post not found. */
+  deleteSitePost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
+    return this.signed('/delete-site-post', { postId });
+  }
+
   /** /list-notifications (2026-11-25; wallet spec 4.22; masterpod spec 34). The wallet sends four bodies: { limit } for the first page, { since } every 5 seconds for the rows above that number, { limit, kinds } for the first page of a filter, and { limit, before }, with `kinds` under a filter, for the rows below that number. Every answer carries the pod's three numbers beside the rows; a masterpod of before knows `limit` alone and answers the rows alone. Until 2026-11-25 the wallet sent { unreadOnly: false } and got the newest 100. */
   listNotifications(query: NotificationsQuery = {}, quiet = false): Promise<ApiResponse<NotificationsAnswer>> {
     return this.signed('/list-notifications', query, quiet);
@@ -1437,6 +1555,23 @@ export class MasterpodApiService {
   /** One moderator declines a business pod's open request, named the same way; the pod can ask again. 404 request not found, 409 request changed. */
   declineBusinessPod(anopodId: string, requestedAt: string): Promise<ApiResponse<{ anopodId: string; declined: boolean }>> {
     return this.signed('/decline-business-pod', { anopodId, requestedAt });
+  }
+
+  // --- level moderator: the reports about a business, and a post's take-down (masterpod spec 41.7) ---
+
+  /** The reports about a business that no moderator has closed yet, the oldest first, at most 50, and `open`, how many there are in all. A report about a business that this moderator is the person behind is not among them. */
+  listBusinessReports(quiet = false): Promise<ApiResponse<{ reports: BusinessReportItem[]; open: number }>> {
+    return this.signed('/list-business-reports', {}, quiet);
+  }
+
+  /** One moderator closes a report, as upheld or as dismissed. An upheld report starts the business's three months again. 404 report not found (another moderator closed it), 403 your own report, 403 your own business. */
+  closeBusinessReport(reportId: string, outcome: 'upheld' | 'dismissed'): Promise<ApiResponse<{ reportId: string; outcome: 'upheld' | 'dismissed' }>> {
+    return this.signed('/close-business-report', { reportId, outcome });
+  }
+
+  /** A moderator takes one post of a site down: nobody but the site's own pod is handed it from then on. 404 post not found. */
+  takeDownSitePost(postId: string): Promise<ApiResponse<{ postId: string; takenDown: boolean }>> {
+    return this.signed('/take-down-site-post', { postId });
   }
 
   // --- level attestor, reads (masterpod 13.4.3) ------------------------------

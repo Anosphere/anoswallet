@@ -44,6 +44,15 @@ asks before it takes a payment to the fund (anossoftware spec 35, of
 /list-fund-payments`, for what a business pod paid into the fund:
 masterpod spec 40.)
 
+(Since 2026-11-30, section 16 and 4.27, the browser asks the wallet
+origin for one thing more, with no login and with nothing signed: `GET
+/site-pictures/<post id>/<number>`, a picture of a post on a business
+pod's site. The proxy asks the masterpod for it, `GET
+/site-post-picture/<post id>/<number>`. And the masterpod calls the two
+servers of its image scanner for every picture of a new post, as it does
+for a public room's picture since 2026-11-28: masterpod spec 38 and
+41.5.)
+
 Ports on this machine: 4200 ng serve (the user runs it), 4300 the proxy,
 3300 the signing server, the rest as they are.
 
@@ -130,6 +139,14 @@ Routes
                                       asked of MASTERPOD_URL/sticker-picture/<set>/<number> and handed on as image/webp,
                                       marked to be kept for a year
     anything else under /stickers     404 { error: "Not Found", path }, also for a method other than GET
+    GET  /site-pictures/<post id>/<number>
+                                      (since 2026-11-30, 4.27; the point on the pictures of a site's posts, below) a
+                                      picture of a post on a business pod's site: asked of
+                                      MASTERPOD_URL/site-post-picture/<post id>/<number> and handed on under its own
+                                      type, marked to be kept for thirty days
+    anything else under /site-pictures
+                                      (since 2026-11-30, 4.27) 404 { error: "Not Found", path }, also for a method other
+                                      than GET and for a request that brings a body
     everything else                   the files of DIST_DIR; index.html for a path that is not a file (the router's deep links)
 
 The Home Screen files (2026-11-21, section 11). Four of the files of
@@ -294,6 +311,11 @@ Behaviour
     more: the picked picture above the message box and the picture in a
     sent message are drawn from blob: addresses, so the policy is as it
     was.
+    Since 2026-11-30 a picture of a post on a business pod's site,
+    /site-pictures/<post id>/<number> (4.27), is one more picture of the
+    wallet's own address, so 'self' covers it; and a picture that a
+    business picked for a new post is drawn from a blob: address until
+    the post is sent (16.3). The policy is as it was.
   - "connect-src 'self'": the page's code calls only the wallet's own
     address, where every call goes to /api.
   - "frame-ancestors 'none'": no page may show the wallet inside a
@@ -321,7 +343,11 @@ Behaviour
   connection for every call, as before.
 - The stickers' pictures (2026-11-23, section 11; 4.16). One address
   outside /api is asked of a backend: GET /stickers/<set>/<number>, in
-  front of the build's files. The set's name is 1 to 32 small letters,
+  front of the build's files.
+  (Since 2026-11-30, 4.27, a second address outside /api is asked of the
+  masterpod: GET /site-pictures/<post id>/<number>. The point on the
+  pictures of a site's posts tells it, below.)
+  The set's name is 1 to 32 small letters,
   digits and hyphens and the number two digits, as the masterpod has
   them; the address is taken only in exactly that form, with nothing
   after it. The proxy asks the masterpod for
@@ -389,6 +415,28 @@ Behaviour
   redraws it. Nothing here changed for it: the proxy hands a request's
   body on as it comes and reads none of it, and nginx on the wallet
   servers takes a body of 72 MB, deploy/nginx/wallet.conf.)
+- The pictures of a site's posts (2026-11-30; 4.27, section 16). A
+  second address outside /api is asked of the masterpod, the stickers'
+  way: GET /site-pictures/<post id>/<number>, in front of the build's
+  files, one picture of a post on a business pod's site. The address is
+  taken only as 64 small hex characters and one digit from 1 to 4, with
+  nothing after it. The proxy asks the masterpod for
+  /site-post-picture/<post id>/<number>, a read that needs no login, and
+  sends none of the browser's headers with it. Only one answer is handed
+  on as a picture: a 200 that the masterpod calls image/jpeg, image/png
+  or image/webp. It goes to the browser under that type with its length
+  and "Cache-Control: public, max-age=2592000, immutable", and with no
+  other header of the masterpod's: thirty days, where a sticker has a
+  year, because a post can be deleted or taken down. Everything else
+  under /site-pictures is marked "no-store": every other answer of the
+  masterpod's, with its status and its body; 502 { error: "masterpod
+  unavailable" }; and 404 { error: "Not Found", path } for an address of
+  another form, for any method but GET and for a request that brings a
+  body, for which the masterpod is not asked. The masterpod answers 304
+  with no body to a caller that sends a picture's ETag back; as for a
+  sticker, that never happens here, since the browser's If-None-Match
+  stops at the proxy and the proxy hands the browser no ETag. Part 4.27
+  tells it whole.
 - The signed envelope's path is the backend path: the browser signs
   "/complete-setup" and posts to /api/masterpod/complete-setup; the proxy
   strips its prefix and the masterpod sees /complete-setup.
@@ -397,7 +445,8 @@ Behaviour
 Development: proxy.conf.json sends /api to http://localhost:4300, so ng
 serve on 4200 goes through the real proxy; since 2026-11-23 it sends
 /stickers there too, so a development page shows the stickers'
-pictures. `npm run server` starts the
+pictures. (Since 2026-11-30, 4.27, it sends /site-pictures there as
+well, for the pictures of a site's posts.) `npm run server` starts the
 proxy; `npm run build` then `npm run server` serves the built app on 4300
 for a production-like check.
 
@@ -502,6 +551,9 @@ masterpod, as the wallet meets it. The app's part is section 14.)
 
 (Since 2026-11-29, 4.26 tells what the business license changes at the
 masterpod, as the wallet meets it. The app's part is section 15.)
+
+(Since 2026-11-30, 4.27 tells what the business sites change at the
+masterpod, as the wallet meets it. The app's part is section 16.)
 
 ### 4.1 identity_blob
 
@@ -1145,6 +1197,10 @@ image scanner on: the paragraph under the block of
 /set-chat-room-picture. It still has no npm package for it: the library
 that draws a picture again is in the redraw program, on a server of its
 own.)
+(Since 2026-11-30, 4.27: the same two env variables switch the image
+scanner for every picture of a post on a business pod's site too. With
+neither, a post's picture is stored as the wallet sent it, as a room's
+is.)
 
     POST /set-chat-room-picture (setup), new
     body: { chatRoomId, picture: { contentType, image } }; contentType is image/jpeg, image/png or
@@ -1293,6 +1349,10 @@ proxy has one address outside /api for it (section 2):
     a masterpod that cannot be reached: 502 { error: "masterpod unavailable" }, "no-store"
     an address of another form under /stickers, and any method but GET: 404 { error: "Not Found", path },
             "no-store", and the masterpod is not asked
+
+(Since 2026-11-30, 4.27, the proxy has a second address outside /api,
+for a picture of a post on a business pod's site: GET
+/site-pictures/<post id>/<number>.)
 
 A phone fetches a picture when it is about to show it, keeps it for a
 year, and does not ask in that time whether it has changed. An answer
@@ -1523,7 +1583,12 @@ chat with every message.)
     a masterpod of before: 404
 
 What leaves the wallet. A message to Joy is the one thing in the wallet
-that a member writes and the masterpod reads. The conversation and the
+that a member writes and the masterpod reads.
+(Since 2026-11-30, section 16: three more texts reach the masterpod in
+the clear and are kept there in the clear. A post on a business pod's
+site and the few lines of a site are for every anoPod to read, and the
+words of a report about a business are for the moderators.)
+The conversation and the
 opened memory file travel in the clear inside the signed request, pass
 through the masterpod's memory and go to Anthropic, whose model reads
 them to write the answer. The masterpod writes neither into a table or
@@ -2471,6 +2536,8 @@ variable and no npm package.
           kinds: only rows of these kinds, a list of 1 to 21 of the twenty-one kind names, each once
                  (Since 2026-11-29, 4.25: 1 to 24 of the twenty-four kind names. A masterpod of before
                  refuses a list that holds one of the three new names: invalid kinds.)
+                 (Since 2026-11-30, 4.27: 1 to 28 of the twenty-eight kind names. A masterpod of before
+                 refuses a list that holds one of the four new names too.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -3212,6 +3279,11 @@ signed envelope of every route at level session or above.
   older masterpod sends no `business`.
   (Since 2026-11-29, 4.26: `business` gains two fields at its end,
   `paidUntil` and `active`, for the business license.)
+  (Since 2026-11-30, 4.27: the three months run from the second approval
+  or, once a moderator has upheld a report about the business, from the
+  newest such report. So `anoCheckedAt` can be later than the approval
+  plus three months, and a pod that was `checked` is `pending` again.
+  The fields are as they were.)
 - `/request-business-vouch`, new, a session request of the business pod
   (masterpod 39.4). Body `{ anopodId }`, the person's own personal
   anoPod, found with `/search-usernames`, which is not changed. `201 {
@@ -3262,6 +3334,8 @@ signed envelope of every route at level session or above.
   `businessVouchApproved` (the first approval), `businessVouchDeclined`
   and `businessPodApproved` (the second approval). There are twenty-four
   kinds. A business pod gets no row of the kind `vouched`.
+  (Since 2026-11-30, 4.27: `kinds` takes four more names, the business
+  sites', and there are twenty-eight kinds.)
 
 What the wallet never sends. `/send-vouch-request` for a business pod:
 its page of the approval has no such button, and the masterpod answers
@@ -3282,7 +3356,10 @@ verification failed`. The page takes its name from the proxy (`rpId` of
 Against a masterpod of before. A business pod cannot be made or logged
 in. And the Notifications page's last filter asks with the three new
 kind names, which that masterpod refuses, so the filter fails for every
-anoPod at every address. So on the network the masterpod's part goes out
+anoPod at every address.
+(Since 2026-11-30, section 16.6, the filter meant here, Vouching, is no
+longer the last of the row: Sites stands after it.)
+So on the network the masterpod's part goes out
 on all three servers before the wallet's (14.7). A case page needs
 nothing: it gets no `business` and reads as it did.
 
@@ -3380,6 +3457,324 @@ License and Home no line (15.4), and a business pod's wallet is the one
 it was. The page, reached by its address alone, shows its failed read in
 red under its first sentences. So on the network the masterpod's part
 goes out on all three servers before the wallet's (15.7).
+
+### 4.27 The business sites: thirteen new requests, a post's picture by its address, four more kinds, and a later day in the status
+
+Added 2026-11-30 (`forclaude/business-sites-plan-1.md`, its step 2;
+section 11 has no note for it: the build's note is 16.9). A business pod
+that has paid its license has a site: a page of its own with a few lines
+that the business writes about itself and with its posts, which every
+anoPod that has finished its setup can read and follow. The user: "We
+will also be adding a new tab, called sites. These are public sites that
+can be business or personal." And: "A business site can get followers.
+And then you will receive updates from that business when they post
+updates." The masterpod's part is its spec's section 41, which has every
+body, every check in its order and every answer. This part tells what
+the wallet sends and reads. The app's part is section 16. For the
+thirteen signed requests the proxy needs no change: it forwards
+everything under /api/masterpod, with no list of paths (section 2). For
+a post's picture it has one new address of its own, which this part
+tells after the requests.
+
+Three forms come back in the answers.
+
+- A site, as `/get-site` hands it out, and `/list-sites` without `about`
+  (masterpod 41.3; the wallet's types `SiteItem` and `SiteRow`):
+
+      { anopodId, username, name, kind, country,
+        approvedAt, anoCheck, anoCheckedAt,
+        active, about, followers, following }
+
+  `anopodId` is the business pod's id, which is also the site's id: a
+  pod has one site. `username` and `name` are the pod's own, and `name`
+  is the business's name that two moderators looked at. `kind` is `solo`
+  or `registered`, `country` two capital letters. `approvedAt` is the
+  moment of the second moderator's approval. `anoCheck` is `pending` or
+  `checked`. While it is `pending`, `anoCheckedAt` is the moment from
+  which it is `checked`: three months after the approval, or three
+  months after the newest report about the business that a moderator
+  upheld. Once it is `checked`, `anoCheckedAt` is null: beside
+  `approvedAt` it would tell every reader, for good, that a report was
+  once upheld, and on which day. `active` says whether the license is
+  paid at this moment. `about` is the few lines the business wrote, an
+  empty text when it wrote none; a site in a list comes without the
+  field. `followers` is how many pods follow the site, and `following`
+  whether the caller does. The registration number and the person behind
+  the business are not in it. The wallet's type takes null for
+  `approvedAt` and `anoCheck` too, which only a row that was changed by
+  hand has.
+- A post, as `/list-site-posts` hands it out (masterpod 41.5;
+  `SitePostItem`):
+
+      { postId, seq, body, pictures: [ { number, width, height } ],
+        createdAt, editedAt, takenDown }
+
+  `seq` is the post's running number: over all sites a later post has a
+  higher one. `body` is the text, empty for a post of pictures alone.
+  `pictures` names each picture by its number, 1 to 4, with its width
+  and height in pixels; the bytes come by the picture's address, below.
+  `editedAt` is null for a post whose text was never changed.
+  `takenDown` is true only in the list of the site's own pod, for a post
+  that a moderator took down: it then has its text and no pictures.
+- A report, one entry of `/list-business-reports` (masterpod 41.7;
+  `BusinessReportItem`):
+
+      { reportId, createdAt, words, own,
+        business: { anopodId, username, name, kind, country, registrationNumber,
+                    anoCheck, anoCheckedAt, active,
+                    person: { anopodId, username, firstName, lastName } | null,
+                    earlier: { upheld, dismissed } },
+        reporter: { anopodId, username, firstName, lastName } }
+
+  `words` is what the sender wrote. `own` is true when the calling
+  moderator sent the report, or a business pod that this moderator is
+  the person behind did: another moderator has to close it. `person` is
+  the personal anoPod of the person behind the business. `earlier` is
+  how many reports about this business were closed before, as upheld and
+  as dismissed. Here `anoCheckedAt` stays the moment also once the
+  business is `checked`: the moderators are handed it, a site's readers
+  are not.
+
+The requests, each a POST with a JSON body. "Session request" is the
+signed envelope of every route at level session or above. The first ten
+are at the level setup: to a pod that is not approved, or has not
+finished its setup, the masterpod answers `403 anopod not vouched` or
+`403 setup not complete` before anything of the route. The last three
+are a moderator's, and answer `403 not a moderator` to everybody else.
+The wallet sends an id as 64 small hex characters; the masterpod takes
+an id in a body in its other forms too, as on every route, and small hex
+alone in a picture's address. Every route but `/list-sites` and
+`/list-business-reports`, which reads nothing of its body, also answers
+`400 bad request shape` for a body that lacks a field or has it in the
+wrong type, which no page of the wallet sends.
+
+- `/list-sites`, new (masterpod 41.3). Body `{ limit, offset, search,
+  followed }`, all optional. The wallet sends two shapes of it. For the
+  tab "Find sites": `limit`, always 50 (`SITES_PAGE`); `search`, what
+  the search box holds without the blanks at its ends, and only when
+  something is left; and `offset`, at Show more, how many sites the
+  masterpod has handed out for that search word so far. For the tab
+  "Following": `{ followed: true, limit: 200 }`, the masterpod's most
+  for one read. `200 { sites: [ site ] }`, each without `about`: the
+  most followed first and then the newest business pod first; or, with
+  `followed`, the sites the caller follows, the one followed last first.
+  A search keeps the sites whose business name or username holds the
+  word anywhere, capital and small letters alike. A site whose license
+  has run out stays in both lists. Refusals: `400 invalid limit`, `400
+  invalid offset`, `400 invalid followed` and `400 invalid search`, the
+  last also for a search together with `followed`. The page sends none
+  of them: its search box takes 100 characters at the most.
+- `/get-site`, new (masterpod 41.3). Body `{ anopodId }`, the id from
+  the page's address. `200 { site }`. `400 invalid anopodId` for an id
+  that is none, and `404 site not found` when no business pod has that
+  id or the business pod has never paid a license. The page takes both
+  as "There is no such site" (16.2).
+- `/list-site-posts`, new (masterpod 41.5). Body `{ anopodId, before,
+  limit }`. The wallet sends `limit: 20` (`SITE_POSTS_PAGE`) and, at
+  Show older, `before`: the running number of the oldest post it has
+  read. `200 { posts: [ post ] }`, the newest first. A post that its
+  owner deleted is in nobody's list, and one that a moderator took down
+  is in its owner's alone. Refusals: `400 invalid anopodId`, `400
+  invalid before`, `400 invalid limit`, `404 site not found`.
+- `/follow-site` and `/unfollow-site`, new (masterpod 41.4). Body `{
+  anopodId }`. `200 { anopodId, following, followers }`: `following` is
+  true after a follow and false after an unfollow, and `followers` is
+  the site's number after it. A second follow, and an unfollow by a pod
+  that does not follow, get the same good answer. Nobody is asked and
+  nobody is told. Refusals: `400 invalid anopodId`, `404 site not
+  found`, and `400 your own site`, which the page does not bring about:
+  a pod's own site has no Follow.
+- `/report-business`, new (masterpod 41.7). Body `{ anopodId, words }`:
+  the business, and what is wrong in the sender's own words, as they
+  were typed. The masterpod takes the blanks and line ends off both
+  ends and wants 1 to 2,000 characters. `201 { reportId }`. Nobody is
+  notified. Refusals: `400 invalid anopodId`, `404 site not found`,
+  `400 your own business` (a pod's own site has no such button), `400
+  invalid words`, and `409 report already open` while the caller has a
+  report about this business that no moderator has closed, for which
+  the page has a sentence (16.4).
+- `/set-site-about`, new (masterpod 41.4). Body `{ about }`: the few
+  lines, 0 to 1,000 characters, stored as they came; an empty text takes
+  them away. `200 { anopodId, about }`. Refusals: `403 not a business
+  pod`; `403 license not paid`, for which the page has a sentence
+  (16.7); `400 invalid about`.
+- `/create-site-post`, new (masterpod 41.5). Body `{ body, pictures }`:
+  the text as it was typed, 0 to 5,000 characters, and the pictures, a
+  list of 0 to 4, each `{ contentType: "image/jpeg", image }` with the
+  bytes as base64. The wallet always sends the list, empty for a post of
+  text alone, and each picture is its own redraw (16.3). `201 { postId,
+  seq, createdAt }`. The refusals, in the masterpod's order:
+
+      403 not a business pod, 403 license not paid
+      400 invalid body                        more than 5,000 characters
+      400 a post has at most 4 pictures
+      400 empty post                          no picture, and a text that is empty or blanks alone
+      400 invalid picture <n>: <why>          picture n is not what a picture has to be: nothing was sent to the image scanner
+      429 too many posts today                the site wrote 100 posts in the last 24 hours
+      400 invalid picture <n>: image could not be read              the redraw server could not open picture n
+      400 invalid picture <n>: image must be at most 600000 bytes   the redrawn picture n is too heavy
+      422 picture <n> stopped: <rule>         the AI server stopped picture n; the rule's name, such as sexual, violence or hate
+      503 picture check unavailable           a server of the image scanner gave no usable answer, or the pictures were not through in time
+      403 license not paid, 429 too many posts today   once more when the post is written
+
+  With the masterpod's image scanner on (4.15), every picture is drawn
+  again and judged before the post is stored, one picture after the
+  other, and the first picture that is refused ends the post: nothing is
+  stored. The answer comes inside 28 seconds. With the scanner off, a
+  picture is stored as the wallet sent it. Which of these refusals the
+  page says in a sentence of its own is in 16.7.
+- `/edit-site-post`, new (masterpod 41.5). Body `{ postId, body }`: a
+  new text for a post of the caller's own site; the pictures stay. `200
+  { postId, editedAt }`. Refusals: `403 not a business pod`, `403
+  license not paid`, `400 invalid postId`, `400 invalid body`, `404 post
+  not found`, and `400 empty post` for a post with no picture whose new
+  text is empty or blanks alone.
+- `/delete-site-post`, new (masterpod 41.5). Body `{ postId }`. `200 {
+  postId, deleted: true }`. A business pod whose license is not paid
+  can still delete. Refusals: `403 not a business pod`, `400 invalid
+  postId`, and `404 post not found`, after which the page takes the
+  post off the screen as after a good answer.
+- `/list-business-reports`, new, a session request of a moderator with
+  an empty body (masterpod 41.7). `200 { open, reports: [ report ] }`:
+  the open reports that this moderator is handed, the oldest first, 50
+  at the most, and `open`, how many there are in all. A report about a
+  business that the caller is the person behind is not in the list and
+  not in the count, and neither is one about the caller's own pod.
+- `/close-business-report`, new, a moderator's (masterpod 41.7). Body `{
+  reportId, outcome }`, the outcome `upheld` or `dismissed`. `200 {
+  reportId, outcome }`. One moderator is enough. Refusals: `400 invalid
+  reportId`, `400 invalid outcome`; `404 report not found`, when another
+  moderator closed it a moment before, after which the card goes; `403
+  your own report`, which the page does not bring about, since the two
+  buttons are off on a report that the list marks `own`; and `403 your
+  own business`, for the reported business pod itself and for the person
+  behind it, who is not handed that report.
+- `/take-down-site-post`, new, a moderator's (masterpod 41.7). Body `{
+  postId }`. `200 { postId, takenDown: true }`. Refusals: `400 invalid
+  postId`, and `404 post not found`, after which the page takes the post
+  off the screen.
+
+A post's picture, by its address. The masterpod hands one out with no
+session, no signature and no body: `GET /site-post-picture/<post
+id>/<number>` (masterpod 41.5), the level "none", as a sticker's picture
+(4.16). It answers `200` with the picture's bytes and their type, or
+`404 { error: "no picture" }` for an id or a number that cannot be one,
+a post that is not there, a post that was deleted or taken down, and a
+number that the post does not have. The wallet's page does not ask it
+under /api. A picture tag of the page names an address of the wallet's
+own, and the proxy has a second address outside /api for it (section
+2):
+
+    GET /site-pictures/<post id>/<number>   for example /site-pictures/<64 small hex characters>/2
+    asked of the masterpod as GET /site-post-picture/<post id>/<number>, with none of the browser's headers
+
+- The address is taken only in exactly that form: 64 small hex
+  characters and one digit from 1 to 4, with nothing after it
+  (`SITE_PICTURE_PATH` in `server/app.js`).
+- None of the browser's headers goes on to the masterpod, not even the
+  three that go with a call under /api: every header of the request but
+  `Connection` is taken off before the forward.
+- Only one answer is handed on as a picture: a 200 that the masterpod
+  calls `image/jpeg`, `image/png` or `image/webp`
+  (`ownSitePictureHeaders`). It goes to the browser under that type,
+  with its length and "Cache-Control: public, max-age=2592000,
+  immutable" (`SITE_PICTURE_KEEP`), and with no other header of the
+  masterpod's: the browser keeps the picture for thirty days and does
+  not ask in that time whether it has changed. A picture never changes
+  under its address.
+- Every other answer of the masterpod's goes on with its status and its
+  body, as JSON when the masterpod said JSON and as plain text for
+  anything else, with "Cache-Control: no-store": a picture that is not
+  there, an answer of another type, an error.
+- The same mark stands on what the proxy answers under /site-pictures by
+  itself: `502 { error: "masterpod unavailable" }`, and `404 { error:
+  "Not Found", path }` for an address of another form, for any method
+  but GET, HEAD among them, and for a request that brings a body. For
+  those three the masterpod is not asked. A request brings a body when
+  it has a `Transfer-Encoding` header or a `Content-Length` other than
+  0; no browser sends one for a picture, and the proxy library would
+  write such a body onto the connection to the masterpod, after the
+  ask.
+- The masterpod's answer for a picture carries an ETag, and it answers
+  `304` with no body to a caller that sends the mark back (masterpod
+  41.5). That never happens here, as for a sticker: the browser's
+  If-None-Match stops at the proxy with its other headers, so the
+  masterpod always answers with the whole picture, and the proxy hands
+  the browser no ETag to ask with.
+- A picture carries the three safety headers and the page's policy, as
+  every answer outside /api does. The wait and what is logged are those
+  of every forward: 120 seconds, and a line for a 502.
+
+So whoever has a picture's exact address can open that one picture with
+no anoPod. The address holds the post's id, 64 random characters, which
+the masterpod hands out only inside a signed request: in the list of a
+site's posts, in its answer to the business's own new post, and as the
+reference of the notification that tells a business of a take-down. A
+business's posts are public by the user's word: "Public means that every
+logged-in anoPod can read it. For business sites, yes, for personal,
+no." And one thing follows from the thirty days: after a post is deleted
+or taken down the masterpod answers `404` for its pictures at once, but
+a browser that fetched a picture before can still show it for up to
+thirty days. The wallet's page no longer lists the post. Thirty days
+where a sticker has a year, because a sticker is never taken away. The
+masterpod's own answer for a picture carries no "Cache-Control": the
+thirty days are this program's, one line of `server/app.js`.
+
+Two requests that were there:
+
+- `/list-notifications` (4.22): `kinds` takes four more names,
+  `businessReportUpheld`, `businessReportDismissed`, `sitePostTakenDown`
+  and `anoCheckRestarted` (masterpod 41.9). There are twenty-eight
+  kinds. The first two go to the pod that sent a report, when a
+  moderator closed it, and their `referenceId` is the id of the business
+  pod that the report was about. The last two go to a business pod: when
+  a moderator took one of its posts down, with the post's id as the
+  reference, and when a report about it was upheld, with the pod's own
+  id. A dismissed report tells the business nothing, and nobody is told
+  that a report was sent. None of the four goes out by email or to a
+  phone.
+- `/check-anopod-status` (4.25, 4.26): the `business` of a business
+  pod's status keeps its fields. `anoCheck` and `anoCheckedAt` now
+  follow the three months as the masterpod counts them since its section
+  41.8: from the second approval or, when a moderator has upheld a
+  report about the business, from the newest such report. So after an
+  upheld report the day is later, and a pod that was `checked` is
+  `pending` again. Here `anoCheckedAt` stays the moment also once the
+  pod is `checked`.
+
+How often the requests travel. Nothing new is read on a timer by the two
+new pages. `/list-sites`: when the Sites page opens, 400 milliseconds
+after the last key in its search box, at Show more, at Refresh, and each
+time the tab "Following" opens. `/get-site` and `/list-site-posts`, the
+two together: when a site's page opens or its address names another
+site, at its Refresh, at Retry after a first read that failed, after a
+new post was taken, after a post whose answer the page did not see, and
+once more when a button's answer came while such a read was on its way;
+`/list-site-posts` alone at Show older. One request for each press of
+Follow, Unfollow, Send the report, Save, Post, Delete, Take down, Uphold
+and Dismiss. A post's picture is fetched by its address when it comes
+near the screen, once in thirty days for each browser. The picture of a
+business, in a row of the Sites page, at the top of a site and on a
+report's card, is read as every face is, with `/get-anopod-profile`,
+once for each anoPod until the page is loaded again (8.6).
+`/list-business-reports` is the one request on a timer: every 15 seconds
+in the moderator edition, right after `/list-business-vouch-requests`,
+by the page "Business pods" while it is open and by `work-badge.service`
+on every other page (16.5). The page also sends the two when it opens,
+at its Refresh, after a good answer or a `404` of one of its four
+buttons, and after the `409 request changed` of a request's card (14.3).
+
+Against a masterpod of before. It has none of the thirteen routes. The
+Sites page shows the refusal of its read in red, and a site's page reads
+"There is no such site", since that masterpod answers `404` for
+`/get-site`. The page "Business pods" shows the refusal of the reports'
+read in red under "Reports", and its requests are as they were. The
+Notifications page's sixth filter asks with the four new kind names,
+which that masterpod refuses (`invalid kinds`), so that one filter
+fails; the five others are as they were. The address of a post's picture
+gets that masterpod's `404`, which is not kept. So on the network the
+masterpod's part goes out on all three servers before the wallet's
+(16.9).
 
 ## 5. Validator changes (anossoftware)
 
@@ -3798,6 +4193,10 @@ more, which the list above does not hold: /license, the License page,
 where the pod pays its license. For a personal anoPod that path is no
 page.)
 
+(Since 2026-11-30, section 16.1, every wallet has two pages more, which
+the list above does not hold: /sites, the Sites page, and
+/sites/:anopodId, one site of a business pod.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -3834,6 +4233,10 @@ its own. And the brand reads "Business" in the business edition, 14.1.)
 (Since 2026-11-29, section 15.4, a business pod's menu has one entry
 more, "License", right after Wallet, once its setup is complete and the
 masterpod's status says whether its license is paid.)
+(Since 2026-11-30, section 16.1, every menu has one entry more, "Sites",
+right after Chat and in front of Joy, once the setup is complete, in
+every edition. And the number on the moderator edition's entry "Business
+pods" counts the open reports about a business too, 16.5.)
 
 Two more entries carry a number since 2026-11-12 (section 11; the plan
 is forclaude/wallet-case-chats-plan-1.md, its decisions 15 and 25): the
@@ -4036,6 +4439,10 @@ anoPod's.)
 
 (Since 2026-11-29, section 15.1 tells one more screen of a business pod:
 the License page, where it pays its license.)
+
+(Since 2026-11-30, sections 16.1 to 16.5 tell two more screens of every
+wallet, the Sites page and one site, and the second list of the
+moderators' page "Business pods", the reports about a business.)
 
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
@@ -6350,7 +6757,9 @@ members of a room see, the words "Sent" and "Seen" of the paragraph "One
 conversation", above.
 
 Joy (2026-11-24, section 11; 4.18): two screens. The chat, at /joy, in
-the navigation and on Home once setup is complete, after Chat. One
+the navigation and on Home once setup is complete, after Chat. (Since
+2026-11-30, section 16.1, the entry Sites stands between Chat and Joy.)
+One
 frame as high as the screen leaves under the top bar, as the Chat page
 is, at most 820 px wide and centred on a desktop. From its top: a
 header with a round mark (the icon `auto_awesome`), the name "Joy",
@@ -6990,6 +7399,13 @@ businessVouchDeclined and businessPodApproved, so the four groups hold
 reads "Approval". A row of any of the three is a link, to the pod's own
 page of the approval at /vouching: eighteen kinds are links, and the
 other six are not.)
+(Since 2026-11-30, section 16.6, the row has a sixth filter at its end,
+Sites, and there are twenty-eight kinds. The new group Sites holds the
+business sites' four, businessReportUpheld, businessReportDismissed,
+sitePostTakenDown and anoCheckRestarted, so the five groups hold 5, 6,
+6, 7 and 4 kinds. Its rows have a grey disc with the icon of the menu's
+Sites entry, web. A row of any of the four is a link, to a site:
+twenty-two kinds are links, and the other six are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -7090,7 +7506,9 @@ excepted, with the keyholder and anos calls included.
                             routes and the four new ones added (since 2026-11-29, section 14.4: also one method
                             for each of the five routes of the business pods, masterpod 39) (Since 2026-11-29,
                             section 15.1: also checkBusinessLicense, with the types BusinessLicense, LicenseOffer
-                            and LicensePayment, masterpod 40.4); the marketplace
+                            and LicensePayment, masterpod 40.4) (Since 2026-11-30, section 16: also one method for
+                            each of the thirteen signed routes of the business sites, with the types SiteItem,
+                            SiteRow, SitesQuery, SitePostItem and BusinessReportItem, masterpod 41); the marketplace
                             routes of 2026-11-06: getListing,
                             listingId on createChatRoom, mine and status any on listListings, no hpkeKey on
                             createListing, the fuller RoomListing and the listing on an invite; the four noted
@@ -7292,7 +7710,8 @@ excepted, with the keyholder and anos calls included.
                             auto_awesome and no count, once setup is complete, in every edition (2026-11-24,
                             section 11; 4.18) (Since 2026-11-29, section 15.4: License right after Wallet, with
                             the icon card_membership and no count, for a business pod whose status carries
-                            `active`.)
+                            `active`.) (Since 2026-11-30, section 16.1: Sites right after Chat and in front of Joy,
+                            with the icon web and no count, once setup is complete, in every edition.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -7312,6 +7731,11 @@ excepted, with the keyholder and anos calls included.
                             seeAttesting(ids) and seeModeration(ids), which a page's own load calls with the ids
                             it read: they become the page's ids and are all marked seen; attestingWorkIds and
                             openCaseIds, the rule as two functions, which the two pages share with the timer
+                            (Since 2026-11-30, section 16.5: the number on the moderator edition's entry "Business
+                            pods", which 14.4 tells, counts the open reports about a business too: reportIds,
+                            businessReportId and seeReports, and a read of /list-business-reports every 15 seconds.
+                            And for all three pages a hand-over that brings no id that is new to the seen list
+                            changes nothing there, where it put the handed ids at the list's end as its newest.)
     chat.service            what the chat pages share (2026-11-05): room keys (roomKeyOf, wrapFor), decryptMessage,
                             piecesOf, a room's title, kind, icon and other person, the order by activity, shortWhen,
                             timeOf and dayLabel, requestedRooms, refreshRooms; listingWords, a listing in a few
@@ -7767,6 +8191,12 @@ more, which the list above does not hold: license.service, a business
 pod's license as the wallet holds it, and the wait for a license payment
 that is on its way.)
 
+(Since 2026-11-30, section 16, one more file that is no service stands
+beside `src/app/stickers.ts`, and the list above does not hold it:
+`src/app/sites.ts`, the address of a post's picture, the sentence for a
+picture of a post that the masterpod refused, and the masterpod's own
+words of a refusal.)
+
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
 11 and 4.18, IndexedDB holds one thing: the chat with Joy that is under
@@ -7856,6 +8286,10 @@ page (72 px) and beside the proposer on the DAO proposal page (40 px);
 since 2026-11-12 (section 11) in the person's chats about an attestor
 case on My case and My recovery case (8.7), and beside each attestor in
 the conversation's "Invite an attestor" panel (8.2, Chat; 40 px).
+(Since 2026-11-30, section 16: also in the rows of the Sites page (48
+px), at the top of a site (72 px), and on the cards of the reports on
+the moderators' page "Business pods": 72 px for the business and 48 px
+for each of the two people.)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -8453,7 +8887,10 @@ and `markRead`, "Mark 2 read", with the subtitle and the button.
 other filters take words that exist: `common.all`, `nav.chat`,
 `nav.cases` and `nav.vouching`. (Since 2026-11-29, section 14.4, there
 are twenty-four `labels`, and in a business pod's wallet the last filter
-takes `nav.approval` in the place of `nav.vouching`.) The row of filters is named
+takes `nav.approval` in the place of `nav.vouching`.) (Since 2026-11-30,
+section 16.6, there are twenty-eight `labels`. The filter meant there,
+Vouching, is the fifth of six: the sixth, Sites, takes `nav.sites`.)
+The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
 order: "ความปลอดภัย", "ใหม่", "ก่อนหน้านี้", "แสดงรายการเก่ากว่า",
@@ -8708,6 +9145,13 @@ already open.
 it: the License page of a business pod, before a license payment, with
 `askConfirm`. Its box keeps Cancel, and gives `passkey`, `approve` and
 `ready`.)
+(Since 2026-11-30, sections 16.3 to 16.5, two pages more open it, with
+`askConfirm`, at four places: a site's page before the owner's Delete of
+a post and before a moderator's Take down, and the moderators' page
+"Business pods" before Uphold and before Dismiss of a report. Each box
+has a title, no rows and one note, and keeps Cancel. Three of the four
+give `danger`, and Dismiss does not. None gives `passkey`: nothing on a
+site and nothing about a report is signed with an account's key.)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -14091,7 +14535,13 @@ variable and no npm package; the proxy (`server/`) is not touched.
   a thing that is still on the page is never among the ones the cut to
   500 drops; when the list would not change nothing is set and nothing
   is written, so the Attesting page's 15-second poll does not write to
-  localStorage every time. No read starts while another runs
+  localStorage every time.
+  (Since 2026-11-30, section 16.5: the handed ids join the list as its
+  newest only when the hand-over brings an id that the list does not
+  hold; a hand-over of ids that are all seen already sets and writes
+  nothing. For the Attesting and the Moderation page a thing that is
+  still on the page is still never among the ones the cut drops.)
+  No read starts while another runs
   (`reading`), as the shell's poll does it, and a read that ends after
   the pod changed writes nothing. One effect follows
   `session.anopodId()`: for every new pod and when the session closes it
@@ -24372,7 +24822,8 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   could hold an answer back, refuse a request or change an answer. The
   database is the one the masterpod's trial left its tools for: ten
   pods and 439 notifications of all twenty-one kinds. (Since 2026-11-29,
-  section 14.4, there are twenty-four kinds.) The login was
+  section 14.4, there are twenty-four kinds.) (Since 2026-11-30, section
+  16.6, there are twenty-eight.) The login was
   made up (no passkey: fresh session keys from the wallet's own code,
   written onto a pod's row). Everything after it was real: every
   request signed by the wallet's code and checked by the masterpod's,
@@ -24477,7 +24928,9 @@ masterpod deploy is done"). No new package, no env variable, nothing in
     first page, the page drew the 30 rows and sent no mark; under a
     filter it showed the newest 30 rows of every kind. (Since 2026-11-29,
     section 14.4, the last filter asks with three kind names more, a
-    business pod's.) With the two
+    business pod's.) (Since 2026-11-30, section 16.6, that filter is the
+    fifth of six, and the last one, Sites, asks with the four kind names
+    of the business sites.) With the two
     kinds of server answering in turn, the wallet asked for the first
     page after an answer without `seq` and with `since` after one with
     it, and a mark that reached the old code was refused with 400 bad
@@ -24530,7 +24983,9 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   no sentence cut, the five filters in one row that scrolls inside its
   strip on a phone (the last filter ends at 406 of 390 in English and
   at 444 of 360 in Thai; since 2026-11-29, section 14.3, that filter
-  reads "Approval" in a business pod's wallet, which was not measured)
+  reads "Approval" in a business pod's wallet, which was not measured;
+  since 2026-11-30, section 16.6, a sixth filter, Sites, stands after
+  it, and the row was not measured again)
   and stands whole on a computer, the frame 720
   wide in the middle of its room at 1024 and at 1280. Row for row the
   built page is the plan's picture, with one difference: for ten rows
@@ -25191,6 +25646,10 @@ account page's Send, as today); every other page works as it does.
 things more: the navigation shows Business pods after Moderation, and a
 wallet whose anoPod has finished its setup reads the business pods' open
 requests every 15 seconds, for the number on that entry.)
+(Since 2026-11-30, sections 16.4 and 16.5, it changes two things more: a
+site's page has the button Take down on each post, and that wallet also
+reads the open reports about a business every 15 seconds, which count on
+the entry "Business pods" with the requests.)
 
 ### 12.2 Routes and guards
 
@@ -25633,6 +26092,8 @@ that ask to be approved. Its requests count on its own entry, not on
 Moderation. And in the list of recovery cases above, the row of a
 business pod's case prints the business's name where a person's two
 names stand, and does not say that it is a business pod's, 14.6.)
+(Since 2026-11-30, section 16.5, the page "Business pods" has a second
+list, the open reports about a business, which count on its entry too.)
 
 **Case** (`/moderation/:caseId`), from `/get-recovery-case`, refreshed by a
 button and every 15 s
@@ -26841,6 +27302,10 @@ sign-up the menu and every page are the wallet's.
 (Since 2026-11-29, section 15, a business pod's wallet has three things
 that a personal anoPod's has not: the License page, its entry in the
 menu, and one line on Home.)
+(Since 2026-11-30, section 16, it has more that a personal anoPod's has
+not: on the Sites page the part "Your site", and on its own site the box
+for the few lines, the box for a new post, and Edit and Delete on its
+posts. The entry Sites and the two pages themselves are every wallet's.)
 The moderator edition
 gains the page "Business pods" (14.3). The one manifest serves this
 edition too: on a phone's Home Screen the business address has the
@@ -26851,6 +27316,7 @@ wallet's own name and picture, "anoPod" (reading 52).
     /create           the business pod's Create page (business edition)
     /vouching         the business pod's page of the approval (a session whose anoPod is a business pod)
     /business-pods    the business pods that ask to be approved (moderator edition)
+                      (since 2026-11-30, section 16.5: and the open reports about a business)
 
 The first two paths are the personal pages' own. In `app.routes.ts` each
 has a second route in front of the personal one, with a matcher of
@@ -26893,6 +27359,8 @@ sections `landingBusiness`, `businessCreate`, `businessVouching`,
 `camera`, `identity`, `accountLedgerId`, `recovery`, `recoverOpen` and
 `notifications.labels`. Two words stay as they are in every language:
 "pending anoCheck" and "anoChecked".
+(Since 2026-11-30, section 16.7, the section `businessPods` has 18
+entries more, for the reports, and `notifications.labels` four more.)
 
 **The first page** in the business edition: the card of 8.2 with words
 of its own. "Your business pod", "An anoPod for your business. Log in
@@ -27052,6 +27520,9 @@ moderator approved your business pod. One more approval is needed.",
 again." and "Two moderators approved your business pod." In a business
 pod's wallet that group's filter reads "Approval". Each row leads to the
 pod's page of the approval, for good.
+(Since 2026-11-30, section 16.6, that group is the fourth of five and
+its filter the fifth of six: the group Sites and its filter stand after
+them.)
 
 **Business pods** (`/business-pods`, moderator edition,
 `business-pods.page.ts`). Title "Business pods", subtitle "Business pods
@@ -27064,6 +27535,10 @@ oldest first, one card each; "No open requests." without one; "Fetching…"
 until the first answer; Refresh under the list. The list is read when
 the page opens, by Refresh, and quietly every 15 seconds while the page
 is open. A moderator sees no paper here (decision 7).
+(Since 2026-11-30, section 16.5, the page has a second list under the
+requests, "Reports": what people sent about a business from its site,
+from `/list-business-reports`, read with the requests and as often. One
+moderator closes a report, as upheld or as dismissed.)
 
 A card: the business's picture, its name and its username; "Registered
 business, number <number>" or "A person who runs the business as
@@ -27110,6 +27585,10 @@ of the page marks them all seen, so the number clears when the page is
 opened. Every wallet that is logged in at the moderator address with an
 anoPod whose setup is complete reads the list every 15 seconds for that
 number, on every page but this one. Moderators get no notification.
+(Since 2026-11-30, section 16.5, the number counts the open reports
+about a business too: the requests and the reports that this device has
+not seen yet. A good read of the page marks both seen, and the wallet
+reads both lists every 15 seconds on every other page.)
 
 **A business pod on a case page**: on the moderators' recovery case
 (12.3, Case), the attestors' recovery case and the attestors' trade case
@@ -27178,6 +27657,9 @@ it, not when, and not whether it is "pending anoCheck" or "anoChecked".
                             asks again after a decline counts anew. In the moderator edition, for a session whose
                             setup is complete, the list is read every 15 seconds (CASES_POLL_MS), quietly, on
                             every page but /business-pods
+                            (Since 2026-11-30, section 16.5: a fourth list, reportIds, the open reports about a
+                            business, with businessReportId, seeReports and a read of /list-business-reports;
+                            businessCount counts both lists against WorkSeen.business.)
     navigation.service      the entry of /vouching reads nav.approval for a business pod's session; Business pods
                             after Moderation in the moderator edition, with the icon business_center and
                             businessCount
@@ -27200,6 +27682,8 @@ the wallet draws in the group Vouching:
     businessPodApproved     the second approval                         "Two moderators approved your business pod."
 
 With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
+(Since 2026-11-30, section 16.6: twenty-eight kinds, in five groups of
+5, 6, 6, 7 and 4.)
 All three are links, to `/vouching`. A business pod gets no row of the
 kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
 
@@ -27218,6 +27702,13 @@ kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
 brings what the business license needs: the table `license_prices` with
 its first price, and the column `paid_until` of `business_pods`,
 masterpod 40.8.)
+
+(Since 2026-11-30, section 16, it also brings what the business sites
+need: the five tables `sites`, `site_posts`, `site_post_pictures`,
+`site_follows` and `business_reports`, the counter `site_post_seq`, and
+the column `ano_check_from` of `business_pods`, masterpod 41.2. Without
+them the masterpod of this build answers `500` for a business pod's
+status.)
 
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
@@ -27240,8 +27731,15 @@ tried.
   answer to the validator's question are built, as the business license;
   the masterpod's part is its spec's section 40. The rest of this point
   stands.)
+  (Since 2026-11-30, section 16: the sites, the posts, the Report
+  business button and the reports, which joined the page "Business
+  pods", are built too; the masterpod's part is its spec's section 41.
+  The Inbox, which is to be called the anoBox, is the plan after it. A
+  payments tab and paying for Joy are later plans still.)
 - Drawing "pending anoCheck" and "anoChecked" anywhere but on the pod's
   own page of the approval. The sites draw them.
+  (Since 2026-11-30, sections 16.1, 16.2 and 16.5: a row of the Sites
+  page, the top of a site and a report's card draw them.)
 - A button that takes a request back, or changes the anoPod it names.
   Only a decline ends an open request, and the waiting page says so.
 - A history of a pod's earlier requests: the masterpod keeps the last
@@ -27249,6 +27747,10 @@ tried.
 - Anything that takes an approval away again, or stops the three months:
   there is no route for it. The page says "If nobody shows us that it is
   a fake", and when somebody does, it is a line of SQL by hand.
+  (Since 2026-11-30, section 16.5: a report that a moderator upholds
+  starts the three months again, with no line by hand, and a pod that
+  was "anoChecked" is "pending anoCheck" once more. Still nothing takes
+  an approval away.)
 - A mark in a chat that its writer is a moderator. Anybody can take a
   username that starts with "moderator" today; the three sentences of
   the waiting page are what a person has until that start is reserved
@@ -27487,6 +27989,8 @@ The page is one card, "Business license". Top to bottom:
   account of this business pod, and the anos go into the fund. It is
   this business pod's own license in the anoSphere, not a license or a
   permit of your business."
+  (Since 2026-11-30, section 16.7, one sentence more stands right under
+  them, always, on what the license brings: the site.)
 - The state, one line in larger letters behind an icon, from the
   answer's `active` and `paidUntil`: "Active. Paid until <moment>." in
   the primary colour, with the icon `verified`; or, with the icon
@@ -27777,7 +28281,9 @@ The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): the section
 `license`, in front of `common`, with 51 entries, 15 of them functions;
 and five single keys, `nav.license`, `home.payLicense`,
 `home.licenseEnds` (a function), `historyWords.paidToFund` and
-`historyWords.kinds.fundPayment`. The page also uses sentences that were
+`historyWords.kinds.fundPayment`. (Since 2026-11-30, section 16.7, the
+section `license` has 52 entries: `whatActive` is new.)
+The page also uses sentences that were
 there: `common.notOnLedger`, `account.escrowOpen`, `common.noLatest`,
 `common.from`, `common.refresh`, `common.anos`, `common.notMyAccount`,
 `common.noKeyBlobKey`, the accounts' names of `accountKinds`, and of
@@ -27824,6 +28330,13 @@ would show as it came, as a validator's own refusal does.
   paid is not sent to the License page. What an inactive pod loses comes
   with sites, posts and the Inbox, the next plan of the addition, which
   also adds to the page's first sentences what an active business has.
+  (Since 2026-11-30, section 16.3: a business pod that is not paid keeps
+  its site, which says that the business is not active. It cannot post,
+  cannot change a post and cannot change its few lines, and it can still
+  delete a post. The License page has its sentence, 16.7. As before, no
+  guard and no matcher of the wallet reads `active`: a site's page reads
+  the site's own `active`, and the masterpod refuses the three writes.
+  The Inbox, the anoBox, is not built with the sites.)
 - A reminder before a license ends: a notification or an email. The
   wallet's own pages are what a business has (decision 13).
 - A wait that outlives the wallet. The masterpod runs no timer for the
@@ -28016,3 +28529,1047 @@ step was built).
   Then the last part of the walk on a phone: the menu's entry and Home's
   line, a spending account with 1 anos, "Pay 1 anos", "Paid.", and the
   history's row.
+
+## 16. Business sites
+
+Design settled 2026-11-30 (`forclaude/business-sites-plan-1.md`, final
+that day on the user's word; what it decided is cited below by its
+numbers: the user's decisions 1 to 19, the points 20 to 23 of the
+planning chat's first message, and the planner's readings 24 to 52). A
+business pod that has paid its license has a site:
+a page of its own that every anoPod can read and follow. Nothing has to
+be made. The user (decision 1): "We will also be adding a new tab,
+called sites. These are public sites that can be business or personal."
+And (decision 2): "A business site can get followers. And then you will
+receive updates from that business when they post updates." A site
+shows the business as two moderators approved it, says whether it is
+"pending anoCheck" or "anoChecked", and holds a few lines that the
+business writes about itself and its posts, the newest first. A post is
+a text and up to four pictures, and with the masterpod's picture check
+switched on each picture goes through it before it is stored. A button
+on a site,
+Report business, sends a person's words to the moderators, who find
+them on their page "Business pods". One moderator closes a report as
+upheld or dismissed; an upheld report starts the business's three months
+as "pending anoCheck" again. A moderator can take a single post down.
+While a business's license is not paid, its site stays up and says so,
+and the business can write nothing new on it. The masterpod's part of
+this specification is `masterpodsoftware/docs/schemas.md` section 41
+(what a site is, the five tables, the fourteen routes, the image
+scanner's second caller, the three months, the four kinds of
+notification). Part 4.27 above tells what the wallet sends and reads.
+This section is the app's part. The validators, the doormen, the signing
+servers and the keyholders are not changed, and neither are the redraw
+program and the AI server's program. One build, 16.9.
+
+What the wallet gets: two pages and one small file of plain functions
+behind them, one more entry in every menu, a second list on the
+moderators' page "Business pods" with the open reports in the number on
+its menu entry, a sixth filter on the Notifications page with four more
+kinds, one more sentence on the License page, and a second address of
+the proxy outside /api, for a post's picture. No new setting, no new npm
+package and no new service. Nothing on a site is signed with an
+account's key, so no page of this section asks for a passkey.
+
+The words. A sentence that a person reads says that a business is
+approved by two moderators, never vouched: the rule of section 14 holds
+here too. "pending anoCheck" and "anoChecked" stay as they are in every
+language. The person who sent a report reads that a moderator "agreed
+with" it or "did not agree with it"; "upheld" and "dismissed" are the
+moderators' words (reading 52). And no sentence names the anoBox, which
+the design calls the Inbox, where the new posts of followed sites will
+arrive: it is the plan after this one (decision 15), and until it is
+built a person opens a site to read its posts.
+
+The files, new or changed:
+
+    src/app/sites.ts          new, and no service: sitePictureSrc, the address of a post's picture; postPictureSentence, the
+                              sentence for a picture of a post that the masterpod refused; refusalOf, the masterpod's own
+                              words of a refusal
+    pages/sites.page.ts       new: the Sites page (16.1)
+    pages/site.page.ts        new: one site, for a reader, for its own business and for a moderator (16.2 to 16.4)
+    masterpod-api.service     thirteen methods, one for each signed route of 4.27: listSites (with the quiet flag), getSite
+                              and listSitePosts (each with it too), followSite, unfollowSite, reportBusiness, setSiteAbout,
+                              createSitePost, editSitePost, deleteSitePost, listBusinessReports (with the quiet flag),
+                              closeBusinessReport and takeDownSitePost; and the types SiteItem, SiteRow, SitesQuery,
+                              SitePostItem and BusinessReportItem
+    constants.ts              SITES_PAGE 50, SITE_POSTS_PAGE 20, POST_PICTURE_SIDE 720, POST_PICTURE_JPEG 0.85,
+                              POST_MAX_PICTURES 4, POST_MAX_CHARS 5000, SITE_ABOUT_MAX_CHARS 1000, REPORT_MAX_CHARS 2000
+    app.routes.ts             the two routes (16.1)
+    navigation.service        the entry Sites (16.1)
+    business-pods.page.ts     the reports under the requests (16.5)
+    work-badge.service        reportIds, businessReportId, seeReports and the read of /list-business-reports;
+                              businessCount counts the requests and the reports (16.5)
+    notifications.page.ts     the group Sites with its filter, and where the four kinds lead (16.6)
+    license.page.ts           one line more, for license.whatActive (16.7)
+    session.service           a comment alone, on the three months of BusinessStatus
+    i18n/en.ts, i18n/th.ts    the sentences (16.7)
+    server/app.js             the proxy's second address outside /api (4.27); server/index.js, a comment on how many
+                              forwards the program has; proxy.conf.json, the same address for ng serve
+    chat.service              a comment alone, on who calls openPrivateChat; components/confirm-dialog.component, two
+                              comments alone, on where the box opens and which boxes are red; components/avatar.component,
+                              a comment alone, on where the avatar is drawn (all three on the user's word, 16.9)
+
+### 16.1 The Sites page
+
+    /sites                  the Sites page: what a site is, a business pod's own site, Find sites, Following
+    /sites/:anopodId        one site, by the id of its business pod (16.2 to 16.4)
+
+Two routes, in `app.routes.ts` in front of `joy`, each behind
+`sessionGuard` and the same in every edition. The browser tab's titles
+are "Sites" and "Site". The pages are `pages/sites.page.ts` (`SitesPage`)
+and `pages/site.page.ts` (`SitePage`).
+
+**The menu.** `navigation.service` puts one entry right after Chat and
+in front of Joy: "Sites", with the icon `web`, to `/sites`, with no
+number. It stands in all four editions once the setup is complete, as
+Chat does (reading 40). Home's tiles draw the same list (8.2), so Home
+has a tile "Sites" too. The address is behind the session's guard alone:
+a pod that has not finished its setup and opens it all the same reads
+the masterpod's refusal in red.
+
+**The page** is one frame of at most 720 pixels, in the middle of its
+room. Top to bottom:
+
+- The title "Sites", and under it, always: "A site is the page of a
+  business in the anoSphere. Two moderators approved every business that
+  has one. Open a site to read its posts, and follow the sites you want
+  to find again."
+- In a business pod's wallet alone, a part on a tinted ground: the
+  heading "Your site", and one of two things by the pod's status
+  (`SessionService.business`). When the status's `paidUntil` is set, so
+  the pod has paid a license at some time and has a site (reading 25):
+  "Your site is the page of
+  your business that every anoPod can read and follow. Write a few lines
+  about your business there, and post what is new.", and the button
+  "Open your site", to `/sites/<the pod's own id>`. When it is not:
+  "Your business has a site once its license has been paid for the first
+  time. Every anoPod can then read it and follow it.", and the button
+  "To the License page", to `/license` (15.1). Both come from the
+  status, which the shell reads every five seconds; no request is made
+  for them.
+- Two tabs, "Find sites" and "Following".
+
+**Find sites.** A search box, "Search by name or username", which takes
+100 characters, and under it the sites from `/list-sites` (4.27): the
+most followed first and then the newest business pod first, 50 at a time
+(`SITES_PAGE`). The list is read when the page opens, by Refresh, and
+quietly 400 milliseconds after the last key in the box
+(`ROOM_SEARCH_DEBOUNCE_MS`), as the chat's "Find public rooms" works
+(8.2, Chat). The box's word goes out without the blanks at its ends,
+and a box of blanks alone is no search. While the last read came back
+full, "Show more" stands under the list: it reads the next 50 for the
+search word on the screen and adds them under the sites shown, leaving
+out a site that is shown already, since the order goes by the number of
+followers, which can move between two reads. With no site: "No business
+has a site yet.", or, under a search word, "No site matches." A refused
+read stands in red in the tab, with its status and reason. The line for
+an empty list comes only once a read has come back, so a first read that
+is refused shows the red line alone; after a good read that came back
+empty, a later refused read shows both. An answer that a later read
+overtook is not taken.
+
+**Following.** The sites this pod follows, the one followed last first:
+`/list-sites` with `followed` and a limit of 200, the masterpod's most
+for one read, so the tab shows the 200 sites a person followed last and
+has no Show more (reading 44). It is read each time the tab opens, and
+when the page opens on that tab: so a follow or an unfollow on a site's
+page shows on the way back. With none: "You follow no site yet. Open a
+site and press Follow." A refused read stands in red in this tab too.
+Refresh under the list.
+
+**A row** is the same in both tabs, and the whole row is a link to the
+site. The business's picture, round, 48 pixels (the avatar, 8.6: the
+business pod's own picture, which two moderators looked at). The
+business's name, on a line of its own. And under it one grey line:
+"pending anoCheck" or "anoChecked", the second in the primary colour;
+how many follow, "12 followers" or "1 follower"; and "not active" for a
+business whose license is not paid: "pending anoCheck · 12 followers ·
+not active". The two words are drawn by the page from what the masterpod
+says of the business (`anoCheck`), never from anything a site wrote. A
+row holds none of the few lines: a site in a list comes without them
+(reading 50).
+
+**What the page remembers.** The page is made anew each time a person
+comes back from a site. It keeps the tab that was open and the word in
+the search box, for the pod that left them, in the page's own memory
+(`remembered` in `sites.page.ts`): so a person who opens one result
+after the other does not search again each time (reading 49). A new load
+of the wallet starts with "Find sites" and an empty box, and another
+pod's log-in takes nothing up. Nothing of it is written to the device.
+
+### 16.2 A site, as everybody reads it
+
+`/sites/<the business pod's id>`. The id comes from the address. The
+page reads two things together, `/get-site` and the first 20 posts of
+`/list-site-posts` (`SITE_POSTS_PAGE`; 4.27): when it opens, when the
+address names another site, by Refresh, by Retry after a first read that
+failed, after a new post was taken, and after a post whose answer the
+page did not see (16.3). Nothing is read
+on a timer (point 23). A read that was on its way while a button's
+answer came is made again, so it cannot put back what the button
+changed, and an answer for a site that the page has left is dropped.
+
+Until the first answer: "Loading the site…". When the masterpod has no
+site for the id (`404 site not found`), and when the address holds no id
+at all (`400 invalid anopodId`, as for `/sites/noodles`): "There is no
+such site. A business has a site once two moderators have approved it
+and it has paid its license for the first time.", with the button "Back
+to the sites". Any other failure of the first read stands in red with
+its status and reason, and Retry.
+
+A site is one frame of at most 720 pixels. Top to bottom:
+
+- The link "Back to the sites", to `/sites`.
+- The business, from the masterpod's own facts, which no route changes:
+  its picture, round, 72 pixels (the avatar, 8.6); its name; its
+  username; and one line, "Registered business · Thailand" or "A person
+  who runs the business as themselves · Thailand", the country's name in
+  the app's language. The registration number and the person behind the
+  business are not shown: the masterpod does not hand them to a site's
+  readers.
+- The word and its sentence, drawn by the page from the answer's
+  `anoCheck`, `approvedAt` and `anoCheckedAt`. While the business is
+  pending: "**pending anoCheck** Two moderators approved this business
+  on Nov 30, 2026. It becomes anoChecked on Feb 28, 2027, unless a
+  moderator upholds a report about it before then." Once it is
+  anoChecked, the word in the primary colour: "**anoChecked** Two
+  moderators approved this business on Nov 30, 2026, and no moderator
+  has upheld a report about it in the last three months." The page gives
+  the day on which a business becomes anoChecked only while it is
+  pending: once it is anoChecked the masterpod does not hand that day
+  out (reading 46; 4.27). A day is shown in the time of the person's own
+  device, without the time of day.
+- While the license is not paid (`active` is false), a line on a red
+  ground: "This business is not active at the moment: its license is not
+  paid. It cannot post until the license is paid." The site's own
+  business reads another one there (16.3).
+- One row: how many follow the site, "12 followers" or "1 follower", and
+  beside it either the button "Follow", or "You follow this site." with
+  the button "Unfollow". Each is one tap, `/follow-site` or
+  `/unfollow-site`, with nobody asked and nobody told, and the answer's
+  two values go onto the row (decision 2, point 20). Nobody is shown
+  who follows a site, only how many. A site whose license is not paid
+  can be followed and unfollowed.
+- The page's red line: a refusal of Follow, of Unfollow or of the
+  owner's Save of the few lines, or a read of the site that failed while
+  a site is on the screen.
+- "Report business" (16.4). It stands right under the Follow row, above
+  everything the site wrote, so that no site can push it out of reach
+  with long posts (reading 48).
+- "About" and the few lines the business wrote, as plain text with their
+  line breaks; nothing when it wrote none.
+- "Posts", the newest first, a line between two posts. A post is its
+  moment in small grey letters, "Nov 30, 2026, 12:49:57 AM", with " ·
+  edited" behind it once its text was changed; its text, as plain text
+  with its line breaks; and its pictures. With no post on the screen,
+  once a read has come back and no older posts are left: "No posts yet."
+  Under the posts, "Show older" while the last read came back full,
+  which reads the next 20 below the oldest post that was read and adds
+  them under the posts on the screen; and "Refresh". A failed read of
+  the posts stands in red above the two buttons.
+
+The few lines and the posts are drawn as text and never as a part of
+the page: a site cannot draw a word like "anoChecked" at its own top,
+because the top is the page's.
+
+**A picture** is a plain picture tag whose address is
+`/site-pictures/<post id>/<number>` (`sitePictureSrc` in
+`src/app/sites.ts`; 4.27). The browser fetches it by itself, with
+nothing signed, and keeps it for thirty days (reading 38): a second look
+at the site, on the same day or after a new log-in, fetches nothing. The
+list of posts gives each picture's width and height, which the tag
+carries, so a picture's place is kept before it has come; and a picture
+is fetched only when it comes near the screen (`loading="lazy"`). One
+picture of a post is drawn as wide as the post, two to four in two
+columns. A picture is never drawn higher than 720 pixels or seven tenths
+of the screen's height: a very tall one gets narrower, and no picture is
+cut (reading 43). Its name for a screen reader is "Picture 2". A picture
+that could not be fetched has a line in its place, "This picture could
+not be loaded. Press Refresh.", and a read of the site makes its tag
+anew.
+
+In the moderator edition every post has one button more, Take down
+(16.4). Everything else is the same in every edition.
+
+### 16.3 The site's own business: the few lines, a new post with its pictures, Edit and Delete, and what is gone while the license is not paid
+
+The page is the owner's when the site's id is the id of the session's
+own anoPod. Beside the number of followers the owner reads "This is your
+site. Every anoPod can read it." in the place of Follow, and the page
+has no Report business. While the license is paid, the owner has three
+things more.
+
+**The few lines.** Under "About": "What your business sells or does,
+where it is, and when it is open. Everyone who opens your site reads
+this.", a text box, "A few lines about your business", which takes 1,000
+characters (`SITE_ABOUT_MAX_CHARS`), and Save. Save is off while the box
+holds what the site has. It sends `/set-site-about` with the box's text
+as it is; an empty box takes the lines away. After a good answer "Saved."
+stands beside the button, and only while the box still holds what was
+sent: a person may type on while the call runs. A read of the site
+leaves the box alone while it holds lines that were typed and not saved.
+
+**A new post.** Under "New post": a text box, "What is new?", which
+takes 5,000 characters (`POST_MAX_CHARS`); the pictures that were
+picked; "A post can have up to 4 pictures. Every picture is checked
+before the post is saved."; and the buttons "Add pictures" and "Post".
+
+- Add pictures opens the device's own picker, for pictures alone and for
+  more than one. Each picked file is drawn again by the wallet before
+  anything is sent (`redrawImage` in `src/app/images.ts`, as for a photo
+  of the recovery details, a case's evidence and a picture for Joy; a
+  selfie and a room's picture go through `redrawSquare`): decoded by the
+  browser, its longer side
+  scaled down to 720 pixels when it is longer (`POST_PICTURE_SIDE`), and
+  written as a fresh JPEG at the factor 0.85 (`POST_PICTURE_JPEG`). A
+  smaller picture keeps its size. So what goes out is pixels alone,
+  without the file's own bytes and without the place a photo was taken.
+  The masterpod takes a picture of at most 720 pixels wide and high and
+  600,000 bytes (decision 9, reading 26). The wallet holds no number for
+  the bytes: its redraw keeps a picture inside the 720 pixels, and a
+  picture that came out heavier than the masterpod takes is refused
+  there, with the masterpod's words as they came (16.7).
+- The files are drawn again one after the other, in the order they were
+  picked. Meanwhile the page says "Getting the pictures ready…", and Add
+  pictures and Post are off: a post never goes out with a part of its
+  pictures, and two picks never run side by side.
+- A post holds 4 pictures at the most (`POST_MAX_PICTURES`). Add
+  pictures is off once the box holds four. When one pick brings more
+  files than still fit, the files beyond the fourth picture are not
+  taken, and the page says "A post has at most 4 pictures. The others
+  were left out." A file that the browser cannot
+  read as a picture is not taken either: "The browser cannot read this
+  file as a picture. Pick another photo." (`camera.unreadable`), and the
+  files after it are still drawn.
+- Each picked picture shows small, a square of 96 pixels, with its
+  number on it and a round button that takes it off again ("Take this
+  picture off", for a screen reader). The number is the picture's place
+  in the post, by which a refusal names it (16.7). The small pictures
+  are drawn from blob: addresses of the browser's own, which are handed
+  back when a picture is taken off, after a post was taken, and when the
+  page is left.
+- Post is off while nothing is written and nothing is picked. It sends
+  `/create-site-post` with the text as it was typed and the pictures as
+  base64, in one signed request. While it is on its way the page says
+  "Posting… The pictures are checked first. That takes a few seconds.",
+  or "Posting…" for a post of text alone, and the box and its buttons
+  are off. With its picture check on, the masterpod has every picture
+  drawn again and judged before it stores the post (4.27; 4.15), so the
+  answer can take seconds, and 28 at the very most.
+- A good answer empties the box, and the page reads the site and its
+  posts again. A refusal stands in red under the box, and the text and
+  the pictures stay in it. Which refusal has a sentence of its own is in
+  16.7.
+- When no answer came back, or one of a server on the way that is not
+  the masterpod's own (a 502, a 504, or a 503 that is not the picture
+  check's), the post may be stored all the same. The page then says "The
+  wallet could not see whether the post was saved. Look at the posts
+  below before you post again.", reads the posts again, and keeps the
+  box as it is. A second Post after it would write the post a second
+  time (16.8). One answer with no status is not taken so: the wallet's
+  own, for a tab that has no session, where nothing was sent. It shows
+  as it came, "HTTP 0: no session: unlock first".
+
+**Edit and Delete**, on each post of the owner's that stands.
+
+- Edit puts the post's text into a box in the text's place, with Save
+  and Cancel; the post's moment, its pictures and Delete stay. Save is
+  off while the text is unchanged, and while it is
+  empty or blanks alone on a post that has no picture. It sends
+  `/edit-site-post`; the post on the screen then has the new text and "·
+  edited" behind its moment. The pictures of a post cannot be changed.
+- Delete asks once, in the confirmation box (8.9): "Delete this post?",
+  one note, "Nobody can read the post any more, and its pictures are no
+  longer shown.", Cancel, and a red Delete. Then `/delete-site-post`,
+  and the post leaves the screen. It leaves the screen too when the
+  masterpod answers that no such post stands (`404`).
+- A refusal of one of these buttons is drawn in red inside that post,
+  where the person is looking, and not at the page's top.
+
+While the call of Follow, Unfollow, Send the report, the few lines'
+Save, a post's Save, Delete or Take down is on its way, those buttons,
+Edit and Post wait for it. Post has a flag of its own: while a post is
+on its way, the box and its own buttons are off and the page's other
+buttons are not. "Report business", "Add pictures", Refresh and Show
+older wait for neither.
+
+**A post that a moderator took down** is still in its owner's list, and
+in nobody else's (4.27). The owner reads it paler than the others, with
+a red line above its text, "A moderator took this post down. Nobody but
+you sees it.", without its pictures and with no button: it cannot be
+changed, deleted or brought back (reading 30).
+
+**While the license is not paid** (the site's `active` is false; decision
+16, reading 29). The site stays up, with its posts, its followers and
+its place in the list. The owner reads, on the red ground under the
+word: "Your business is not active: its license is not paid. Your site
+stays up. Until the license is paid you cannot post, change a post or
+change the lines about your business. You can still delete a post.",
+with the button "To the License page". The two boxes are gone: the few
+lines show as text, as a reader sees them, and no post can be written. A
+post keeps Delete alone, which takes something away and writes nothing
+new. The masterpod refuses the three writes itself (`403 license not
+paid`). So when the license runs out while the page is open, a press of
+Post, of the few lines' Save or of a changed post's Save is answered
+with "Your business license is not paid, so this was not saved. Pay it
+on the License page.": under the box for Post, in the page's red line
+for the few lines, and inside the post for a changed post. The next read
+of the site then shows the page without its boxes. The site's `active`
+and the masterpod's three refusals go by the date on the pod's row,
+which the pod's License page alone brings up to date
+(`/check-business-license`, 4.26). So a business whose payment was
+written while that page was closed, or was made from another device,
+stays "not active" until its License page is next opened (masterpod
+41.6): the sentence's "Pay it on the License page" leads to the page
+that also counts such a payment.
+
+A business pod that has never paid a license has no site: its own
+address reads "There is no such site.", and the Sites page tells it why
+(16.1).
+
+### 16.4 Report business, and a moderator's Take down
+
+**Report business** (decision 12: "On the business site we could have a
+report business button. This would fill out a report and send it to the
+moderators."). A text button on every site but one's own, right under
+the Follow row (16.2), in every edition. It opens a box in the page, in
+the button's place:
+
+- the heading "Report this business";
+- "Tell the moderators what is wrong with this business. A moderator
+  reads your report and may write to you in a chat. A moderator's
+  username starts with the word moderator, and a moderator never asks
+  for anos. The business is not told who sent the report.";
+- a text box, "What is wrong?", which takes 2,000 characters
+  (`REPORT_MAX_CHARS`);
+- "Send the report", which is off while the box holds nothing but
+  blanks, and Cancel, which closes the box.
+
+Send the report sends `/report-business` with the business's id and the
+words as they were typed (4.27). After a good answer the box closes, and
+a grey line stands in its place under the button: "Your report is with
+the moderators. You are told when one of them has closed it." While an
+earlier report of this pod about this business is still open (`409
+report already open`), the box closes too, and the line reads: "You
+already have a report about this business with the moderators. You can
+send another once they have closed it." One pod has one open report
+about one business at a time (reading 34). Any other refusal stands in
+red under the box, which stays open. An answer that comes after the
+address moved to another site is dropped. The line stays until the page
+is left or the box is opened again.
+
+Nobody is notified when a report is sent: a moderator's wallet finds it
+at its next read of the list, within 15 seconds when one is open (16.5).
+The business is never told who sent a report (reading 32). A business
+pod can report another business, as it can follow another site (reading
+41). A site whose license is not paid can be reported.
+
+**Take down**, in the moderator edition (decision 17, reading 42). On a
+site's page every post that stands has one button more there, "Take
+down". It is left out only on the site of the session's own pod, which
+no moderator's wallet meets on the network: a moderator's personal
+anoPod has no site, and a business pod's passkey does not log in at the
+moderator address (4.25). On the site of a business that the moderator
+is the person behind, the button stands, and the masterpod takes it
+(masterpod 41.7): the rule against a moderator's own business is the
+reports' alone (16.5). It needs no report. It asks
+once, in the confirmation box (8.9): "Take this post down?", one note,
+"Nobody but Som's Noodles Co., Ltd. sees the post any more, and Som's
+Noodles Co., Ltd. is told that a moderator took it down. This cannot be
+taken back.", with the business's name, Cancel, and a red "Take down".
+Then `/take-down-site-post`, and the post leaves the screen; it leaves
+the screen too when the masterpod answers that no such post stands
+(`404`). Any other refusal is drawn in red inside the post. The
+masterpod notifies the business (16.6), and from then on hands the post
+to nobody but its owner, without its pictures (16.3). The button shows
+by the edition alone: the page does not ask whether the pod is a
+moderator, and to a pod that is none the masterpod answers `403 not a
+moderator`, which shows inside the post.
+
+A moderator can take single posts down, and nothing else on a site: not
+the few lines, and not the site as a whole (16.8).
+
+### 16.5 The reports on the moderators' page, and the number on its menu entry
+
+The page "Business pods" of the moderator edition (`/business-pods`,
+`business-pods.page.ts`, 14.3) gets a second list under the requests
+(decision 11: "Here they'll receive their approval request and
+complaints. It can be simple."). Its title and its subtitle are as they
+were. Under the cards of the requests:
+
+- the heading "Reports";
+- "Reports that people sent about a business from its site. Read the
+  report and open the site. Write to the person who sent it, or to the
+  person behind the business, in a chat. Then close the report. Uphold
+  starts the business's three months as pending anoCheck again. Dismiss
+  changes nothing for the business. One moderator closes a report. You
+  can also take a single post down, on the site's own page.";
+- when more reports are open than the page holds: "The oldest 50 of 73
+  open reports are shown." (reading 45);
+- the open reports from `/list-business-reports` (4.27), the oldest
+  first, one card each, 50 at the most; "No open reports." without one.
+
+The two lists are read one after the other, the requests and then the
+reports: when the page opens, by Refresh, and quietly every 15 seconds
+while the page is open (`CASES_POLL_MS`). A read during which an answer
+of one of the page's four buttons came (Approve, Decline, Uphold,
+Dismiss) is made again: it may hold the lists of before that answer.
+When a read of the reports that is not quiet fails, its refusal stands
+in red under the heading's paragraph, `/list-business-reports:
+<reason>`; the sentence for a pod that is no moderator is not said a
+second time when the requests' read has said it.
+
+**A card.**
+
+- The business: its picture, round, 72 pixels, its name and its
+  username; "Registered business, number <number>" or "A person who runs
+  the business as themselves", and the country's name with its two
+  letters; one grey line with "pending anoCheck" or "anoChecked", and
+  for a business whose license is not paid " · Its license is not paid
+  at the moment."; and the button "Open the site", to that business's
+  site.
+- "The person behind it": the picture, the name and the username of the
+  personal anoPod behind the business, and the button "Chat with the
+  person behind the business". This part is drawn only when the
+  masterpod hands a person; it hands none when that anoPod's row is gone
+  or the pod's row was changed by hand (masterpod 41.7).
+- "Reported by": the picture, the name and the username of the anoPod
+  that sent the report, "sent Nov 30, 2026, 12:52:11 AM", and the button
+  "Chat with this person". A business pod that sent a report shows with
+  its business's name, as everywhere a first and a last name are printed
+  (4.25).
+- The report's words, on a tinted ground, as plain text with their line
+  breaks.
+- When reports about this business were closed before: "Reports about
+  this business that were closed before: 1 upheld, 2 dismissed."
+  (reading 35).
+- On a report that the masterpod marks as this moderator's own (`own`):
+  "You sent this report, or your own business pod did, so another
+  moderator has to close it."
+- The two buttons, "Uphold" and "Dismiss", and under them in red the
+  refusal of a button of this card.
+
+The pictures are read with `/get-anopod-profile`, once for each anoPod
+(the avatar, 8.6). Each chat button opens the wallet's ordinary private
+chat with that anoPod, the room the two already have or a new one
+(`ChatService.openPrivateChat`, 14.4), as "Chat with this person" on a
+request's card does (decision 13: "they can do that in the chat box we
+don't need special tooling for that."). A chat button is off where the
+person is the moderator's own anoPod. While a button's call of a card is
+on its way, that card's buttons are off, and the other cards' are not.
+
+**Uphold and Dismiss.** One moderator closes a report (decision 17).
+Each button asks once, in the confirmation box (8.9), and then sends
+`/close-business-report` with the report's id and the outcome.
+
+    Uphold    "Uphold this report?"    "Som's Noodles Co., Ltd. is pending anoCheck for three months from now, and is told so. The person who sent the report is told that a moderator agreed with it. This cannot be taken back."    Cancel, and a red "Uphold"
+    Dismiss   "Dismiss this report?"   "The person who sent the report is told that a moderator did not agree with it. Nothing changes for the business."                                                                Cancel, and "Dismiss"
+
+After a good answer the card goes, and the two lists are read again. The
+card goes too after a `404`: another moderator closed the report a
+moment before. Any other refusal stays on the card as it came. An upheld
+report starts the business's three months as "pending anoCheck" again,
+from that moment, a second one too (reading 36): the masterpod works the
+word out anew at every read (masterpod 41.8), and the wallet draws what
+it answers. Neither outcome can be taken back, and the box of Uphold
+says so.
+
+**A moderator's own.** Both buttons are off on a report that the list
+marks `own`: one that this moderator sent, or that a business pod of
+this moderator's sent. The masterpod would refuse it, and another
+moderator has to close it (reading 33). A report about a business that
+this moderator is the person behind never comes to this page: the
+masterpod leaves it out of the list and out of the count. So "The
+business is not told who sent the report" holds for a moderator's own
+business too.
+
+**The number on the menu entry "Business pods"** (14.3, 8.1) counts the
+open reports too: what this device has not seen yet of both lists
+together. `work-badge.service` keeps the reports' ids beside the
+requests' (`reportIds`), each id with the word `report:` in front of it
+(`businessReportId`), which keeps a report's id apart from a request's.
+`businessCount` counts both lists against the one list of seen ids of
+that page (`WorkSeen.business`, 14.4). A good read of the page hands the
+reports' ids over (`seeReports`) and marks them seen, so the number
+clears when the page is opened. On every other page of the moderator
+edition, a wallet whose anoPod has finished its setup reads
+`/list-business-reports` every 15 seconds, quietly, right after the
+requests' list, each in a try of its own: a read that fails leaves its
+part of the ids as it was and shows nothing. The masterpod hands out the
+50 oldest open reports, so the number counts those at the most.
+Moderators get no notification of a report.
+
+One thing changed with it in code that the three pages with a number
+share (`markSeen`; the Attesting and the Moderation page hand their ids
+over through it too). A hand-over that brings no id that is new to the
+device's seen list now changes nothing: nothing is set and nothing is
+written. Until this build the handed ids were put at the list's end as
+its newest each time, and the list was written when that changed it.
+The page "Business pods" hands its ids over in two parts, the requests'
+and the reports', into one seen list, and the two parts would have
+moved each other to the end in turn, so that every read of the open
+page wrote the list anew. A hand-over that does bring a new id still
+puts all its ids at the list's end. So for the Attesting and the
+Moderation page, which hand their ids over in one part, a thing that is
+still on the page is never among the ones the cut to 500 drops, as the
+note of 2026-11-12 in section 11 has it. For "Business pods" that holds
+within a part: a request that stays open while more than 500 new
+reports are seen, or a report while as many new requests are, comes
+under the cut and counts as not seen once more.
+
+### 16.6 The four kinds of notification, and the sixth filter
+
+Four kinds more, which the masterpod writes (4.27; masterpod 41.9) and
+the wallet draws in a group of their own, Sites (readings 32, 39 and
+40):
+
+    businessReportUpheld      to the pod that sent a report, when a moderator upheld it      "A moderator agreed with your report about a business."                                                                       leads to the site of that business
+    businessReportDismissed   to the pod that sent a report, when a moderator dismissed it   "A moderator closed your report about a business and did not agree with it."                                               leads to the site of that business
+    sitePostTakenDown         to the business pod, when a moderator took a post down         "A moderator took down one of the posts on your site."                                                                        leads to the pod's own site
+    anoCheckRestarted         to the business pod, when a report about it was upheld         "A moderator upheld a report about your business. Its three months as pending anoCheck have started again."                leads to the pod's own site
+
+The first two carry the id of the business pod that the report was about
+as their reference, and the row leads to `/sites/<that id>`. The last
+two lead to the site of the session's own pod: there its owner still
+sees a post that was taken down, marked, and the top of the site gives
+the new day on which the business becomes anoChecked. A dismissed report
+tells the business nothing, and no sentence names the person who sent a
+report or the business it was about.
+
+The Notifications page (8.2) has a sixth filter, "Sites" (`nav.sites`),
+at the end of its row, after Vouching, which reads Approval in a
+business pod's wallet (reading 40). Its rows have a grey disc with the
+menu's icon for Sites, `web`. With the four there are twenty-eight
+kinds, in five groups of 5, 6, 6, 7 and 4: Security, Chat, Cases,
+Vouching and Sites. All four are links, so twenty-two kinds are links
+and six are not. Which kinds make a group is the wallet's own list
+(`GROUPS` in `notifications.page.ts`): the masterpod knows no groups and
+is sent the kind names. None of the four goes out by email or to a
+phone.
+
+### 16.7 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): two new
+sections between `buckets` and `license`, `sites` with 18 entries, one
+of them a function, and `site` with 58, 11 of them functions; 18 more
+entries at the end of the section `businessPods`, 4 of them functions;
+4 more in `notifications.labels`; and two single keys, `nav.sites` and
+`license.whatActive`. That is 100 entries, 16 of them functions. The
+pages also use sentences that were there: `common.refresh`,
+`common.cancel`, `common.save` and `common.retry`; `camera.unreadable`;
+on a report's card `businessPods.registered`, `businessPods.solo` and
+`businessPods.person`; `moderation.notModerator`; and `api.noSession`,
+by which a site's page knows an answer of the wallet's own (16.3). The
+English is the plan's section 4, letter for letter, and the user's to
+change. Where
+each stands is told in 16.1 to 16.6. The Thai is the build chat's
+(16.9).
+
+**The License page** (15.1) has one sentence more, a paragraph of its
+own right under its first sentences, always (`license.whatActive`): "A
+business pod gets its site with its first paid license: the page of the
+business that every anoPod can read and follow. While the license is
+paid, the business can post there. When the license runs out, the site
+stays up and says that the business is not active, and nothing new can
+be posted."
+
+**Why a post was not saved** stands in red under the box for a new post;
+the text and the pictures stay in it. The page reads the masterpod's
+answer to `/create-site-post` (`post` in `site.page.ts`, with
+`postPictureSentence` and `refusalOf` in `src/app/sites.ts`) and says a
+known refusal in a sentence of its own. The dictionary's keys are names
+and not the masterpod's words, so no translation can break the lookup.
+A picture's number is the one drawn on its small picture in the box.
+
+    the masterpod's answer                               the dictionary's key            the page says
+    422 picture <n> stopped: sexual                      site.pictureStoppedSexual       "The picture check stopped picture 2: it seems to show nudity or sex. Take it off or pick another picture."
+    422 picture <n> stopped: violence                    site.pictureStoppedViolence     "The picture check stopped picture 2: it seems to show violence or a bad injury. Take it off or pick another picture."
+    422 picture <n> stopped: hate                        site.pictureStoppedHate         "The picture check stopped picture 2: it seems to show a hate sign. Take it off or pick another picture."
+    422 picture <n> stopped: <any other rule>            site.pictureStopped             "The picture check stopped picture 2. Take it off or pick another picture."
+    400 invalid picture <n>: image could not be read     site.pictureUnreadable          "Picture 2 could not be read as a picture. Take it off or pick another picture."
+    503 picture check unavailable                        site.pictureCheckUnavailable    "The picture check is not answering right now, so the post was not saved. Please try again in a few minutes."
+    license not paid                                     site.licenseNotPaid             "Your business license is not paid, so this was not saved. Pay it on the License page."
+    too many posts today                                 site.tooManyPosts               "This site has posted as often as a site can in one day. Try again tomorrow."
+    empty post                                           site.emptyPost                  "Write something, or add a picture."
+    no answer, a 502, a 504, any other 503               site.postNotSeen                "The wallet could not see whether the post was saved. Look at the posts below before you post again."
+    none of these                                        (no key)                        the status and the reason as they came, such as "HTTP 400: invalid picture 2: image must be at most 600000 bytes"
+
+The last row but one is looked for first, since the page then reads the
+posts again (16.3). Its "no answer" does not hold the wallet's own
+answer for a tab that has no session, for which nothing was sent: that
+one shows as it came, "HTTP 0: no session: unlock first". A stopped
+picture is named by its place in the post,
+1 to 4, and a rule's name is 2 to 20 small letters. The rules `sexual`,
+`violence` and `hate` have a sentence of their own; every other rule,
+`monarchy` among them, gets the general sentence, which names no reason,
+as for a room's picture (4.15). `503 picture check unavailable` names no
+picture: a server of the picture check gave no answer, or the post's
+pictures were not through in time, and nothing of the post was saved.
+The three rows without a status are known by the masterpod's words
+alone. The sentence for a license that is not paid also stands for the
+few lines' Save and for a changed post's Save (16.3).
+
+Two more answers have a sentence. `409 report already open`, to Send
+the report: "You already have a report about this business with the
+moderators. You can send another once they have closed it." (16.4). And
+`403 not a moderator`, to a read of the moderators' page: the sentence
+of the Moderation page (`moderation.notModerator`, 12.2). Every other
+refusal of the three pages, the Sites page, a site's page and the page
+"Business pods", shows as it came, with its status in front; a failed
+read of the page "Business pods" has its route in front of that
+(16.5).
+
+### 16.8 Out of scope, not built
+
+- The anoBox, which the design calls the Inbox: where the new posts of
+  followed sites arrive. It is the plan after this one (decision 15),
+  and both go live in the one update. Until it is built, a followed
+  site's new posts arrive nowhere: a person opens the site to read them,
+  and finds it again under "Following".
+- A sticker, a like or a comment on a post (reading 24): likes and
+  comments are a later plan, and the stickers go with them. And a Report
+  button on a single post: the button stands on a site.
+- Personal sites, and paying on a business site: later plans. How a
+  picture of a personal site travels is settled (decision 18): by its
+  address too, where it lies locked.
+- A button that closes a whole site or takes an approval away (decision
+  17). A business that turns out to be a fake can have each post taken
+  down and its three months started again; it can post again until
+  somebody takes it out by hand, in the database.
+- A way for a moderator to take a site's few lines away. A business that
+  writes something bad there keeps it until somebody empties it by hand.
+- A way back from an upheld report or from a take-down. Both boxes say
+  so. A wrong Uphold costs a business three months as "pending
+  anoCheck".
+- A change of a post's pictures: Edit changes the text. And an earlier
+  text of a post: the masterpod keeps the last one.
+- A way to bring back a deleted post, or one that was taken down. A post
+  that a moderator took down stays in its owner's own list, marked, for
+  good.
+- A notification of a new follower, or of a report that was sent. And a
+  wait between two reports: a person whose report was dismissed can send
+  another at once, and an open report cannot be added to or taken back.
+- A guard against a post that is written twice. After an answer that
+  never came back, a second Post writes the post a second time; the page
+  says that it could not see the first and shows the posts, and the
+  business deletes the double.
+- A picture and a name of its own for a site. A site shows the business
+  pod's, which no route changes. The business's picture is read as every
+  face is, by a signed request for each anoPod, and not by its address.
+- A Show more under "Following": the tab shows the 200 sites a person
+  followed last.
+- Anything that takes a post's picture out of a browser. After a post is
+  deleted or taken down, a browser that fetched one of its pictures
+  before can show it for up to thirty days (4.27).
+- A limit on how often a picture's address is asked. It is as a
+  sticker's address is: the masterpod's doormen do not count the wallet
+  servers.
+- A change to the stickers' address of the proxy (section 2). The new
+  address refuses a request that brings a body; the stickers' beside it,
+  which is no part of this plan, hands such a body on as before
+  (reading 51).
+- A sign in the wallet that the masterpod's picture check is switched
+  off. With it off, a post's picture is stored as the wallet sent it,
+  unchecked, and the page says "Every picture is checked" all the same.
+  So the check has to be switched on with the one update (16.9).
+- A guard or a matcher that reads `active` (15.6). A business pod that
+  is not paid is sent nowhere: its site's page draws what the site's
+  `active` says, and the masterpod refuses the writes.
+- A new sentence on a business pod's page of the approval (14.3). After
+  an upheld report that page reads "pending anoCheck" again, with the
+  later day, in the words it had.
+- Joy: no file of hers is touched. What she has to learn of the sites
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about a site from files that do not know
+  one.
+
+### 16.9 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 2 of `forclaude/business-sites-plan-1.md`, built on main at 31b04b5
+with the working tree clean, against the masterpod of the plan's step 1
+(masterpodsoftware a6ff384, which the user committed while this step
+was built: both walks ran that step's files as they lay before the
+commit, and they are that commit's files, byte for byte).
+
+- The code is the plan's, letter for letter: the 56 places of its
+  appendix B in 13 files and its 3 new files (`src/app/sites.ts`,
+  `pages/sites.page.ts` and `pages/site.page.ts`), put in by the plan's
+  own tool from the plan file, every Old exactly once. Put in so, the 16
+  files were byte for byte the files that the planning chat tried: its
+  patch fits 31b04b5, and what it makes differed from the code of this
+  build in `th.ts` alone, where the patch holds English marks. Then came
+  eleven comments that the user asked for on the same day (the point
+  "Places that the plan does not name", below): since then five of the
+  16 files, and three files that the plan does not touch, differ from
+  the tried ones, in comments alone.
+- `th.ts`: the 100 new entries of `en.ts`, the same keys in the same
+  places, written by the build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word.
+  "Site" is ไซต์, the word that Thai pages of other apps have for a site,
+  and not เว็บไซต์, which this file has for the wallet's own website; the
+  Sites page's first sentence says what one is. "Post", the thing and the
+  button, is โพสต์. "Follow", "Unfollow", "Following" and "followers" are
+  ติดตาม, เลิกติดตาม, กำลังติดตาม and ผู้ติดตาม, as Thai apps write them. A
+  "report" is รายงาน, and "Report business" รายงานธุรกิจ. "Uphold" is
+  ตัดสินว่ามีมูล, "rule that it is well-founded", with the file's own ตัดสิน
+  for a ruling, and "Dismiss" is the file's own ยกคำร้อง; what the person
+  who sent a report reads, "agreed with" and "did not agree with", is
+  เห็นด้วยกับ and ไม่เห็นด้วยกับ. The title of the Uphold box is the one
+  question of the file that is asked as คุณต้องการ … ใช่หรือไม่, "you want
+  to … , yes or no": behind ว่า the file's usual ending หรือไม่ reads as
+  "whether". "Take down" is นำออก, apart from the owner's ลบ, Delete.
+  "Not active" is the license's own ไม่ได้เปิดใช้งานอยู่, and "its license
+  is not paid" ไม่ได้ชำระค่าใบอนุญาตไว้. The picture check keeps its name
+  of the room's picture, การตรวจสอบรูป, and a post's picture is รูปภาพ.
+  "About" is เกี่ยวกับ, and "a few lines" สองสามบรรทัด. "This cannot be
+  taken back." is the file's sentence for what cannot be undone,
+  การกระทำนี้ไม่สามารถยกเลิกได้. "Back to the sites" is กลับไปที่รายการไซต์,
+  "back to the list of sites", since Thai has no plural. Where a
+  condition at a sentence's start could be read with the sentence before
+  it, it stands at the end (`site.notActiveOwn`, `license.whatActive`),
+  and the two sentences of `site.yours` are one. "pending anoCheck",
+  "anoChecked", "anoPod", "anos" and "anoSphere" stay as they are, and
+  "business pod" stays in Latin letters, as in the builds before.
+  No Thai reader has read it.
+- The papers. This section and 4.27. In this file 45 clauses that begin
+  "Since 2026-11-30" (two of them with a small s, one inside an older
+  bracket and one in a row of 14.2), each beside the old words, which
+  are unchanged; a new point in section 2 for the proxy's second address
+  outside /api; and two rows in that section's table of routes, each
+  with the date in front. 33 of the clauses, the point and the two
+  rows stand at the 37 places that the plan's list
+  (`business-sites-plan-1-tools/documentation-places.md`, its part 2.2)
+  names in this file: the three places of the Notifications page in 8.2
+  share one clause, and so do the two of the first point of 14.6. The
+  11 other clauses stand at places that the planning chat's answers to
+  the list's open points name: the proxy's development line; the
+  sentence of 4.18 on what a member writes and the masterpod reads; four
+  sentences that call the Vouching filter or its group the last one
+  (4.25, 14.3 and two of section 11); the places that use the
+  confirmation box (8.9); the places that draw the avatar (8.6); the
+  files of 8.3 that are no service; and the two counts of the
+  dictionary's sections (14.3 and 15.5). One more clause stands at a
+  place that neither names, on the user's word: the note of 2026-11-12
+  in section 11, on what a hand-over of ids does to the seen list (the
+  point "Places that the plan does not name", below). Thirteen old lines
+  were cut in two, or carry a clause inside them, where a clause stands
+  inside a running paragraph or a row; no old word changed. README:
+  eight texts changed in place, the six of the list's part 2.1 and the
+  lines of the confirmation box and of `proxy.conf.json`.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-BOOXAZKX.js`,
+    2,611,142 bytes (2.61 MB, 431.93 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave 2.53 MB and
+    422.46 kB.
+  - The proxy's new address, with the plan's own trial
+    (`business-sites-plan-1-tools/trials/wallet/door-trial.mjs`): this
+    program's `createApp` on 127.0.0.1 with a stand-in for the masterpod
+    that says what it was asked. 15 checks, "everything as expected",
+    and what it printed is the planning chat's kept print line for line,
+    the two ports of its second line aside: a picture with its type and
+    thirty days; the masterpod asked once, for the picture's own route,
+    with none of the caller's headers; a `200` that is no picture, a
+    `404` and a `500` not kept; a query or a slash behind the address, a
+    number 0, 5 or 12, an id of 63 characters, an id in capital letters,
+    an id that steps out of the folder, a POST, a HEAD, an OPTIONS and
+    the folder alone, each a `404` that is not kept and for which the
+    masterpod is not asked; a request that brings a body, written by
+    hand onto a socket, a `404`; and the stickers' address as it was.
+    Beside its print stood two warnings of Node's own, which the kept
+    print does not hold: more than ten listeners on one server, because
+    the trial calls `createApp` without `server/index.js`, which raises
+    that limit, and the proxy library's `util._extend`.
+  - Beyond the plan's checks, the deploy's look at a wallet server, by
+    the plan's own line (`curl -s -D - -o /dev/null
+    http://127.0.0.1:4300/site-pictures/<64 zeros>/1`, with the port of
+    the moment): this build's program answered `HTTP/1.1 404 Not Found`
+    and `cache-control: no-store`, and its stand-in for the masterpod
+    was asked for the picture's route; the program of the commit before
+    answered `HTTP/1.1 200 OK`, the wallet's page, and asked nothing.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`, then the plan's `rig-copy-business-edition.mjs`): the
+    masterpod of step 1 and this wallet as they lay, the page built
+    there to the same `main-BOOXAZKX.js` with no warning, in four
+    editions, the business edition at `http://business.localhost:46303`;
+    five validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own in the
+    background. Nine step files, one after the other, each with code 0,
+    in 8 minutes and 26 seconds: the sign-up plan's
+    `business-1-create.mjs` and `business-2-moderators.mjs`, the license
+    plan's `license-0-setup.mjs`, this plan's
+    `sites-0-before-the-license.mjs`, the license plan's
+    `license-1-pay.mjs`, and this plan's `sites-1-the-business.mjs`,
+    `sites-2-a-reader.mjs`, `sites-3-moderators.mjs` and
+    `sites-4-not-active.mjs`. It ran twice, each time in a fresh copy
+    with people of its own: once with the first draft of the Thai, and
+    again with the Thai as it is committed and the code as it stood
+    before the eleven comments of the point "Places that the plan does
+    not name", below, came in. With them the page's files are the same,
+    byte for byte, and `server/app.js` differs by one comment. What the
+    steps walk: a business pod that has never paid, which has the entry
+    Sites, the part "Your site" with the way to the License page, and no
+    site; the business on its own site after the license is paid (the
+    few lines and "Saved."; a post of text; a post with two pictures,
+    stored as the wallet drew them again, 720 by 540 and 405 by 720
+    pixels; five pictures picked and four taken; a file that is no
+    picture; Edit; Delete; and a post whose answer Chrome threw away,
+    after which the page said that it could not see whether the post was
+    saved, read the posts, and showed it once); a person who finds the
+    site by a search, reads it, follows, unfollows and reports, with
+    every picture fetched once and none after a new log-in; the two
+    moderators, with the number on "Business pods", the report's card, a
+    post taken down, Uphold with the day moved, a second report
+    dismissed, and a report of a moderator's own that the other closes;
+    and the site while the license is not paid, with the three refused
+    writes, the page without its boxes, and Delete alone. Three things
+    are done by hand in the copy's own database, each said by its step:
+    the approval set two months back, the license's date set to
+    yesterday, and that date set to nothing. Each of the nine prints is
+    the kept print of the plan's tools line for line, but for ids, times
+    of day and seconds, the step file's own path and which validator a
+    page picked, and, in the lines of what Chrome itself recorded, the
+    numbers of its notes, the order of the entries, and four addresses
+    of pictures that Chrome gave with the page's own address in front.
+    The rig's masterpod runs with the picture check off.
+- Second readers, each with none of the build chat's conclusions.
+  One held the 100 Thai entries, row by row, against their English, the
+  glossary and the file's older entries. It found no changed meaning
+  and no missing number or warning; 73 rows stood, 21 it would leave
+  with a remark, and 7 were mended, with an eighth brought into the same
+  form: the title of the Uphold box, which could also be read as "decide
+  whether"; "a report" on a pending site, which read as "the report";
+  the take-down box, in which the business's name stood twice with "and"
+  between; the line of earlier reports, in which "closed before" could
+  be read of the business; and three for natural written Thai. It would
+  keep every term. It is a model reading Thai, not a Thai person. The
+  other held these papers against the code, the plan, the masterpod's
+  section 41 and the prints of the checks, in a copy of 04:37. It found
+  every body, answer, refusal and number of 4.27 right but for one
+  route, every quoted sentence but one letter for letter, and each
+  clause true and in its place but for one; and 31 things, of which 8
+  were wrong. All were mended but one that is no fault: two of the
+  README's eight texts changed an old word in place ("five filters" is
+  "six filters" now), as that file is kept. The wrong ones: the clause
+  in 4.16, which stood inside the stickers' block and cut it in two;
+  `/list-business-reports`, which was said to answer
+  `400 bad request shape` and reads nothing of its body; the example of
+  a row of the Sites page, which had the business's name in the grey
+  line; the sentence that a post's picture is drawn again "as for a
+  selfie and a room's picture", which the plan's own text has too, where
+  those two go through `redrawSquare`; and four in these notes (two
+  counts, and the door trial's print and what it asked). Mended with
+  them: what 4.27 and 16.1 to 16.7 left out (Uphold and Dismiss among
+  the requests; the masterpod's ETag; the wallet's own "no session";
+  Add pictures off at four; the date that a site's `active` goes by;
+  the card of a report without a person; which buttons wait for which),
+  the wording of Take down on a moderator's own site, three cited
+  numbers, and what was not tried. It counted the clauses, the cut
+  lines, the dictionary's entries and the methods for itself, and
+  searched for what the build had not touched: the places of the next
+  point. A third held the twelve texts of that point against the code
+  after they were in, the masterpod's code among it: it found all
+  twelve true. On its word one of them was made plainer (the comment of
+  the page's policy). It also found the four things that the user's
+  second word then brought in; no reader read those four after they
+  were written.
+- Places that the plan does not name, brought in line on the user's
+  word. This build made them untrue or left them short, and neither the
+  plan nor its list names them. The build left them, listed them and
+  asked; the user said on the same day to fix them. One sentence of this
+  file, in the note of 2026-11-12 in section 11 ("The ids handed over
+  join the seen list as its newest, an id seen before included"), got a
+  dated clause: since this build that happens only when a hand-over
+  brings an id that the list does not hold (16.5). And eleven comments
+  of the code in eight files were rewritten or lengthened, with no line
+  of code changed. Untrue until then: the comment of `markSeen` in
+  `services/work-badge.service.ts` ("nothing when the list would not
+  change"); the comment of `seeBusiness` in the same file (the ids it
+  hands over are the requests' alone now); the comment of
+  `CASES_POLL_MS` in `constants.ts` (the page "Business pods" reads two
+  lists); and the plan's own new comment of `SiteItem` in
+  `services/masterpod-api.service.ts`, which said that the three values
+  of the approval are null only for a row that was changed by hand,
+  where `anoCheckedAt` is null for every site that is anoChecked. Short
+  until then, each a list that lacked the new thing: the comment of
+  `ROOM_SEARCH_DEBOUNCE_MS` in `constants.ts`; of `openPrivateChat` in
+  `services/chat.service.ts`; the head of `pages/license.page.ts`; two
+  comments of `components/confirm-dialog.component.ts`, where the box
+  opens and which boxes are red; the head of
+  `components/avatar.component.ts`; and the comment of the page's policy
+  in `server/app.js`. On a second word of the user, the same day, four
+  things more went into four of the eleven, which a reader had found.
+  Three are of the sign-up's build (section 14), which those comments
+  lacked before this build: the Decline box of a request on the page
+  "Business pods", in both comments of
+  `components/confirm-dialog.component.ts`; and the requests' cards of
+  that page and the person behind a business on the three case pages,
+  in the head of `components/avatar.component.ts`. The fourth is a
+  wording of the plan's own in the comment of `SiteItem`: "which a
+  report that a moderator upheld moves three months on" could be read as
+  three months later than it was, and says now that the day is set to
+  three months after the moment the report was upheld. Three of the
+  eight files are changed by this build in these comments alone:
+  `services/chat.service.ts`, `components/confirm-dialog.component.ts`
+  and `components/avatar.component.ts`. With all of it in, every file of
+  the production build is the same, byte for byte, as before the
+  comments; the build, the proxy's trial and the look at the door were
+  run again on the code as it is committed, and the walk was not.
+- Behind before this build, and not this build's to put right: four
+  comments that count what they name only up to an earlier build
+  (`CONFIRM_ARM_MS` in `constants.ts`, `.danger` in `src/styles.css`,
+  `label` in `pages/notifications.page.ts`, `NavItem` in
+  `services/navigation.service.ts`); in this file, 8.6 and 8.9, which
+  have no word of the requests' cards and of the Decline box of the page
+  "Business pods", and section 1, which has no line for a sticker's
+  picture; and in README, the line of `npm start`, which names /api
+  alone, and the sentence on what the browser's storage keeps, which
+  names the Attesting and the Moderation page alone.
+- Not tried: a phone, and a phone's own picker handing a photo to the
+  box for a new post; the two pages in Thai in a browser (the walk reads
+  the English), and their width on a phone in Thai; the masterpod's
+  picture check with a post's picture (the rig has no redraw server and
+  no AI server, so in the walk a picture was stored as the wallet sent
+  it), and so the sentences for a stopped picture, for one that could
+  not be read and for a check that gives no answer in a page; a business
+  that is "anoChecked", with the word in the primary colour and its
+  sentence (the walk moved the day, and every page it read says "pending
+  anoCheck"); the hundred posts of a day and the empty post, with their
+  sentences; Take down by a pod that is no moderator; Retry and the red
+  line of a first read of a site that failed; a refused Follow or
+  Unfollow; a moderator who is the person behind a reported business;
+  more than 50
+  sites, more than 20 posts and more than 50 open reports in a page
+  (Show more, Show older and the line "The oldest 50 of 73"); the
+  Notifications page's row of six filters, measured on a phone; this
+  wallet against a masterpod of before; Safari and Firefox; `ng serve`;
+  a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites and the anoBox go out as one update. In
+  that update the masterpod's part is done on all three servers first
+  (its schema line, then its code): the two new pages ask routes that a
+  masterpod of before does not have, and the sixth filter asks with four
+  kind names that it refuses. Before it, every validator runs version 4,
+  and the picture check is switched on: the masterpod's settings on the
+  three servers hold the image scanner's two lines, and redraw1 and ai1
+  answer; with it off, a post's picture is stored unchecked. Then the
+  wallet, the user's two lines on wallet1 and then on wallet2, the same
+  pull and the same build as the sign-up's part (14.7) and the license's
+  (15.7), with no `npm ci` (no package changed), no new setting and no
+  change to nginx: its file hands every address to this program. Then
+  one look on each wallet server that its program has the new address:
+  `curl -s -D - -o /dev/null
+  http://127.0.0.1:4300/site-pictures/<64 zeros>/1` must answer `404`
+  with `cache-control: no-store`, where a program of before answers
+  `200` with the wallet's page. Then the last part of the walk on a
+  phone: the entry Sites and the part "Your site", a few lines and
+  "Saved.", a post with a photo, a personal wallet that finds the site,
+  follows it and reports it, and a moderator who takes the post down and
+  dismisses the report.

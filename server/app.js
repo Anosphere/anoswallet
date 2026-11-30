@@ -61,6 +61,11 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * POST /api/masterpod/ask-joy, a message to Joy, the wallet's AI. Its
  * lines are handed on as the masterpod writes them, so the browser shows
  * Joy's answer while it is being written (ownStreamHeaders).
+ *
+ * A second address outside /api is asked of the masterpod (wallet spec
+ * 4.27): GET /site-pictures/<post id>/<number>, one picture of a post on a
+ * business pod's site. It goes the stickers' way, with a list of types and
+ * a time of its own; the lines are where createApp mounts it.
  */
 
 /**
@@ -86,7 +91,12 @@ const PAGE_HEADERS = Object.freeze({
  * public room's picture) and blob: addresses (a picture opened in the
  * browser: images.ts, the camera, the recovery page, and on Joy's
  * page a picture that Joy made, since 2026-11-25, and a picture that
- * a member sends her, since 2026-11-26). Every call goes to
+ * a member sends her, since 2026-11-26; and, since the business sites,
+ * a picture picked for a new post, wallet spec 16.3). Two more kinds
+ * come from this program's own address, as the build's files do, so
+ * 'self' covers them: a sticker's picture (/stickers) and, since the
+ * business sites, a post's (/site-pictures, wallet spec 4.27). Every
+ * call goes to
  * /api on this address. script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  */
@@ -176,6 +186,44 @@ function ownPictureHeaders(proxyRes) {
   ownAnswerHeaders(proxyRes);
   if (picture) proxyRes.headers['content-type'] = 'image/webp';
   proxyRes.headers['cache-control'] = picture ? STICKER_KEEP : 'no-store';
+}
+
+/**
+ * The address of a picture of a site's post at this program (wallet spec
+ * 4.27), with nothing before it and nothing after it: the post's id, 64
+ * small hex characters, and the picture's number in the post, 1 to 4, as
+ * the masterpod has them (its spec, section 41).
+ */
+const SITE_PICTURE_PATH = /^\/site-pictures\/[0-9a-f]{64}\/[1-4]$/;
+
+/**
+ * What a post's picture says to the browser about keeping it (wallet spec
+ * 4.27): for thirty days, with no question in that time whether it has
+ * changed. A picture never changes under its address. A post that is
+ * deleted or taken down is no longer handed out by the masterpod, and a
+ * browser that already has one of its pictures keeps it for this long at
+ * the most.
+ */
+const SITE_PICTURE_KEEP = 'public, max-age=2592000, immutable';
+
+/** The three types a post's picture can have, as the masterpod stores them: the one list of picture types that this program hands on under /site-pictures. */
+const SITE_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+/**
+ * Called with the masterpod's answer to a post's picture, as
+ * ownPictureHeaders is for a sticker's. Only one answer is handed on as a
+ * picture: a 200 that the masterpod calls by one of the three types. It
+ * goes on under that type with its length and SITE_PICTURE_KEEP, and with
+ * no other header of the masterpod's. Every other answer, a picture that
+ * is not there among them, goes on with its status and its body as JSON
+ * or plain text, marked "no-store".
+ */
+function ownSitePictureHeaders(proxyRes) {
+  const named = /^([a-z]+\/[a-z]+)\s*(;|$)/i.exec(proxyRes.headers['content-type'] ?? '');
+  const type = proxyRes.statusCode === 200 && named !== null && SITE_PICTURE_TYPES.includes(named[1].toLowerCase()) ? named[1].toLowerCase() : null;
+  ownAnswerHeaders(proxyRes);
+  if (type !== null) proxyRes.headers['content-type'] = type;
+  proxyRes.headers['cache-control'] = type !== null ? SITE_PICTURE_KEEP : 'no-store';
 }
 
 /**
@@ -379,6 +427,46 @@ export function createApp(config) {
     }),
   );
   app.use('/stickers', (req, res) => {
+    res.status(404).json({ error: 'Not Found', path: req.originalUrl });
+  });
+
+  // The pictures of the posts on business pods' sites (wallet spec 4.27),
+  // the stickers' way: GET /site-pictures/<post id>/<number> is asked of
+  // the masterpod as /site-post-picture/<post id>/<number>, a read that
+  // needs no login. Whoever has a picture's address can open that picture;
+  // the address holds the post's id, which only the signed list of a
+  // site's posts hands out. None of the browser's headers goes with the
+  // ask. Whatever is under /site-pictures and is not answered as a picture
+  // is marked "no-store": an answer of the masterpod's that is no picture
+  // (ownSitePictureHeaders), a masterpod that does not answer (502), and
+  // an address of another form or a method other than GET (404). An ask
+  // that brings a body is answered 404 here and never handed on: the proxy
+  // would write the body's bytes after the ask, onto the connection to the
+  // masterpod.
+  app.use('/site-pictures', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const length = req.headers['content-length'];
+    if (req.headers['transfer-encoding'] !== undefined || (length !== undefined && length !== '0')) {
+      res.status(404).json({ error: 'Not Found', path: req.originalUrl });
+      return;
+    }
+    for (const name of Object.keys(req.headers)) {
+      if (name !== 'connection') delete req.headers[name];
+    }
+    next();
+  });
+  app.use(
+    createProxyMiddleware({
+      target: config.masterpodUrl,
+      changeOrigin: true,
+      proxyTimeout: config.proxyTimeoutMs,
+      timeout: config.proxyTimeoutMs,
+      pathFilter: (path, req) => req.method === 'GET' && SITE_PICTURE_PATH.test(req.url),
+      pathRewrite: (path) => path.replace(/^\/site-pictures\//, '/site-post-picture/'),
+      on: { error: unavailable('masterpod'), proxyRes: ownSitePictureHeaders },
+    }),
+  );
+  app.use('/site-pictures', (req, res) => {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 

@@ -504,7 +504,8 @@ export class ChatService {
   /**
    * The ordinary private chat with one anoPod, for a button outside New
    * chat (wallet spec 14.3: a moderator's "Chat with this person" on the
-   * Business pods page): the Message someone flow of New chat, which
+   * Business pods page; since wallet spec 16.5 also the two chat buttons
+   * of a report's card there): the Message someone flow of New chat, which
    * refuses one's own anoPod as that page does. The room list is read
    * first; with no list in memory and a read that failed, nobody knows
    * whether the two have a room, so the refusal is the answer and no room

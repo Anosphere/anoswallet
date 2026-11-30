@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { CASES_POLL_MS } from '../constants';
@@ -11,9 +11,9 @@ import { countryName } from '../countries';
 import { ChatService } from '../services/chat.service';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
-import { BusinessVouchRequestItem, MasterpodApiService } from '../services/masterpod-api.service';
+import { BusinessReportItem, BusinessVouchRequestItem, MasterpodApiService } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
-import { WorkBadgeService, businessRequestId } from '../services/work-badge.service';
+import { WorkBadgeService, businessReportId, businessRequestId } from '../services/work-badge.service';
 import { moderationError } from './moderation.page';
 
 /**
@@ -49,10 +49,29 @@ import { moderationError } from './moderation.page';
  * list read that began before that answer is dropped and made again. A
  * good read hands the requests' ids to the work badge service, which
  * counts the ones this device has not seen on the menu's entry.
+ *
+ * Under the requests stand the reports (wallet spec 16.5; masterpod spec
+ * 41.7): what people sent about a business from its site with Report
+ * business, from /list-business-reports, the oldest first, read with the
+ * requests and as often. A card shows the business with a link to its
+ * site, the person behind it, the person who sent the report, the
+ * report's words, and how many reports about the business were closed
+ * before. A chat button stands beside each of the two people, the same
+ * ordinary private chat as above. Uphold and Dismiss each ask once in the
+ * confirmation box and then send /close-business-report: the card goes.
+ * An upheld report starts the business's three months as pending anoCheck
+ * again. Both are off, with a line, on a report that the masterpod marks
+ * as this moderator's own: one that this moderator sent, or that a
+ * business pod of this moderator's sent. A report about a business that
+ * this moderator is the person behind never comes here: the masterpod
+ * does not hand it out, so that no business learns who reported it. The
+ * list holds the oldest 50, and a line says so when more are open. A
+ * report that another moderator closed meanwhile (404) goes from the page
+ * too. A single post is taken down on the site's own page, not here.
  */
 @Component({
   selector: 'app-business-pods-page',
-  imports: [MatCardModule, MatButtonModule, MatProgressSpinnerModule, AvatarComponent],
+  imports: [RouterLink, MatCardModule, MatButtonModule, MatProgressSpinnerModule, AvatarComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header>
@@ -112,6 +131,70 @@ import { moderationError } from './moderation.page';
               }
             }
           </div>
+          <h3>{{ t().businessPods.reportsTitle }}</h3>
+          <p class="muted">{{ t().businessPods.reportsWhat }}</p>
+          @if (reportsError(); as text) {
+            @if (text !== error()) {
+              <p class="error">{{ text }}</p>
+            }
+          }
+          @if (reportsOpen() > reports().length) {
+            <p class="muted">{{ t().businessPods.reportsMore(reports().length, reportsOpen()) }}</p>
+          }
+          <div class="requests">
+            @for (r of reports(); track r.reportId) {
+              <mat-card appearance="outlined" class="request">
+                <mat-card-content>
+                  <div class="who">
+                    <app-avatar [anopodId]="r.business.anopodId" [username]="r.business.username" [size]="72" />
+                    <div>
+                      <div class="name">{{ r.business.name }} <code>{{ r.business.username }}</code></div>
+                      <div>{{ r.business.kind === 'registered' ? t().businessPods.registered(r.business.registrationNumber ?? '') : t().businessPods.solo }} · {{ country(r.business.country) }}</div>
+                      <div class="muted">@if (r.business.anoCheck) { {{ r.business.anoCheck === 'checked' ? t().sites.checked : t().sites.pending }} }@if (!r.business.active) { · {{ t().businessPods.notActive }} }</div>
+                      <a mat-stroked-button [routerLink]="['/sites', r.business.anopodId]">{{ t().businessPods.openSite }}</a>
+                    </div>
+                  </div>
+                  @if (r.business.person; as person) {
+                    <h4>{{ t().businessPods.person }}</h4>
+                    <div class="who">
+                      <app-avatar [anopodId]="person.anopodId" [username]="person.username" [size]="48" />
+                      <div>
+                        <div class="name">{{ person.firstName }} {{ person.lastName }} <code>{{ person.username }}</code></div>
+                        <button mat-stroked-button type="button" (click)="chatTo(r.reportId, person.anopodId)" [disabled]="acting().has(r.reportId) || person.anopodId === session.anopodId()">{{ t().businessPods.chatPerson }}</button>
+                      </div>
+                    </div>
+                  }
+                  <h4>{{ t().businessPods.reportedBy }}</h4>
+                  <div class="who">
+                    <app-avatar [anopodId]="r.reporter.anopodId" [username]="r.reporter.username" [size]="48" />
+                    <div>
+                      <div class="name">{{ r.reporter.firstName }} {{ r.reporter.lastName }} <code>{{ r.reporter.username }}</code></div>
+                      <div class="muted">{{ t().businessPods.reportSent(lang.dateTime(r.createdAt)) }}</div>
+                      <button mat-stroked-button type="button" (click)="chatTo(r.reportId, r.reporter.anopodId)" [disabled]="acting().has(r.reportId) || r.reporter.anopodId === session.anopodId()">{{ t().businessPods.chatReporter }}</button>
+                    </div>
+                  </div>
+                  <p class="words">{{ r.words }}</p>
+                  @if (r.business.earlier.upheld + r.business.earlier.dismissed > 0) {
+                    <p class="muted">{{ t().businessPods.earlier(r.business.earlier.upheld, r.business.earlier.dismissed) }}</p>
+                  }
+                  @if (r.own) {
+                    <p>{{ t().businessPods.ownReport }}</p>
+                  }
+                </mat-card-content>
+                <mat-card-actions>
+                  <button mat-flat-button type="button" (click)="closeReport(r, 'upheld')" [disabled]="acting().has(r.reportId) || !canClose(r)">{{ t().businessPods.uphold }}</button>
+                  <button mat-button type="button" (click)="closeReport(r, 'dismissed')" [disabled]="acting().has(r.reportId) || !canClose(r)">{{ t().businessPods.dismiss }}</button>
+                </mat-card-actions>
+                @if (cardErrors().get(r.reportId); as text) {
+                  <p class="error card-error">{{ text }}</p>
+                }
+              </mat-card>
+            } @empty {
+              @if (!reportsError()) {
+                <p class="muted">{{ t().businessPods.noReports }}</p>
+              }
+            }
+          </div>
         }
       </mat-card-content>
       <mat-card-actions>
@@ -124,7 +207,9 @@ import { moderationError } from './moderation.page';
     .request { width: 420px; max-width: 100%; }
     .who { display: flex; gap: 12px; align-items: center; }
     .who button { margin-top: 8px; }
+    h3 { margin: 24px 0 4px; font-weight: 500; }
     h4 { margin: 16px 0 8px; font-weight: 500; }
+    .words { white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0; padding: 8px 12px; border-radius: 8px; background: var(--mat-sys-surface-container); }
     .fetching { display: flex; align-items: center; gap: 12px; }
     .card-error { margin: 0 16px 12px; }
     .name { font-weight: 500; }
@@ -146,15 +231,21 @@ export class BusinessPodsPage {
   protected readonly requests = signal<BusinessVouchRequestItem[]>([]);
   /** True until the first list answer, then false for good: the timer's reads are silent. */
   protected readonly fetching = signal(true);
-  /** The business pods with a button's call in flight; only their own card's buttons are off. */
+  /** The cards with a button's call in flight, each by its id (a business pod's for a request, a report's for a report); only their own card's buttons are off. */
   protected readonly acting = signal<ReadonlySet<string>>(new Set());
-  /** A business pod's id to the reason of its last refusal, printed on its card. */
+  /** A card's id (a business pod's for a request, a report's for a report) to the reason of its last refusal, printed on its card. */
   protected readonly cardErrors = signal<ReadonlyMap<string, string>>(new Map());
   /** The page's own reason when a read that is not quiet fails. */
   protected readonly error = signal<string | null>(null);
   /** A list read is in flight: the timer skips its tick and Refresh is off. */
   protected readonly listing = signal(false);
-  /** How many answers of Approve and Decline have come. A list read that began before the latest of them holds the list of before it. */
+  /** The open reports as the masterpod orders them, the oldest first, at most 50. */
+  protected readonly reports = signal<BusinessReportItem[]>([]);
+  /** How many reports are open in all, by the masterpod's last answer. */
+  protected readonly reportsOpen = signal(0);
+  /** The reason when a read of the reports that is not quiet fails. */
+  protected readonly reportsError = signal<string | null>(null);
+  /** How many answers of Approve, Decline, Uphold and Dismiss have come. A list read that began before the latest of them holds the lists of before it. */
   private answers = 0;
 
   constructor() {
@@ -165,15 +256,17 @@ export class BusinessPodsPage {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
-  /** The list from /list-business-vouch-requests. Quiet for the timer, which changes nothing on the screen when it fails. A read during which an answer of Approve or Decline came is made again: it may hold the list of before that answer. */
+  /** The two lists, from /list-business-vouch-requests and /list-business-reports. Quiet for the timer, which changes nothing on the screen when a read fails. A read during which an answer of one of the four buttons came is made again: it may hold the lists of before that answer. */
   protected async load(quiet = false): Promise<void> {
     this.listing.set(true);
     try {
       let before = this.answers;
       let res = await this.api.listBusinessVouchRequests(quiet);
+      let reports = await this.api.listBusinessReports(quiet);
       while (before !== this.answers) {
         before = this.answers;
         res = await this.api.listBusinessVouchRequests(quiet);
+        reports = await this.api.listBusinessReports(quiet);
       }
       if (res.ok) {
         this.requests.set(res.body.requests);
@@ -182,6 +275,15 @@ export class BusinessPodsPage {
         this.workBadge.seeBusiness(res.body.requests.map(businessRequestId));
       } else if (!quiet) {
         this.error.set(moderationError(res, '/list-business-vouch-requests', this.t()));
+      }
+      if (reports.ok) {
+        this.reports.set(reports.body.reports);
+        this.reportsOpen.set(reports.body.open);
+        this.reportsError.set(null);
+        // The menu's number counts the open reports too, and this device has seen these now.
+        this.workBadge.seeReports(reports.body.reports.map(businessReportId));
+      } else if (!quiet) {
+        this.reportsError.set(moderationError(reports, '/list-business-reports', this.t()));
       }
     } finally {
       this.fetching.set(false);
@@ -206,6 +308,43 @@ export class BusinessPodsPage {
       const opened = await this.chat.openPrivateChat(r.person.anopodId);
       if (typeof opened !== 'string') return opened;
       await this.router.navigate(['/chat', opened]);
+      return null;
+    });
+  }
+
+  /** The ordinary private chat with one of the two people on a report's card, the person who sent it or the person behind the business: the room opens. `cardId` is the report's id, whose card the buttons and a refusal belong to. */
+  protected async chatTo(cardId: string, anopodId: string): Promise<void> {
+    await this.act(cardId, async () => {
+      const opened = await this.chat.openPrivateChat(anopodId);
+      if (typeof opened !== 'string') return opened;
+      await this.router.navigate(['/chat', opened]);
+      return null;
+    });
+  }
+
+  /** Uphold and Dismiss are on unless the masterpod marks the report as this moderator's own, which it would refuse to close. */
+  protected canClose(r: BusinessReportItem): boolean {
+    return !r.own;
+  }
+
+  /** Uphold or Dismiss: the confirmation box first, which says what follows, then /close-business-report. The card goes after a good answer, and after a 404, which says that another moderator closed the report; the lists are read again after both. Any other refusal stays on the card as it came. */
+  protected async closeReport(r: BusinessReportItem, outcome: 'upheld' | 'dismissed'): Promise<void> {
+    const words = this.t().businessPods;
+    const upheld = outcome === 'upheld';
+    const yes = await askConfirm(this.dialog, {
+      title: upheld ? words.upholdTitle : words.dismissTitle,
+      lines: [],
+      notes: [upheld ? words.upholdText(r.business.name) : words.dismissText],
+      confirmLabel: upheld ? words.uphold : words.dismiss,
+      danger: upheld,
+    });
+    if (!yes) return;
+    await this.act(r.reportId, async () => {
+      const res = await this.api.closeBusinessReport(r.reportId, outcome);
+      this.answers += 1;
+      if (!res.ok && res.status !== 404) return res;
+      this.reports.update((list) => list.filter((item) => item.reportId !== r.reportId));
+      await this.load(true);
       return null;
     });
   }

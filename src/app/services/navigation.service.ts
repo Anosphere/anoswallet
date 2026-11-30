@@ -20,7 +20,8 @@ export interface NavItem {
  * entry reads Approval: the moderators approve it and no seed vouches for
  * it, wallet spec 14.3); identity and setup until
  * setup is complete; Home first, then wallet, for a business pod License
- * (wallet spec 15), cases, chat, Joy (the wallet's
+ * (wallet spec 15), cases, chat, Sites (the sites of business pods,
+ * wallet spec 16), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
  * and account once it is; Moderation and, since the business pods (wallet
  * spec 14.3), Business pods in the moderator edition and Attesting in
@@ -52,6 +53,7 @@ export class NavigationService {
         ...(this.session.business()?.active !== undefined ? [{ path: '/license', label: nav.license, icon: 'card_membership' }] : []),
         { path: '/cases', label: nav.cases, icon: 'folder_shared' },
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
+        { path: '/sites', label: nav.sites, icon: 'web' },
         { path: '/joy', label: nav.joy, icon: 'auto_awesome' },
         { path: '/marketplace', label: nav.marketplace, icon: 'storefront' },
         { path: '/dao', label: nav.dao, icon: 'how_to_vote' },

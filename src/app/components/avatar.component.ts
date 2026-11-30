@@ -12,6 +12,12 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * Vouch requests page and the DAO proposal page; since 2026-11-12 in the
  * person's chats about a case, on My case and My recovery case, and
  * beside each attestor in the conversation's "Invite an attestor" panel.
+ * Since 2026-11-29 on the cards of the requests on the moderators' page
+ * Business pods, and for the person behind a business among the facts
+ * of the three case pages (business-case-facts.component.ts; wallet spec
+ * 14.3). Since the business sites (wallet spec 16) in the rows of the
+ * Sites page, at the top of a site, and on the cards of the reports on
+ * the moderators' page Business pods.
  */
 @Component({
   selector: 'app-avatar',
