@@ -14,6 +14,14 @@ import { ApiError, ApiResponse } from './services/log.service';
  * masterpod refused. The anoBox's page (wallet spec 17) draws the same
  * posts and takes the address from here too, and with it the masterpod's
  * own words of a refusal (refusalOf).
+ *
+ * Since the personal sites (wallet spec 19; masterpod spec 43) a personal
+ * anoPod can have a site too, once it has made one: a person's own page,
+ * whose posts only the followers that its owner approved can read. Such
+ * a site has a page of its own, at an address of its own (siteLink
+ * below). Its pictures have the same form of address as a business
+ * site's; what that address hands out is the picture encrypted to the
+ * site's key (locked-picture.component).
  */
 
 /**
@@ -23,13 +31,22 @@ import { ApiError, ApiResponse } from './services/log.service';
  * for a sticker (stickers.ts). Nothing is signed: whoever has the address
  * can open that one picture. The address is made of the post's id and the
  * picture's number alone, and both come with a list of posts, a site's
- * or the anoBox's, which is a signed request.
+ * or the anoBox's, which is a signed request. For a picture of a personal
+ * site's post the address hands out bytes that are no picture: only a
+ * wallet that holds the site's secret opens them, and whoever else has
+ * the address has nothing to look at (locked-picture.component fetches
+ * and opens them).
  */
 export function sitePictureSrc(postId: string, number: number): string {
   return `/site-pictures/${postId}/${number}`;
 }
 
-/** The sentences for a post's picture that was refused; the Site page hands its own (i18n: site). */
+/** Where a site's own page is, as a link's parts: /sites/<the business pod's id> for a business's site, and /sites/personal/<the personal anoPod's id> for a personal site (wallet spec 19), which is another page. */
+export function siteLink(site: { anopodId: string; kind?: string }): string[] {
+  return site.kind === 'personal' ? ['/sites', 'personal', site.anopodId] : ['/sites', site.anopodId];
+}
+
+/** The sentences for a post's picture that was refused; the Site page and a personal site's page each hand them in, from the one group of the dictionary (i18n: site). */
 export interface PostPictureWords {
   pictureStopped: (n: number) => string;
   pictureStoppedSexual: (n: number) => string;

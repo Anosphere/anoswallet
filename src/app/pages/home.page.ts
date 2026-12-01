@@ -17,6 +17,7 @@ import { AnoBoxPostItem, MasterpodApiService, RoomItem } from '../services/maste
 import { NavigationService, anoBoxCount } from '../services/navigation.service';
 import { NotificationItem, SessionService } from '../services/session.service';
 import { SettingsService } from '../services/settings.service';
+import { SiteKeysService } from '../services/site-keys.service';
 
 /** A business pod's license has a line under Things to do while fewer than this many days are left of it (wallet spec 15). */
 const LICENSE_SOON_DAYS = 14;
@@ -46,9 +47,20 @@ interface TodoLine {
  * wallet had counted when that read was asked (session.anoBoxMarks; none
  * came while it was on its way, or the answer would have been dropped):
  * when one came since, the anoBox page was opened, and none of the kept
- * lines is new.
+ * lines is new. Since the personal sites (wallet spec 19) a line can be a
+ * post of a personal site, which comes encrypted: the kept posts are the
+ * posts as Home drew them, with such a post's text opened. They lie in
+ * the page's memory, where the keys that open them lie too
+ * (site-keys.service). When the session ends or another pod unlocks in
+ * this tab, with or without a new load of the page, that service zeroes
+ * its keys and runs dropKept below, so both are gone together.
  */
 let kept: { anopodId: string; posts: AnoBoxPostItem[]; fresh: number; marks: number } | null = null;
+
+/** Drops the kept lines. Home hands this to site-keys.service (whenDropped), which runs it when the keys are dropped. */
+function dropKept(): void {
+  kept = null;
+}
 
 /**
  * Home (wallet spec 8.2 and, since the Home screen's change, section 18),
@@ -92,7 +104,11 @@ let kept: { anopodId: string; posts: AnoBoxPostItem[]; fresh: number; marks: num
  * is gone from it. A read that got no answer, or an error of a server,
  * is made again when the shell has next read the status,
  * HOME_LIST_RETRIES times at the most. No timer asks for them. The read
- * marks nothing: the number goes when the anoBox page is opened.
+ * marks nothing: the number goes when the anoBox page is opened. A post
+ * of a personal site (wallet spec 19) comes encrypted, with this pod's
+ * wrapped copy of the site's secret beside it; site-keys.service opens
+ * its text right after the answer came, and the line shows the person's
+ * picture and name and the start of that text.
  * Chat: the chats with unread messages, the newest first, each as the
  * Chat page's row (chat.service's preview, over the messages that Home
  * has opened for its rows). Notifications: the newest
@@ -292,6 +308,7 @@ export class HomePage {
   private readonly masterpod = inject(MasterpodApiService);
   private readonly anos = inject(AnosApiService);
   private readonly settings = inject(SettingsService);
+  private readonly siteKeys = inject(SiteKeysService);
   protected readonly chat = inject(ChatService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
@@ -390,6 +407,7 @@ export class HomePage {
   });
 
   constructor() {
+    this.siteKeys.whenDropped(dropKept);
     const anopodId = this.session.anopodId();
     if (kept !== null && kept.anopodId === anopodId) {
       this.posts.set(kept.posts);
@@ -445,8 +463,9 @@ export class HomePage {
     if (more && !this.left) this.opened.update((held) => withPreviews(held, more));
   }
 
-  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has. */
+  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has. A post of a personal site that this wallet could not open (wallet spec 19) reads as a chat's message that cannot be read does. */
   protected postLine(post: AnoBoxPostItem): string {
+    if (post.unreadable) return this.t().chat.cannotRead;
     const text = post.body.replace(/\s+/g, ' ').trim();
     if (text) return startOf(text, POST_LINE_CHARS);
     return post.pictures.length > 0 ? this.t().home.postPictures(post.pictures.length) : '';
@@ -499,6 +518,8 @@ export class HomePage {
     const marks = this.session.anoBoxMarks;
     this.owed = false;
     const res = await this.masterpod.listAnoBox({ limit: HOME_LIST_LINES }, true);
+    // The texts of the personal sites' posts are opened here, as a part of the answer's coming (wallet spec 19): every check of the answer below holds for the opened posts too. They are opened into copies, and the answer itself stays as it came (site-keys.service says why).
+    const opened = res.ok ? await this.siteKeys.openPosts(res.body.posts, (post) => post.site.anopodId, res.body.siteKeys) : [];
     if (this.left || me === null || this.session.anopodId() !== me || read < this.taken) return;
     if (!res.ok) {
       if (read === this.reads) {
@@ -516,7 +537,8 @@ export class HomePage {
       this.postsError.set(null);
       this.resends = 0;
     }
-    const { posts, seenSeq } = res.body;
+    const { seenSeq } = res.body;
+    const posts = opened;
     const fresh = posts.filter((post) => post.seq > seenSeq).length;
     this.posts.set(posts);
     this.freshAtRead.set(fresh);

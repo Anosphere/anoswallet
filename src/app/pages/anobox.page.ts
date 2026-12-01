@@ -10,13 +10,15 @@ import { MatInputModule } from '@angular/material/input';
 import { NavigationSkipped, NavigationSkippedCode, Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { LockedPictureComponent } from '../components/locked-picture.component';
 import { ANOBOX_FOLDER_NAME_MAX_CHARS, ANOBOX_MARK_RESENDS, ANOBOX_PAGE } from '../constants';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
-import { AnoBoxFolderItem, AnoBoxPostItem, MasterpodApiService } from '../services/masterpod-api.service';
+import { AnoBoxFolderItem, AnoBoxPostItem, MasterpodApiService, SiteKeyItem } from '../services/masterpod-api.service';
 import { anoBoxCount } from '../services/navigation.service';
 import { SessionService } from '../services/session.service';
-import { refusalOf, sitePictureSrc } from '../sites';
+import { SiteKeysService } from '../services/site-keys.service';
+import { refusalOf, siteLink, sitePictureSrc } from '../sites';
 
 /** The value of the list's first chip, the anoBox itself; every other chip's value is a folder's id, 64 hex characters. */
 const ANOBOX = 'anobox';
@@ -94,10 +96,24 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  * read: Show, a chip, the page's own first read, and a read that the
  * page makes by itself after a button. A post that is gone on its site
  * when its button is pressed (404) leaves the screen.
+ *
+ * Since the personal sites (wallet spec 19; masterpod spec 43.6) a
+ * followed site can be a person's own, and its posts arrive here among
+ * the businesses', in the one order. Such a post comes encrypted, and
+ * the list brings this pod's wrapped copy of the site's secret with it:
+ * right after a list came, site-keys.service opens the copies and puts
+ * each post's text into the post, before the page looks at the answer
+ * any further. Its pictures are drawn by locked-picture.component. Above
+ * it stand the person's picture and name, which lead to the personal
+ * site's own page, and "Personal site" in the place of the anoCheck
+ * word. A post that this wallet could not open says so. A post of a
+ * personal site that the pod no longer follows can still lie in a
+ * folder: the masterpod then hands it out without its text and its
+ * pictures, and the page says that it cannot be opened any more.
  */
 @Component({
   selector: 'app-anobox-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LockedPictureComponent],
   template: `
     <section class="page">
       <header class="head">
@@ -141,6 +157,9 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
       }
       @if (error(); as text) {
         <p class="error note">{{ text }}</p>
+      }
+      @if (noChatKeys()) {
+        <p class="error note">{{ t().common.noChatKeysUnlock }}</p>
       }
       @if (listError(); as failed) {
         @if (failed.at === 'top') {
@@ -188,7 +207,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
 
     <ng-template #one let-post>
       <article class="post">
-        <a class="who" [routerLink]="['/sites', post.site.anopodId]">
+        <a class="who" [routerLink]="link(post.site)">
           <app-avatar [anopodId]="post.site.anopodId" [username]="post.site.username" [size]="40" />
           <span class="texts">
             <span class="name">{{ post.site.name }}</span>
@@ -196,18 +215,27 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
               @if (post.site.anoCheck) {
                 <span class="check" [class.checked]="post.site.anoCheck === 'checked'">{{ post.site.anoCheck === 'checked' ? t().sites.checked : t().sites.pending }}</span>
                 ·
+              } @else if (post.site.kind === 'personal') {
+                <span class="check">{{ t().sites.personal }}</span>
+                ·
               }
               {{ lang.dateTime(post.createdAt) }}@if (post.editedAt) { · {{ t().site.edited }} }
             </span>
           </span>
         </a>
-        @if (post.body) {
+        @if (post.locked) {
+          <p class="muted small">{{ t().anobox.locked }}</p>
+        } @else if (post.unreadable) {
+          <p class="muted small">{{ t().site.cannotRead }}</p>
+        } @else if (post.body) {
           <p class="text">{{ post.body }}</p>
         }
         @if (post.pictures.length > 0) {
           <div class="pictures" [class.single]="post.pictures.length === 1">
             @for (picture of post.pictures; track picture.number) {
-              @if (failed().has(src(post.postId, picture.number))) {
+              @if (post.site.kind === 'personal') {
+                <app-locked-picture [siteId]="post.site.anopodId" [postId]="post.postId" [number]="picture.number" [width]="picture.width" [height]="picture.height" [alt]="t().site.picture(picture.number)" [again]="round()" />
+              } @else if (failed().has(src(post.postId, picture.number))) {
                 <p class="missing">{{ t().site.pictureFailed }}</p>
               } @else {
                 <img [src]="src(post.postId, picture.number)" [attr.width]="picture.width" [attr.height]="picture.height" loading="lazy" [alt]="t().site.picture(picture.number)" (error)="pictureFailed(src(post.postId, picture.number))" />
@@ -215,7 +243,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
             }
           </div>
         }
-        @if (folder() !== null) {
+        @if (folder() !== null && !post.locked) {
           @if (noWhy().has(post.postId)) {
             <p class="muted small">{{ t().anobox.cannotGoBack }}</p>
           } @else if (!post.site.following) {
@@ -309,6 +337,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
 export class AnoBoxPage {
   private readonly session = inject(SessionService);
   private readonly api = inject(MasterpodApiService);
+  private readonly siteKeys = inject(SiteKeysService);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
   protected readonly lang = inject(LanguageService);
@@ -316,6 +345,10 @@ export class AnoBoxPage {
 
   protected readonly anobox = ANOBOX;
   protected readonly nameMax = ANOBOX_FOLDER_NAME_MAX_CHARS;
+  /** Where the site above a post leads: a business's site or a personal site's own page (../sites). */
+  protected readonly link = siteLink;
+  /** The reads of a list's first page counted: a personal site's picture that failed is asked for again at the next one (locked-picture.component's `again`). */
+  protected readonly round = signal(0);
 
   /** The row of chips, which scrolls sideways. */
   private readonly chipsRow = viewChild<ElementRef<HTMLElement>>('chips');
@@ -391,6 +424,8 @@ export class AnoBoxPage {
     const fresh = new Set(this.freshPosts().map((post) => post.postId));
     return this.posts().filter((post) => !fresh.has(post.postId));
   });
+  /** A post of a personal site could not be read, and this tab holds no chat keys: then that is why, and the page says what to do (wallet spec 19). */
+  protected readonly noChatKeys = computed(() => !this.session.hasChatKeys() && this.posts().some((post) => post.unreadable === true));
   /** How many posts arrived since this page's last mark, by the status that the shell reads every five seconds, while the anoBox's own list is on the screen; 0 in a folder, while a read or a mark is on its way, while a mark is owed, and before the first read. */
   protected readonly arrived = computed(() => (this.folder() === null && this.loaded() && !this.loading() && !this.marking() && !this.markFailed() ? this.session.anoBoxNew() : 0));
 
@@ -534,13 +569,17 @@ export class AnoBoxPage {
     this.listError.set(null);
     this.error.set(null);
     this.failed.set(new Set());
+    this.round.update((n) => n + 1);
     try {
       let before: number;
-      let res: ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number }>;
+      let res: ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number; siteKeys: SiteKeyItem[] }>;
+      let opened: AnoBoxPostItem[] = [];
       do {
         before = this.answers;
         void this.loadFolders();
         res = await this.api.listAnoBox({ ...(folderId === null ? {} : { folderId }), limit: ANOBOX_PAGE });
+        // The texts of the personal sites' posts are opened here, as a part of the answer's coming: every check of the answer below holds for the opened posts too. They are opened into copies, and the answer itself stays as it came (site-keys.service says why).
+        opened = res.ok ? await this.siteKeys.openPosts(res.body.posts, (post) => post.site.anopodId, res.body.siteKeys) : [];
         if (this.left || read !== this.reads) return;
       } while (before !== this.answers);
       if (!res.ok) {
@@ -548,7 +587,8 @@ export class AnoBoxPage {
         else this.listError.set({ text: reasonOf(res), at });
         return;
       }
-      const { posts, seenSeq } = res.body;
+      const { seenSeq } = res.body;
+      const posts = opened;
       this.posts.set(posts);
       this.loaded.set(true);
       this.more.set(posts.length >= ANOBOX_PAGE);
@@ -576,14 +616,16 @@ export class AnoBoxPage {
     this.listError.set(null);
     try {
       let before: number;
-      let res: ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number }>;
+      let res: ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number; siteKeys: SiteKeyItem[] }>;
+      let opened: AnoBoxPostItem[] = [];
       do {
         before = this.answers;
         res = await this.api.listAnoBox({ ...(folderId === null ? {} : { folderId }), before: below, limit: ANOBOX_PAGE });
+        opened = res.ok ? await this.siteKeys.openPosts(res.body.posts, (post) => post.site.anopodId, res.body.siteKeys) : [];
         if (this.left || read !== this.reads) return;
       } while (before !== this.answers);
       if (res.ok) {
-        const older = res.body.posts;
+        const older = opened;
         const shown = new Set(this.posts().map((post) => post.postId));
         this.posts.update((list) => [...list, ...older.filter((post) => !shown.has(post.postId))]);
         this.more.set(older.length >= ANOBOX_PAGE);
@@ -736,10 +778,11 @@ export class AnoBoxPage {
     );
   }
 
-  /** Unfollow on a post: the confirmation box first, then /unfollow-site. In the anoBox's own list every post of that site leaves the screen; in a folder they stay, and each loses Back to the anoBox and Unfollow. No chip's number changes. A folder's number of posts that cannot go back does, and the page does not read it here: Delete folder reads it for itself. */
+  /** Unfollow on a post: the confirmation box first, then /unfollow-site. In the anoBox's own list every post of that site leaves the screen; in a folder they stay, and each loses Back to the anoBox and Unfollow. No chip's number changes. A folder's number of posts that cannot go back does, and the page does not read it here: Delete folder reads it for itself. For a personal site (wallet spec 19) the box says what its unfollow means, and its posts in a folder lose their text and their pictures on the screen at once, as the masterpod hands them out from then on. */
   protected async unfollow(post: AnoBoxPostItem): Promise<void> {
     const words = this.t().site;
-    const yes = await askConfirm(this.dialog, { title: words.unfollowTitle, lines: [], notes: [words.unfollowText(post.site.name)], confirmLabel: words.unfollow, danger: true });
+    const personal = post.site.kind === 'personal';
+    const yes = await askConfirm(this.dialog, { title: words.unfollowTitle, lines: [], notes: [personal ? words.unfollowTextPersonal(post.site.name) : words.unfollowText(post.site.name)], confirmLabel: words.unfollow, danger: true });
     if (!yes) return;
     const siteId = post.site.anopodId;
     const from = this.folder();
@@ -750,7 +793,13 @@ export class AnoBoxPage {
         if (from === null) {
           this.posts.update((list) => list.filter((one) => one.site.anopodId !== siteId));
         } else {
-          this.posts.update((list) => list.map((one) => (one.site.anopodId === siteId ? { ...one, canGoBack: false, site: { ...one.site, following: false } } : one)));
+          this.posts.update((list) =>
+            list.map((one) => {
+              if (one.site.anopodId !== siteId) return one;
+              const kept: AnoBoxPostItem = { ...one, canGoBack: false, site: { ...one.site, following: false } };
+              return personal ? { ...kept, body: '', pictures: [], sealed: undefined, unreadable: undefined, locked: true } : kept;
+            }),
+          );
         }
       },
     );

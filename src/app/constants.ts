@@ -32,7 +32,7 @@ export const MEMBERS_PAGE = 50;
 /** Find public rooms reads this many rooms at a time, and Show more as many again (wallet spec 8.2, Chat; 2026-11-22). */
 export const PUBLIC_ROOMS_PAGE = 50;
 
-/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1). */
+/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1), and since the personal sites the search box of its tab People (wallet spec 19.1). */
 export const ROOM_SEARCH_DEBOUNCE_MS = 400;
 
 /** New public room shows at most this many rooms whose name holds the typed one (wallet spec 8.2, Chat; 2026-11-22). */
@@ -58,11 +58,14 @@ export const SITE_POSTS_PAGE = 20;
 export const POST_PICTURE_SIDE = 720;
 export const POST_PICTURE_JPEG = 0.85;
 
-/** What the masterpod takes for a site (its spec, section 41): at most this many pictures in a post, and at most this many characters in a post's text, in the few lines about a business and in a report's words. The pages count with these numbers, so a person sees a limit before the masterpod refuses. */
+/** What the masterpod takes for a site (its spec, section 41): at most this many pictures in a post, and at most this many characters in a post's text, in the few lines about a business, or about a person on a personal site (wallet spec 19.1), and in a report's words. The pages count with these numbers, so a person sees a limit before the masterpod refuses. */
 export const POST_MAX_PICTURES = 4;
 export const POST_MAX_CHARS = 5000;
 export const SITE_ABOUT_MAX_CHARS = 1000;
 export const REPORT_MAX_CHARS = 2000;
+
+/** The owner of a personal site reads this many of its followers at a time, and Show more as many again (wallet spec 19; masterpod spec 43.4). */
+export const SITE_FOLLOWERS_PAGE = 50;
 
 /** The anoBox page reads this many posts at a time, of the anoBox or of a folder, and Show older as many again (wallet spec 17.2; masterpod spec 42). */
 export const ANOBOX_PAGE = 20;

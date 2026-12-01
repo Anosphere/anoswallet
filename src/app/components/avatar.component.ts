@@ -20,7 +20,13 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * the moderators' page Business pods. Since the anoBox (wallet spec 17)
  * above each post of the anoBox page: the business whose site the post
  * is on. Since the Home screen's change (wallet spec 18) in the rows of
- * Home's anoBox list and of its Chat list.
+ * Home's anoBox list and of its Chat list. Since the personal sites
+ * (wallet spec 19) in the rows of people on the Sites page (its tab
+ * People, and the two lists of people under Following), at the top of a
+ * personal site and, on its owner's page, beside each pod that asks to
+ * follow or follows; and for a post of a personal site the face is the
+ * person's whose site it is, above the post on the anoBox page and at
+ * the left of its line on Home.
  */
 @Component({
   selector: 'app-avatar',

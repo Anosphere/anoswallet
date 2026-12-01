@@ -52,6 +52,13 @@ pod's site. The proxy asks the masterpod for it, `GET
 servers of its image scanner for every picture of a new post, as it does
 for a public room's picture since 2026-11-28: masterpod spec 38 and
 41.5.)
+(Since 2026-12-01, section 19.5, the same address also brings a picture
+of a post on a personal site. What comes then is no picture to a
+browser: the masterpod stores such a picture encrypted to the site's key
+and answers it as `application/octet-stream`, and the page fetches those
+bytes with its own code and opens them. The masterpod's image scanner
+sees a personal post's pictures too, before they are encrypted:
+masterpod spec 43.5.)
 
 Ports on this machine: 4200 ng serve (the user runs it), 4300 the proxy,
 3300 the signing server, the rest as they are.
@@ -144,6 +151,9 @@ Routes
                                       picture of a post on a business pod's site: asked of
                                       MASTERPOD_URL/site-post-picture/<post id>/<number> and handed on under its own
                                       type, marked to be kept for thirty days
+                                      (Since 2026-12-01, section 19.5: also a picture of a post on a personal site, which the
+                                      masterpod answers encrypted, as application/octet-stream; it is handed on under that type
+                                      and marked to be kept for the thirty days too.)
     anything else under /site-pictures
                                       (since 2026-11-30, 4.27) 404 { error: "Not Found", path }, also for a method other
                                       than GET and for a request that brings a body
@@ -316,8 +326,20 @@ Behaviour
     wallet's own address, so 'self' covers it; and a picture that a
     business picked for a new post is drawn from a blob: address until
     the post is sent (16.3). The policy is as it was.
+    (Since 2026-12-01, section 19.3: a picture of a personal site's post
+    is drawn from a blob: address too. What lies at /site-pictures/<post
+    id>/<number> for it is encrypted bytes, which no picture tag names:
+    the page's own code fetches and opens them, and hands the opened
+    picture to its picture tag as a blob: address. The policy is as it
+    was.)
   - "connect-src 'self'": the page's code calls only the wallet's own
     address, where every call goes to /api.
+    (Since 2026-12-01, section 19.3, the page's code makes one more call
+    that does not go to /api, beside the update check's `fetch('/')` of
+    2026-11-22 (8.1): it fetches /site-pictures/<post id>/<number>
+    itself, for a picture of a personal site's post. That is the
+    wallet's own address, so 'self' covers it, and the policy is as it
+    was.)
   - "frame-ancestors 'none'": no page may show the wallet inside a
     frame, which is what "X-Frame-Options: DENY" above says too.
   - "base-uri 'self'": the page's base address, which its relative
@@ -437,6 +459,14 @@ Behaviour
   sticker, that never happens here, since the browser's If-None-Match
   stops at the proxy and the proxy hands the browser no ETag. Part 4.27
   tells it whole.
+  (Since 2026-12-01, section 19.5, one answer more is handed on and kept
+  for the thirty days: a 200 that the masterpod calls
+  application/octet-stream. That is a picture of a post on a personal
+  site, encrypted to the site's key. So four types are handed on under
+  /site-pictures, and the fourth is no picture to a browser: the page
+  fetches it with its own code and opens it. "Everything else" is
+  everything but those four. A personal site's post can be deleted and
+  cannot be taken down: no moderator's button reaches it.)
 - The signed envelope's path is the backend path: the browser signs
   "/complete-setup" and posts to /api/masterpod/complete-setup; the proxy
   strips its prefix and the masterpod sees /complete-setup.
@@ -557,6 +587,13 @@ masterpod, as the wallet meets it. The app's part is section 16.)
 
 (Since 2026-11-30, 4.28 tells what the anoBox changes at the masterpod,
 as the wallet meets it. The app's part is section 17.)
+
+(Since 2026-12-01, section 19 tells what the personal sites change, both
+sides in one place: what the wallet sends to the masterpod and reads
+from it (19.1, 19.3 and 19.4), and the app's part. No new part of this
+section 4 was written for it; the parts below have a clause at each
+place that it touches. The masterpod's own part is its spec's section
+43.)
 
 ### 4.1 identity_blob
 
@@ -1211,6 +1248,13 @@ own.)
 scanner for every picture of a post on a business pod's site too. With
 neither, a post's picture is stored as the wallet sent it, as a room's
 is.)
+(Since 2026-12-01, section 19.3: the same two env variables switch the
+image scanner for every picture of a post on a personal site too. With
+the scanner on or off, the masterpod then encrypts such a picture to the
+site's key and stores the encrypted bytes, never the picture as the
+wallet sent it. With neither variable the picture is checked by the
+masterpod itself as a room's picture is, and is not drawn again and not
+judged: masterpod spec 43.5.)
 
     POST /set-chat-room-picture (setup), new
     body: { chatRoomId, picture: { contentType, image } }; contentType is image/jpeg, image/png or
@@ -1363,6 +1407,8 @@ proxy has one address outside /api for it (section 2):
 (Since 2026-11-30, 4.27, the proxy has a second address outside /api,
 for a picture of a post on a business pod's site: GET
 /site-pictures/<post id>/<number>.)
+(Since 2026-12-01, section 19.5, the same address brings a picture of a
+post on a personal site too, as encrypted bytes.)
 
 A phone fetches a picture when it is about to show it, keeps it for a
 year, and does not ask in that time whether it has changed. An answer
@@ -1612,6 +1658,20 @@ pod's anoBox, at most 40 characters; it is handed to that pod alone. The
 masterpod also keeps in the clear, though nobody types it, which post a
 pod moved into which folder or deleted from its anoBox, and how far the
 pod has seen its anoBox, 4.28.)
+(Since 2026-12-01, section 19: the few lines of a personal site reach
+the masterpod in the clear too, are kept there in the clear and are for
+every anoPod with a finished setup to read. The text of a post on a
+personal site does not: it leaves the wallet encrypted, under a key that
+the site's owner and everybody who follows the site, or once followed
+it, has held, and the masterpod cannot read it (19.3). The pictures of
+such a post leave the wallet in the clear, as a business's do: for the
+seconds of the check they are in the clear at the masterpod and, with
+the image scanner on, at the redraw server and the AI server; then the
+masterpod encrypts each to the site's key and stores the encrypted
+bytes. And the masterpod keeps in the clear, though nobody types it: who
+has a personal site, who follows it and since when, who has asked to
+follow, when each post was written and changed, and how many pictures it
+has, with their sizes.)
 The conversation and the
 opened memory file travel in the clear inside the signed request, pass
 through the masterpod's memory and go to Anthropic, whose model reads
@@ -2564,6 +2624,8 @@ variable and no npm package.
                  refuses a list that holds one of the three new names: invalid kinds.)
                  (Since 2026-11-30, 4.27: 1 to 28 of the twenty-eight kind names. A masterpod of before
                  refuses a list that holds one of the four new names too.)
+                 (Since 2026-12-01, section 19.1: 1 to 31 of the thirty-one kind names. A masterpod of before refuses a list
+                 that holds one of the three new names too.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -3381,6 +3443,8 @@ signed envelope of every route at level session or above.
   kinds. A business pod gets no row of the kind `vouched`.
   (Since 2026-11-30, 4.27: `kinds` takes four more names, the business
   sites', and there are twenty-eight kinds.)
+  (Since 2026-12-01, section 19.1: `kinds` takes three more names, the
+  personal sites', and there are thirty-one kinds.)
 
 What the wallet never sends. `/send-vouch-request` for a business pod:
 its page of the approval has no such button, and the masterpod answers
@@ -3548,6 +3612,18 @@ Three forms come back in the answers.
   the business are not in it. The wallet's type takes null for
   `approvedAt` and `anoCheck` too, which only a row that was changed by
   hand has.
+  (Since 2026-12-01, section 19.1: `/get-site` answers for a personal
+  site too, in a form of its own, the wallet's type `PersonalSiteItem`:
+  `{ anopodId, username, name, kind, createdAt, about, followers,
+  following, requested, siteKey }`. There `anopodId` is a personal
+  anoPod's id, `name` is the person's own first and last name, and
+  `kind` is `personal`, a third value. A personal site has none of a
+  business's fields `country`, `approvedAt`, `anoCheck`, `anoCheckedAt`
+  and `active`. `requested` says that the caller has asked to follow and
+  has no answer yet. `siteKey` is the caller's wrapped copy of the
+  site's secret, as hex, for the site's owner and for a follower, and
+  null for everybody else (19.2). A row of a list of personal sites is
+  that form without `about` and `siteKey` (`PersonalSiteRow`).)
 - A post, as `/list-site-posts` hands it out (masterpod 41.5;
   `SitePostItem`):
 
@@ -3561,6 +3637,13 @@ Three forms come back in the answers.
   `editedAt` is null for a post whose text was never changed.
   `takenDown` is true only in the list of the site's own pod, for a post
   that a moderator took down: it then has its text and no pictures.
+  (Since 2026-12-01, section 19.3: a post of a personal site comes with
+  an empty `body` and with one field more, `sealed`: its text as
+  ciphertext in base64, which the owner's wallet made. The wallet opens
+  it into `body` in a copy of the post, and marks a post that it could
+  not open (`unreadable`, a field of the wallet's own type that the
+  masterpod never sends). `takenDown` is never true of such a post: no
+  moderator takes one down.)
 - A report, one entry of `/list-business-reports` (masterpod 41.7;
   `BusinessReportItem`):
 
@@ -3609,11 +3692,35 @@ wrong type, which no page of the wallet sends.
   invalid offset`, `400 invalid followed` and `400 invalid search`, the
   last also for a search together with `followed`. The page sends none
   of them: its search box takes 100 characters at the most.
+  (Since 2026-12-01, section 19.1: the body takes one field more,
+  `personal`, and the wallet sends three shapes of it, each by a method
+  of its own. For the tab that read "Find sites" and reads "Businesses":
+  as above. For the new tab "People": the same with `personal: true`;
+  the answer's `sites` are then the personal sites, each without `about`
+  and `siteKey`, the most followed first and then the newest, and a
+  search keeps the sites whose owner's name or username holds the word.
+  For the tab "Following": `{ followed: true, limit: 200 }` as before,
+  and the answer now holds three lists, `sites`, `personal` and
+  `requested`: the business sites the caller follows, the personal sites
+  it follows, and the personal sites it has asked to follow and that
+  have not answered; the limit holds for each list by itself. Every
+  answer also says `ownPersonalSite`: whether the caller is a personal
+  anoPod that has made its site. One refusal more, `400 invalid
+  personal`, also for `personal` together with `followed`; the page
+  brings neither about.)
 - `/get-site`, new (masterpod 41.3). Body `{ anopodId }`, the id from
   the page's address. `200 { site }`. `400 invalid anopodId` for an id
   that is none, and `404 site not found` when no business pod has that
   id or the business pod has never paid a license. The page takes both
   as "There is no such site" (16.2).
+  (Since 2026-12-01, section 19.1: `/get-site` answers `200` for the id
+  of a personal anoPod that has made its site, with the form of a
+  personal site. `404 site not found` is for a pod that has no site: a
+  business pod that has never paid a license, a personal anoPod that has
+  made none, or no pod at all. The page's sentence has one sentence more
+  at its end (19.6). A site's page whose address names a personal site
+  moves on to that site's own page, and a personal site's page moves on
+  to this one for a business's id.)
 - `/list-site-posts`, new (masterpod 41.5). Body `{ anopodId, before,
   limit }`. The wallet sends `limit: 20` (`SITE_POSTS_PAGE`) and, at
   Show older, `before`: the running number of the oldest post it has
@@ -3621,6 +3728,14 @@ wrong type, which no page of the wallet sends.
   owner deleted is in nobody's list, and one that a moderator took down
   is in its owner's alone. Refusals: `400 invalid anopodId`, `400
   invalid before`, `400 invalid limit`, `404 site not found`.
+  (Since 2026-12-01, section 19.3: the posts of a personal site are
+  handed to its owner and to its followers alone, each with `sealed`,
+  and a follower is handed all of them, the ones of before the approval
+  too. Everybody else is answered `403 not a follower`, a pod whose
+  request is still open among them. The personal site's page asks for
+  the posts only when the site's answer said that this pod is handed
+  them. So it meets that refusal only when the owner removed the pod
+  between the two answers, and then reads the site again.)
 - `/follow-site` and `/unfollow-site`, new (masterpod 41.4). Body `{
   anopodId }`. `200 { anopodId, following, followers }`: `following` is
   true after a follow and false after an unfollow, and `followers` is
@@ -3638,6 +3753,14 @@ wrong type, which no page of the wallet sends.
   follow anew does not bring them back. "Nobody is asked" stays true of
   the masterpod; the wallet asks the person once, in the confirmation
   box, before it sends an unfollow.)
+  (Since 2026-12-01, section 19.1: `/follow-site` refuses a personal
+  site, `403 follow by request`, after `400 your own site`; the wallet
+  does not send it for one. A personal site is followed by a request,
+  `/request-site-follow`, which its owner approves or declines. So there
+  somebody is asked, and each of the three steps writes a notification.
+  `/unfollow-site` works for both kinds, with the same body and answer;
+  for a personal site the masterpod deletes the follower's wrapped copy
+  of the site's secret with the follow.)
 - `/report-business`, new (masterpod 41.7). Body `{ anopodId, words }`:
   the business, and what is wrong in the sender's own words, as they
   were typed. The masterpod takes the blanks and line ends off both
@@ -3647,11 +3770,19 @@ wrong type, which no page of the wallet sends.
   invalid words`, and `409 report already open` while the caller has a
   report about this business that no moderator has closed, for which
   the page has a sentence (16.4).
+  (Since 2026-12-01, section 19.1: a report does not reach a personal
+  site. `/report-business` with the id of one is answered `404 site not
+  found`, and a personal site's page has no such button.)
 - `/set-site-about`, new (masterpod 41.4). Body `{ about }`: the few
   lines, 0 to 1,000 characters, stored as they came; an empty text takes
   them away. `200 { anopodId, about }`. Refusals: `403 not a business
   pod`; `403 license not paid`, for which the page has a sentence
   (16.7); `400 invalid about`.
+  (Since 2026-12-01, section 19.1: a personal anoPod that has made its
+  site writes that site's few lines with the same request, and needs no
+  license. One that has made none is answered `403 no personal site`,
+  where it was answered `403 not a business pod`; no page brings that
+  about.)
 - `/create-site-post`, new (masterpod 41.5). Body `{ body, pictures }`:
   the text as it was typed, 0 to 5,000 characters, and the pictures, a
   list of 0 to 4, each `{ contentType: "image/jpeg", image }` with the
@@ -3677,17 +3808,45 @@ wrong type, which no page of the wallet sends.
   stored. The answer comes inside 28 seconds. With the scanner off, a
   picture is stored as the wallet sent it. Which of these refusals the
   page says in a sentence of its own is in 16.7.
+  (Since 2026-12-01, section 19.3: a personal anoPod posts on its own
+  site with the same route, in a form of its own, `{ sealed, pictures
+  }`: the text as ciphertext in base64, made by its wallet, in the place
+  of `body`, and the pictures in the clear, as above. It needs no
+  license. Its refusals: `400 bad request shape` for a business's form;
+  `403 no personal site` for a pod that has made none; `400 invalid
+  sealed` for a ciphertext that is not 28 to 20,028 bytes; `400 empty
+  post` for no picture and a ciphertext of 28 bytes, which is an empty
+  text; and the refusals of the pictures, of the image scanner and of
+  the hundred posts of a day as above. The masterpod cannot count the
+  characters of a ciphertext: the wallet's box holds the 5,000. Each
+  checked picture is then encrypted to the site's key and stored so,
+  with the scanner on or off, never as the wallet sent it. The encrypted
+  picture is 1,628 bytes heavier, and the 600,000 bytes of the table
+  above count the stored bytes: a personal post's picture itself may
+  weigh 598,372 bytes at the most.)
 - `/edit-site-post`, new (masterpod 41.5). Body `{ postId, body }`: a
   new text for a post of the caller's own site; the pictures stay. `200
   { postId, editedAt }`. Refusals: `403 not a business pod`, `403
   license not paid`, `400 invalid postId`, `400 invalid body`, `404 post
   not found`, and `400 empty post` for a post with no picture whose new
   text is empty or blanks alone.
+  (Since 2026-12-01, section 19.3: a personal anoPod changes the text of
+  a post of its own site with the same route, in the form `{ postId,
+  sealed }`; the pictures stay. Its refusals: `400 bad request shape`,
+  also for a business's form; `403 no personal site`; `400 invalid
+  postId`; `400 invalid sealed`; `404 post not found`; and `400 empty
+  post` for a post with no picture whose new ciphertext has 28 bytes.)
 - `/delete-site-post`, new (masterpod 41.5). Body `{ postId }`. `200 {
   postId, deleted: true }`. A business pod whose license is not paid
   can still delete. Refusals: `403 not a business pod`, `400 invalid
   postId`, and `404 post not found`, after which the page takes the
   post off the screen as after a good answer.
+  (Since 2026-12-01, section 19.3: a personal anoPod deletes a post of
+  its own site with the same route. The masterpod then deletes the
+  post's ciphertext and its encrypted pictures; the post's row stays,
+  marked as removed, with no text. A personal anoPod that has made no
+  site is answered `403 no personal site`, where it was answered `403
+  not a business pod`.)
 - `/list-business-reports`, new, a session request of a moderator with
   an empty body (masterpod 41.7). `200 { open, reports: [ report ] }`:
   the open reports that this moderator is handed, the oldest first, 50
@@ -3707,6 +3866,9 @@ wrong type, which no page of the wallet sends.
   postId }`. `200 { postId, takenDown: true }`. Refusals: `400 invalid
   postId`, and `404 post not found`, after which the page takes the post
   off the screen.
+  (Since 2026-12-01, section 19.1: a take-down does not reach a post of
+  a personal site. The route answers `404 post not found` for one, and a
+  personal site's page has no such button in any edition.)
 
 A post's picture, by its address. The masterpod hands one out with no
 session, no signature and no body: `GET /site-post-picture/<post
@@ -3740,6 +3902,15 @@ own, and the proxy has a second address outside /api for it (section
   body, as JSON when the masterpod said JSON and as plain text for
   anything else, with "Cache-Control: no-store": a picture that is not
   there, an answer of another type, an error.
+  (Since 2026-12-01, section 19.5: for a post of a personal site the
+  masterpod answers `200` with the picture as it stores it, encrypted,
+  under the type `application/octet-stream`, to whoever has the address.
+  The proxy hands that answer on too, under that type, with its length
+  and the same thirty days: four types are handed on, and
+  `application/octet-stream` is no longer "an answer of another type". A
+  picture tag cannot draw those bytes. The page fetches them with its
+  own code, and only a wallet that holds the site's secret opens them
+  (19.3).)
 - The same mark stands on what the proxy answers under /site-pictures by
   itself: `502 { error: "masterpod unavailable" }`, and `404 { error:
   "Not Found", path }` for an address of another form, for any method
@@ -3777,6 +3948,18 @@ thirty days are this program's, one line of `server/app.js`.
 out at a fourth place, still only inside a signed request: in the list
 of a pod's anoBox and of its folders, `/list-anobox`. The anoBox page
 draws a post's pictures by the same address.)
+(Since 2026-12-01, section 19.3: that holds for a business's post. A
+personal site's post is for its owner and its followers alone. At the
+address of its picture the masterpod hands out the encrypted picture, to
+whoever has the address, and only a wallet that holds the site's secret
+opens it. The masterpod hands the id of such a post out to the site's
+owner and its followers alone: in the list of the site's posts, in its
+answer to the owner's own new post, and in the list of a follower's
+anoBox and folders; a pod that followed once and keeps such a post in a
+folder is still handed its id there, with the post locked. The thirty
+days hold there too: a browser that fetched the encrypted bytes can
+still hand them to the page after the post is deleted, and a person who
+was removed keeps what their browser has fetched.)
 
 Two requests that were there:
 
@@ -3791,6 +3974,13 @@ Two requests that were there:
   id. A dismissed report tells the business nothing, and nobody is told
   that a report was sent. None of the four goes out by email or to a
   phone.
+  (Since 2026-12-01, section 19.1: `kinds` takes three more names, and
+  there are thirty-one kinds. `siteFollowRequest` goes to the owner of a
+  personal site when a pod asks to follow it; `siteFollowApproved` and
+  `siteFollowRejected` go to the pod that asked, when the owner approved
+  or declined. The `referenceId` of all three is the id of the personal
+  anoPod whose site it is. None of the three goes out by email or to a
+  phone.)
 - `/check-anopod-status` (4.25, 4.26): the `business` of a business
   pod's status keeps its fields. `anoCheck` and `anoCheckedAt` now
   follow the three months as the masterpod counts them since its section
@@ -3826,6 +4016,23 @@ fourth place, above each post of the anoBox page, and is read the same
 way. How often the anoBox's own requests travel is in 4.28.)
 (Since 2026-11-30, section 18.2, at a fifth place: at the left of each
 line of Home's anoBox list, 40 pixels, read the same way.)
+(Since 2026-12-01, section 19.1: nothing new is read on a timer by the
+personal sites either. The Sites page sends `/list-sites` in two more
+shapes: for the tab "People" when that tab first opens, 400 milliseconds
+after the last key in its search box, at its Show more and at its
+Refresh; and the three lists of "Following" in the one read of before.
+Whether a personal anoPod has made its site rides on every answer of
+`/list-sites`, so no request asks for it. A personal site's page sends
+`/get-site` when it opens, when its address names another site, at
+Refresh and after a new post, and then `/list-site-posts` only for the
+site's owner and for a follower; when those have come, the owner's page
+sends `/list-site-follow-requests` and `/list-site-followers`, the two
+side by side. One request for each press of Ask to follow, Decline,
+Remove, Save, Post, Delete and Unfollow; Approve sends two,
+`/get-chat-public-keys` and then `/approve-site-follow`; Create your
+site sends one. An encrypted picture is fetched by its address when its
+place comes within 800 pixels of the box that the wallet's pages scroll
+in, once in thirty days for each browser.)
 
 Against a masterpod of before. It has none of the thirteen routes. The
 Sites page shows the refusal of its read in red, and a site's page reads
@@ -3838,6 +4045,12 @@ fails; the five others are as they were. The address of a post's picture
 gets that masterpod's `404`, which is not kept. So on the network the
 masterpod's part goes out on all three servers before the wallet's
 (16.9).
+(Since 2026-12-01, section 19.7, the filter Sites asks with seven kind
+names, the four and the personal sites' three. So that one filter also
+fails against a masterpod that has the business sites and not the
+personal sites; and against such a masterpod the tab "People" lists the
+businesses, since it does not know `personal`. The order of the deploy
+rules both out: the masterpod's part goes out first.)
 
 ### 4.28 The anoBox: eight new requests, one more number in the status, and what a follow and an unfollow now do
 
@@ -3855,6 +4068,10 @@ sends and reads. The app's part is section 17. The proxy needs no
 change: it forwards everything under /api/masterpod, with no list of
 paths (section 2). A post's picture comes by its address, as on a site;
 that address and the proxy's part of it are as 4.27 tells them.
+(Since 2026-12-01, section 19.4: an anoBox also holds the posts of the
+personal sites a pod follows: what such a site posts after its owner
+approved the pod's request. They arrive among the businesses' posts, in
+the one order.)
 
 Two forms come back in the answers.
 
@@ -3884,6 +4101,18 @@ Two forms come back in the answers.
   face is read (8.6). The wallet's type takes null for `anoCheck` too,
   which only a row that was changed by hand has; the page then draws
   neither word.
+  (Since 2026-12-01, section 19.4: the form has three things more for a
+  post of a personal site. `site.kind`, which is there for such a post
+  alone and holds the one word `personal`: `site` is then the person
+  whose site it is, with a personal anoPod's id, the person's own name
+  as `name` and a null `anoCheck`. A business's post has no `kind`, so
+  the sentence above stays true of a business. `sealed`, the text as
+  ciphertext in base64, with an empty `body`, which the wallet opens
+  into `body` in a copy of the post (`unreadable`, a field of the
+  wallet's own, for one that it could not open). And `locked: true`, in
+  a folder's list alone, for a post of a personal site that the caller
+  no longer follows: it comes without `sealed` and with an empty list of
+  pictures.)
 - A folder, as `/list-anobox-folders` hands it out (masterpod 42.5;
   `AnoBoxFolderItem`):
 
@@ -3921,6 +4150,14 @@ sends an id as the masterpod handed it out, 64 small hex characters.
   posts, with `limit: 3` (`HOME_LIST_LINES`) and neither `folderId` nor
   `before`. Home sends no mark after it and no read of the folders
   beside it.)
+  (Since 2026-12-01, section 19.4: the answer is `{ posts, seenSeq,
+  siteKeys }`. `siteKeys` is a list of `{ anopodId, siteKey }`: the
+  caller's wrapped copy of the secret of each personal site among the
+  answer's posts that the caller follows, once for a site, as hex. A
+  post that comes locked brings no copy, and the list is empty when the
+  answer holds no post of a followed personal site. The wallet hands the
+  list to `site-keys.service`, which opens the copies and then the
+  posts' texts, right after the answer has come.)
 - `/mark-anobox-seen`, new (masterpod 42.4). Body `{ upTo }`: the
   running number of the newest post on the screen. The page sends it by
   itself, always quiet, after a read of the anoBox's own list that
@@ -3997,6 +4234,16 @@ The masterpod keeps all of it readable, in the clear: each pod's folders
 with their names, which post each pod moved into which folder or deleted
 from its anoBox, and how far each pod has seen its anoBox (masterpod
 42.1). Who follows which site was kept before (4.27).
+(Since 2026-12-01, section 19: so it is for a business. The owner of a
+personal site reads who follows it and who asks, and can remove a
+follower; a business still sees a number alone. Nobody but the owner
+sees who follows a personal site. And the masterpod keeps more in the
+clear: who has a personal site, its few lines, who follows which
+personal site and since when, who has asked, when each post was written
+and changed, and how many pictures it has, with their sizes. It cannot
+read a personal post's text, a stored picture, or a wrapped copy of a
+site's secret; it has each picture in the clear for the seconds of the
+check.)
 
 Four requests that were there:
 
@@ -4017,8 +4264,15 @@ Four requests that were there:
   are in the pod's anoBox no more, but for the ones that the pod moved
   into a folder, and a follow anew begins at the site's newest post. The
   wallet asks the person once before it sends an unfollow (17.4).
+  (Since 2026-12-01, section 19.1: that was the anoBox's build. With the
+  personal sites `/follow-site` refuses a personal site (`403 follow by
+  request`), and the row of a follow of a personal site, which the
+  owner's approval writes, also holds the follower's wrapped copy of the
+  site's secret; it is null in a follow of a business's site.)
 - `/list-notifications` (4.22) is as it was: a new post of a followed
   site writes no notification, and there are twenty-eight kinds still.
+  (Since 2026-12-01, section 19.1: there are thirty-one kinds. A new
+  post still writes no notification, on a personal site neither.)
 
 How often the requests travel. Nothing new is read on a timer. Every 5
 seconds the status that the shell reads anyway (8.2, Notifications) has
@@ -4069,6 +4323,20 @@ after each of the shell's next reads of the status, three times in a row
 at the most (`HOME_LIST_RETRIES`); and once more after an answer that a
 mark of the anoBox overtook. Nothing is read on a timer still: Home goes
 by the status that the shell reads anyway.)
+(Since 2026-12-01, section 19.4: the text of a personal site's post
+travels as `sealed`, the base64 of the ciphertext, a third longer than
+the text's bytes with the 28 bytes that the encryption adds; and an
+answer that holds such a post carries `siteKeys`, 3,450 characters for
+each personal site among its posts. The 100,000 characters above hold
+for twenty business posts: a personal post's `sealed` has 26,704
+characters at the most, the base64 of 20,028 bytes, so twenty personal
+posts are 534,080 characters at the very most. In the planning chat's
+made-up database an answer of twenty posts weighed 7,885 bytes with
+business posts alone and 44,354 with ten of the twenty from ten personal
+sites. The copies travel again with every such answer, though a wallet
+that has opened a site's copy needs it no more until its page is loaded
+anew. An encrypted picture is kept by the browser for the thirty days as
+a plain one is.)
 
 Against a masterpod of before. It has none of the eight routes, and its
 status has no `anoBoxNew`. By the code the menu's entry anoBox then
@@ -4427,6 +4695,20 @@ flows/how_a_wallet_builds_a_transaction.md). New or changed:
                         { v: 1, protect, passkeyNames }: a map from an added passkey's passkey id (hex) to the name
                         the person gave it, 1 to 40 characters. The main passkey has no entry. The masterpod stores
                         no name and cannot read one.
+    a personal site's keys (2026-12-01)
+                        (Since 2026-12-01, section 19.2 and 19.3, four things more, all of them made of what was there.)
+                        The site's pair: X25519 with ML-KEM-1024, the pair a dispute case has (generateHybridKeys). Its
+                        public halves, 32 and 1,568 bytes, go to the masterpod; its secret is 96 bytes, the X25519 secret
+                        (32) || the ML-KEM seed (64) (siteSecretOf), and the pair is made again from it.
+                        A wrapped copy: the 96 bytes wrapped to one pod's chat public keys as a dispute case's secret is
+                        (wrapSiteSecret and unwrapSiteSecret are wrapCaseSecret and unwrapCaseSecret), 1,725 bytes.
+                        The text key: HKDF(the 96 bytes, "masterpod/site-text/v1", 32). A post's text goes under it as a
+                        chat message goes under a room key (encryptText, decryptText): nonce (12) || ciphertext || tag
+                        (16), as base64, 28 bytes for an empty text.
+                        A picture: encrypted by the masterpod to the site's public halves, in the form the keyholders are
+                        sent a secret (HKDF info "keyholder/hybrid/v1"), 1,628 bytes more than the picture; opened here
+                        with decryptFromHybrid (openSitePicture). Its authenticated data is "masterpod/site-picture/v1"
+                        || the post's id (32 bytes) || the picture's number (1 byte) (sitePictureAad).
 
 ## 8. The web app (src/)
 
@@ -4514,6 +4796,10 @@ the sites a pod follows arrive.)
 (Since 2026-11-30, section 18.1, the row of /home in the list above is
 out of date: Home is the greeting, things to do, three short lists of
 what is new and the tiles, and it has no balance card.)
+
+(Since 2026-12-01, section 19.1, every wallet has one page more, which
+the list above does not hold: /sites/personal/:anopodId, one personal
+site, by the id of its personal anoPod.)
 
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
@@ -4775,6 +5061,10 @@ moderators' page "Business pods", the reports about a business.)
 
 (Since 2026-11-30, section 17.2 tells one more screen of every wallet:
 the anoBox page, at /anobox.)
+
+(Since 2026-12-01, section 19.1 tells one more screen of every wallet, a
+personal site's page, and what the Sites page has more: a third tab, and
+the part "Your site" for a personal anoPod.)
 
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
@@ -7749,6 +8039,10 @@ writes no notification and rings nothing: the kinds stay twenty-eight.)
 stands in the heading of Home's anoBox list, and a change of it makes
 Home send `/list-anobox` with `limit` 3. No request is added to the poll
 still.)
+(Since 2026-12-01, section 19.1, there are thirty-one kinds. A new post
+still writes no notification and rings nothing, on a personal site
+neither; the three new kinds are a request to follow and its two
+answers.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -7798,6 +8092,11 @@ sitePostTakenDown and anoCheckRestarted, so the five groups hold 5, 6,
 6, 7 and 4 kinds. Its rows have a grey disc with the icon of the menu's
 Sites entry, web. A row of any of the four is a link, to a site:
 twenty-two kinds are links, and the other six are not.)
+(Since 2026-12-01, section 19.1, there are thirty-one kinds. The group
+Sites holds three more, siteFollowRequest, siteFollowApproved and
+siteFollowRejected, so the five groups hold 5, 6, 6, 7 and 7 kinds. A
+row of any of the three is a link, to a personal site's page:
+twenty-five kinds are links, and the other six are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -8007,6 +8306,18 @@ excepted, with the keyholder and anos calls included.
                             markAnoBoxSeen(upTo), which is always quiet, moveAnoBoxPost(postId, folderId),
                             deleteAnoBoxPost(postId), listAnoBoxFolders(quiet), createAnoBoxFolder(name),
                             renameAnoBoxFolder(folderId, name) and deleteAnoBoxFolder(folderId).)
+                            (Since 2026-12-01, section 19: also eleven methods for the personal sites, with the types
+                            PersonalSiteItem, PersonalSiteRow, SiteFollowRequestItem, SiteFollowerItem and SiteKeyItem,
+                            masterpod 43. Seven send the seven new routes: createPersonalSite(publicKey, siteKey),
+                            requestSiteFollow(anopodId), listSiteFollowRequests(quiet), approveSiteFollow(requestId, siteKey),
+                            rejectSiteFollow(requestId), listSiteFollowers(query, quiet) and removeSiteFollower(anopodId). Four
+                            send a route that was there, in the personal sites' form: listPersonalSites(query, quiet) and
+                            listFollowedSites(limit, quiet) send /list-sites, createPersonalPost(sealed, pictures) sends
+                            /create-site-post, and editPersonalPost(postId, sealed) sends /edit-site-post. So /list-sites has
+                            three methods, and those two routes two each. Changed besides: listSites answers `ownPersonalSite`
+                            too, as the two new methods of /list-sites do; getSite answers a SiteItem or a PersonalSiteItem;
+                            SitePostItem has `sealed` and `unreadable`; AnoBoxPostItem has `site.kind`, `sealed`, `locked` and
+                            `unreadable`; and listAnoBox answers `siteKeys`.)
     keyholder-api.service   the keyholder test app's, base path /api/keyholder/<n>
     anos-api.service        the anos test app's account-api.service.ts, base path /api/anos/<the session's
                             validator> (2026-11-10, below; /api/anos/<defaultValidator> until then),
@@ -8371,6 +8682,9 @@ excepted, with the keyholder and anos calls included.
                             signingChallenge(fingerprints); the constant SIGNING_PASSKEY_LABEL (Since 2026-11-29,
                             section 15.2: buildPaymentToFund, the types PaymentToFundPayload and
                             PaymentToFundTransaction, and the constant LICENSE_PURPOSE.)
+                            (Since 2026-12-01, section 19.2 and 19.3: siteSecretOf, wrapSiteSecret, unwrapSiteSecret,
+                            siteTextKey, sitePictureAad and openSitePicture, the HKDF label INFO.siteText and the constant
+                            SITE_PICTURE_LABEL; section 7.)
     passkey.service         the keyholder test app's; since 2026-11-18 (section 11) register() hands back the new
                             credential's id and its transports with the registration and takes an exclude list,
                             the credential ids the anoPod already has, so a place that holds one of them refuses
@@ -8631,6 +8945,14 @@ groups of the notification kinds, each group's icon and the words for a
 row's time, which the Notifications page and Home's list of the newest
 notifications share.)
 
+(Since 2026-12-01, section 19.2, the wallet has one service more, which
+the list above does not hold: site-keys.service, the keys of personal
+sites that this wallet has opened, in the page's memory alone, for the
+pod that is logged in. And one component more,
+components/locked-picture.component, one picture of a personal site's
+post (19.3). The sentence below stays true with them: nothing of a
+site's keys touches localStorage, sessionStorage or IndexedDB.)
+
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
 11 and 4.18, IndexedDB holds one thing: the chat with Joy that is under
@@ -8730,6 +9052,12 @@ page, 40 px: the business whose site the post is on.)
 anoBox list, the business whose site the post is on, and at the left of
 a chat with one other person on Home's Chat list, that person; 40 px
 each.)
+(Since 2026-12-01, section 19.1: also in the rows of the Sites page's
+tab People and of the two lists of people under Following (48 px), at
+the top of a personal site (72 px), and on the owner's page beside each
+pod that asks to follow and each follower (40 px). Above a post of a
+personal site, on the anoBox page and in Home's anoBox list, the face is
+the person's whose site it is (19.4).)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -9338,6 +9666,7 @@ are twenty-four `labels`, and in a business pod's wallet the last filter
 takes `nav.approval` in the place of `nav.vouching`.) (Since 2026-11-30,
 section 16.6, there are twenty-eight `labels`. The filter meant there,
 Vouching, is the fifth of six: the sixth, Sites, takes `nav.sites`.)
+(Since 2026-12-01, section 19.6, there are thirty-one `labels`.)
 The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
@@ -9356,6 +9685,13 @@ there, `sites.what` and `site.youFollow`. Section 17.5 tells them.)
 `home.unreadNotifications`: nothing draws the three any more. Three
 entries are new in `home`: `seeAll`, `noUnreadChats` and `postPictures`.
 Each file holds as many entries as before.)
+(Since 2026-12-01, section 19.6, the dictionary has the personal sites'
+sentences: 40 new entries, 3 in `notifications.labels`, so there are
+thirty-one `labels`, 13 in `sites`, 23 in `site` and 1 in `anobox`; and
+new words for five sentences that were there, `sites.what`, for the
+second time, `sites.tabFind`, `sites.noneFollowed`, `site.notFound` and
+`anobox.deleteText`. Each file holds 1,890 entries. Section 19.6 tells
+them.)
 
 ### 8.9 The confirmation box
 
@@ -9617,6 +9953,15 @@ site's page opens it at a third place, and the anoBox page is one more
 page that opens it. Each box has a title, no rows and one note, keeps
 Cancel and gives `danger`. None gives `passkey`: nothing of an anoBox is
 signed with an account's key.)
+(Since 2026-12-01, sections 19.1 and 19.3, four more boxes are opened,
+each with `askConfirm`: on the Sites page before Create your site, and
+on a personal site's page before the owner's Delete of a post, before
+the owner's Remove of a follower and before a follower's Unfollow. So
+two pages more open it. Each box has a title, no rows and one note, and
+keeps Cancel. The last three give `danger`; Create your site does not,
+since it makes something. None gives `passkey`: nothing of a personal
+site is signed with an account's key. The unfollow of a personal site on
+the anoBox page is the anoBox's own box, with another note (19.4).)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -25401,6 +25746,11 @@ masterpod deploy is done"). No new package, no env variable, nothing in
     it, and a mark that reached the old code was refused with 400 bad
     request shape and changed nothing. With the new code alone again
     the mark went through at the page's next opening.
+    (Since 2026-12-01, section 19.1, of the kinds that this point of the
+    note counts in its first paragraph, and of the filter told just
+    above: there are thirty-one kinds, and the filter Sites asks with
+    seven kind names, the four of the business sites and the three of
+    the personal sites.)
 - Made-up people with the real page, at random. Three people, each in a
   Chrome of their own, and 2,100 random steps in three rounds with
   three seeds: notifications written one, two or up to 130 at a time
@@ -26115,6 +26465,11 @@ requests every 15 seconds, for the number on that entry.)
 site's page has the button Take down on each post, and that wallet also
 reads the open reports about a business every 15 seconds, which count on
 the entry "Business pods" with the requests.)
+(Since 2026-12-01, section 19.1: Take down stands on a business's site
+alone. A personal site's page has no such button in any edition, the
+masterpod answers `404 post not found` for a take-down of a personal
+site's post, and a moderator who does not follow such a site is handed
+none of its posts.)
 
 ### 12.2 Routes and guards
 
@@ -27771,6 +28126,13 @@ menu, and one line on Home.)
 not: on the Sites page the part "Your site", and on its own site the box
 for the few lines, the box for a new post, and Edit and Delete on its
 posts. The entry Sites and the two pages themselves are every wallet's.)
+(Since 2026-12-01, section 19.1, a personal anoPod's wallet has the part
+"Your site" on the Sites page too, with Create your site or, once the
+site is made, a link to it; and on its own personal site it writes its
+few lines and its posts. And a personal anoPod has what a business pod
+has not: a business pod has no personal site and sees no Create your
+site. It can ask to follow a person's site. A third page, a personal
+site's, is every wallet's too.)
 The moderator edition
 gains the page "Business pods" (14.3). The one manifest serves this
 edition too: on a phone's Home Screen the business address has the
@@ -27826,6 +28188,8 @@ sections `landingBusiness`, `businessCreate`, `businessVouching`,
 "pending anoCheck" and "anoChecked".
 (Since 2026-11-30, section 16.7, the section `businessPods` has 18
 entries more, for the reports, and `notifications.labels` four more.)
+(Since 2026-12-01, section 19.6, `notifications.labels` has three more,
+the personal sites'.)
 
 **The first page** in the business edition: the card of 8.2 with words
 of its own. "Your business pod", "An anoPod for your business. Log in
@@ -28151,6 +28515,8 @@ the wallet draws in the group Vouching:
 With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
 (Since 2026-11-30, section 16.6: twenty-eight kinds, in five groups of
 5, 6, 6, 7 and 4.)
+(Since 2026-12-01, section 19.1: thirty-one kinds, in five groups of 5,
+6, 6, 7 and 7.)
 All three are links, to `/vouching`. A business pod gets no row of the
 kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
 
@@ -28183,6 +28549,20 @@ column `from_seq` of `site_follows` with the trigger that sets it, one
 more index of `site_posts`, and two functions of the database, masterpod
 42.2. Without them the masterpod of this build answers `500` for the
 status of every pod whose setup is complete, and for the anoBox.)
+
+(Since 2026-12-01, section 19, it also brings what the personal sites
+need: the three tables `personal_sites`, `site_follow_requests` and
+`site_post_texts`, and the column `site_key` of `site_follows`,
+masterpod 43.2. No new sequence and no new function comes with them, and
+no index or trigger on a table of before; two of the three tables have a
+trigger of their own for `updated_at`, and `site_follow_requests` has
+two indexes. Without them the masterpod of this build answers `500` for
+`/list-anobox` of everybody and for `/list-sites` of every person, and
+of a business pod when it asks with `followed` or `personal`: so the
+anoBox and Home's anoBox list fail for everybody, and the Sites page for
+every person; the status still answers. That the posts and the pictures
+of every site fail there too, a business's among them, is read in the
+masterpod's code and was not tried (masterpod 43.2).)
 
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
@@ -28364,6 +28744,9 @@ plan's step 1 (masterpodsoftware 2b4954d).
   with the balancer's two addresses.
   (Since 2026-11-30, section 17: the one update holds a fourth thing,
   the anoBox, 17.7.)
+  (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
+  the personal sites. The fifth is the Home screen, of 2026-11-30,
+  18.7.)
 
 ## 15. The business license
 
@@ -29015,6 +29398,9 @@ step was built).
   history's row.
   (Since 2026-11-30, section 17: the one update holds a fourth thing,
   the anoBox, 17.7.)
+  (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
+  the personal sites. The fifth is the Home screen, of 2026-11-30,
+  18.7.)
 
 ## 16. Business sites
 
@@ -29070,6 +29456,10 @@ built a person opens a site to read its posts.
 site's new posts arrive there. Three sentences of the sites' pages name
 it: the Sites page's first sentence, a site's line beside Unfollow, and
 the box before an unfollow, 17.4.)
+(Since 2026-12-01, section 19.6, five sentences of the sites' pages name
+it: also the line under "People who ask to follow" on the owner's page
+of a personal site, and the note of the box before an unfollow of a
+personal site.)
 
 The files, new or changed:
 
@@ -29111,6 +29501,13 @@ Two routes, in `app.routes.ts` in front of `joy`, each behind
 `sessionGuard` and the same in every edition. The browser tab's titles
 are "Sites" and "Site". The pages are `pages/sites.page.ts` (`SitesPage`)
 and `pages/site.page.ts` (`SitePage`).
+(Since 2026-12-01, section 19.1, the Sites page holds what a site is,
+the part "Your site" of a business pod or of a personal anoPod, and
+three tabs, "Businesses", "People" and "Following": no tab reads "Find
+sites". And a third route stands in front of the second of the two:
+/sites/personal/:anopodId, one personal site,
+`pages/personal-site.page.ts` (`PersonalSitePage`), behind
+`sessionGuard`, the same in every edition, with the tab's title "Site".)
 
 **The menu.** `navigation.service` puts one entry right after Chat and
 in front of Joy: "Sites", with the icon `web`, to `/sites`, with no
@@ -29135,6 +29532,11 @@ room. Top to bottom:
   approved every business that has one. Open a site to read its posts.
   When you follow a site, what it posts from then on arrives in your
   anoBox.")
+  (Since 2026-12-01, section 19.1, the sentence has other words again,
+  and is shorter: "A site is the page of a business or of a person in
+  the anoSphere. When you follow a site, what it posts from then on
+  arrives in your anoBox." What it said of the two moderators stands
+  under the tab "Businesses" now.)
 - In a business pod's wallet alone, a part on a tinted ground: the
   heading "Your site", and one of two things by the pod's status
   (`SessionService.business`). When the status's `paidUntil` is set, so
@@ -29148,7 +29550,16 @@ room. Top to bottom:
   "To the License page", to `/license` (15.1). Both come from the
   status, which the shell reads every five seconds; no request is made
   for them.
+  (Since 2026-12-01, section 19.1, a personal anoPod's wallet shows the
+  part "Your site" too: what a site of one's own is, with Create your
+  site, or, once the pod has made its site, one sentence and "Open your
+  site". The status tells nothing of it, and it has no new field: every
+  answer of `/list-sites` says `ownPersonalSite`, and the page reads at
+  least one of its lists whenever it opens. No request is made for it
+  either.)
 - Two tabs, "Find sites" and "Following".
+  (Since 2026-12-01, section 19.1: three tabs, "Businesses" (which read
+  "Find sites"), "People" and "Following".)
 
 **Find sites.** A search box, "Search by name or username", which takes
 100 characters, and under it the sites from `/list-sites` (4.27): the
@@ -29168,6 +29579,11 @@ an empty list comes only once a read has come back, so a first read that
 is refused shows the red line alone; after a good read that came back
 empty, a later refused read shows both. An answer that a later read
 overtook is not taken.
+(Since 2026-12-01, section 19.1, the tab reads "Businesses", and one
+line stands first in it: "Two moderators approved every business that
+has a site. Everyone can read a business's site and follow it." Its
+list, its search and its two lines for an empty list are as told here.
+The new tab "People" has the personal sites and a search of its own.)
 
 **Following.** The sites this pod follows, the one followed last first:
 `/list-sites` with `followed` and a limit of 200, the masterpod's most
@@ -29177,6 +29593,13 @@ when the page opens on that tab: so a follow or an unfollow on a site's
 page shows on the way back. With none: "You follow no site yet. Open a
 site and press Follow." A refused read stands in red in this tab too.
 Refresh under the list.
+(Since 2026-12-01, section 19.1, the tab shows up to three lists, each
+under a heading of its own, as the one read brings them: "Businesses",
+"People" and "Waiting for an answer", the personal sites that this pod
+has asked to follow and that have not answered. The line for a pod that
+follows none and waits for none has other words: "You follow no site
+yet. Open the site of a business and press Follow, or open a personal
+site and press Ask to follow.")
 
 **A row** is the same in both tabs, and the whole row is a link to the
 site. The business's picture, round, 48 pixels (the avatar, 8.6: the
@@ -29189,6 +29612,13 @@ not active". The two words are drawn by the page from what the masterpod
 says of the business (`anoCheck`), never from anything a site wrote. A
 row holds none of the few lines: a site in a list comes without them
 (reading 50).
+(Since 2026-12-01, section 19.1: so it is for a business's row, in the
+tabs "Businesses" and "Following". A person's row, in the tab "People"
+and in the two lists of people under "Following", shows the person's
+picture, 48 pixels, the person's name, and one grey line: the username
+and how many follow, such as "dao · 3 followers". It has neither word of
+the anoCheck and no "not active", and the whole row is a link to the
+personal site's page.)
 
 **What the page remembers.** The page is made anew each time a person
 comes back from a site. It keeps the tab that was open and the word in
@@ -29197,6 +29627,9 @@ the search box, for the pod that left them, in the page's own memory
 after the other does not search again each time (reading 49). A new load
 of the wallet starts with "Find sites" and an empty box, and another
 pod's log-in takes nothing up. Nothing of it is written to the device.
+(Since 2026-12-01, section 19.1, the tab's name is "Businesses", and the
+page remembers one thing more: the word in the People tab's search box.
+A new load of the wallet starts with "Businesses" and two empty boxes.)
 
 ### 16.2 A site, as everybody reads it
 
@@ -29209,6 +29642,12 @@ page did not see (16.3). Nothing is read
 on a timer (point 23). A read that was on its way while a button's
 answer came is made again, so it cannot put back what the button
 changed, and an answer for a site that the page has left is dropped.
+(Since 2026-12-01, section 19.1: when the id in the address is a
+personal anoPod's that has made its site, `/get-site` answers that site,
+and this page moves on to the site's own page, `/sites/personal/<the
+id>`, with the address replaced. For somebody who does not follow that
+site, the second of this page's two requests, `/list-site-posts`, is
+refused once on the way.)
 
 Until the first answer: "Loading the site…". When the masterpod has no
 site for the id (`404 site not found`), and when the address holds no id
@@ -29217,6 +29656,9 @@ such site. A business has a site once two moderators have approved it
 and it has paid its license for the first time.", with the button "Back
 to the sites". Any other failure of the first read stands in red with
 its status and reason, and Retry.
+(Since 2026-12-01, section 19.6, the sentence has one sentence more at
+its end: "A person has a site once they have created one." A personal
+site's page says the same for an id that no site has.)
 
 A site is one frame of at most 720 pixels. Top to bottom:
 
@@ -29256,6 +29698,11 @@ A site is one frame of at most 720 pixels. Top to bottom:
   is no longer one tap: the page asks once in the confirmation box, with
   the red button, and sends `/unfollow-site` at that button. Follow
   stays one tap, and nobody is told, as before.)
+  (Since 2026-12-01, section 19.1: so it is on a business's site. A
+  personal site is not followed by one tap: a person presses Ask to
+  follow, the owner approves or declines in the owner's own wallet, and
+  each of the three steps writes a notification. And the owner of a
+  personal site is shown who follows it, and can remove a follower.)
 - The page's red line: a refusal of Follow, of Unfollow or of the
   owner's Save of the few lines, or a read of the site that failed while
   a site is on the screen.
@@ -29293,6 +29740,11 @@ cut (reading 43). Its name for a screen reader is "Picture 2". A picture
 that could not be fetched has a line in its place, "This picture could
 not be loaded. Press Refresh.", and a read of the site makes its tag
 anew.
+(Since 2026-12-01, section 19.3: so it is for a business's post. A
+picture of a personal site's post lies encrypted at that address and is
+nothing that a picture tag can draw.
+`components/locked-picture.component` fetches the bytes itself, opens
+them with the site's keys and hands a picture tag the opened picture.)
 
 In the moderator edition every post has one button more, Take down
 (16.4). Everything else is the same in every edition.
@@ -29335,6 +29787,10 @@ before the post is saved."; and the buttons "Add pictures" and "Post".
   the bytes: its redraw keeps a picture inside the 720 pixels, and a
   picture that came out heavier than the masterpod takes is refused
   there, with the masterpod's words as they came (16.7).
+  (Since 2026-12-01, section 19.3: for a personal site's post the
+  600,000 bytes count the stored bytes, the encrypted picture, which is
+  1,628 bytes heavier than the picture: the picture itself may weigh
+  598,372 bytes.)
 - The files are drawn again one after the other, in the order they were
   picked. Meanwhile the page says "Getting the pictures ready…", and Add
   pictures and Post are off: a post never goes out with a part of its
@@ -29469,6 +29925,9 @@ at its next read of the list, within 15 seconds when one is open (16.5).
 The business is never told who sent a report (reading 32). A business
 pod can report another business, as it can follow another site (reading
 41). A site whose license is not paid can be reported.
+(Since 2026-12-01, section 19.1: "every site" is every business's site.
+A personal site's page has no Report business: a report does not reach a
+personal site, and the masterpod answers `404 site not found` for one.)
 
 **Take down**, in the moderator edition (decision 17, reading 42). On a
 site's page every post that stands has one button more there, "Take
@@ -29491,6 +29950,12 @@ to nobody but its owner, without its pictures (16.3). The button shows
 by the edition alone: the page does not ask whether the pod is a
 moderator, and to a pod that is none the masterpod answers `403 not a
 moderator`, which shows inside the post.
+(Since 2026-12-01, section 19.1: a moderator's personal anoPod can have
+a site now, a personal one, so "has no site" holds no more; on its own
+personal site a moderator is the owner, and that page has no Take down.
+And "every post that stands" is every post of a business's site: a
+personal site's page has no Take down in any edition, and the masterpod
+answers `404 post not found` for a take-down of a personal site's post.)
 
 A moderator can take single posts down, and nothing else on a site: not
 the few lines, and not the site as a whole (16.8).
@@ -29655,6 +30120,11 @@ phone.
 (Since 2026-11-30, section 18.3, the list is `NOTIFICATION_GROUPS` in
 `src/app/notifications.ts`, which the page takes as `GROUPS` and which
 Home's list of the newest notifications shares.)
+(Since 2026-12-01, section 19.1, the group Sites holds three kinds more,
+`siteFollowRequest`, `siteFollowApproved` and `siteFollowRejected`. With
+them there are thirty-one kinds, in five groups of 5, 6, 6, 7 and 7. All
+three are links, to a personal site's page, so twenty-five kinds are
+links and six are not.)
 
 ### 16.7 The sentences a person reads, with the refusals
 
@@ -29678,6 +30148,12 @@ each stands is told in 16.1 to 16.6. The Thai is the build chat's
 section 4. And `site` has two entries more, `unfollowTitle` and
 `unfollowText`, the second a function: 60 entries, 12 of them functions.
 The Thai of all four is the build chat's of 17.7.)
+(Since 2026-12-01, section 19.6: `sites` has 31 entries, one of them a
+function, `site` has 83, 18 of them functions, and
+`notifications.labels` has 3 more. Four of the entries counted here have
+new words: `sites.what`, for the second time, `sites.tabFind`,
+`sites.noneFollowed` and `site.notFound`. Their English is the personal
+sites plan's section 4, and their Thai is the build chat's of 19.7.)
 
 **The License page** (15.1) has one sentence more, a paragraph of its
 own right under its first sentences, always (`license.whatActive`): "A
@@ -29749,6 +30225,9 @@ read of the page "Business pods" has its route in front of that
 - Personal sites, and paying on a business site: later plans. How a
   picture of a personal site travels is settled (decision 18): by its
   address too, where it lies locked.
+  (Since 2026-12-01, section 19: personal sites are built, and a picture
+  of a personal site's post travels as this point says. Paying on a
+  business site is still a later plan.)
 - A button that closes a whole site or takes an approval away (decision
   17). A business that turns out to be a fake can have each post taken
   down and its three months started again; it can post again until
@@ -29766,6 +30245,10 @@ read of the page "Business pods" has its route in front of that
 - A notification of a new follower, or of a report that was sent. And a
   wait between two reports: a person whose report was dismissed can send
   another at once, and an open report cannot be added to or taken back.
+  (Since 2026-12-01, section 19.1: so it stays for a business's site. On
+  a personal site nobody follows without the owner: a request to follow
+  writes a notification to the owner, and the owner's answer writes one
+  to the pod that asked.)
 - A guard against a post that is written twice. After an answer that
   never came back, a second Post writes the post a second time; the page
   says that it could not see the first and shows the posts, and the
@@ -29773,8 +30256,13 @@ read of the page "Business pods" has its route in front of that
 - A picture and a name of its own for a site. A site shows the business
   pod's, which no route changes. The business's picture is read as every
   face is, by a signed request for each anoPod, and not by its address.
+  (Since 2026-12-01, section 19.1: a personal site has none of its own
+  either. It shows the person's own name, username and picture, which no
+  route of the sites changes.)
 - A Show more under "Following": the tab shows the 200 sites a person
   followed last.
+  (Since 2026-12-01, section 19.1: the tab shows up to three lists, each
+  up to the 200 of one read, and none has a Show more.)
 - Anything that takes a post's picture out of a browser. After a post is
   deleted or taken down, a browser that fetched one of its pictures
   before can show it for up to thirty days (4.27).
@@ -29789,6 +30277,10 @@ read of the page "Business pods" has its route in front of that
   off. With it off, a post's picture is stored as the wallet sent it,
   unchecked, and the page says "Every picture is checked" all the same.
   So the check has to be switched on with the one update (16.9).
+  (Since 2026-12-01, section 19.3: a picture of a personal site's post
+  is never stored as the wallet sent it: the masterpod stores it
+  encrypted. With the check off it is encrypted unjudged, and the
+  owner's page says "A program checks every picture" all the same.)
 - A guard or a matcher that reads `active` (15.6). A business pod that
   is not paid is sent nowhere: its site's page draws what the site's
   `active` says, and the masterpod refuses the writes.
@@ -30096,6 +30588,10 @@ commit, and they are that commit's files, byte for byte).
   `500` for the status of every pod whose setup is complete, which every
   open wallet asks every five seconds. And the walk on a phone has a
   last part for the anoBox.)
+  (Since 2026-12-01, section 19.7: the one update holds the personal
+  sites too. The sixth filter then asks with seven kind names. And the
+  wallet's own server program changes with it, by one type that it hands
+  on under /site-pictures and one sign in the line that reads a type.)
 
 ## 17. The anoBox
 
@@ -30126,6 +30622,12 @@ wallet sends and reads. This section is the app's part. The wallet's own
 server and nginx are not changed, and neither are the validators, the
 doormen, the signing servers, the keyholders, the redraw program and the
 AI server's program. One build, 17.7.
+(Since 2026-12-01, section 19.4: an anoBox also holds the posts of the
+personal sites a pod follows, from the owner's approval of its request
+on, and the page opens the text of such a post, which arrives encrypted.
+That the wallet's own server is not changed was said of the anoBox's
+build, of which it stays true: the personal sites change that program
+(19.5).)
 
 What the wallet gets: one page, one more entry in every menu with a
 number, one more line on Home, and an Unfollow that asks once, on the
@@ -30141,6 +30643,9 @@ a and a capital B, and none says "Inbox" (decision 5). "anoBox",
 No sentence of this section says "vouched": the rule of section 14 holds
 here too. The personal sites' posts are not in an anoBox: personal sites
 are a later plan (decision 8).
+(Since 2026-12-01, section 19.4: personal sites are built, and what a
+followed personal site posts after the approval arrives in the
+follower's anoBox.)
 
 The files, new or changed:
 
@@ -30179,6 +30684,9 @@ in front of Sites: "anoBox" (`nav.anobox`), with the icon `inbox`, to
 Chat does (reading 26). A business pod has an anoBox too, since a
 business pod can follow another business's site; its own posts never
 arrive in it.
+(Since 2026-12-01, section 19.1: a business pod can also ask to follow a
+personal site. What that site posts after its owner approved the request
+arrives in the business pod's anoBox too, 19.4.)
 
 **The number.** The entry's badge is `anoBoxCount(session.anoBoxNew())`:
 how many posts arrived in the pod's anoBox since the pod last opened it
@@ -30319,6 +30827,15 @@ above it (point 12):
   be fetched has a line in its place until the next read of the list:
   "This picture could not be loaded. Press Refresh."
   (`site.pictureFailed`).
+  (Since 2026-12-01, section 19.4: so it is for a business's post. Above
+  a post of a personal site stand the person's picture and name, as a
+  link to `/sites/personal/<the pod's id>`, and "Personal site" in the
+  place of the anoCheck word. Its text arrives encrypted and is opened
+  right after the list has come; a text that this wallet cannot open has
+  one grey line in its place. Its pictures are drawn by
+  `components/locked-picture.component`, which fetches and opens them. A
+  post in a folder whose personal site the pod no longer follows has one
+  grey line, and neither text nor pictures.)
 - In a folder, for a post that cannot go back to the anoBox, the grey
   line that says so and why (17.3).
 - The box "Move this post to", while it is open (17.3).
@@ -30531,6 +31048,13 @@ folder alone, and a grey line in the post says so:
   written. It is kept only in this folder." It names both reasons, since
   the masterpod does not say which of the two holds. No red line stands
   beside it.
+  (Since 2026-12-01, section 19.4: a post in a folder whose personal
+  site the pod no longer follows comes with `locked` and shows none of
+  these three lines: it shows the anoBox's own line for a locked post,
+  and of the buttons Move to a folder and Delete. And a follow of a
+  personal site can end without the pod's own doing: the site's owner
+  removes a follower, which writes no notification. So "another window"
+  is not the only way to the third line.)
 
 Such a post can still go into another folder, and it can be deleted.
 
@@ -30543,6 +31067,13 @@ red. Then `/delete-anobox-post`: the post leaves the screen and is in no
 list of the pod's any more, and when it was in a folder the folders are
 read again. Delete has no trash (reading 23): nothing brings the post
 back into an anoBox, and it stays on its site.
+(Since 2026-12-01, section 19.6, the note has other words, which fit a
+person's name too: "You will not see it in your anoBox or in a folder
+again. The post itself stays on the site of Dao Fourth." For a post of a
+personal site the name in it is the person's own, and for a business's
+post the business's. The sentence ends on the name now, so a name that
+itself ends with a full stop, such as Som's Noodles Co., Ltd., has a
+second full stop behind it.)
 
 **A refusal of a post's own button** stands in red inside that post: the
 status and the masterpod's own words, as everywhere in the wallet, or
@@ -30551,6 +31082,9 @@ its buttons is pressed (`404 post not found`: its business deleted it, a
 moderator took it down, or the pod deleted it or stopped following its
 site in another window) leaves the screen, with no sentence (reading
 39).
+(Since 2026-12-01, section 19.4, one more way to that `404`: the owner
+of a personal site removed the pod from the followers. A removal does to
+the removed pod's anoBox what an unfollow does.)
 
 **The folders' buttons** stand under the chips (reading 30): "New
 folder" always, and "Rename" and "Delete folder" beside it while a
@@ -30610,6 +31144,13 @@ the second red. The title holds no name: a business's name can end with
 a full stop, which reads badly in front of a question mark (reading 40).
 The box asks for no passkey. Its red button sends `/unfollow-site`
 (4.27), which is as it was.
+(Since 2026-12-01, section 19.4: for a post of a personal site the box
+has a note of its own (`site.unfollowTextPersonal`, with the person's
+name): "You can no longer read the posts of Dao Fourth. They leave your
+anoBox. The ones you moved to a folder stay there, but you cannot read
+them until you follow this site again. To follow it again, you have to
+ask again." The title and the buttons are the same. A personal site's
+page opens the same box with the same note.)
 
 **In the anoBox**, "Unfollow" stands under every post whose site the pod
 follows. After the good answer, in the anoBox's own list every post of
@@ -30618,11 +31159,20 @@ loses its Back to the anoBox and its Unfollow and gets the line that the
 pod no longer follows the site (17.3). No chip's number changes with it.
 A folder's number of posts that cannot go back does, and the page does
 not read it here: Delete folder reads it for itself.
+(Since 2026-12-01, section 19.4: for a post of a personal site in a
+folder it is otherwise. After the answer each of that site's posts in
+the folder is locked on the screen at once: it loses its text and its
+pictures, as the masterpod hands it out from then on, and gets the line
+of a locked post in the place of the line that the pod no longer follows
+the site.)
 
 **On a site's page** (16.2), Unfollow was one tap until this build, and
 `site.page.ts` now opens the same box first. Follow stays one tap, the
 business is not asked, and after the answer the row is as before, with
 "Follow" and the site's number of followers.
+(Since 2026-12-01, section 19.1: so it is on a business's site, which
+`site.page.ts` draws. On a personal site Follow is a request, and the
+owner is asked.)
 
 **Two sentences of the sites' pages say where a followed site's posts
 arrive** (point 14), each reworded:
@@ -30637,9 +31187,20 @@ arrive** (point 14), each reworded:
                       until now:  "You follow this site."
                       now:        "You follow this site. Its new posts arrive in your anoBox."
 
+(Since 2026-12-01, section 19.6, `sites.what` has other words again: "A
+site is the page of a business or of a person in the anoSphere. When you
+follow a site, what it posts from then on arrives in your anoBox."
+`site.youFollow` is as it stands here, and a personal site's page says
+it to a follower too.)
+
 **Nobody is told** (reading 37): the business learns nothing of what a
 person does with a post, and not that somebody unfollowed. A site still
 shows how many follow it.
+(Since 2026-12-01, section 19.1: so it is for a business. The owner of a
+personal site reads the list of its followers, so a follower who left is
+missing from it; no notification says so. And for a personal site
+somebody is told of a follow: the three notifications of a request and
+its answer.)
 
 **What an unfollow cannot give back.** The site's posts leave the anoBox
 at once, and a follow anew starts at the site's newest post: nothing old
@@ -30647,6 +31208,11 @@ comes back. The posts that the pod moved into a folder stay there. The
 box says these three things. It does not say that each of the kept posts
 is then kept in its folder alone (17.3), nor that all of the site's
 posts are still on the site.
+(Since 2026-12-01, section 19.4: the box before an unfollow of a
+personal site says other things: that the person can no longer read the
+site's posts, that they leave the anoBox, that the ones in a folder stay
+and cannot be read until the person follows the site again, and that
+following again takes a new request.)
 
 ### 17.5 The sentences a person reads, with the refusals
 
@@ -30671,6 +31237,9 @@ in the plan's appendix B alone. Where each sentence stands is told in
 35 of the 36 entries stand, 5 of them functions. Each file still holds
 1,850 entries: with that one, two more entries of `home` went and three
 came.)
+(Since 2026-12-01, section 19.6, `anobox` has one entry more, `locked`,
+and `anobox.deleteText` has other words. Each file holds 1,890 entries:
+the personal sites bring 40, and none leaves.)
 
 **The note of the box before a folder is deleted**
 (`anobox.deleteFolderText`) is put together from the folder's name, how
@@ -30734,6 +31303,8 @@ shows as it came, with its status in front.
   business site, and the move of pictures to the buckets. And a Report
   button on a post in the anoBox: Report business stands on the site
   (16.4).
+  (Since 2026-12-01, section 19.4: personal sites are built, and their
+  posts arrive in a follower's anoBox. The rest of the point stands.)
 - A notification or a sound for a new post (decision 11).
 - A read mark for each post (decision 10): no single post is read or
   unread, and with more than twenty new posts the ones that were never
@@ -30777,6 +31348,9 @@ shows as it came, with its status in front.
   finished setup and nothing of a license (15.6).
 - A word to the business. It is told nothing of what a person does with
   a post, and not that somebody unfollowed (reading 37).
+  (Since 2026-12-01, section 19.1: so it stays for a business. The owner
+  of a personal site reads the list of its followers, so a follower who
+  left is missing from it; no notification says so.)
 - Joy: no file of hers is touched. What she has to learn of the anoBox
   stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
   then she answers a question about it from files that do not know it.
@@ -31144,6 +31718,9 @@ then, `/list-anobox` (4.28). The wallet's own server and nginx are not
 changed, and neither are the validators, the doormen, the signing
 servers, the keyholders, the redraw program and the AI server's program.
 One build, 18.7.
+(Since 2026-12-01, section 19.5: that the wallet's own server is not
+changed was said of the Home screen's build, of which it stays true. The
+personal sites change that program.)
 
 What the wallet gets: another Home. The Wallet page, the anoBox page,
 the Chat page and the Notifications page look and work as before, but
@@ -31161,6 +31738,9 @@ The words. Every sentence that a person reads says anoBox, with a small
 a and a capital B (section 17). No sentence of this section says
 "vouched": the rule of section 14 holds here too. The personal sites'
 posts are not on Home: personal sites are a later plan.
+(Since 2026-12-01, section 19.4: personal sites are built. The posts of
+a followed personal site stand in Home's anoBox list among the others,
+and Home opens the text of such a post for its line.)
 
 Where this section differs from the design
 (`forclaude/business-pods-proposal-1.md`, part 18, which is not
@@ -31349,6 +31929,13 @@ fewer when the cut would fall inside a character that takes two places
 in a string, as an emoji does. The screen shows one line of them;
 without the cut a screen reader would read out a post of 5,000
 characters as the name of one link. A line shows no picture of the post.
+(Since 2026-12-01, section 19.4: a line can be a post of a personal
+site. At its left then stands the picture of the person whose site it
+is, and its first line is that person's name. The start of such a post's
+text is not in the answer as text: it arrives as `sealed`, Home has it
+opened right after the answer came, and the cut to 200 characters is
+made of the opened text. A text that this wallet cannot open reads
+"(cannot read)".)
 
 With nothing in the anoBox, once a read has come back, the list says
 "Your anoBox is empty. When a site that you follow posts something, it
@@ -31374,6 +31961,10 @@ pod last opened its anoBox. The read marks nothing, and Home sends no
 `/list-anobox-folders` with it and no `/mark-anobox-seen` after it.
 Nothing changes in who can read what: the request carries the pod's
 session and names no other pod, so the lines are the person's own.
+(Since 2026-12-01, section 19.4: the answer is `{ posts, seenSeq,
+siteKeys }`. For a post of a personal site Home also uses `sealed`, in
+the place of `body`, the wrapped copy of its site in `siteKeys`, and
+`unreadable`, which the wallet sets itself.)
 
 **When it is sent** (decision 10 and reading 32; `readPosts`, called
 from one effect of the page):
@@ -31410,6 +32001,8 @@ when the moderators take a new post down, and when the person unfollows
 a site on another device. And without the tries a read that failed right
 after a login left the list as one red line for as long as Home stayed
 open.
+(Since 2026-12-01, section 19.4, a number also falls when the owner of a
+personal site removes the person from its followers.)
 
 **Which lines are bold** (reading 20; `freshPosts`). The new posts are
 the newest ones, so the bold lines are always the first ones of the
@@ -31437,6 +32030,12 @@ them bold. The page's memory is emptied when the wallet's page is loaded
 again, which Lock does (8.1), and another pod in the same tab does not
 take the lines up. What is kept are posts of business sites, which every
 anoPod with a finished setup can read.
+(Since 2026-12-01, section 19.4: the kept lines can be posts of personal
+sites, which only the site's owner and its followers can read, and which
+the masterpod itself cannot read. Home keeps such a line as it was
+opened, in the page's memory, where the keys that open it lie too. Both
+are dropped together when the session ends or another pod unlocks in the
+tab, with or without a new load of the page.)
 
 **Answers out of order.** Two reads can be on their way at once, when
 the number changes twice within a moment. The reads are counted
@@ -31497,6 +32096,14 @@ more, five seconds apart, then none. The chats and the notifications
 cost nothing but their first read after a login (18.3), and the pictures
 at the left of a line are read as every face and every room's mark is
 (18.3).
+(Since 2026-12-01, section 19.4: the same request travels when a person
+posts on a personal site, from the wallet of every follower whose Home
+is on the screen. An answer that holds such a post carries `siteKeys`
+too, 3,450 characters for each personal site among its three posts: in
+the planning chat's walk an answer of three posts with one personal site
+among them weighed 4.0 kB, and with three it is some 11 kB. The 15,000
+characters above hold for three business posts: the `sealed` of three
+personal posts is 80,112 characters at the very most.)
 
 ### 18.3 The Chat list and the Notifications list
 
@@ -31535,6 +32142,8 @@ page, for every kind of notification. For the twenty-two kinds that lead
 somewhere, the row there is the link to the thing the notification is
 about (8.2). With no notification the list says "No notifications yet."
 (`notifications.none`), and "Loading" while the wallet has no list yet.
+(Since 2026-12-01, section 19.1: twenty-five kinds lead somewhere. The
+three new kinds lead to a personal site's page.)
 
 **Which notification is bold** (reading 36; `unreadRow`). A row is bold
 with a dot only when it is unread as the wallet holds it and it is one
@@ -31614,6 +32223,8 @@ the same words as they do. Both pages look and work as before.
   day)`, with the form `NotificationTimeWords`. The Notifications page
   takes all of it from there; its `GROUPS` is `NOTIFICATION_GROUPS`. A
   plan that adds a kind of notification adds it in that file.
+  (Since 2026-12-01, section 19.1: the five groups hold thirty-one
+  kinds, the three new ones in the group Sites, added in that file.)
 
 **The words that depend on the clock.** The rows of Home's Chat list and
 of its anoBox list read `chat.service`'s `today` (4.17), so a time that
@@ -31639,6 +32250,9 @@ for the faces and taken out again: with that pause alone a face that
 failed once keeps its letter for as long as it stays on the screen, also
 after the masterpod is well again, where today's loop brings every face
 back within seconds.
+(Since 2026-12-01, section 19.4: the three faces of the anoBox list are
+those of the sites that the posts are on: a business's or, for a post of
+a personal site, a person's.)
 
 ### 18.4 The balances
 
@@ -31721,6 +32335,8 @@ that drew them (decision 8; reading 28):
 
 So `home` holds 15 entries as before, 6 of them functions where 8 were,
 and each file holds 1,850 entries, as before this build.
+(Since 2026-12-01, section 19.6, each file holds 1,890 entries. `home`
+is as it stands here.)
 
 Used again, as the pages that have them write them, and not changed:
 
@@ -31826,6 +32442,9 @@ stand. No Thai reader has read them.
   personal site's posts, which are encrypted, come into the anoBox, that
   plan says how Home's line gets its text and what Home then keeps in
   the page's memory.
+  (Since 2026-12-01, section 19.4: personal sites are built, their posts
+  come into the anoBox, and Home's line gets its text opened and keeps
+  it as told there. The rest of the point stands.)
 - Joy: no file of hers is touched. What she has to learn of this build
   stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
   then she answers a question about Home from files that tell the Home
@@ -31856,6 +32475,7 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   places of its appendix (reading 26); the build wrote none. The two
   dictionaries hold the same 1,850 keys in the same order, each of the
   same kind. No Thai reader has read the three.
+  (Since 2026-12-01, section 19.6: 1,890 keys in each.)
 - The papers. This section, and in this file 43 clauses that begin
   "Since 2026-11-30" and name this section, each beside the old words:
   no old line of this file was changed. They stand at the 54 places that
@@ -32067,6 +32687,7 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   the pages that read the day among what the seventeen comments of the
   nine files say; that comment is in `chat.service.ts`, which is none of
   the nine.
+  (Since 2026-12-01, section 19.1: twenty-five of the thirty-one kinds.)
 - Places that the plan does not name, brought in line on the user's
   word. The build searched the code and the two papers for a comment or
   a sentence that it makes untrue or leaves short and that neither the
@@ -32153,3 +32774,1468 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   on top, as before. Taking it back: the wallet's commit of this build
   can be taken back alone, since the page of before asks nothing that
   this build added and nothing else was changed.
+  (Since 2026-12-01, section 19.7: personal sites are built, so two
+  plans of that update are not built yet. And the update does change the
+  wallet's own server: the personal sites' part of it changes
+  `server/app.js`, and the install script's restart on each wallet
+  server brings that into force.)
+
+## 19. Personal sites (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/personal-sites-plan-1.md`, final
+that day on the user's word; what it decided is cited below by its
+numbers: the user's decisions 1 to 12, the things 13 to 18 that the
+planning chat's first message told and that were not objected to, and
+the planner's readings 1 to 30; the plan numbers the things 13 to 18 as
+decisions too, and they are cited so below, though they are the planning
+chat's words and not the user's own. A fourth list of the plan, "Found
+by the second readers, and left as it is", has thirteen points of its
+own, which are cited by that name). A person can make a site of their
+own, with one button, which asks once first, for nothing. Everybody in
+the anoSphere can find it, under a new tab "People" on the Sites page,
+and sees whose it is, how many follow it, and a few lines that its owner
+wrote. Its posts, words and up to four pictures, are for its followers
+alone. Nobody follows with one tap: a person asks, and the owner
+approves or declines, as a chat room takes a new member. The owner can
+remove a follower again. A follower reads the posts on the site, and
+gets the new ones in the anoBox and on Home, among the posts of the
+businesses they follow. The user (decision 1): "Public means that every
+logged-in anoPod can read it.  For business sites, yes, for personal,
+no." And: "Then only those approved can see the posts, this basically is
+how it works with chats." And (decision 2): "Public sites can be
+encrypted however our disks does ,but personal will be like the chats
+encrypt." And (decision 3): "Personal sites are free." The words of a
+post are encrypted in the owner's wallet and opened in a follower's; the
+masterpod stores them and cannot read them. A picture is checked by the
+masterpod as a business's picture is, and then encrypted by it so that
+only the owner's and the followers' wallets open it. The masterpod's
+part of this specification is `masterpodsoftware/docs/schemas.md`
+section 43 (what a personal site is, the three tables and the one
+column, the site's key, the seven new routes, the routes of the business
+sites that now serve both kinds, the anoBox's lists). This section is
+the wallet's part, both sides of it: what the wallet sends to the
+masterpod and reads from it, and the app. Section 4 has no new part for
+it; its parts have a clause at each place that the personal sites touch.
+The wallet's own server changes by one type that it hands on and by one
+sign in the line that reads a type (19.5). nginx is not changed, and
+neither are the validators, the doormen, the signing servers, the
+keyholders, the redraw program and the AI server's program. One build,
+19.7.
+
+Said first, what a personal site cannot do (decisions 13 to 18). Nobody
+can check what a personal site posts: it has no report and no
+moderator's take-down, and only its pictures pass a check. A person who
+is approved can read everything that was posted before. The person's
+name, username and picture, the few lines and the number of followers
+are open to everybody whose setup is complete. The masterpod sees who
+follows whom and who asked. Removing a follower does not change the
+site's key: the masterpod stops handing that person the posts, and they
+keep what they have read. A site cannot be deleted once it is made.
+
+What the wallet gets: one page, a personal site's, at an address of its
+own; a third tab and, for a personal anoPod, the part "Your site" on the
+Sites page; one service, which holds the opened keys of sites, and one
+component, which opens and shows an encrypted picture; the anoBox page
+and Home made to open a personal site's post; and three more kinds of
+notification, in the group Sites. No new setting and no new npm package.
+Nothing of a personal site is signed with an account's key, so no page
+of this section asks for a passkey.
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B. No sentence of this section says "vouched": the one
+that speaks of a business's approval says that two moderators approved
+it (the rule of section 14). A no to a request is "decline", as
+everywhere in the wallet (reading 23): the owner's button reads Decline,
+and the route and the kind of notification keep the user's word,
+`/reject-site-follow` and `siteFollowRejected`. None of the 45 new and
+reworded sentences says "encrypt" or "key"; the pages of this section
+also show an older sentence that does, "No chat keys in this tab: unlock
+again." "anoBox", "anoSphere", "anoPod" and "anos" stay as they are in
+every language.
+
+Where this section differs from the design
+(`forclaude/business-pods-proposal-1.md`, parts 9 to 12, which is not
+changed): a picture is encrypted in one step, to the site's public
+halves, where the design has a random key for the picture and that key
+encrypted to the public halves (reading 1); a personal site has a page
+and an address of its own (reading 4); the Sites page's first tab is
+renamed (reading 5); and the owner's button reads Decline, where the
+user's word was "approve, reject the request" (reading 23). The user
+said yes to the last two, and to the picture check of decision 6
+(reading 30), with the draft of the plan: "Yes to all four, and the plan
+is final." The fourth of the four is the masterpod's: one line of the
+business sites' code of before, turned around (reading 22; masterpod
+43.7).
+
+### 19.1 The pages, and what each shows to whom
+
+    /sites                      the Sites page (16.1): what a site is, "Your site", and the tabs Businesses, People, Following
+    /sites/personal/:anopodId   one personal site, by the id of its personal anoPod
+    /sites/:anopodId            one site of a business pod (16.2 to 16.4)
+
+One route is new, `sites/personal/:anopodId` in `app.routes.ts`, in
+front of `sites/:anopodId`, behind `sessionGuard` and the same in every
+edition; the browser tab's title is "Site". The page is
+`pages/personal-site.page.ts` (`PersonalSitePage`). A personal site has
+a page and an address of its own (reading 4): a business's page reads
+the site and its posts side by side, and for a stranger on a personal
+site the second of the two would be refused at every opening. `siteLink`
+in `src/app/sites.ts` gives the address of a site's own page by its
+kind, and the Sites page, the anoBox page and a business's page take it
+from there. Each of the two pages leads on to the other when its address
+names the other kind of site, with the address replaced, so a link of
+either form works: a personal site's page reads `/get-site` alone first
+and moves on at once; a business's page reads `/get-site` and
+`/list-site-posts` together, so for somebody who does not follow the
+personal site the second of the two is refused once on the way.
+
+**The Sites page** (`pages/sites.page.ts`; 16.1 tells what was there).
+Top to bottom:
+
+- The title "Sites", and under it, always (`sites.what`, reworded and
+  shorter): "A site is the page of a business or of a person in the
+  anoSphere. When you follow a site, what it posts from then on arrives
+  in your anoBox."
+- The part "Your site", on a tinted ground. In a business pod's wallet
+  it is as 16.1 tells it, from the pod's status. In a personal anoPod's
+  wallet it is new, and it stands only once the page knows whether the
+  pod has made its site: every answer of `/list-sites` says
+  `ownPersonalSite` (reading 7), each of the page's three reads hands
+  that word on (`ownSiteSaid`), and the page reads at least one of its
+  lists whenever it opens. So no request is made for it, and the status
+  has no new field. For a pod that has made none: "You can have a site
+  of your own. It is free. Everyone in the anoSphere can then find you
+  under People and see your name, your picture, how many follow you and
+  a few lines that you write about yourself. Only the followers that you
+  approve can read your posts. A site cannot be deleted once it is
+  created." (`sites.createSiteWhat`), and the button "Create your site"
+  (below). For a pod that has made its site: "People ask to follow your
+  site, and only the followers that you approve can read your posts."
+  (`sites.yourPersonalSiteWhat`), and "Open your site", a link to
+  `/sites/personal/<the pod's own id>`. An answer with no such word, a
+  masterpod of before, shows no part.
+- Three tabs (reading 5): "Businesses" (`sites.tabFind`, which read
+  "Find sites"), "People" (`sites.tabPeople`) and "Following". Measured
+  by the planning chat on the page itself, the three stand side by side
+  at a phone's 390 and 360 points; at 320 points Material's two arrows
+  show.
+
+**Create your site** asks once first (reading 24), in the confirmation
+box (8.9), with `askConfirm`: the title "Create your site?", no rows,
+one note, "Your name and your picture will stand under People for
+everyone in the anoSphere. A site cannot be deleted once it is
+created.", and the buttons Cancel and "Create your site", the second in
+the theme's colour and not red, since it makes something. Cancel makes
+nothing. After a yes the button reads "Creating your site…" and waits.
+The wallet then makes the site's keys and wraps the secret for the pod
+itself (`newSite` of `site-keys.service`, 19.2), sends
+`/create-personal-site { publicKey: { x25519, mlkem }, siteKey }`, all
+three as hex, and after a `201` keeps the keys in its memory and opens
+the new site's page. A `409 site already made`, a site that was made in
+another window, opens the site's page too. Any other refusal stands in
+red under the button, with its status and the masterpod's words: `403
+not a personal anopod` and `400 invalid publicKey` or `400 invalid
+siteKey`, none of which the page brings about. In a tab that holds no
+chat keys the button is off and the part says "No chat keys in this tab:
+unlock again." (`common.noChatKeysUnlock`): a secret can only be wrapped
+to a chat key.
+
+**The tab "Businesses"** is the tab "Find sites" of 16.1 under its new
+name, with one line first (`sites.businessesWhat`): "Two moderators
+approved every business that has a site. Everyone can read a business's
+site and follow it."
+
+**The tab "People"**, new. First one line (`sites.peopleWhat`): "A
+personal site is a person's own page. Everyone can see whose it is. Only
+the followers that its owner approved can read its posts: open a site
+and ask to follow. Moderators do not check a personal site, and it
+cannot be reported." Then a search box of its own, "Search by name or
+username", which takes 100 characters, and under it the personal sites
+from `/list-sites` with `personal: true` (`listPersonalSites`): the most
+followed first and then the newest, 50 at a time (`SITES_PAGE`), with
+"Show more" under them while the last read came back full, and Refresh.
+The list is read when the tab first opens, or when the page opens on
+that tab, and again 400 milliseconds after the last key in the box
+(`ROOM_SEARCH_DEBOUNCE_MS`), quietly. A search keeps the sites whose
+owner's first name and last name, or username, hold the word anywhere,
+capital and small letters alike (reading 20). With no personal site at
+all: "Nobody has created a personal site yet." (`sites.nonePersonal`);
+for a search that finds none, the businesses' own "No site matches." A
+refused read stands in red in the tab, and an answer that a later read
+overtook is not taken.
+
+**The tab "Following"** is one read as before, `/list-sites` with
+`followed: true` and a limit of 200 (`listFollowedSites`), each time the
+tab opens, and its answer now holds three lists (reading 6), each drawn
+under a heading of its own, and a heading only when its list holds a
+site: "Businesses", the business sites this pod follows; "People", the
+personal sites it follows; and "Waiting for an answer"
+(`sites.waiting`), the personal sites it has asked to follow and that
+have not answered, with one line under the heading: "You asked to follow
+these sites. Their owners have not answered yet." (`sites.waitingWhat`).
+The third list is how a person finds a request again. With all three
+empty (`sites.noneFollowed`, reworded): "You follow no site yet. Open
+the site of a business and press Follow, or open a personal site and
+press Ask to follow." The limit holds for each list by itself, and no
+list has a Show more.
+
+**A person's row**, in the tab "People" and in the two lists of people
+under "Following": the person's picture, round, 48 pixels (the avatar,
+8.6), the person's name, and one grey line, the username and how many
+follow, such as "dao · 3 followers". The whole row is a link to the
+personal site's page.
+
+**What the page remembers** (16.1) is one thing more: the tab, now one
+of three, the word in each of the two search boxes, and for which pod,
+in the page's memory alone.
+
+**A personal site's page.** One frame of at most 720 pixels. At its top
+"Back to the sites"; the person's picture, 72 pixels, the person's name
+as the heading, the username, and "Personal site" (`sites.personal`).
+Then one sentence: for everybody but the owner "This is the personal
+site of Dao Fourth." (`site.personalWhat`, with the person's name); for
+the owner "This is your site. Everyone can see your name, your picture
+and the few lines about you. Only the followers that you approve can
+read your posts. A site cannot be deleted. You can delete every post and
+remove every follower." (`site.yoursPersonal`). Then the Follow row: how
+many follow ("3 followers"), and by who looks:
+
+- **Somebody who does not follow**: the button "Ask to follow"
+  (`site.askToFollow`). It sends `/request-site-follow { anopodId }`,
+  which carries no key, and the row then reads "You asked to follow this
+  site. Dao Fourth has not answered yet. You are told when there is an
+  answer. You cannot take the request back." (`site.asked`). A request
+  cannot be taken back, and open requests have no limit (reading 13). A
+  `409`, a request that is open already or a follow that is there
+  already, shows no refusal: the site is read again and says which.
+  Under the row: the heading "About" and the few lines, when the owner
+  wrote some; and under "Posts" one line, "Only followers can read the
+  posts on this site." (`site.postsLocked`). The page asks the masterpod
+  for no post.
+- **A follower**: "You follow this site. Its new posts arrive in your
+  anoBox." (`site.youFollow`, a business site's own words) and
+  "Unfollow". Unfollow asks once in the confirmation box, with the
+  business sites' title and red button and a note of its own (19.4),
+  then sends `/unfollow-site`; the posts leave the screen and the row
+  shows "Ask to follow" again. Under the row the few lines, and the
+  posts, the newest first, twenty at a time (`SITE_POSTS_PAGE`), with
+  "Show older" and Refresh. A follower reads every post, the ones of
+  before the approval too (decision 14).
+- **The owner** has no Follow row beyond the number, and has more, in
+  this order (reading 25):
+  1. Only while somebody asks: the heading "People who ask to follow"
+     (`site.requestsTitle`) and one line, "A person you approve can read
+     every post on your site, the earlier ones too, and gets your new
+     posts in their anoBox. A person you decline is told, and can ask
+     again. You can remove a follower later." (`site.requestsWhat`).
+     Then the open requests, the oldest first, each a row with the
+     asker's picture (40 pixels), name and username and the two buttons
+     "Approve" and "Decline" (the wallet's own words, `common.approve`
+     and `common.decline`). Under the name and the username of a
+     business pod that asks stands "Business" (`site.business`, reading
+     27). The masterpod hands out a hundred requests at the most and
+     says how many are open in all; when more are open than the list
+     shows: "12 more people ask. They show here once you have answered
+     the ones above." (`site.requestsMore`; "1 more person asks. …" for
+     one), and when the ones on the screen are all answered and more
+     wait, the next ones are read.
+  2. "New post": the box "What is new?", "Add pictures" and "Post", as
+     on a business's own site (16.3), with a line of its own under the
+     picked pictures (`site.picturesHintPersonal`): "A post can have up
+     to 4 pictures. A program checks every picture before the post is
+     saved, and stops nudity, violence and hate signs. Only your
+     followers can read your posts." It stands above the followers
+     because posting is what an owner comes for, and the list of
+     followers grows; the requests stand above it only while somebody
+     asks.
+  3. "About": one line, "Everyone in the anoSphere who opens your site
+     can read this, also people who do not follow you."
+     (`site.aboutHintPersonal`), the box "A few lines about you"
+     (`site.aboutLabelPersonal`), which takes 1,000 characters, Save,
+     and "Saved." while the box holds what was sent. Save sends
+     `/set-site-about`, the business sites' own request.
+  4. "Your followers" (`site.followersTitle`): the followers, the one
+     approved last first, 50 at a time (`SITE_FOLLOWERS_PAGE`), each a
+     row like a request's with one button, "Remove"
+     (`site.removeFollower`), and "Show more" while the last read came
+     back full. With none: "Nobody follows your site yet."
+     (`site.noFollowers`).
+  5. "Posts": the owner's posts, each with "Edit" and "Delete" (19.3).
+
+**Approve** wraps the site's secret to the asker's chat key in this
+wallet and sends it (19.2): two requests, `/get-chat-public-keys` and
+then `/approve-site-follow { requestId, siteKey }`. The request leaves
+the list, the person stands first among the followers, and the number of
+followers is the answer's. From that moment the asker follows. One
+refusal more can come at Approve, `409 already following`: the asker
+follows already and has a request left over (the plan's "Found by the
+second readers", point 10). It shows under the Follow row as it came,
+the request stays in the list, and Decline takes it off. **Decline**
+sends `/reject-site-follow { requestId }` and asks nothing first: the
+request leaves the list, and the person is notified and can ask again. A
+request that the masterpod no longer has (`404 request not found`: it
+was answered in another window) leaves the list with no word, and the
+two lists are read again. A request waits until the owner opens their
+wallet: only that wallet can wrap the secret.
+
+**Remove** asks once in the confirmation box: the title "Remove this
+follower?", one note, "Lek Third can no longer read your posts, also not
+the ones kept in a folder. Lek Third gets no message about it, but will
+see that your posts are gone. Lek Third can ask to follow your site
+again." (`site.removeText`, with the follower's name), Cancel and a red
+"Remove". Then `/remove-site-follower { anopodId }`: the row leaves the
+list and the number of followers is the answer's. A pod that no longer
+follows (`404 not a follower`) leaves the list too. Nobody is notified
+(decision 18). The site's key does not change (decision 17): the
+masterpod hands that pod no post any more, and that is what keeps it
+out.
+
+**The page's reads.** `/get-site` when the page opens, when its address
+names another site, at Refresh and after a new post. It is read first
+and alone, since its answer says whether this pod is handed the posts at
+all, and it carries this pod's wrapped copy of the site's secret, which
+is opened before the posts are (19.2). Then, for the owner and for a
+follower alone, `/list-site-posts` with a limit of 20, and at Show older
+with `before`. For the owner, once the site and its posts have come,
+`/list-site-follow-requests` and `/list-site-followers` with a limit of
+50, the two side by side, and at Show more `/list-site-followers` with
+`offset`, how many followers the screen holds; the read after a new post
+leaves the two lists of people as they stand. Nothing is read on a
+timer. A read that was on its way while a button's answer came is made
+again, and an answer for a site that the page has left is dropped. When
+the posts are refused with `403 not a follower` although the site just
+said that this pod follows, the owner took the pod out between the two
+answers: the site is read again, three rounds at the most, and then says
+how things stand; the same refusal at Show older reads the site again,
+with no raw line. An id that no site has (`404 site not found`, and
+`400` for an address that holds no id) shows the sentence of 16.2, which
+has one sentence more at its end, and "Back to the sites". While the
+first read is on its way the page says "Loading the site…", and a first
+read that fails stands in red with its status and reason, and Retry.
+Under "Posts" the owner and a follower read "No posts yet." while the
+site has none, and Refresh stands under the posts for everybody, a
+stranger too.
+
+**A refusal is drawn where its button stands** (reading 25): of a post's
+own button, Save or Delete, in red inside that post; of Remove and of
+Show more under the followers; of Save under the few lines; of Post
+under the box of the new post; and of Ask to follow, Unfollow, Approve
+and Decline under the Follow row. Each but Post's is the status and the
+masterpod's own words, as everywhere in the wallet, or the error's own
+message; a refusal of Post has a sentence of its own, as 19.3 tells.
+While one button's call is on its way the page's other buttons wait, but
+for three: Refresh, Show older and Add pictures. A post that is on its
+way holds the box of the new post alone, and the other buttons do not
+wait for it.
+
+**When this wallet cannot read the site.** For the owner and for a
+follower, once the posts have come and this wallet does not hold the
+site's keys, one red line stands under the Follow row. In a tab that
+holds no chat keys: "No chat keys in this tab: unlock again." For a
+follower whose wrapped copy does not open: "This wallet cannot read the
+posts of this site. Unfollow the site and ask to follow it again: a new
+approval lets you read them again." (`site.noSiteKey`). For the owner:
+"This wallet cannot read the posts of your site, so you cannot post,
+change a post or approve anyone." (`site.noSiteKeyOwn`); Post, Approve
+and Edit are then off, and Delete, Decline, Remove and Save of the few
+lines still work. A follower has a way out, which the planning chat's
+walk tried: Unfollow and a new request. The owner has none ("Found by
+the second readers", point 7); 19.2 tells what keeps it from happening.
+
+**In every edition.** The personal, the moderator, the attestor and the
+business edition all have the tab "People" and a personal site's page. A
+moderator sees a personal site as everybody does: Ask to follow and
+Refresh, and no other button. The page has no Report business and no
+Take down in any edition (decision 13). A business pod sees no "Create
+your site", since a business pod has no personal site, and can ask to
+follow a person's site; in the owner's two lists it is marked
+"Business", with the business's name.
+
+**The three kinds of notification** (decision 11, reading 14), in the
+group Sites of `src/app/notifications.ts`, each with the id of the
+personal anoPod whose site it is as its reference:
+
+    siteFollowRequest     to the owner, when a pod asks to follow
+                          "Someone asked to follow your site."
+    siteFollowApproved    to the pod that asked, after Approve
+                          "Your request to follow a site was approved."
+    siteFollowRejected    to the pod that asked, after Decline
+                          "Your request to follow a site was declined. You can ask again."
+
+With them there are thirty-one kinds, in five groups of 5, 6, 6, 7 and
+7: Security, Chat, Cases, Vouching and Sites. All three are links
+(`linkOf` in `pages/notifications.page.ts`), to `/sites/personal/<the
+reference>`: for a request the owner's own site, where the request
+stands with Approve and Decline, and for an answer the site that was
+asked. So twenty-five kinds are links and six are not. The filter Sites
+of the Notifications page asks with seven kind names. A removal writes
+no notification, and neither does a new post, as in the anoBox's build:
+the number on the menu's entry anoBox tells. None of the three goes out
+by email or to a phone.
+
+**The requests, as the wallet sends them.** All are signed requests of a
+pod whose setup is complete, through `/api/masterpod`, and the proxy
+forwards them with no list of paths (section 2). The masterpod's spec,
+section 43, has every body, every check in its order and every answer.
+The wallet's eleven new methods of `masterpod-api.service`:
+
+    createPersonalSite        /create-personal-site { publicKey: { x25519, mlkem }, siteKey }
+                              201 { anopodId }
+    requestSiteFollow         /request-site-follow { anopodId }
+                              201 { requestId }
+    listSiteFollowRequests    /list-site-follow-requests { }
+                              200 { open, requests: [ { requestId, createdAt, from } ] }
+    approveSiteFollow         /approve-site-follow { requestId, siteKey }
+                              200 { anopodId, followers }
+    rejectSiteFollow          /reject-site-follow { requestId }
+                              200 { anopodId }
+    listSiteFollowers         /list-site-followers { limit, offset }
+                              200 { followers: [ follower ] }
+    removeSiteFollower        /remove-site-follower { anopodId }
+                              200 { anopodId, removed, followers }
+    listPersonalSites         /list-sites { personal: true, search, limit, offset }
+                              200 { sites: [ personal site ], ownPersonalSite }
+    listFollowedSites         /list-sites { followed: true, limit }
+                              200 { sites, personal, requested, ownPersonalSite }
+    createPersonalPost        /create-site-post { sealed, pictures }
+                              201 { postId, seq, createdAt }
+    editPersonalPost          /edit-site-post { postId, sealed }
+                              200 { postId, editedAt }
+
+The first seven send the seven new routes. The last four send a route
+that was there, in the form that a personal site takes, so `/list-sites`
+has three methods and `/create-site-post` and `/edit-site-post` two
+each. The forms: a personal site is `{ anopodId, username, name, kind:
+"personal", createdAt, about, followers, following, requested, siteKey
+}` (`PersonalSiteItem`; a row of a list comes without `about` and
+`siteKey`, `PersonalSiteRow`); `from` of a request and a follower are `{
+anopodId, username, firstName, lastName, business }`, a follower with
+`since`, the moment of the approval (`SiteFollowRequestItem`,
+`SiteFollowerItem`); for a business pod `business` is true, `firstName`
+is the business's name and `lastName` is empty. A wrapped copy travels
+as hex, 3,450 characters for its 1,725 bytes, and the two public halves
+as hex too; `sealed` and a picture's bytes travel as base64. Five
+methods that were there serve a personal site as they are: `getSite`,
+whose answer is now a business's site or a personal site;
+`listSitePosts`; `setSiteAbout`; `deleteSitePost`; and `unfollowSite`.
+`followSite` is not sent for a personal site.
+
+**How much travels.** Nothing new is asked on a timer, and the status
+poll is as it was. What is heavy is a key: `/create-personal-site`
+carries about 6.7 kB of keys beside what every signed request carries,
+once in a pod's life; an approval about 3.5 kB, once for each follower;
+and `/get-site` of a personal site answers about 4 kB to its owner and
+to a follower, of which 3,450 characters are the wrapped copy, and some
+0.3 kB and the few lines to anybody else (the plan's "How much travels,
+and how often"). A list of posts weighs what a business's does, with a
+third more on each text, since a ciphertext travels as base64, and 28
+bytes.
+
+**Against a masterpod of before** ("Found by the second readers", point
+9). An answer of `/list-sites` then has no `ownPersonalSite`, so a
+personal anoPod sees no part "Your site"; the tab "People" lists the
+businesses, since that masterpod does not know `personal`; the tab
+"Following" shows the businesses alone, the two other lists being taken
+as empty; and the filter Sites of the Notifications page is refused,
+since it asks with three kind names that such a masterpod does not know.
+The order of the deploy rules it out: the masterpod's part goes out
+first (19.7).
+
+### 19.2 The site's keys in this wallet, and `site-keys.service`
+
+**What a site's key is** (readings 1 and 8; masterpod 43.2; section 7
+has the row). When a person presses Create your site, their wallet makes
+a key pair of X25519 with ML-KEM-1024, the pair a dispute case has
+(`generateHybridKeys` in `crypto.service`). Three things come of it:
+
+- **The public halves**, 32 and 1,568 bytes (`hybridPublicKeyOf`). They
+  go to the masterpod, which encrypts each checked picture to them.
+- **The secret**, 96 bytes: the X25519 secret and the ML-KEM seed
+  (`siteSecretOf`; `hybridKeysFromSecret` makes the pair again from
+  them). It never leaves a wallet unwrapped. Whoever holds it opens
+  every picture of the site, and works out the key of the site's texts
+  from it: HKDF-SHA-256 of the 96 bytes with the label
+  `masterpod/site-text/v1`, 32 bytes (`siteTextKey`).
+- **Wrapped copies of the secret**, 1,725 bytes each: the secret
+  encrypted to one pod's chat public keys, in the form a dispute case's
+  secret is wrapped for a member of the case (`wrapSiteSecret` and
+  `unwrapSiteSecret`, which are `wrapCaseSecret` and
+  `unwrapCaseSecret`). The owner's wallet makes one for the owner when
+  it makes the site, and one for each pod it approves. The masterpod
+  stores them, the owner's with the site and a follower's with that
+  pod's follow, and cannot open one. It takes a copy of exactly 1,725
+  bytes and no other (reading 26).
+
+A pod's chat keys are made once, at Setup, and every device of the pod
+gets them at login. So a wrapped copy stays good for the pod's life, and
+a second device needs nothing new.
+
+**`site-keys.service`** (`SiteKeysService`, new) is the one place that
+holds opened secrets: in the page's memory alone, by the site's id, for
+the pod that is logged in. Nothing of it is written to the browser's
+storage. What it holds for a site is the 96 secret bytes, the pair made
+from them and the text key. Its parts:
+
+    has(siteId)             whether this wallet holds the keys of that site.
+    take(siteId, siteKey)   takes a wrapped copy, as hex: opens it with the tab's chat keys and keeps the site's keys, unless
+                            they are held already. True when the keys are held afterwards; false for no copy, for a tab with no
+                            chat keys and for bytes that were not wrapped for this pod. A copy that did not open is remembered
+                            by its bytes, so the same bytes are not tried again at every read.
+    openPosts(posts, siteOf, siteKeys)
+                            the posts of a list with their texts opened (19.3): takes the wrapped copies that came with the list
+                            first, then hands back, for each post that came with `sealed`, a copy with the text in `body`, or
+                            with `unreadable` set. A post with no `sealed`, a business site's, is handed back as it is.
+    openText(siteId, sealed)
+                            one text, or null when the keys are not held or the ciphertext does not open.
+    seal(siteId, text)      a text as ciphertext in base64, under the site's text key: what the owner's wallet sends for a new
+                            post and for a changed one. It throws when the keys are not held.
+    openPicture(siteId, postId, number, locked)
+                            one picture, from the bytes that the picture's address hands out (19.3), or null.
+    newSite()               the keys of a new site: the public halves, the owner's wrapped copy, as hex, and `keep`, which puts
+                            the keys into this wallet's memory and which the Sites page runs after the masterpod has taken the
+                            site. It throws in a tab with no chat keys.
+    wrapFor(siteId, anopodId)
+                            the site's secret wrapped to another pod's chat keys, as hex: what goes with the owner's approval.
+    whenDropped(dropIt)     registers a function that drops what a page keeps of opened posts outside this service. Home hands
+                            it its kept lines (19.4).
+
+**Where a wrapped copy comes from.** For a site's page, with the answer
+of `/get-site` (`siteKey`), for the owner and for a follower. For the
+anoBox page and for Home, with the list itself (`siteKeys` of
+`/list-anobox`, reading 16): this pod's copy once for each personal site
+among the answer's posts, so those two pages open a post with no second
+request. A copy is opened once; the site's keys are then held until the
+session ends, and a later copy of the same site is not opened again.
+
+**The owner's own copy is opened once before it is sent** (reading 26).
+`newSite` wraps the fresh secret to this pod's own chat key and opens
+that wrap again with the tab's chat keys before it hands anything out.
+The masterpod writes the owner's copy once, with the site, and a site
+cannot be made a second time: a copy that does not open would leave a
+site that nobody can ever post on. If the copy ever did not open again,
+Create your site would stop with "the wrapped copy of the site key did
+not open again", a sentence that stands in the code and in no
+dictionary: it says that the wallet's own code is at fault, and no
+person is meant to meet it ("Found by the second readers", point 12).
+
+**An approval.** `wrapFor` asks the masterpod for the asker's two public
+chat keys (`/get-chat-public-keys`, the chat's own request, on the
+masterpod's word as a room's creator takes a joiner's), wraps the secret
+to them and hands back the hex. It looks at the held keys once more
+after the masterpod's answer: when the session ended meanwhile the keys
+are zeroed, and zeros are not wrapped and sent. The code has a line for
+an asker with no chat keys, "That anoPod has no chat keys (setup not
+complete)" (`common.podHasNoChatKeys`), which no owner meets: a pod that
+can ask has finished its setup, and its chat keys are written with the
+setup.
+
+**When the keys go** (reading 28). When the session ends, by Lock, by a
+logout, or because another pod unlocks in the same tab, every held
+secret, pair and text key is overwritten with zeros and forgotten, with
+or without a new load of the page: the wallet's first page can be
+reached with a step back, and a Lock without a connection loads nothing
+anew. The service goes by the pod's id and not by whether a session is
+open, so a change from one pod straight to another is seen too: an
+effect watches `session.anopodId()`, and every call looks at it again
+before it touches a key. When the keys go, the functions that
+`whenDropped` registered are run, and they stay registered: so Home's
+kept lines are dropped at the same moment. An opened picture is in the
+page's memory only while it is on the page (19.3).
+
+**What the keys do not do.** A follower's wallet holds what it takes to
+write a text, since the text key comes from the secret; what stops a
+follower from posting is the masterpod, which takes a post only from the
+site's own pod. Removing a follower does not change the key (decision
+17). A text is not bound to its post, as a chat's message is not ("Found
+by the second readers", point 6); a picture is (19.3).
+
+### 19.3 A post's text and a post's picture, and `locked-picture.component`
+
+**A new post** (masterpod 43.5). The owner types a text and picks up to
+four pictures, in the box of a business's own site (16.3): the box takes
+5,000 characters (`POST_MAX_CHARS`), and each picked picture is drawn
+again by the wallet to at most 720 pixels on its longer side, as a fresh
+JPEG at the factor 0.85, and shown small until the post is sent. "Post"
+is off while a picture is being drawn, while this wallet does not hold
+the site's keys, and for a box of blanks with no picture. Then:
+
+1. The wallet encrypts the text under the site's text key (`seal` of
+   `site-keys.service`, which is `encryptText` of `crypto.service`, a
+   chat message's own form): AES-256-GCM, 12 bytes of nonce, the
+   ciphertext and 16 bytes of tag, as base64. A post of pictures alone
+   has the ciphertext of an empty text, 28 bytes. The text is sent as it
+   was typed, with its blanks.
+2. It sends `/create-site-post { sealed, pictures }`
+   (`createPersonalPost`): the ciphertext, and the pictures in the
+   clear, each `{ contentType: "image/jpeg", image }` with the bytes as
+   base64, as a business sends them. The list is always sent, empty for
+   a post of text alone.
+3. The masterpod checks each picture and, with its image scanner on, has
+   it drawn again and judged, one after the other; one picture that is
+   stopped refuses the whole post. Then it encrypts each picture to the
+   site's public halves and stores the post, its ciphertext and the
+   encrypted pictures. It answers `201 { postId, seq, createdAt }`.
+4. A good answer empties the box, and the page reads the site and its
+   posts again, without the two lists of people.
+
+The masterpod cannot count the characters of a ciphertext (reading 9):
+it takes 28 to 20,028 bytes, which is 5,000 characters of four bytes
+each and the 28 bytes that the encryption adds; the wallet's box holds
+the 5,000 characters. The pictures are checked though they are private
+(decision 6, reading 30): the masterpod has each one in the clear for
+the seconds of the check, and it is the masterpod that encrypts it, not
+the person's own device. The line under the box says what a person needs
+of it: "A program checks every picture before the post is saved, and
+stops nudity, violence and hate signs. Only your followers can read your
+posts."
+
+**The refusals of a post** have the sentences of a business's post
+(16.7), found the same way (`postPictureSentence` and `refusalOf` of
+`src/app/sites.ts`): a picture that the picture check stopped, by its
+rule and its number; a picture that could not be read; a check that is
+not answering (`503 picture check unavailable`); `429 too many posts
+today`, "This site has posted as often as a site can in one day. Try
+again tomorrow."; and `400 empty post`, "Write something, or add a
+picture." Each stands in red under the box. When no answer came back (a
+status of 0 that is not the wallet's own "no session", a `502`, a `504`,
+or a `503` that is not the picture check's), the post may be stored all
+the same: the page says "The wallet could not see whether the post was
+saved. Look at the posts below before you post again."
+(`site.postNotSeen`) and reads the posts again. A personal anoPod's own
+refusals, `403 no personal site`, `400 invalid sealed` and `400 bad
+request shape`, are none that this page brings about. A picture may
+weigh 598,372 bytes at the most, 1,628 fewer than a business's, since
+the stored, encrypted picture has to fit the 600,000 bytes of the
+pictures' table (reading 2); the heaviest picture that the redraw server
+can write for 720 by 720 pixels weighed 369,725 in the planning chat's
+trial. With the picture check switched off a picture is checked by the
+masterpod itself, as a room's picture is, and is encrypted all the same.
+
+**Edit and Delete**, on each of the owner's posts. Edit puts the post's
+opened text into a box in the post's place; Save encrypts the new text
+and sends `/edit-site-post { postId, sealed }` (`editPersonalPost`), and
+the post on the screen gets the text and the mark "edited". The pictures
+stay. Save is off while the box holds the text as it was, and for an
+empty text on a post with no picture. Delete asks once in the
+confirmation box, with the business sites' title, note and red button
+("Delete this post?"; "Nobody can read the post any more, and its
+pictures are no longer shown."), then sends `/delete-site-post { postId
+}`, and the post leaves the screen; it leaves the screen too when the
+masterpod answers that it is gone (`404`). The masterpod then deletes
+the ciphertext with the pictures (reading 11). A post whose text this
+wallet could not open has no Edit, and says "The text of this post
+cannot be read. You can delete the post." (`site.cannotReadOwn`). Edit
+is off while this wallet does not hold the site's keys.
+
+**A text, opened.** A post of a personal site comes with an empty `body`
+and with `sealed`. Right after a list of posts has come, of a site, of
+the anoBox or of Home's three lines, the page hands it to `openPosts` of
+`site-keys.service` and works with what that hands back: for each such
+post a copy with the opened text in `body`, or a copy marked
+`unreadable` when this wallet does not hold the site's keys or the
+ciphertext does not open. So everything a page does with a post's text,
+a business's or a person's, it does with opened text, and the checks of
+an answer that the two plans before built hold as they are. The posts
+that came are left as they came, on purpose (reading 29): the wallet's
+own Log page keeps the newest answers of the masterpod as they arrived
+and shows them, and an opened text does not belong there. A text that
+this wallet cannot read has one grey line in the post's place, "The text
+of this post cannot be read." (`site.cannotRead`), shown on a site's
+page only while the keys are held: without them the one red line of 19.1
+says why.
+
+**A picture, drawn** (`components/locked-picture.component.ts`,
+`LockedPictureComponent`, new; `<app-locked-picture>`). The word locked
+has two meanings in the code. A locked picture, as in this component's
+name and in the parameter `locked` of `openPicture`, is a picture
+encrypted to the site's key, which the owner's and a follower's wallet
+open. A locked post, `locked: true` (19.4), is a post that the masterpod
+hands out with no text and no pictures, which no wallet opens. A
+business site's picture is a plain picture tag, and the browser fetches
+its address and shows it. A personal site's picture has the same form of
+address, `/site-pictures/<post id>/<number>` (`sitePictureSrc`), but
+what the masterpod hands out there is the encrypted picture, under the
+type `application/octet-stream`, which no picture tag can draw. So the
+component does it, for each picture of a personal site's post, on the
+site's page and on the anoBox page:
+
+1. It keeps the picture's place, by the width and the height that the
+   list of posts names, so the page does not jump.
+2. It watches the place with an `IntersectionObserver` and fetches the
+   bytes when the place comes near the screen: within 800 pixels of the
+   box that the wallet's pages scroll in. The wallet's pages scroll
+   inside the shell's own box (`mat-sidenav-content`) and not in the
+   window, and a margin around the window does not reach through such a
+   box, so the box is named as the observer's root. The observer is made
+   at the component's effect's first run and not in its constructor:
+   while the constructor runs, Angular has not put the element into the
+   page yet, and the box could not be found from it.
+3. Without the site's keys it fetches nothing. With them it fetches the
+   address with the page's own `fetch` (`connect-src 'self'` of the
+   page's policy lets it, section 2), and has `openPicture` open the
+   bytes with the site's pair (`openSitePicture` of `crypto.service`,
+   which is `decryptFromHybrid`, the opening half of the form in which
+   the keyholders are sent a secret).
+4. A picture opens only as the picture it is (reading 10): its
+   authenticated data is the label `masterpod/site-picture/v1`, the
+   post's id, 32 bytes, and the picture's number, one byte
+   (`sitePictureAad`), and the masterpod encrypted it with the same
+   bytes. Bytes that are handed out under another post's address, or
+   under another number, do not open.
+5. Nobody names the opened picture's type, so the wallet reads it off
+   the picture's own first bytes (`pictureTypeOf` in
+   `src/app/images.ts`): `FF D8 FF` for a JPEG, the eight signature
+   bytes for a PNG, and "RIFF", four bytes of length and "WEBP" for a
+   WebP; anything else is no picture.
+6. It hands a picture tag the opened picture as an address of the
+   browser's own (a `blob:` address, which the page's policy allows for
+   pictures), and gives the address back to the browser when the picture
+   leaves the page or stands for another picture.
+
+The browser keeps the fetched bytes for thirty days, as it keeps a
+business's picture (19.5), so a second look fetches nothing: what it
+keeps is the encrypted bytes. The opened picture is in the page's memory
+alone, while the picture is on the page. After a new login the pictures
+are opened again from the browser's kept bytes.
+
+A picture has two lines of words. When its bytes did not come, an answer
+whose status is no good one or a connection that broke: "This picture
+could not be loaded. Press Refresh." (`site.pictureFailed`, a business's
+own words); the page counts its reads and hands the count to the
+component (`again`), so the next read of the list asks for the picture
+once more. When this wallet cannot open it, because it does not hold the
+site's keys, because the bytes are not that picture, or because what
+opened is none of the three picture types: "This picture cannot be
+shown." (`site.pictureCannotOpen`). It is tried again at the page's next
+read too, and the picture then shows only when the site's keys have come
+meanwhile, as after a new approval.
+
+**Who can read a picture.** Whoever has a picture's address gets the
+encrypted bytes, with no login, as for a business's picture (4.27); only
+a wallet that holds the site's secret opens them. The address is the
+post's id and a number, and only the lists that the site's owner and its
+followers are handed name the id. A person who was removed keeps what
+their wallet has shown them, and the address of a picture they saw still
+hands out its encrypted bytes (decision 17).
+
+### 19.4 The anoBox and Home
+
+A personal site's posts and follows lie in the tables of the business
+sites, and a personal post takes its running number from the one counter
+of all posts (masterpod 43.5 and 43.6). So a personal post arrives in a
+follower's anoBox the way a business's does, among the businesses' posts
+and in the one order: what the site posts after the owner approved the
+pod's request (decision 14), counted by the same number on the menu's
+entry anoBox, which the status carries (17.1). Nothing of that number,
+of the mark, of the folders or of the status is changed. What is new is
+in the lists: `/list-anobox` now answers `{ posts, seenSeq, siteKeys }`
+(4.28 has the form, with its clauses), and a post of a personal site in
+it has `site.kind`, the one word `personal`, an empty `body` and
+`sealed`.
+
+**The text is opened first** (the plan's "The anoBox and Home"). The
+anoBox page and Home's anoBox list hand each answer of `/list-anobox` to
+`openPosts` of `site-keys.service` right after it has come, with the
+answer's `siteKeys`, before the page looks at the answer any further:
+the wrapped copies are opened with the tab's chat keys, a site at a
+time, and then each post's text (19.2, 19.3). Both pages work with what
+comes back: copies of the posts, with the opened text in `body`. So the
+checks that the two builds before made of an answer, whether it is still
+wanted, which posts are new, which line is bold, hold as they are. The
+anoBox page does so for the first page of a list and for Show older,
+Home for its three lines.
+
+**The anoBox page** (`pages/anobox.page.ts`; 17.2 and 17.3 tell what was
+there). For a post of a personal site:
+
+- Above it stand the person's picture, 40 pixels, and the person's name,
+  as a link to the personal site's page (`siteLink`), and under the name
+  "Personal site" in the place of a business's anoCheck word, then the
+  time: "Personal site · Nov 30, 2026, 11:46:29 PM", with " · edited"
+  for a changed text.
+- The text, opened. A text that this wallet could not open has one grey
+  line in its place, "The text of this post cannot be read."
+  (`site.cannotRead`). When such a post is on the screen and the tab
+  holds no chat keys, one red line stands above the list: "No chat keys
+  in this tab: unlock again." (`common.noChatKeysUnlock`; the page's
+  computed value `noChatKeys` says when): then that is why.
+- The pictures, each drawn by `locked-picture.component` (19.3) in the
+  place of a plain picture tag, with the page's count of its reads of a
+  list's first page as `again`.
+- The buttons are a post's own of 17.3: Move to a folder, Back to the
+  anoBox in a folder, Delete and Unfollow. The mark and the count of an
+  anoBox go by what arrived: a personal post counts as seen also when
+  this wallet could not read it ("Found by the second readers", point
+  8).
+
+**A locked post** (reading 15). A person who unfollows a personal site,
+or whom its owner removed, keeps the posts they moved into a folder, as
+the anoBox's build keeps a moved post after an unfollow. For such a post
+the masterpod hands out no ciphertext and no picture: in a folder's list
+it comes with `locked: true`, without `sealed` and with an empty list of
+pictures. The page shows the person, "Personal site" and the time, and
+one grey line: "You no longer follow this site, so you cannot read this
+post. To read it again, open the site and ask to follow it again."
+(`anobox.locked`). It shows none of the three lines of 17.3 for a post
+that cannot go back, and of the buttons Move to a folder and Delete.
+When the person follows the site again, the post opens again. A locked
+post still carries its times, and it leaves the folder when its owner
+deletes it ("Found by the second readers", point 3).
+
+**Unfollow on a post of a personal site** opens the anoBox's own box
+(17.4) with a note of its own (`site.unfollowTextPersonal`, with the
+person's name): "You can no longer read the posts of Dao Fourth. They
+leave your anoBox. The ones you moved to a folder stay there, but you
+cannot read them until you follow this site again. To follow it again,
+you have to ask again." The title "Unfollow this site?" and the red
+"Unfollow" are a business site's. After the answer, in the anoBox's own
+list every post of that site leaves the screen; in a folder the site's
+posts stay and are locked on the screen at once, their text and their
+pictures gone, as the masterpod hands them out from then on. A personal
+site's page opens the same box with the same note (19.1).
+
+**Delete** of a post from the anoBox has a reworded note
+(`anobox.deleteText`), so that it fits a person's name as well as a
+business's: "You will not see it in your anoBox or in a folder again.
+The post itself stays on the site of Dao Fourth." Until this build it
+read "… The post itself stays where Som's Noodles Co., Ltd. wrote it, on
+its site." The sentence ends on the name now, so a name that itself ends
+with a full stop, such as that business's, has a second full stop behind
+it on the page. That is the plan's sentence, and it is left as the plan
+has it (19.7).
+
+**A removal** does to the removed pod's anoBox what an unfollow does:
+the site's posts leave it, the number of new posts falls with them, and
+the ones in a folder stay, locked. The removed person gets no message
+(decision 18). A post that the pod no longer holds when one of its
+buttons is pressed leaves the screen as 17.3 tells it; the owner's
+removal is one more way to that `404`.
+
+**Home** (`pages/home.page.ts`; 18.2 tells the list). A line of Home's
+anoBox list can be a post of a personal site: the person's picture at
+its left, the person's name as its first line, and the start of the
+opened text as its second, cut as 18.2 tells it. A post of pictures
+alone reads "1 picture" or "3 pictures" as before, and a text that this
+wallet could not open reads "(cannot read)" (`chat.cannotRead`, the
+chat's own words). The line is a link to the anoBox, as every line is.
+Home's read is `/list-anobox` with a limit of 3, as before, and its
+answer's `siteKeys` are taken the same way.
+
+**What Home keeps** (reading 17). Home keeps the lines of its last read
+while a person is on another page (18.2). Since this build it keeps the
+posts as Home drew them, a personal post with its opened text. They lie
+in the page's memory, where the keys that open them lie too. Home
+registers a function with `site-keys.service` (`whenDropped`), which
+runs when the keys are dropped: when the session ends, by Lock, by a
+logout, or when another pod unlocks in the same tab, with or without a
+new load of the page, the kept lines are gone with the keys (reading
+28). Nothing of either is written to the browser's storage.
+
+**How much travels** (the plan's "How much travels, and how often"; 4.28
+has the clause). The wrapped copies are the weight: 1,725 bytes each,
+3,450 characters as hex, once for each personal site among an answer's
+posts. In the planning chat's made-up database an answer of twenty posts
+weighed 7,885 bytes with business posts alone, and 44,354 with ten of
+the twenty from ten different personal sites, of which the ten copies
+are 34.5 kB. Home's read of three posts weighed 4.0 kB in the planning
+chat's walk, with one personal site among them, and is some 11 kB with
+three. The copies travel again with every such answer, though a wallet
+that has opened a site's copy needs it no more until its page is loaded
+anew. That is tens of kilobytes when a page opens, and a few kilobytes
+at Home for each new post while Home is open; it is no list of every few
+seconds. The plan leaves it so, as the first sketch that works with one
+request (reading 16), with a line for the list of things to do after
+production. Nothing new is asked on a timer.
+
+### 19.5 The wallet's own server, and the picture's type
+
+`server/app.js`, the program on wallet1 and wallet2, changes by one type
+and one sign (reading 19). It is the first change of that program since
+the business sites' build, which gave it the address
+`/site-pictures/<post id>/<number>` (section 2; 4.27). The address, what
+is taken as one, and what is asked of the masterpod are as they were:
+`GET /site-post-picture/<post id>/<number>`, a read with no login, for
+either kind of site.
+
+**One type more is handed on.** The program hands a picture's answer on
+only when it is a `200` under a type of its own list,
+`SITE_PICTURE_TYPES`. The list had the three picture types,
+`image/jpeg`, `image/png` and `image/webp`, and has a fourth now:
+`application/octet-stream`. Under that type the masterpod answers a
+picture of a personal site's post, as it stores it: encrypted to the
+site's key (masterpod 43.5). Such an answer goes to the browser as a
+picture's does: under that type, with its length and "Cache-Control:
+public, max-age=2592000, immutable" (`SITE_PICTURE_KEEP`), and with no
+other header of the masterpod's. So the browser keeps the encrypted
+bytes for thirty days and hands them to the page's `fetch` from its own
+store; what it keeps is the encrypted bytes. Every other answer goes on
+marked "no-store", as before.
+
+**The line that reads the type takes a hyphen.** `ownSitePictureHeaders`
+reads the name of the masterpod's type with a pattern whose second half
+took letters alone, `[a-z]+`. `application/octet-stream` has a hyphen,
+so the planning chat's first form of the code handed an encrypted
+picture on as plain text with "no-store". The page opened the picture
+all the same, so no build and no trial of the masterpod showed it: the
+browser kept nothing, and every look fetched the picture again. The
+planning chat's walk showed it. The second half is `[a-z-]+` now.
+
+**The page's policy is as it was** (section 2). The page's code fetches
+an encrypted picture from the wallet's own address, which `connect-src
+'self'` covers, and draws the opened picture from a `blob:` address,
+which `img-src` allows as it does for a picked picture.
+`proxy.conf.json`, which `ng serve` reads, already forwards
+`/site-pictures`. nginx on the wallet servers is not changed: it hands
+the address on to this program as before.
+
+**On a wallet server** the changed file comes into force when the
+program is started anew. The user's own second line of an update builds
+the page and runs the install script, which restarts the wallet's units
+(19.7). One thing rests on a browser's own behaviour and was tried in
+Google Chrome alone: that it keeps an answer of the type
+`application/octet-stream` for the thirty days and hands it to the
+page's `fetch` from its store. If another browser did not, a picture
+would be fetched again at each look and would still show.
+
+### 19.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Forty entries
+are new and five that were there have new words (the plan's section 4
+has each with where it stands, and 19.1, 19.3 and 19.4 tell them in
+their places). With them each file holds 1,890 entries, where it held
+1,850, and 346 of them are functions, where 340 were.
+
+The new entries, by their section:
+
+    notifications.labels, 3   `siteFollowRequest`, `siteFollowApproved` and `siteFollowRejected`, at the section's end:
+                              thirty-one labels.
+    sites, 13                 `businessesWhat` and `tabPeople`, around `tabFind` (`tabPeople` is the second tab's word and the
+                              second heading under Following); `nonePersonal`, `peopleWhat`, `personal`, `waiting` and
+                              `waitingWhat`, after `noneFollowed`; and at the section's end `createSiteWhat`, `createSite`,
+                              `creatingSite`, `createSiteTitle`, `createSiteText` and `yourPersonalSiteWhat`. The section has 31
+                              entries, one of them a function.
+    site, 23                  at the section's end: `personalWhat`, `yoursPersonal`, `askToFollow`, `asked`,
+                              `unfollowTextPersonal`, `requestsTitle`, `requestsWhat`, `requestsMore`, `business`,
+                              `followersTitle`, `noFollowers`, `removeFollower`, `removeTitle`, `removeText`,
+                              `aboutLabelPersonal`, `aboutHintPersonal`, `picturesHintPersonal`, `postsLocked`, `cannotRead`,
+                              `cannotReadOwn`, `noSiteKey`, `noSiteKeyOwn` and `pictureCannotOpen`. Six are functions:
+                              `personalWhat`, `asked`, `unfollowTextPersonal` and `removeText` take a name, `requestsMore` a
+                              number of people, and `picturesHintPersonal` the most pictures of a post. The section has 83
+                              entries, 18 of them functions.
+    anobox, 1                 `locked`, at the section's end. The section has 33 entries, 4 of them functions.
+
+The five sentences with new words:
+
+    sites.what            the Sites page, under its title (19.1)
+                          until now:  "A site is the page of a business in the anoSphere. Two moderators approved every
+                                      business that has one. Open a site to read its posts. When you follow a site, what
+                                      it posts from then on arrives in your anoBox."
+                          now:        "A site is the page of a business or of a person in the anoSphere. When you follow a
+                                      site, what it posts from then on arrives in your anoBox."
+    sites.tabFind         the Sites page's first tab, and the first heading under Following
+                          until now:  "Find sites"
+                          now:        "Businesses"
+    sites.noneFollowed    the tab Following, with nothing in it
+                          until now:  "You follow no site yet. Open a site and press Follow."
+                          now:        "You follow no site yet. Open the site of a business and press Follow, or open a
+                                      personal site and press Ask to follow."
+    site.notFound         a site's page and a personal site's page, for an id that no site has
+                          until now:  "There is no such site. A business has a site once two moderators have approved it
+                                      and it has paid its license for the first time."
+                          now:        "There is no such site. A business has a site once two moderators have approved it
+                                      and it has paid its license for the first time. A person has a site once they have
+                                      created one."
+    anobox.deleteText     the box before a post is deleted from the anoBox (19.4)
+                          until now:  "You will not see it in your anoBox or in a folder again. The post itself stays
+                                      where Som's Noodles Co., Ltd. wrote it, on its site."
+                          now:        "You will not see it in your anoBox or in a folder again. The post itself stays on
+                                      the site of Dao Fourth."
+
+The key `sites.tabFind` keeps its name though the tab reads
+"Businesses": the plan changes the words and not the key. The pages of
+this section also use sentences that were there: `common.approve`,
+`common.decline`, `common.save`, `common.cancel`, `common.refresh`,
+`common.retry`, `common.noChatKeysUnlock`, `common.noChatKeys` and
+`common.podHasNoChatKeys`; `camera.unreadable`; `chat.cannotRead`, on
+Home's line; `api.noSession`; of `sites` the entries `title`, `search`,
+`noneMatch`, `showMore`, `followers`, `yourSite` and `openYourSite`; and
+of `site` the entries `loading`, `backToSites`, `youFollow`, `unfollow`,
+`unfollowTitle`, `about`, `saved`, `newPost`, `postLabel`,
+`addPictures`, `tooManyPictures`, `preparing`, `removePicture`,
+`picture`, `post`, `posting`, `postingPictures`, `postNotSeen`,
+`pictureFailed`, `posts`, `noPosts`, `showOlder`, `edited`, `edit`,
+`delete`, `deleteTitle`, `deleteText`, `tooManyPosts`, `emptyPost` and
+the six sentences for a picture that was stopped or could not be
+checked. The English is the plan's section 4 and its appendix B, letter
+for letter, and the user's to change.
+
+**The refusals that have a sentence or a way of their own** on the pages
+of this section. Every other refusal shows as it came, with its status
+in front, where its button stands (19.1):
+
+    409 site already made                         to Create your site: the page opens the site's page, with no word
+    409 request already open, 409 already following
+                                                  to Ask to follow: the page reads the site again, which says which, with no
+                                                  word
+    409 already following                         to Approve: the status and the words as they came, under the Follow row; the
+                                                  request stays, and Decline takes it off
+    404 request not found                         to Approve and to Decline: the page takes the request off the list and reads
+                                                  the two lists again, with no word
+    404 not a follower                            to Remove: the page takes the row off the list, with no word
+    403 not a follower                            to the read of the posts: the page reads the site again, three rounds at the
+                                                  most; to Show older the same
+    404 site not found, and 400                   to the read of the site: "There is no such site. …", and "Back to the sites"
+    404 post not found                            to Delete of a post: the page takes the post off the screen, with no word
+    429 too many posts today                      to Post: "This site has posted as often as a site can in one day. Try again
+                                                  tomorrow."
+    400 empty post                                to Post: "Write something, or add a picture."
+    422 picture <n> stopped: <rule>, 400 invalid picture <n>: image could not be read, 503 picture check unavailable
+                                                  to Post: the sentences of a business's post for a picture (16.7)
+    no answer, 502, 504, another 503              to Post: "The wallet could not see whether the post was saved. Look at the
+                                                  posts below before you post again.", and the posts are read again
+
+**The Thai** is the build chat's (19.7), from the glossary and style of
+`forclaude/wallet-languages-plan-1.md`, its part 1.6: the same 40 keys
+in the same places as the English, each of the same kind, and the five
+reworded sentences written anew where each stands. "anoBox",
+"anoSphere", "anoPod" and "anos" stay in Latin letters. Thai has no
+plural, so `site.requestsMore` has one sentence for one person and for
+several, where the English has two.
+
+### 19.7 The files, what is left as it is, and notes from the build
+
+The files, new or changed:
+
+    services/site-keys.service.ts
+                              new: the opened keys of personal sites, in the page's memory, for the pod that is logged in (19.2)
+    components/locked-picture.component.ts
+                              new: one picture of a personal site's post, fetched, opened and shown (19.3)
+    pages/personal-site.page.ts
+                              new: a personal site's page, for a stranger, a follower and the owner (19.1, 19.3)
+    crypto.service            the HKDF label `siteText`, the constant SITE_PICTURE_LABEL, and six functions on top of what was
+                              there for a dispute case and for the keyholders: siteSecretOf, wrapSiteSecret, unwrapSiteSecret,
+                              siteTextKey, sitePictureAad and openSitePicture (19.2, 19.3; section 7)
+    masterpod-api.service     the types PersonalSiteItem, PersonalSiteRow, SiteFollowRequestItem, SiteFollowerItem and
+                              SiteKeyItem; `sealed` and `unreadable` on SitePostItem; `site.kind`, `sealed`, `locked` and
+                              `unreadable` on AnoBoxPostItem; the eleven new methods (19.1); `ownPersonalSite` in the answers of
+                              /list-sites, and `siteKeys` in the answer of /list-anobox
+    pages/sites.page.ts       three tabs, the first two each with a line of its own; the part "Your site" of a personal anoPod,
+                              with Create your site and its confirmation box; the tab People; the three lists of Following
+                              (19.1)
+    pages/site.page.ts        an address that names a personal site leads on to that site's own page (19.1)
+    pages/anobox.page.ts      the texts opened right after a list came; a personal post's head, its pictures, the locked line,
+                              the line for a tab with no chat keys, and Unfollow's own note (19.4)
+    pages/home.page.ts        the texts opened right after the answer came; the line of a post that cannot be read; and the kept
+                              lines handed to site-keys.service, to be dropped with the keys (19.4)
+    pages/notifications.page.ts
+                              where a row of the three new kinds leads (19.1)
+    notifications.ts          the three kinds in the group Sites (19.1)
+    app.routes.ts             the new route, in front of a business's site (19.1)
+    sites.ts                  siteLink, and what the picture's address hands out for a personal site (19.1, 19.3)
+    images.ts                 pictureTypeOf, a picture's type read off its own first bytes (19.3)
+    constants.ts              SITE_FOLLOWERS_PAGE 50
+    i18n/en.ts, i18n/th.ts    the sentences (19.6)
+    components/confirm-dialog.component
+                              comments alone: the one that lists every use of the confirmation box has the four new ones, and
+                              the comment of `danger`, which lists the boxes with a red button, has the three new red ones (the
+                              second on the user's word, below)
+    server/app.js             the wallet's own server: `application/octet-stream` in the list of types that it hands on under
+                              /site-pictures, a hyphen in the line that reads a type, and four comments of the plan's, with four
+                              places of comments more on the user's word, below (19.5)
+    components/avatar.component
+                              a comment alone, on the user's word (below): the head comment's list of the places that draw a
+                              face has the personal sites' places
+    navigation.service        a comment alone, on the user's word (below): the comment of the menu's entries names the personal
+                              sites under Sites
+
+The last two rows, and comments in nine files of the rows above them,
+are there on the user's word of 2026-12-01, after the build's report: 22
+places of comments in eleven files, and no line of code (the note on the
+places that the plan does not name, below).
+
+No new setting and no new npm package. `proxy.conf.json` and nginx are
+not touched, and no file under `joy/` is.
+
+Notes from the build:
+
+- The build. Step 2 of the plan, built on 2026-12-01 on top of
+  `b9470d1`, after step 1, the masterpod's part (masterpod spec 43.7),
+  which was built the same day and stood in its working folder, not
+  committed, when this was written. The code is the plan's appendix B,
+  put in by the plan's own tool from the plan file: 108 places in 15
+  files and 3 new files, every old text found exactly once. The eighteen
+  files were, byte for byte, the files of the planning chat's tried copy
+  (`personal-sites-plan-1-tools/tried-copy/web_app.patch` applied to the
+  last commit) when the build reported; since the user's word of the
+  same day (below) nine of them have other comments than the tried copy,
+  and the other nine are still its bytes. `i18n/th.ts`, the nineteenth,
+  is the build's own. Nothing of the build's tools is kept in this
+  repository.
+- The checks of the plan's 2.1, and what each printed. Every check ran
+  again on the final files, after the comments of the user's word were
+  in (below), and what stands here is what it printed then. `npx tsc
+  --noEmit -p tsconfig.app.json`: no line, code 0. The two dictionaries:
+  the same 1,890 keys in the same order, each of the same kind. `node
+  --check server/app.js`: no line, code 0. The comparison with the tried
+  copy: `git apply --check` takes the planning chat's patch on the last
+  commit, what the patch makes differs from the plan's own result in
+  `i18n/th.ts` alone, and of the plan's eighteen other files in the
+  working folder nine are the tried copy's, byte for byte (`cmp`), and
+  nine differ from it by the comments of the user's word alone (below).
+  That no line of code changed with those comments: each of the eleven
+  files that got one was run through esbuild's own transform, with no
+  comment kept, in its form of before the comments and in its form of
+  now, and the two results are the same characters. The production
+  build, `ng build` in a scratch copy of the working folder with
+  `node_modules` as a clone and a bare environment, its whole output
+  read, 12 lines: code 0, no warning and no error, `main-WTOGDF3Z.js`,
+  2,725,465 bytes (2.73 MB, 446.69 kB as it travels), and
+  `styles-HGVKDO6M.css`, 8.56 kB; every file of the page is, byte for
+  byte, the build's of before those comments. The planning chat's build,
+  with the English in the place of the Thai, gave 2,709,805 bytes, and
+  the commit before gives `main-4DD4RNO4.js`, 2,661,795 bytes, built
+  here too. No build stopped on Google's fonts. Beyond 2.1, and kept
+  nowhere in this repository: the two looks of the deploy, by the plan's
+  own lines, against this program's own server on 127.0.0.1 with this
+  build's page and with the page of the commit before, which printed `1`
+  and `0`, and on this build's `server/app.js` and the last commit's,
+  which printed `2` and `0`; and the sites plan's own trial of the
+  proxy's door on this build's program, 15 checks, everything as
+  expected.
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1 as it lay
+  in its working folder, not committed, and this wallet; one check
+  number over each folder's changed files was the same before and after;
+  in the last round that holds for the masterpod's files and for each
+  file of the wallet's code, while the wallet's two papers were being
+  written. All four walks ran four times: on the first draft of the
+  Thai; on the code and the Thai as the build reported them; after the
+  user's word (below), with the comments of that word as they were first
+  put in (06:10 to 06:36); and last on the files as they are committed,
+  after eight of those comments had got the words that their second
+  reader's findings led to. In the last three rounds the page was
+  `main-WTOGDF3Z.js`, the production build's, file for file. In the last
+  round: `personal`, the five steps of the plans before and `personal-1`
+  to `personal-4` (06:37 to 06:51); `sites`, nine steps (06:51 to
+  07:04); `anobox`, ten steps (06:37 to 06:50); `home`, eight steps
+  (06:50 to 07:03). Every step ended with code 0, in each of the four
+  rounds. What a step printed was held against the kept print of the
+  plan's tools, line for line, with these things made the same first,
+  since they differ from run to run: ids, times of day, seconds, the
+  ports of a copy, how many minutes ago a notification came, the first
+  three bytes of an encrypted picture, how often and in which order
+  Chrome itself raised a note, and the shell's own five-second poll in
+  the list of what one page asked. Every print of the last two rounds is
+  the kept print. In the round of the build's report, 03:58 to 04:32,
+  every print was the kept print but for one line of `home-1-a-person`
+  in the run of `home`. That step waits for the number in the heading of
+  Home's anoBox list, which the status brings, and then reads the list's
+  lines; in that run it read them 1.4 seconds after a post, before
+  Home's own read of the list had come back, and so printed the number 2
+  over the one older line. The page had sent its read, as the step's
+  next line prints, and every later line of the step shows the post. So
+  `home` ran once more then, on the same code (04:33 to 04:46): eight
+  steps with code 0, and every print the kept print. The rig's own
+  folder was neither started nor changed, and both copies are stopped.
+- The Thai. It is the build chat's: eight places of `i18n/th.ts`, the
+  same 40 keys in the same places as the English and the five reworded
+  sentences written anew, put in by the plan's tool from a list of the
+  build's own. Where the glossary has no word, the older file's own
+  words were taken: a personal site is "ไซต์ส่วนตัว", with the word of a
+  personal anoPod; the tab People is "บุคคล", the word of the Sites
+  page's first sentence; Ask to follow is "ขอติดตาม", in the shape of
+  the file's ask to join; Remove on a follower is "ลบ", the glossary's
+  word, which is also Delete on a post; and "your picture" is
+  "รูปถ่ายของคุณ", the file's word for a person's own photo, since
+  "รูปภาพ" is its word for the pictures of a post. Two second readers,
+  each a helper of the build chat that was given none of its reasons:
+  one held every sentence against its English, and one was given the
+  Thai alone and translated it back. Neither is a Thai person. The first
+  found seven sentences that needed a change and gave a clearer wording
+  for five more, and all twelve stand as that reader's lines, letter for
+  letter. What was wrong: in `sites.peopleWhat` the last clause had no
+  subject of its own, so that it said of the moderators that they cannot
+  report a personal site; in `site.yoursPersonal` the clause that the
+  site cannot be deleted read on from the followers; `site.requestsMore`
+  held a plural word, which was wrong for one person; in
+  `site.noSiteKeyOwn` and `site.picturesHintPersonal` a list had its
+  word for cannot, or its word for pass, only at its end, so that a
+  piece between two spaces said the opposite of what is meant; and three
+  sentences said "your picture" with the word for a post's pictures. The
+  five clearer wordings: `sites.yourPersonalSiteWhat`, `site.asked`,
+  `site.unfollowTextPersonal`, `site.removeText` and `site.noSiteKey`.
+  Left as they were, each with the reader's remark: `site.notFound`,
+  whose first two sentences are the last commit's, and
+  `site.removeTitle`, which counts a follower with the word that the
+  file counts followers with, also when the follower is a business. One
+  reading of the second helper was weighed and not followed: the two tab
+  words "ธุรกิจ" and "บุคคล" side by side are also a bank's words for
+  its two kinds of customer; the first reader judged them right under
+  the page's first sentence, which says "of a business or of a person".
+  No Thai reader has read the 45 sentences.
+- The papers. This section, and in this file 110 clauses that begin
+  "(Since 2026-12-01, section 19": one or more for each of the 99
+  entries that `personal-sites-plan-1-tools/documentation-places.md`
+  lists for this file in its part 2.2, at the places that the planning
+  chat's answers to that part's open points name, and at three places
+  more on the user's word (below). Each stands behind the sentence, the
+  point or the row of its entry, but for one: the entry on the number of
+  kinds in the note of 2026-11-25 in section 11 names a sentence in the
+  middle of a line, and it shares the clause of that note's other entry,
+  at the end of the same point, so that no old line is cut in two. No
+  old line of this file is changed. `README.md` has nine places: five
+  rows or sentences that the list names, three rows that the answers
+  name (`sites.ts`, the four API services, and the confirmation box),
+  and one sentence on the user's word (below). Section 4 has no new
+  part: the plan's section 2 names this section 19 alone, and each part
+  of section 4 that the personal sites touch has its clause. A second
+  reader, a helper of the build chat that was given the code, the plan,
+  the list and the masterpod's part, and none of the build's
+  conclusions, read the papers as they stood before the last walks. It
+  found the counts right and the quoted sentences the dictionary's, and
+  51 things, each of which is mended in the papers or, where it is a
+  comment of the code, named among the places that the plan does not
+  name, below. Wrong, seven: the clause of 14.5 said that no trigger
+  comes with the schema's block, where two of the new tables have one;
+  the clause on `connect-src` called the picture's fetch the one call
+  outside /api; the reworded note before a delete from the anoBox was
+  quoted with a business's name that ends with a full stop, where the
+  page then shows two; these notes named 17.1 for a clause that stands
+  in the head of section 16, and said that it stands, where five
+  sentences name the anoBox now; the table above gave the tab Following
+  a line of its own; the papers said "at each place" where two entries
+  had no clause of their own; and 19.1 gave a refusal of Post as the
+  masterpod's own words. Thirteen places said more or less than the
+  code, the weightiest of them who has held a site's key, and where a
+  picture is in the clear for the seconds of the check. Ten things were
+  left out, among them the clause of 17.4 on a folder's posts after an
+  unfollow of a personal site, `409 already following` at Approve, and
+  seven comments of the code. Twelve sentences were unclear and nine
+  things small. What was mended after its read was read by the build
+  chat alone. The comments and the clauses of the user's word had a
+  second reader of their own, a helper that was given the two diffs, the
+  code and the two specs, and none of the build's conclusions. Of 67
+  sentences and rows it found 52 to stand. One thing was wrong: the
+  avatar's new sentence put a face above a post on Home, where it stands
+  at the left of the post's line. Five places said more or less than the
+  code: the same sentence named the tab People and not the two lists of
+  people under Following; the comment over the route in `server/app.js`
+  still said, of every picture, that whoever has its address can open
+  it; the heading over the sites' methods did not cover the list of the
+  personal sites; the walk's note still told the rounds of before the
+  comments; and README's sentence has a twin in the install script's own
+  head comment. Four sentences were unclear and five things small. Each
+  is mended, in the comment or in these notes, but for the script's head
+  comment, which is listed below as left; and the walks ran once more
+  after the mending. The reader could not hold the user's three words
+  against anything, since it was not given the chat. What was mended
+  after this read, too, was read by the build chat alone.
+- What the list's open points led to, where it was no clause of the
+  usual kind. Three places quote the first words of `site.notFound`
+  (4.27, 16.4 and 17.6): the reworded sentence still begins "There is no
+  such site.", so they stand as they are. The clause in the head of
+  section 16 on the three sentences of the sites' pages that name the
+  anoBox got a clause of its own: `sites.what` still names it, and two
+  new sentences name it too. And the note of 16.9 on the trial of the
+  proxy's door, "a `200` that is no picture, a `404` and a `500` not
+  kept", stands: that trial's `200` carried `text/html`
+  (`business-sites-plan-1-tools/trials/wallet/door-trial.mjs`), which
+  this program still does not hand on.
+- Where the plan's text and its code differ. This section follows the
+  code. Thirteen places; the build found the first, and the papers'
+  second reader the others. (1) The plan's own new comment in
+  `pages/notifications.page.ts`, over the line that says where a row of
+  the three new kinds leads, says that the people who ask stand "with
+  Approve and Reject", where the owner's button reads Decline (reading
+  23); the comment has Decline since the user's word, below. (2) The
+  plan's reading 14 words the first notification "Someone asks to follow
+  your site."; its section 4 and its code have "Someone asked to follow
+  your site." (3) The plan's "What a person sees" and its section 2 give
+  each of the three tabs a line of its own; the tab Following has none.
+  (4) Its section 2 says that `components/confirm-dialog.component.ts`
+  changes by "its comment alone, which lists every use"; the file has
+  two comments that list uses, and the plan's code lengthens one. (5)
+  Its "The requests" gives `/approve-site-follow` one refusal, `404
+  request not found`; the masterpod also answers `409 already
+  following`, which the plan's own comment in `masterpod-api.service`
+  names. (6) The same part gives `/remove-site-follower` the refusal
+  `404 not a follower` alone; the masterpod also answers `403 no
+  personal site`. (7) By the plan a locked post comes without pictures;
+  the masterpod hands out an empty list of pictures, which the page
+  needs. (8) By the plan Refresh asks again for a picture whose bytes
+  did not come; the component tries again at every read of the page, for
+  either of its two lines. (9) By the plan a moderator sees Ask to
+  follow and no other button; the page has Refresh too, as the plan's
+  own walk prints. (10) By the plan's section 4 "Business" stands under
+  the name; it stands under the username. (11) The plan's head has a
+  site made "with one button"; by its reading 24 and its code the button
+  asks first. (12) The plan's head has the wallet's own server change by
+  one type; by its reading 19 and its code it is one type and one sign.
+  (13) By the plan a picture is fetched once it lies within 800 pixels
+  of the screen's edge; the code measures from the box that the wallet's
+  pages scroll in.
+- Places that the plan does not name, brought in line on the user's
+  word. Each was untrue or short since this build. The build's own
+  search found the first group of six, and the papers' second reader the
+  rest. The build left each as it was, listed them in its report and
+  asked in one line. The user, 2026-12-01: "Yes, fix them". So, before
+  the commit, each was brought in line: one sentence more, or a few
+  other words, at 22 places of comments in eleven files, with no line of
+  code changed; three dated clauses in this file; and a few words more
+  in one sentence of `README.md`. Two of the eleven are files that the
+  plan does not touch, `components/avatar.component.ts` and
+  `services/navigation.service.ts`: they are in the commit for their
+  comment alone. A second reader then read the new comments and clauses
+  against the code, and eight of the 22 places have the words that its
+  findings led to (the note on the papers, above). With its comments
+  taken out, each of the eleven is the program that it was, and the page
+  built from them is the page of before, byte for byte (the checks,
+  above). The comments, by file, with what each says now:
+
+    pages/sites.page.ts       the comments of three fields of the first tab, `found`, `loading` and `findError`, called that tab
+                              "Find sites"; each names the tab Businesses now, and the first says what the tab read until this
+                              build
+    pages/notifications.page.ts
+                              the plan's own new comment had "with Approve and Reject"; it has Approve and Decline now, and
+                              names the masterpod's route and the kind, which keep the word reject
+    masterpod-api.service     the comment of `followSite` had no word that a personal site is refused; it names `403 follow by
+                              request` now, and `requestSiteFollow`, which the wallet sends for a personal site
+    components/avatar.component
+                              the head comment's list of the places that draw a face lacked the rows of people on the Sites
+                              page, the top of a personal site and the owner's two lists, and says of the anoBox page "the
+                              business whose site the post is on"; a sentence more names those places, and says that for a post
+                              of a personal site the face is the person's, above the post on the anoBox page and at the left of
+                              its line on Home
+    server/app.js             the comment on the page's policy said "Every call goes to /api on this address"; it now names the
+                              two calls that do not, the update check's read of the page and the page's own fetch under
+                              /site-pictures, and its list of what is drawn from a blob: address has a personal site's opened
+                              picture; the comment over the route in `createApp` named "the posts on business pods' sites"
+                              alone, and its sentence on what is marked "no-store" spoke of what is no picture; it names the
+                              encrypted pictures of personal sites now, says that whoever has the address of one gets its
+                              encrypted bytes, which only a wallet that holds the site's key opens, and says that what is no 200
+                              under one of the four types is so marked
+    constants.ts              the comment over `POST_MAX_PICTURES` said "the few lines about a business" alone, and names a
+                              person's few lines too now; the comment of `ROOM_SEARCH_DEBOUNCE_MS` named one search box of the
+                              Sites page, and names the one of the tab People too
+    components/confirm-dialog.component
+                              the comment of `danger`, which lists every box with a red button, lacked the three new ones of a
+                              personal site's page, and has them now
+    masterpod-api.service, once more
+                              the comment of `SiteItem` said that `/get-site` hands that form out, and says now that it is a
+                              business pod's site and that a personal site has a form of its own; the comment of `SitesQuery`
+                              named `followed`, and says now through which methods the Sites page asks with `followed` and with
+                              `personal`; and the heading comment over the sites' methods said "the sites of business pods", and
+                              names the list of the personal sites and what both kinds of site share too
+    navigation.service        the comment of the menu's entries said of Sites "the sites of business pods, wallet spec 16", and
+                              names the personal sites too now
+    crypto.service            the comment of `decryptFromHybrid` named what opens with it, and not a site's pair, which it names
+                              now; `generateHybridKeys` was "A fresh recovery hybrid pair" and `encryptText` "A message: UTF-8
+                              text under the room key", and each has a sentence more: a personal site's pair is made with
+                              `generateHybridKeys` too, and the text of a personal site's post goes the way of a message, under
+                              the site's text key
+    sites.ts                  the comment on the sentences for a refused picture named the Site page alone, and names a personal
+                              site's page too now
+    images.ts                 the comment of `imageObjectUrl` speaks of "the type the masterpod named"; a sentence in brackets
+                              says now that nobody names the type of a personal site's picture, and that the caller reads it off
+                              the bytes
+
+  And three sentences of the papers that the plan's list names only by
+  the way, each short since this build; the first stands at two places,
+  so three clauses and one changed sentence answer them. Under the
+  deploy notes of 14.7 and 15.7 a clause of the anoBox's build says that
+  "the one update holds a fourth thing": a clause behind each now names
+  the sixth, the personal sites, and the fifth, the Home screen. The
+  sentence of 17.1 that a business pod has an anoBox "since a business
+  pod can follow another business's site" has a clause now, which says
+  that a business pod can also ask to follow a person's. And README's
+  sentence that the install script runs "again after any pull that
+  touched `deploy/`" names `server/` too now: this build's pull touches
+  `server/app.js`, and it is that script's restart which brings the file
+  into force. The second reader of these changes found one place more,
+  which is left as it is: the head comment of
+  `scripts/install-system-files.sh` says of the script what README's
+  sentence said, and still names `deploy/` alone. The build's second
+  report names it to the user.
+- Found by the plan's second readers in this code, and left by the plan
+  ("Found by the second readers", points 5, 7, 8, 12 and 13). Show more
+  under the followers reads from where the list on the screen ends: when
+  a follower leaves between two reads, the next one is passed over until
+  Refresh. Two rare orders of taps leave the owner's two lists of people
+  out of date until Refresh: Refresh pressed while a post with pictures
+  is on its way, when the post's answer comes before the Refresh has
+  read the site; and, with more than a hundred followers on the screen,
+  Refresh pressed while Show more is on its way. An owner whose own
+  wrapped copy does not open has no way out (19.1, 19.2). The anoBox
+  counts a personal post as seen also when this wallet could not read it
+  (19.4). And one sentence, which no person is meant to meet, is English
+  in both languages (19.2).
+- What is not built (the plan's "What it does not do", and its section
+  3). Likes, comments and stickers on a post, for both kinds of site:
+  the next plan. Paying on a business site, and the move of pictures to
+  the buckets: later plans. A site cannot be deleted or hidden, and
+  nothing of it can be reported or taken down. A request cannot be taken
+  back, and open requests have no limit. A removed follower is not told,
+  and the site's key does not change with a removal. A new post writes
+  no notification and rings nothing. A text is not bound to its post.
+  The wrapped copies travel with every list of the anoBox that holds a
+  personal post. Joy: no file of hers is touched; what she has to learn
+  of the personal sites stands in
+  `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`, and until her files
+  are brought up to date she answers from files that know no personal
+  site. The plan's section 3 has eleven lines for the list of things to
+  do after production, which is the user's to write.
+- Behind before this build, and not this build's to put right: what
+  16.9, 17.7 and 18.7 list; the diagram of section 1, which has no line
+  for `/stickers` or `/site-pictures`; the part `connect-src` of the
+  page's policy in section 2, which has said "every call goes to /api"
+  since before the update check's `fetch('/')` of 2026-11-22; the rows
+  of README's part Layout, which do not name every page, component and
+  service; the head comment of `src/app/i18n/th.ts`, which says that the
+  words are "checked by Thai readers"; and the comment of
+  `decryptFromHybrid` in `crypto.service`, whose list of what opens with
+  it has lacked a dispute case's pair since before this build
+  (`pages/attesting-dispute-case.page.ts` opens a file's key with it).
+- What was not tried. A real phone, an iPhone simulator and an Android
+  emulator: every page was walked in Google Chrome with no window, at a
+  phone's width. Safari and Firefox, and with them whether another
+  browser keeps an answer of the type `application/octet-stream` for the
+  thirty days (19.5). The pages in Thai in a browser, and their widths
+  in Thai: the walk reads the English. Many followers and many requests:
+  the paging of the two lists stands on the masterpod's `limit` and
+  `offset`, and no walk had more than three followers. A tab with no
+  chat keys, and a session that ends with no new load of the page: both
+  read in the code, no walk reached either. This wallet against a
+  masterpod of before in a browser. The real redraw program and the real
+  AI server with a personal site's picture. The masterpod's own trials
+  of the plan, which are its step's (masterpod spec 43.7). `ng serve`,
+  and a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites, the anoBox, the Home screen and the
+  personal sites go out as one update, with two plans that are not built
+  yet (likes and comments, paying on a business site), and this is the
+  wallet's part of the personal sites. What has to be true first: the
+  masterpod's part of the personal sites on prod1, prod2 and prod3, all
+  three, by the list of the masterpod's step: the schema line on the
+  leader, which makes 61 tables where the anoBox's file makes 58, gives
+  `site_follows` a fifth column and widens the check of the
+  notifications' kinds to 31, and then the pull and the restart of each
+  server. The pages of this build ask routes that a masterpod of before
+  does not have. Then, on wallet1 and after it on wallet2, the user's
+  own two lines, with no `npm ci`: the second builds the page and runs
+  the install script, whose restart of the wallet's units brings the
+  changed `server/app.js` into force. It has no new setting, no new
+  package, no new name at deSEC and no change to nginx. Two looks on
+  each wallet server afterwards, from the plan's section 5: that the
+  page's script names the new request, `curl -s http://127.0.0.1:4300/ |
+  grep -o 'main-[A-Z0-9]*[.]js' | head -1 | xargs -I NAME curl -s
+  http://127.0.0.1:4300/NAME | grep -c 'create-personal-site'`, which
+  prints `1` or a higher number when right and `0` on a server that
+  still serves the page of before; and that the program's file holds the
+  new type, `grep -c 'application/octet-stream'
+  /opt/wallet/web_app/server/app.js`, which prints `2` when right and
+  `0` for the file of before. Then the user's walk on a phone, with two
+  personal wallets, as the plan's section 5 lists it in ten parts.
+  Taking it back: the wallet first, in the user's own way, since the new
+  pages need the new masterpod.

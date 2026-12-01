@@ -279,7 +279,7 @@ export interface BusinessVouchRequestItem {
   declinedBefore: { username: string; at: string } | null;
 }
 
-/** A site as /list-sites and /get-site hand it out (masterpod spec 41.3; wallet spec 4.27): the business pod's id and username, the business's name, kind and country, when two moderators approved it, `anoCheck` (pending, and checked from `anoCheckedAt` on, which a report that a moderator upheld sets to three months after the moment it was upheld), `active` (whether its license is paid at this moment), the few lines the business wrote about itself, how many pods follow it and whether this pod does. It holds no registration number and no person behind the business. `anoCheckedAt` is null once the business is checked: a site hands that day out only while the business is pending. `approvedAt` and `anoCheck` are null only for a row that was changed by hand. */
+/** A business pod's site as /list-sites and /get-site hand it out (masterpod spec 41.3; wallet spec 4.27; a personal site has a form of its own, PersonalSiteItem below): the business pod's id and username, the business's name, kind and country, when two moderators approved it, `anoCheck` (pending, and checked from `anoCheckedAt` on, which a report that a moderator upheld sets to three months after the moment it was upheld), `active` (whether its license is paid at this moment), the few lines the business wrote about itself, how many pods follow it and whether this pod does. It holds no registration number and no person behind the business. `anoCheckedAt` is null once the business is checked: a site hands that day out only while the business is pending. `approvedAt` and `anoCheck` are null only for a row that was changed by hand. */
 export interface SiteItem {
   anopodId: string;
   username: string;
@@ -298,7 +298,24 @@ export interface SiteItem {
 /** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw. */
 export type SiteRow = Omit<SiteItem, 'about'>;
 
-/** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. */
+/** A personal site as /get-site hands it out (masterpod spec 43.3; wallet spec 19): the personal anoPod's id and username, the person's own name, the kind, which is always "personal", when the site was made, the few lines its owner wrote, how many pods follow it, whether this pod does, and whether this pod has asked to and has no answer yet. `siteKey` is the site's secret wrapped to this pod's chat key, as hex: for the site's owner and for a follower, and null for everybody else. Only a wallet that opens it can read the site's posts (site-keys.service). */
+export interface PersonalSiteItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'personal';
+  createdAt: string;
+  about: string;
+  followers: number;
+  following: boolean;
+  requested: boolean;
+  siteKey: string | null;
+}
+
+/** A personal site as a row of /list-sites has it (masterpod spec 43.3): without its few lines and without a wrapped copy of its secret. */
+export type PersonalSiteRow = Omit<PersonalSiteItem, 'about' | 'siteKey'>;
+
+/** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. Since the personal sites (wallet spec 19.1) the Sites page asks with `followed` through listFollowedSites and with `personal` through listPersonalSites, and through listSites for the plain list of the businesses. */
 export interface SitesQuery {
   search?: string;
   limit?: number;
@@ -306,7 +323,7 @@ export interface SitesQuery {
   followed?: boolean;
 }
 
-/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. */
+/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. A post of a personal site (masterpod spec 43.5) comes with an empty `body` and with `sealed`, its text as ciphertext in base64; the wallet opens it into `body` (site-keys.service), and sets `unreadable` on a post that it could not open. */
 export interface SitePostItem {
   postId: string;
   seq: number;
@@ -315,9 +332,36 @@ export interface SitePostItem {
   createdAt: string;
   editedAt: string | null;
   takenDown: boolean;
+  sealed?: string;
+  unreadable?: boolean;
 }
 
-/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. */
+/** One pod that asks to follow this pod's personal site, as /list-site-follow-requests hands it out (masterpod spec 43.4): the request's id, when it was sent, and who asks. For a business pod that asks, `firstName` is the business's name and `lastName` is empty. */
+export interface SiteFollowRequestItem {
+  requestId: string;
+  createdAt: string;
+  /** `business` says that a business pod asks: the owner's page then says "Business" under its name. */
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** One follower of this pod's personal site, as /list-site-followers hands it out (masterpod spec 43.4), with the moment the owner approved it. */
+export interface SiteFollowerItem {
+  anopodId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  /** True for a business pod that follows, as in a request. */
+  business: boolean;
+  since: string;
+}
+
+/** A personal site's secret as an answer carries it for this pod (masterpod spec 43): the site, and the secret wrapped to this pod's chat key, as hex. */
+export interface SiteKeyItem {
+  anopodId: string;
+  siteKey: string;
+}
+
+/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. Since the personal sites (masterpod spec 43.6; wallet spec 19) the site can be a person's: it then has `kind`, the one word "personal" (a business's site has no `kind` here), `name` is the person's own and `anoCheck` null. Such a post comes with an empty `body` and with `sealed`, its text as ciphertext, which the wallet opens into `body` (site-keys.service; `unreadable` when it could not). In a folder, a post of a personal site that this pod no longer follows comes with `locked`: without `sealed` and without its pictures. */
 export interface AnoBoxPostItem {
   postId: string;
   seq: number;
@@ -325,8 +369,11 @@ export interface AnoBoxPostItem {
   pictures: { number: number; width: number; height: number }[];
   createdAt: string;
   editedAt: string | null;
-  site: { anopodId: string; username: string; name: string; anoCheck: 'pending' | 'checked' | null; following: boolean };
+  site: { anopodId: string; username: string; name: string; kind?: 'personal'; anoCheck: 'pending' | 'checked' | null; following: boolean };
   canGoBack: boolean;
+  sealed?: string;
+  locked?: boolean;
+  unreadable?: boolean;
 }
 
 /** One folder of this pod's anoBox as /list-anobox-folders hands it out (masterpod spec 42.5): its id, its name, how many posts it holds that stand on their sites, and how many of those cannot go back to the anoBox: they would be gone with the folder. */
@@ -1145,10 +1192,10 @@ export class MasterpodApiService {
     return this.signed('/check-business-license', {}, quiet);
   }
 
-  // --- level setup: the sites of business pods (masterpod spec 41) ----------
+  // --- level setup: the sites of business pods (masterpod spec 41), the list of the personal sites, and what both kinds of site share (masterpod spec 43) ----------
 
-  /** The sites, the most followed first; `search` narrows them by the business's name or username. With `followed` the sites this pod follows, the one followed last first. */
-  listSites(query: SitesQuery = {}, quiet = false): Promise<ApiResponse<{ sites: SiteRow[] }>> {
+  /** The sites of the business pods, the most followed first; `search` narrows them by the business's name or username. Since the personal sites every answer of /list-sites also says `ownPersonalSite` (masterpod spec 43.3): whether this pod is a personal anoPod that has made its site. A masterpod of before sends no such field. */
+  listSites(query: SitesQuery = {}, quiet = false): Promise<ApiResponse<{ sites: SiteRow[]; ownPersonalSite?: boolean }>> {
     const body: Record<string, unknown> = {};
     if (query.search) body['search'] = query.search;
     if (query.limit !== undefined) body['limit'] = query.limit;
@@ -1157,22 +1204,36 @@ export class MasterpodApiService {
     return this.signed('/list-sites', body, quiet);
   }
 
-  /** One site, by the id of its business pod. 404 site not found for a pod that has no site: no business pod, or one that has never paid a license. */
-  getSite(anopodId: string, quiet = false): Promise<ApiResponse<{ site: SiteItem }>> {
+  /** The personal sites (masterpod spec 43.3), the most followed first; `search` narrows them by the person's name or username. It is /list-sites with `personal`. */
+  listPersonalSites(query: { search?: string; limit?: number; offset?: number } = {}, quiet = false): Promise<ApiResponse<{ sites: PersonalSiteRow[]; ownPersonalSite?: boolean }>> {
+    const body: Record<string, unknown> = { personal: true };
+    if (query.search) body['search'] = query.search;
+    if (query.limit !== undefined) body['limit'] = query.limit;
+    if (query.offset) body['offset'] = query.offset;
+    return this.signed('/list-sites', body, quiet);
+  }
+
+  /** The sites this pod follows, the one followed last first, in one read (masterpod spec 43.3): `sites`, the business sites; `personal`, the personal sites; and `requested`, the personal sites this pod has asked to follow and that have not answered. It is /list-sites with `followed`; `limit` holds for each of the three lists by itself. */
+  listFollowedSites(limit: number, quiet = false): Promise<ApiResponse<{ sites: SiteRow[]; personal?: PersonalSiteRow[]; requested?: PersonalSiteRow[]; ownPersonalSite?: boolean }>> {
+    return this.signed('/list-sites', { followed: true, limit }, quiet);
+  }
+
+  /** One site, by the id of its pod: a business pod's, or a personal anoPod's (masterpod spec 43.3), whose `kind` is "personal". 404 site not found for a pod that has no site: a business pod that has never paid a license, a personal anoPod that has made none, or no pod at all. */
+  getSite(anopodId: string, quiet = false): Promise<ApiResponse<{ site: SiteItem | PersonalSiteItem }>> {
     return this.signed('/get-site', { anopodId }, quiet);
   }
 
-  /** A site's posts, the newest first; with `before`, the number of a post, the ones older than it. The site's own pod is also handed the posts that a moderator took down. */
+  /** A site's posts, the newest first; with `before`, the number of a post, the ones older than it. The site's own pod is also handed the posts that a moderator took down. A personal site's posts (masterpod spec 43.5) are handed to its owner and its followers alone, each with `sealed`: 403 not a follower. */
   listSitePosts(anopodId: string, query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: SitePostItem[] }>> {
     return this.signed('/list-site-posts', { anopodId, ...query }, quiet);
   }
 
-  /** This pod follows the site from now on. Nobody is asked: a business site is public. Since the anoBox (masterpod spec 42) what the site posts from then on arrives in this pod's anoBox, and none of its earlier posts. 400 your own site. */
+  /** This pod follows the site from now on. Nobody is asked: a business site is public. Since the anoBox (masterpod spec 42) what the site posts from then on arrives in this pod's anoBox, and none of its earlier posts. 400 your own site. A personal site (masterpod spec 43.4) is not followed with this: 403 follow by request, and the wallet sends requestSiteFollow for one. */
   followSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
     return this.signed('/follow-site', { anopodId });
   }
 
-  /** This pod no longer follows the site. Since the anoBox (masterpod spec 42) the site's posts are gone from this pod's anoBox with the follow, and a follow anew does not bring them back; a post that this pod moved into a folder stays there. */
+  /** This pod no longer follows the site. Since the anoBox (masterpod spec 42) the site's posts are gone from this pod's anoBox with the follow, and a follow anew does not bring them back; a post that this pod moved into a folder stays there. The same request ends the follow of a personal site (masterpod spec 43.4): this pod's wrapped copy of the site's secret is deleted with it. */
   unfollowSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
     return this.signed('/unfollow-site', { anopodId });
   }
@@ -1182,7 +1243,7 @@ export class MasterpodApiService {
     return this.signed('/report-business', { anopodId, words });
   }
 
-  /** The few lines a business writes about itself on its own site; an empty text takes them away. Only a business pod whose license is paid: 403 not a business pod, 403 license not paid. */
+  /** The few lines a business writes about itself on its own site; an empty text takes them away. Only a business pod whose license is paid: 403 not a business pod, 403 license not paid. A personal anoPod that has made its site writes that site's few lines with the same request (masterpod spec 43.3): 403 no personal site. */
   setSiteAbout(about: string): Promise<ApiResponse<{ anopodId: string; about: string }>> {
     return this.signed('/set-site-about', { about });
   }
@@ -1197,15 +1258,62 @@ export class MasterpodApiService {
     return this.signed('/edit-site-post', { postId, body });
   }
 
-  /** Deletes a post of this business pod's own site, also while its license is not paid. 404 post not found. */
+  /** Deletes a post of this pod's own site: a business pod's, also while its license is not paid, or a personal site's (masterpod spec 43.5). 404 post not found. */
   deleteSitePost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
     return this.signed('/delete-site-post', { postId });
   }
 
+  // --- level setup: the personal sites (masterpod spec 43) --------------------
+
+  /** Makes this personal anoPod's site: the public halves of the site's key, and the site's secret wrapped to this pod's own chat key, both made by this wallet (site-keys.service). 403 not a personal anopod, 409 site already made, 400 invalid publicKey, 400 invalid siteKey. */
+  createPersonalSite(publicKey: { x25519: string; mlkem: string }, siteKey: string): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/create-personal-site', { publicKey, siteKey });
+  }
+
+  /** Asks to follow a personal site. The request carries no key; the site's owner is notified, and approves or rejects. 404 site not found, 400 your own site, 409 already following, 409 request already open. */
+  requestSiteFollow(anopodId: string): Promise<ApiResponse<{ requestId: string }>> {
+    return this.signed('/request-site-follow', { anopodId });
+  }
+
+  /** The open requests to follow this pod's own personal site, the oldest first, 100 at the most, and `open`, how many there are in all. */
+  listSiteFollowRequests(quiet = false): Promise<ApiResponse<{ open: number; requests: SiteFollowRequestItem[] }>> {
+    return this.signed('/list-site-follow-requests', {}, quiet);
+  }
+
+  /** Approves a request to follow this pod's own site: `siteKey` is the site's secret wrapped to the chat key of the pod that asked, as hex, made by this wallet. The pod follows the site from then on. 404 request not found, 400 invalid siteKey, 409 already following. */
+  approveSiteFollow(requestId: string, siteKey: string): Promise<ApiResponse<{ anopodId: string; followers: number }>> {
+    return this.signed('/approve-site-follow', { requestId, siteKey });
+  }
+
+  /** Rejects a request to follow this pod's own site. The pod that asked is notified and can ask again. 404 request not found. */
+  rejectSiteFollow(requestId: string): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/reject-site-follow', { requestId });
+  }
+
+  /** The pods that follow this pod's own personal site, the one approved last first. 403 no personal site. */
+  listSiteFollowers(query: { limit?: number; offset?: number } = {}, quiet = false): Promise<ApiResponse<{ followers: SiteFollowerItem[] }>> {
+    return this.signed('/list-site-followers', query, quiet);
+  }
+
+  /** Takes a follower out of this pod's own personal site: the masterpod deletes its follow and its wrapped copy of the site's secret, and hands it no post of the site any more. Nobody is notified. 404 not a follower, 403 no personal site. */
+  removeSiteFollower(anopodId: string): Promise<ApiResponse<{ anopodId: string; removed: boolean; followers: number }>> {
+    return this.signed('/remove-site-follower', { anopodId });
+  }
+
+  /** A new post on this pod's own personal site (masterpod spec 43.5): /create-site-post in a personal anoPod's form. `sealed` is the text as ciphertext in base64, made by this wallet under the site's text key; the pictures go in the clear, each redrawn by the wallet first, and the masterpod has each drawn again and judged and then encrypts it to the site's key. 403 no personal site, 400 invalid sealed, 400 empty post, 429 too many posts today, and the picture check's refusals as for a business's post. */
+  createPersonalPost(sealed: string, pictures: Image[]): Promise<ApiResponse<{ postId: string; seq: number; createdAt: string }>> {
+    return this.signed('/create-site-post', { sealed, pictures });
+  }
+
+  /** A new text for a post of this pod's own personal site: /edit-site-post in a personal anoPod's form, with the new text as ciphertext. Its pictures stay. 404 post not found. */
+  editPersonalPost(postId: string, sealed: string): Promise<ApiResponse<{ postId: string; editedAt: string }>> {
+    return this.signed('/edit-site-post', { postId, sealed });
+  }
+
   // --- level setup: the anoBox (masterpod spec 42) ---------------------------
 
-  /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. 404 folder not found. */
-  listAnoBox(query: { folderId?: string; before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number }>> {
+  /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. `siteKeys` (masterpod spec 43.6) is this pod's wrapped copy of the secret of each personal site among the posts, once for a site; a caller hands the answer to site-keys.service, which opens those posts' texts. 404 folder not found. */
+  listAnoBox(query: { folderId?: string; before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number; siteKeys: SiteKeyItem[] }>> {
     return this.signed('/list-anobox', query, quiet);
   }
 

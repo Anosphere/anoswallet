@@ -9,13 +9,13 @@
 /** The five groups of the kinds; the Notifications page has one filter for each, and All. */
 export type NotificationGroup = 'security' | 'chat' | 'cases' | 'vouching' | 'sites';
 
-/** The five groups of the twenty-eight kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
+/** The five groups of the thirty-one kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6, and the personal sites' three, wallet spec 19). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
 export const NOTIFICATION_GROUPS: Record<NotificationGroup, string[]> = {
   security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
   chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined'],
   cases: ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed', 'recoveryCaseScheduled'],
   vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched', 'businessVouchApproved', 'businessVouchDeclined', 'businessPodApproved'],
-  sites: ['businessReportUpheld', 'businessReportDismissed', 'sitePostTakenDown', 'anoCheckRestarted'],
+  sites: ['businessReportUpheld', 'businessReportDismissed', 'sitePostTakenDown', 'anoCheckRestarted', 'siteFollowRequest', 'siteFollowApproved', 'siteFollowRejected'],
 };
 
 /** The icon of each group: a shield with a lock for Security, and for the four others the icon that the side menu has for Chat, Cases, Vouch requests and Sites. */

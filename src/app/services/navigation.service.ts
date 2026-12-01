@@ -28,7 +28,7 @@ export function anoBoxCount(anoBoxNew: number): number | string {
  * setup is complete; Home first, then wallet, for a business pod License
  * (wallet spec 15), cases, chat, anoBox (where the posts of the sites a
  * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
- * wallet spec 16), Joy (the wallet's
+ * wallet spec 16, and since wallet spec 19 the personal sites), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
  * and account once it is; Moderation and, since the business pods (wallet
  * spec 14.3), Business pods in the moderator edition and Attesting in

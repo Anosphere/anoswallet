@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, REPORT_MAX_CHARS, SITE_ABOUT_MAX_CHARS, SITE_POSTS_PAGE } from '../constants';
@@ -15,9 +15,9 @@ import { ConfigService } from '../services/config.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
-import { Image, MasterpodApiService, SiteItem, SitePostItem } from '../services/masterpod-api.service';
+import { Image, MasterpodApiService, PersonalSiteItem, SiteItem, SitePostItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
-import { postPictureSentence, refusalOf, sitePictureSrc } from '../sites';
+import { postPictureSentence, refusalOf, siteLink, sitePictureSrc } from '../sites';
 
 /** A picture the owner picked for a new post: the redrawn JPEG, and an address of the browser's own for showing it before it is sent. */
 interface PickedPicture {
@@ -30,6 +30,8 @@ interface PickedPicture {
  * /sites/<the business pod's id>, in every edition: /get-site and the
  * first SITE_POSTS_PAGE posts of /list-site-posts when it opens and at
  * Refresh, and older posts by Show older. Nothing is read on a timer.
+ * An address that names a personal anoPod's site (wallet spec 19) leads
+ * on to that site's own page, personal-site.page.
  *
  * The top says what the business is, from the masterpod's own facts: its
  * picture and its name, which two moderators looked at and which no route
@@ -315,6 +317,7 @@ export class SitePage {
   private readonly api = inject(MasterpodApiService);
   private readonly crypto = inject(CryptoService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
@@ -426,7 +429,9 @@ export class SitePage {
    * is none, and so does a 400: the one thing this page sends is the id
    * from the address, so a 400 is an address that holds no id. When a
    * button's answer came while the read was on its way, the read is made
-   * again: it may hold the site and the posts of before that answer.
+   * again: it may hold the site and the posts of before that answer. A
+   * site that is a personal anoPod's has another page, and the address
+   * moves on to it.
    */
   protected async load(): Promise<void> {
     const read = ++this.reads;
@@ -438,16 +443,21 @@ export class SitePage {
     this.failed.set(new Set());
     try {
       let before: number;
-      let site: ApiResponse<{ site: SiteItem }>;
+      let site: ApiResponse<{ site: SiteItem | PersonalSiteItem }>;
       let posts: ApiResponse<{ posts: SitePostItem[] }>;
       do {
         before = this.answers;
         [site, posts] = await Promise.all([this.api.getSite(anopodId), this.api.listSitePosts(anopodId, { limit: SITE_POSTS_PAGE })]);
         if (read !== this.reads) return;
       } while (before !== this.answers);
-      if (site.ok) {
-        this.site.set(site.body.site);
-        if (!this.aboutTypedIn) this.aboutText.set(site.body.site.about);
+      const found = site.ok ? site.body.site : null;
+      if (found !== null && found.kind === 'personal') {
+        void this.router.navigate(siteLink(found), { replaceUrl: true });
+        return;
+      }
+      if (found !== null) {
+        this.site.set(found);
+        if (!this.aboutTypedIn) this.aboutText.set(found.about);
       } else if (site.status === 404 || site.status === 400) {
         this.site.set(null);
         this.notFound.set(true);

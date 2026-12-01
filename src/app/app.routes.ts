@@ -46,6 +46,7 @@ import { MyListingsPage } from './pages/my-listings.page';
 import { MyRecoveryCasePage } from './pages/my-recovery-case.page';
 import { NotedTransactionsPage } from './pages/noted-transactions.page';
 import { NotificationsPage } from './pages/notifications.page';
+import { PersonalSitePage } from './pages/personal-site.page';
 import { RecoverCasePage } from './pages/recover-case.page';
 import { RecoverOpenPage } from './pages/recover-open.page';
 import { RecoverPage } from './pages/recover.page';
@@ -79,7 +80,8 @@ import { sessionGuard } from './session.guard';
  * edition, as the two Moderation pages do. The two pages of the business
  * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
  * a session and are the same in every edition. So does /anobox, the
- * anoBox (wallet spec 17).
+ * anoBox (wallet spec 17), and so does the page of a personal site
+ * (wallet spec 19), /sites/personal/<the personal anoPod's id>.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -123,6 +125,7 @@ export const routes: Routes = [
   },
   { path: 'anobox', component: AnoBoxPage, canActivate: [sessionGuard], title: 'anoBox' },
   { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
+  { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },

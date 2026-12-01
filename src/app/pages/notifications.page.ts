@@ -393,6 +393,8 @@ export class NotificationsPage {
     // The business sites' four kinds (wallet spec 16.6). A report that a moderator closed leads to the site of the business it was about, the reference being that business pod's id. The two that go to a business lead to its own site: there its owner still sees a post that was taken down, marked, and the top of the site gives the new day on which the business is anoChecked.
     if (kind === 'businessReportUpheld' || kind === 'businessReportDismissed') return ['/sites', referenceId];
     if (kind === 'sitePostTakenDown' || kind === 'anoCheckRestarted') return ['/sites', this.session.anopodId() ?? referenceId];
+    // The personal sites' three kinds (wallet spec 19) lead to a personal site's page, the reference being the id of the personal anoPod whose site it is: for a request to follow, the owner's own site, where the people who ask stand with Approve and Decline (the masterpod's route, /reject-site-follow, and the kind, siteFollowRejected, keep the word reject); for an answer, the site that was asked.
+    if (kind === 'siteFollowRequest' || kind === 'siteFollowApproved' || kind === 'siteFollowRejected') return ['/sites', 'personal', referenceId];
     return null;
   }
 }

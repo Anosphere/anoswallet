@@ -65,7 +65,11 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * A second address outside /api is asked of the masterpod (wallet spec
  * 4.27): GET /site-pictures/<post id>/<number>, one picture of a post on a
  * business pod's site. It goes the stickers' way, with a list of types and
- * a time of its own; the lines are where createApp mounts it.
+ * a time of its own; the lines are where createApp mounts it. Since the
+ * personal sites (wallet spec 19) the same address hands on a picture of
+ * a personal site's post, which the masterpod answers as bytes of no
+ * picture type: the picture encrypted to the site's key. The page fetches
+ * those with its own code and opens them (connect-src 'self' lets it).
  */
 
 /**
@@ -92,12 +96,17 @@ const PAGE_HEADERS = Object.freeze({
  * browser: images.ts, the camera, the recovery page, and on Joy's
  * page a picture that Joy made, since 2026-11-25, and a picture that
  * a member sends her, since 2026-11-26; and, since the business sites,
- * a picture picked for a new post, wallet spec 16.3). Two more kinds
+ * a picture picked for a new post, wallet spec 16.3; and, since the
+ * personal sites, a picture of a personal site's post that the page
+ * fetched and opened, wallet spec 19.3). Two more kinds
  * come from this program's own address, as the build's files do, so
  * 'self' covers them: a sticker's picture (/stickers) and, since the
  * business sites, a post's (/site-pictures, wallet spec 4.27). Every
  * call goes to
- * /api on this address. script-src 'self' needs a build that writes no
+ * /api on this address, but for two: the update check's read of the page
+ * itself (wallet spec 8.1) and, since the personal sites, the page's own
+ * fetch of an encrypted picture under /site-pictures (wallet spec 19.3).
+ * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  */
 const PAGE_POLICY = [
@@ -206,20 +215,22 @@ const SITE_PICTURE_PATH = /^\/site-pictures\/[0-9a-f]{64}\/[1-4]$/;
  */
 const SITE_PICTURE_KEEP = 'public, max-age=2592000, immutable';
 
-/** The three types a post's picture can have, as the masterpod stores them: the one list of picture types that this program hands on under /site-pictures. */
-const SITE_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** The three types a post's picture can have, as the masterpod stores them, and the one type under which it answers a picture of a personal site's post, which is encrypted to the site's key (wallet spec 19; masterpod spec 43.5): the one list of types that this program hands on under /site-pictures. */
+const SITE_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'];
 
 /**
  * Called with the masterpod's answer to a post's picture, as
  * ownPictureHeaders is for a sticker's. Only one answer is handed on as a
- * picture: a 200 that the masterpod calls by one of the three types. It
+ * picture: a 200 that the masterpod calls by one of the four types. It
  * goes on under that type with its length and SITE_PICTURE_KEEP, and with
  * no other header of the masterpod's. Every other answer, a picture that
  * is not there among them, goes on with its status and its body as JSON
- * or plain text, marked "no-store".
+ * or plain text, marked "no-store". An encrypted picture is kept by the
+ * browser as a plain one is: what it keeps is the encrypted bytes.
  */
 function ownSitePictureHeaders(proxyRes) {
-  const named = /^([a-z]+\/[a-z]+)\s*(;|$)/i.exec(proxyRes.headers['content-type'] ?? '');
+  // The type's name alone, without what may follow a semicolon. The second half takes a hyphen: application/octet-stream has one.
+  const named = /^([a-z]+\/[a-z-]+)\s*(;|$)/i.exec(proxyRes.headers['content-type'] ?? '');
   const type = proxyRes.statusCode === 200 && named !== null && SITE_PICTURE_TYPES.includes(named[1].toLowerCase()) ? named[1].toLowerCase() : null;
   ownAnswerHeaders(proxyRes);
   if (type !== null) proxyRes.headers['content-type'] = type;
@@ -430,17 +441,22 @@ export function createApp(config) {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 
-  // The pictures of the posts on business pods' sites (wallet spec 4.27),
-  // the stickers' way: GET /site-pictures/<post id>/<number> is asked of
+  // The pictures of the posts on business pods' sites (wallet spec 4.27)
+  // and, since the personal sites, the encrypted pictures of the posts on
+  // personal sites (wallet spec 19.5), the stickers' way:
+  // GET /site-pictures/<post id>/<number> is asked of
   // the masterpod as /site-post-picture/<post id>/<number>, a read that
-  // needs no login. Whoever has a picture's address can open that picture;
+  // needs no login. Whoever has a picture's address can open that picture
+  // (of a personal site's post: gets its encrypted bytes, which only a
+  // wallet that holds the site's key opens);
   // the address holds the post's id, which the masterpod hands out only
   // inside a signed request: wallet spec 4.27 names where, and since the
   // anoBox the list of a pod's anoBox and of its folders is one more
   // place (4.28). None of the browser's headers goes with the
-  // ask. Whatever is under /site-pictures and is not answered as a picture
-  // is marked "no-store": an answer of the masterpod's that is no picture
-  // (ownSitePictureHeaders), a masterpod that does not answer (502), and
+  // ask. Whatever is under /site-pictures and is not a 200 under one of
+  // the four types of SITE_PICTURE_TYPES is marked "no-store": an answer
+  // of the masterpod's of another kind (ownSitePictureHeaders), a masterpod
+  // that does not answer (502), and
   // an address of another form or a method other than GET (404). An ask
   // that brings a body is answered 404 here and never handed on: the proxy
   // would write the body's bytes after the ask, onto the connection to the
