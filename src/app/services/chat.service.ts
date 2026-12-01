@@ -1,9 +1,11 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { millionthsToAnos } from '../amounts';
+import { stickerNamed } from '../stickers';
+import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
 import { CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse } from './log.service';
-import { InviteItem, MasterpodApiService, RoomItem, RoomListing, RoomMember, RoomNews, RoomsAnswer, RoomsRead, SeenItem } from './masterpod-api.service';
+import { InviteItem, LastMessage, MasterpodApiService, RoomItem, RoomListing, RoomMember, RoomNews, RoomsAnswer, RoomsRead, SeenItem } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 import { RoomCopiesService } from './room-copies.service';
 import { SessionService } from './session.service';
@@ -28,6 +30,30 @@ export function piecesOf(text: string): Piece[] {
   }
   if (last < text.length || pieces.length === 0) pieces.push({ text: text.slice(last), accountId: false });
   return pieces;
+}
+
+/**
+ * The newest messages that a page has opened for its rows (wallet spec
+ * 8.2, Chat, and 18): each message's text, decrypted, by the message's id
+ * and, since 2026-11-24, the position of its newest edit (previewKey): an
+ * edited message keeps its id, and its new text is another entry. And for a
+ * room whose newest message the pinned card posted, when this pod is one of
+ * its two traders (2026-11-19): what that message is, by the same key. A
+ * page keeps one of these in a signal for as long as it is open, hands it
+ * to ChatService.preview for each row, and adds to it what
+ * ChatService.openPreviews gives (withPreviews).
+ */
+export interface RoomPreviews {
+  texts: ReadonlyMap<string, string>;
+  notices: ReadonlyMap<string, TradeMessageKind>;
+}
+
+/** What a page holds before it has opened any message. */
+export const NO_PREVIEWS: RoomPreviews = { texts: new Map(), notices: new Map() };
+
+/** `held` with `more` added: what a page holds once ChatService.openPreviews has opened more messages. */
+export function withPreviews(held: RoomPreviews, more: RoomPreviews): RoomPreviews {
+  return { texts: new Map([...held.texts, ...more.texts]), notices: more.notices.size > 0 ? new Map([...held.notices, ...more.notices]) : held.notices };
 }
 
 /** What a room is to its reader: a chat with one other person, a group, a public room, a listing's room. */
@@ -133,7 +159,13 @@ function withNews(list: RoomsAnswer, answer: RoomsRead): { list: RoomsAnswer; un
  * of the chat that depend on today's date. And since 2026-11-25
  * (forclaude/chat-rooms-kept-plan-1.md; wallet spec 8.3) a whole chat
  * list that arrives takes away the copy the browser keeps of every room
- * that is not in it (putWhole; room-copies.service).
+ * that is not in it (putWhole; room-copies.service). And since the Home
+ * screen's change (wallet spec 18) a room's newest message as one line
+ * (preview, openPreviews), which the Chat page's rows and Home's list of
+ * the chats with unread messages both draw; until then that code stood in
+ * the Chat page. What a page has opened is still the page's own
+ * (RoomPreviews), and is gone with the page. And the chat list's first
+ * read for Home, right after a login (readFirstRooms).
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -156,6 +188,8 @@ export class ChatService {
    * chat list words a row's time by today's date ("14:32", "Yesterday"),
    * and a conversation writes "Today" and "Yesterday" over its days. Both
    * read this signal, so those words are drawn again when the day changes.
+   * Since the Home screen's change (wallet spec 18) Home reads it too, for
+   * the times in its anoBox list and in its Chat list.
    * Every read of what is new looks at the clock (refreshNews, the shell's
    * read of every 5 seconds). Until 2026-11-24 the chat list in memory was
    * set anew every 5 seconds, which drew those words again as a side
@@ -216,6 +250,22 @@ export class ChatService {
     if (news.unknown || !counted) return this.refreshRooms();
     this.session.chatRoomsSeq = answer.seq;
     return res;
+  }
+
+  /**
+   * The whole chat list for Home, when it opens while the wallet has no
+   * chat list yet, in the first seconds after a login (wallet spec 18.3):
+   * Home's list of the chats with unread messages then does not wait for
+   * the shell's read of every 5 seconds. The answer becomes the list in
+   * memory only while the wallet still has none and the pod is still the
+   * one that asked: when the shell's own read came first, its list is the
+   * newer one, and this answer is dropped. A read that fails changes
+   * nothing, and the shell's next read brings the list.
+   */
+  async readFirstRooms(): Promise<void> {
+    const me = this.session.anopodId();
+    const res = await this.api.listChatRooms(true);
+    if (res.ok && me !== null && this.session.anopodId() === me && this.session.chatRooms() === null) this.putWhole(res.body);
   }
 
   /**
@@ -297,6 +347,44 @@ export class ChatService {
     } catch {
       return null;
     }
+  }
+
+  // --- a room's newest message as one line (wallet spec 8.2, Chat, and 18) -----
+
+  /** The one-line preview of a room's newest message, for a row of the Chat page and of Home's Chat list; `opened` is what the page that draws the row has opened so far (openPreviews). "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. Empty until the page has opened the message. */
+  preview(room: RoomItem, opened: RoomPreviews): string {
+    const words = this.lang.words();
+    const last = room.lastMessage;
+    if (!last) return words.chat.noMessages;
+    if (last.deleted) return words.chat.messageDeleted;
+    const mine = last.senderAnopodId === this.session.anopodId();
+    const notice = opened.notices.get(previewKey(last));
+    if (notice === 'trade') return words.chatRoom.tradeUpdate;
+    if (notice === 'account') {
+      const name = room.members.find((m) => m.anopodId === last.senderAnopodId)?.username ?? last.senderAnopodId.slice(0, 8);
+      return mine ? words.chatRoom.youSentAccount : words.chatRoom.theySentAccount(name);
+    }
+    const text = opened.texts.get(previewKey(last));
+    if (text === undefined) return '';
+    return (mine ? words.chat.youPrefix : '') + (stickerNamed(text) ? words.chatRoom.sticker : text);
+  }
+
+  /** Decrypts the newest message of each of `rooms` that is not in `opened` yet, and gives what it opened, for the page to add to what it holds (withPreviews); null when there was nothing to open. A page calls it for the rooms it draws, each time its list changed, and keeps the result for as long as it is open, as the Chat page always did. Since 2026-11-24 a newest message that was deleted is passed over: it has no ciphertext, and its preview is words of the wallet's own. */
+  async openPreviews(rooms: RoomItem[], opened: RoomPreviews): Promise<RoomPreviews | null> {
+    const todo = rooms.filter((r) => r.lastMessage !== null && !r.lastMessage.deleted && r.lastMessage.message !== null && !opened.texts.has(previewKey(r.lastMessage)));
+    if (todo.length === 0) return null;
+    const texts = new Map<string, string>();
+    const notices = new Map<string, TradeMessageKind>();
+    for (const room of todo) {
+      const last = room.lastMessage;
+      if (!last) continue;
+      const key = previewKey(last);
+      const text = await this.decryptMessage(room, last.message);
+      texts.set(key, text === null ? this.lang.words().chat.cannotRead : text.replace(/\s+/g, ' ').trim());
+      const kind = text !== null && this.isTrader(room) ? tradeMessageKind(text) : null;
+      if (kind) notices.set(key, kind);
+    }
+    return { texts, notices };
   }
 
   // --- how a room reads -----------------------------------------------------
@@ -557,6 +645,11 @@ export class ChatService {
     const me = this.session.anopodId();
     return room.members.filter((m) => m.anopodId !== me);
   }
+}
+
+/** The key under which a page keeps a newest message's preview (2026-11-24; wallet spec 4.19): the message's id and the position of its newest edit, 0 for a message that was never edited. An edited message keeps its id, so the id alone would keep the old text in the row. */
+function previewKey(last: LastMessage): string {
+  return `${last.messageId}:${last.editPosition ?? 0}`;
 }
 
 /** The local calendar day of a time, as a key: the value of ChatService.today. */

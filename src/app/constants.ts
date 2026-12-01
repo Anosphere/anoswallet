@@ -76,6 +76,15 @@ export const ANOBOX_FOLDER_NAME_MAX_CHARS = 40;
 /** A mark of the anoBox that got no answer is sent again this many times at the most, each time after the shell has read the status (wallet spec 17.2). */
 export const ANOBOX_MARK_RESENDS = 3;
 
+/** Each of Home's three lists, the anoBox, Chat and Notifications, shows this many lines at the most (wallet spec 18). It is also the `limit` of Home's read of /list-anobox. */
+export const HOME_LIST_LINES = 3;
+
+/** Home draws its three lists and its tiles together, once the lists have what they first draw, and this long after it was opened at the latest (wallet spec 18.1): so nothing moves under a finger while the lists fill right after a login. */
+export const HOME_LISTS_WAIT_MS = 1_500;
+
+/** Home's read of the anoBox's lines that got no answer, or an error of a server, is made again this many times in a row at the most, each time after the shell has read the status (wallet spec 18.2). */
+export const HOME_LIST_RETRIES = 3;
+
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;
 

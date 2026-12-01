@@ -184,7 +184,9 @@ export class App {
    * since such an answer can carry the rows and the number of before the
    * mark. A read that is refused or not answered changes nothing. Every
    * call also looks at the clock, for the Notifications page's words that
-   * depend on the time (session.minute).
+   * depend on the time (session.minute), and since the Home screen's
+   * change (wallet spec 18) for the same words in Home's Notifications
+   * list.
    */
   private async readNotifications(): Promise<void> {
     this.session.minute.set(Math.floor(Date.now() / 60_000));

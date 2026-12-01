@@ -1,0 +1,50 @@
+/**
+ * The notifications in the wallet (wallet spec 4.22 and 8.2): what the
+ * Notifications page and Home's list of the newest notifications (wallet
+ * spec 18) share and what needs no service: the five groups of the kinds,
+ * each group's icon, and the words for a row's time. Until the Home
+ * screen's change all of it stood in pages/notifications.page.ts.
+ */
+
+/** The five groups of the kinds; the Notifications page has one filter for each, and All. */
+export type NotificationGroup = 'security' | 'chat' | 'cases' | 'vouching' | 'sites';
+
+/** The five groups of the twenty-eight kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
+export const NOTIFICATION_GROUPS: Record<NotificationGroup, string[]> = {
+  security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
+  chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined'],
+  cases: ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed', 'recoveryCaseScheduled'],
+  vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched', 'businessVouchApproved', 'businessVouchDeclined', 'businessPodApproved'],
+  sites: ['businessReportUpheld', 'businessReportDismissed', 'sitePostTakenDown', 'anoCheckRestarted'],
+};
+
+/** The icon of each group: a shield with a lock for Security, and for the four others the icon that the side menu has for Chat, Cases, Vouch requests and Sites. */
+export const NOTIFICATION_ICONS: Record<NotificationGroup, string> = { security: 'shield_lock', chat: 'chat', cases: 'folder_shared', vouching: 'verified_user', sites: 'web' };
+
+/** The group of a kind, null for a kind the wallet does not know. */
+export function notificationGroupOf(kind: string): NotificationGroup | null {
+  for (const group of Object.keys(NOTIFICATION_GROUPS) as NotificationGroup[]) if (NOTIFICATION_GROUPS[group].includes(kind)) return group;
+  return null;
+}
+
+/** The icon of a row: its group's, and a bell for a kind the wallet does not know. */
+export function notificationIconOf(kind: string): string {
+  const group = notificationGroupOf(kind);
+  return group ? NOTIFICATION_ICONS[group] : 'notifications';
+}
+
+/** The words for a row's time, as a page hands them (i18n: notifications). */
+export interface NotificationTimeWords {
+  justNow: string;
+  minutesAgo: (n: number) => string;
+  hoursAgo: (n: number) => string;
+}
+
+/** The time under a row's sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day, which the caller hands as `day` (chat.service's shortWhen): "Yesterday", the weekday within six days, else the date. A page that draws it reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
+export function notificationWhen(iso: string, words: NotificationTimeWords, day: (iso: string) => string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 60_000) return words.justNow;
+  if (ms < 3_600_000) return words.minutesAgo(Math.floor(ms / 60_000));
+  if (ms < 86_400_000) return words.hoursAgo(Math.floor(ms / 3_600_000));
+  return day(iso);
+}

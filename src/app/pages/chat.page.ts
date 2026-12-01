@@ -6,13 +6,11 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AvatarComponent } from '../components/avatar.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
-import { ChatService } from '../services/chat.service';
+import { ChatService, NO_PREVIEWS, RoomPreviews, withPreviews } from '../services/chat.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
-import { LastMessage, RoomItem } from '../services/masterpod-api.service';
+import { RoomItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
-import { stickerNamed } from '../stickers';
-import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
 
 /**
  * Chat (wallet spec 8.2): the list of chats, and beside it on a desktop the
@@ -46,6 +44,12 @@ import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
  * "Message deleted", with no "You: " before them. An edit or a delete
  * moves no row and lights no dot: the row's time, the order and the dot
  * go by the message's own time and position, which neither changes.
+ * Since the Home screen's change (wallet spec 18) the code of the preview
+ * is chat.service's (preview, openPreviews): Home's list of the chats with
+ * unread messages draws the same line. What this page has opened is still
+ * its own (`opened`), kept for as long as the page is open, and it opens
+ * the newest message of each room whose preview it does not hold yet each
+ * time its list changed: all as before.
  */
 @Component({
   selector: 'app-chat-page',
@@ -82,7 +86,7 @@ import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
               }
               <span class="texts">
                 <span class="title">{{ chat.title(room) }}</span>
-                <span class="line">{{ preview(room) }}</span>
+                <span class="line">{{ chat.preview(room, opened()) }}</span>
               </span>
               <span class="meta">
                 <span class="when">{{ chat.shortWhen(chat.activityAt(room)) }}</span>
@@ -179,10 +183,8 @@ export class ChatPage {
     return answer ? this.t().chat.requestLine(answer.invites.length, answer.joinRequests.length) : '';
   });
   protected readonly error = signal<string | null>(null);
-  /** The newest message of each room, decrypted, by the message's id and, since 2026-11-24, the position of its newest edit (previewKey): an edited message keeps its id, and its new text is another entry. */
-  private readonly previews = signal(new Map<string, string>());
-  /** For a room whose newest message the pinned card posted, when this pod is one of its two traders (2026-11-19): what that message is, by the same key as `previews`. */
-  private readonly notices = signal(new Map<string, TradeMessageKind>());
+  /** The newest messages of the rooms that this page has opened for its rows, and for a trader's room what the pinned card posted (RoomPreviews in chat.service). */
+  protected readonly opened = signal<RoomPreviews>(NO_PREVIEWS);
 
   constructor() {
     void this.chat.refreshNews().then((res) => {
@@ -190,49 +192,13 @@ export class ChatPage {
     });
     effect(() => {
       const rooms = this.session.chatRooms()?.rooms ?? [];
-      untracked(() => void this.decryptPreviews(rooms));
+      untracked(() => void this.openPreviews(rooms));
     });
   }
 
-  /** The one-line preview: "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. */
-  protected preview(room: RoomItem): string {
-    const last = room.lastMessage;
-    if (!last) return this.t().chat.noMessages;
-    if (last.deleted) return this.t().chat.messageDeleted;
-    const mine = last.senderAnopodId === this.session.anopodId();
-    const notice = this.notices().get(previewKey(last));
-    if (notice === 'trade') return this.t().chatRoom.tradeUpdate;
-    if (notice === 'account') {
-      const name = room.members.find((m) => m.anopodId === last.senderAnopodId)?.username ?? last.senderAnopodId.slice(0, 8);
-      return mine ? this.t().chatRoom.youSentAccount : this.t().chatRoom.theySentAccount(name);
-    }
-    const text = this.previews().get(previewKey(last));
-    if (text === undefined) return '';
-    return (mine ? this.t().chat.youPrefix : '') + (stickerNamed(text) ? this.t().chatRoom.sticker : text);
+  /** Opens the newest message of each room whose preview this page does not hold yet (chat.service's openPreviews), and adds what was opened to what the page holds. */
+  private async openPreviews(rooms: RoomItem[]): Promise<void> {
+    const more = await this.chat.openPreviews(rooms, this.opened());
+    if (more) this.opened.update((held) => withPreviews(held, more));
   }
-
-  /** Decrypts the newest message of each room whose preview this page does not hold yet. Since 2026-11-24 a newest message that was deleted is passed over: it has no ciphertext, and its preview is words of the wallet's own. */
-  private async decryptPreviews(rooms: RoomItem[]): Promise<void> {
-    const have = this.previews();
-    const todo = rooms.filter((r) => r.lastMessage !== null && !r.lastMessage.deleted && r.lastMessage.message !== null && !have.has(previewKey(r.lastMessage)));
-    if (todo.length === 0) return;
-    const added = new Map<string, string>();
-    const noticed = new Map<string, TradeMessageKind>();
-    for (const room of todo) {
-      const last = room.lastMessage;
-      if (!last) continue;
-      const key = previewKey(last);
-      const text = await this.chat.decryptMessage(room, last.message);
-      added.set(key, text === null ? this.t().chat.cannotRead : text.replace(/\s+/g, ' ').trim());
-      const kind = text !== null && this.chat.isTrader(room) ? tradeMessageKind(text) : null;
-      if (kind) noticed.set(key, kind);
-    }
-    this.previews.update((map) => new Map([...map, ...added]));
-    if (noticed.size > 0) this.notices.update((map) => new Map([...map, ...noticed]));
-  }
-}
-
-/** The key under which the chat list keeps a newest message's preview (2026-11-24; wallet spec 4.19): the message's id and the position of its newest edit, 0 for a message that was never edited. An edited message keeps its id, so the id alone would keep the old text in the row. */
-function previewKey(last: LastMessage): string {
-  return `${last.messageId}:${last.editPosition ?? 0}`;
 }

@@ -14,7 +14,7 @@ export interface NavItem {
   badge?: number | string;
 }
 
-/** The number of new posts in the anoBox as the menu, Home's tile and Home's line draw it: the number itself, and "99+" from ANOBOX_NEW_MAX on, where the masterpod stops counting. */
+/** The number of new posts in the anoBox as the menu, Home's tile and the heading of Home's anoBox list draw it: the number itself, and "99+" from ANOBOX_NEW_MAX on, where the masterpod stops counting. */
 export function anoBoxCount(anoBoxNew: number): number | string {
   return anoBoxNew >= ANOBOX_NEW_MAX ? `${ANOBOX_NEW_MAX - 1}+` : anoBoxNew;
 }

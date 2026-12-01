@@ -19,7 +19,8 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * Sites page, at the top of a site, and on the cards of the reports on
  * the moderators' page Business pods. Since the anoBox (wallet spec 17)
  * above each post of the anoBox page: the business whose site the post
- * is on.
+ * is on. Since the Home screen's change (wallet spec 18) in the rows of
+ * Home's anoBox list and of its Chat list.
  */
 @Component({
   selector: 'app-avatar',

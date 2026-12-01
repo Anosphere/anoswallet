@@ -32,7 +32,8 @@ interface Step {
 
 /**
  * The wallet page (wallet spec 8.2, Wallet): the balance card on top
- * (balance-card.component over balances.service, shared with Home), then a
+ * (balance-card.component over balances.service; until the Home screen's
+ * change, wallet spec 18, Home showed the same card), then a
  * button to the Noted transactions page (2026-11-07); then the accounts
  * from /list-anos-accounts as cards, each named by its type
  * (account-names.ts), with its balance in large type once it is on the

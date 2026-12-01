@@ -129,13 +129,13 @@ export class SessionService {
   notificationsSeq: number | null = null;
   /** The list's `count` (2026-11-25): how many notifications the pod has in all, by the answer that was last put into the list. "Show older" stands on the Notifications page while the list holds fewer rows. */
   readonly notificationsCount = signal(0);
-  /** The list's `unread`: how many of the pod's notifications are unread, all of them and not only the rows in memory. It is the number on the Notifications entry of the menu, on its Home tile and in Home's line. Until 2026-11-25 it was the unread rows among the newest 100, as a list. */
+  /** The list's `unread`: how many of the pod's notifications are unread, all of them and not only the rows in memory. It is the number on the Notifications entry of the menu, on its Home tile and in the heading of Home's Notifications list. Until 2026-11-25 it was the unread rows among the newest 100, as a list. */
   readonly unread = signal(0);
   /** How many times a first page was put into the list (putNotifications). The Notifications page reads it: with a filter on, it reads that filter's first page again each time. */
   readonly notificationPages = signal(0);
   /** How many answers of /mark-notifications-read have come (putNotificationsRead). An answer of /list-notifications that was asked for before a mark's answer came can carry the rows and the number of before the mark, so it is dropped: whoever asks looks at this count before and after. */
   notificationMarks = 0;
-  /** The clock's minute, as a signal (2026-11-25; wallet spec 4.22). A row of the Notifications page words its time by the clock ("Just now", "5 min ago", "3 h ago", "Yesterday"). The page reads this signal, so those words are drawn again each minute and at midnight. The shell's 5-second read of the notifications looks at the clock; it runs for every logged-in pod, before setup is complete too. */
+  /** The clock's minute, as a signal (2026-11-25; wallet spec 4.22). A row of the Notifications page words its time by the clock ("Just now", "5 min ago", "3 h ago", "Yesterday"). The page reads this signal, so those words are drawn again each minute and at midnight. Since the Home screen's change (wallet spec 18) the rows of Home's Notifications list read it too. The shell's 5-second read of the notifications looks at the clock; it runs for every logged-in pod, before setup is complete too. */
   readonly minute = signal(Math.floor(Date.now() / 60_000));
   /** The chat list in memory (the rooms, the invites to this pod, the join requests on its rooms), null until the first answer of /list-chat-rooms. Until 2026-11-24 it was that route's latest answer, set anew every 5 seconds. Since then (wallet spec 4.17; chat.service.ts) only the first read of a login and the read after a person's own action bring the whole list; the shell's 5-second read and the Chat page's opening bring what is new, which is put into this list, and the open conversation's read writes the members' seen positions into it. It is set anew only when something in it changed. */
   readonly chatRooms = signal<RoomsAnswer | null>(null);
@@ -163,9 +163,9 @@ export class SessionService {
   readonly role = computed(() => this.status()?.role);
   /** The business pod's part of the status (wallet spec 14.4): null for a personal anoPod, while there is no status, and from a masterpod that sent no such field. */
   readonly business = computed(() => this.status()?.business ?? null);
-  /** How many posts arrived in the pod's anoBox since it last opened it (wallet spec 17.1), from the status, which the shell reads every five seconds: the number on the anoBox entry of the menu, on its Home tile and in Home's line. 0 while there is no status, and from a masterpod that sent no such field. */
+  /** How many posts arrived in the pod's anoBox since it last opened it (wallet spec 17.1), from the status, which the shell reads every five seconds: the number on the anoBox entry of the menu, on its Home tile and in the heading of Home's anoBox list. 0 while there is no status, and from a masterpod that sent no such field. */
   readonly anoBoxNew = computed(() => this.status()?.anoBoxNew ?? 0);
-  /** How many answers of /mark-anobox-seen have come (putAnoBoxSeen). A status that was asked for before a mark's answer came can carry the number of before the mark, so the shell looks at this count before and after its read and keeps the wallet's own number when it moved. */
+  /** How many answers of /mark-anobox-seen have come (putAnoBoxSeen). A status that was asked for before a mark's answer came can carry the number of before the mark, so the shell looks at this count before and after its read and keeps the wallet's own number when it moved. Since the Home screen's change (wallet spec 18.2) Home looks at it in the same way around its read of the anoBox's lines, and keeps it with the lines of its last read. */
   anoBoxMarks = 0;
 
   /**
@@ -290,7 +290,8 @@ export class SessionService {
   /**
    * A first page of /list-notifications becomes the list in memory, and the
    * answer's three numbers the list's. The first read after a login or a
-   * page load, by the shell or by the Notifications page, and the shell's
+   * page load, by the shell, by the Notifications page or, since the Home
+   * screen's change (wallet spec 18), by Home, and the shell's
    * read of the first page after it missed a row. An answer without the
    * numbers, from a masterpod of before, is taken as the first page too:
    * the list then has no `seq`, so the next read asks for the first page

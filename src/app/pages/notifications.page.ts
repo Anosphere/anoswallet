@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { isBusinessSession } from '../business.match';
 import { NOTIFICATIONS_PAGE } from '../constants';
+import { NOTIFICATION_GROUPS, NotificationGroup, notificationGroupOf, notificationIconOf, notificationWhen } from '../notifications';
 import { ChatService } from '../services/chat.service';
 import { ConfigService } from '../services/config.service';
 import { LanguageService } from '../services/language.service';
@@ -14,19 +15,10 @@ import { MasterpodApiService } from '../services/masterpod-api.service';
 import { NotificationItem, SessionService } from '../services/session.service';
 
 /** The six filters over the list: all the rows, or the rows of one group. */
-type Group = 'all' | 'security' | 'chat' | 'cases' | 'vouching' | 'sites';
+type Group = 'all' | NotificationGroup;
 
-/** The five groups of the twenty-eight kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
-const GROUPS: Record<Exclude<Group, 'all'>, string[]> = {
-  security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
-  chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined'],
-  cases: ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed', 'recoveryCaseScheduled'],
-  vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched', 'businessVouchApproved', 'businessVouchDeclined', 'businessPodApproved'],
-  sites: ['businessReportUpheld', 'businessReportDismissed', 'sitePostTakenDown', 'anoCheckRestarted'],
-};
-
-/** The icon of each group: a shield with a lock for Security, and for the four others the icon that the side menu has for Chat, Cases, Vouch requests and Sites. */
-const ICONS: Record<Exclude<Group, 'all'>, string> = { security: 'shield_lock', chat: 'chat', cases: 'folder_shared', vouching: 'verified_user', sites: 'web' };
+/** The five groups with their kinds. Since the Home screen's change (wallet spec 18) the list itself, each group's icon and the words for a row's time are in ../notifications, which Home's list of the newest notifications shares. */
+const GROUPS = NOTIFICATION_GROUPS;
 
 /** The five case kinds of masterpod 13.7: their reference id is a case id, and the row leads to the person's case page (wallet spec 13.4). */
 const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed'];
@@ -277,7 +269,7 @@ export class NotificationsPage {
     void this.readFilter();
   }
 
-  /** The first read of the notifications, by the page itself: only while the wallet has no list yet, in the first seconds after a login or a page load, before the shell's poll has made it. An answer that comes after the shell's is dropped, a refusal too: nobody waits for it then. */
+  /** The first read of the notifications, by the page itself: only while the wallet has no list yet, in the first seconds after a login or a page load, before the shell's poll has made it; since the Home screen's change (wallet spec 18.3) Home's own first read can have made it too. An answer that comes after the shell's or after Home's is dropped, a refusal too: nobody waits for it then. */
   private async readFirst(): Promise<void> {
     this.reading.update((n) => n + 1);
     try {
@@ -365,16 +357,14 @@ export class NotificationsPage {
     }
   }
 
-  /** The group of a kind, null for a kind the wallet does not know. */
-  protected groupOf(kind: string): Exclude<Group, 'all'> | null {
-    for (const group of Object.keys(GROUPS) as Exclude<Group, 'all'>[]) if (GROUPS[group].includes(kind)) return group;
-    return null;
+  /** The group of a kind, null for a kind the wallet does not know (../notifications). */
+  protected groupOf(kind: string): NotificationGroup | null {
+    return notificationGroupOf(kind);
   }
 
-  /** The icon of a row: its group's, and a bell for a kind the wallet does not know. */
+  /** The icon of a row: its group's, and a bell for a kind the wallet does not know (../notifications). */
   protected iconOf(kind: string): string {
-    const group = this.groupOf(kind);
-    return group ? ICONS[group] : 'notifications';
+    return notificationIconOf(kind);
   }
 
   /** The kinds of the masterpod spec section 6 and the five case kinds of 13.7, in words, from the dictionary; a kind it does not know shows as it is. */
@@ -382,15 +372,10 @@ export class NotificationsPage {
     return this.t().notifications.labels[kind] ?? kind;
   }
 
-  /** The time under a sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day: "Yesterday", the weekday within six days, else the date. It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
+  /** The time under a sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day: "Yesterday", the weekday within six days, else the date (notificationWhen in ../notifications, which Home's list shares). It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
   protected when(iso: string): string {
     this.session.minute();
-    const words = this.t().notifications;
-    const ms = Date.now() - new Date(iso).getTime();
-    if (ms < 60_000) return words.justNow;
-    if (ms < 3_600_000) return words.minutesAgo(Math.floor(ms / 60_000));
-    if (ms < 86_400_000) return words.hoursAgo(Math.floor(ms / 3_600_000));
-    return this.chat.shortWhen(iso);
+    return notificationWhen(iso, this.t().notifications, (day) => this.chat.shortWhen(day));
   }
 
   /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */

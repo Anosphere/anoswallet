@@ -1501,6 +1501,9 @@ list.
   name this: it is what its rule "when nothing came, the list in memory
   is not set anew" took away, seen in a trial and put back (section
   11).
+  (Since 2026-11-30, section 18.3: the rows of Home's Chat list and of
+  its anoBox list read `today` too, so the time in them follows a change
+  of the day the same way.)
 - A read that is refused or not answered changes nothing, and the next
   one asks again.
 
@@ -1521,6 +1524,11 @@ count the same calls as before. The wallet's side is the shell's poll
 (8.1; 8.2, Notifications), the chat list and the conversation (8.2,
 Chat), and chat.service, session.service and masterpod-api.service
 (8.3).
+(Since 2026-11-30, section 18.3, the wallet's side also has Home: its
+list of the chats with unread messages, drawn from the list in memory,
+and the chat list's first read of a login, which Home makes itself when
+it opens while the wallet has no chat list yet (`readFirstRooms` in
+chat.service).)
 
 ### 4.18 Joy, the wallet's AI
 
@@ -2595,6 +2603,10 @@ rows (`NOTIFICATIONS_PAGE`, constants.ts).
 What the wallet does with it (session.service, the shell's poll and the
 Notifications page; 8.1, 8.2, 8.3):
 
+(Since 2026-11-30, section 18.3, Home is a third reader of the list: it
+draws the newest three rows, and when it opens while the wallet has no
+list yet, it makes the first read itself.)
+
 - The list and its three numbers. The wallet keeps the list in memory,
   session.notifications, newest first, as before, and three numbers
   beside it: session.notificationsSeq, session.notificationsCount and
@@ -2603,6 +2615,11 @@ Notifications page; 8.1, 8.2, 8.3):
 - The first read. While the list has no `seq`, the shell's read asks
   for { "limit": 30 }: that is the first read after a login or a page
   load. Its answer is the list.
+  (Since 2026-11-30, section 18.3, the first read is also Home's: opened
+  while the wallet has no list, Home asks for { "limit": 30 } itself,
+  quietly, and its answer is put in only while there is still no list
+  and the pod is still the one that asked. The shell's next read then
+  sends that list's `seq` as `since`.)
 - The read on the timer (`readNotifications()` in app.ts). Every later
   read sends the list's `seq` as `since`. The rows that come back go on
   top of the list, and the answer's three numbers are the list's. When
@@ -2634,6 +2651,8 @@ Notifications page; 8.1, 8.2, 8.3):
   in the first seconds after a login, before the shell's poll has read
   it; a filter's first page; and "Show older". The last two change
   neither the list's `seq` nor its count: they bring rows for the page.
+  (Since 2026-11-30, section 18.3: the page's own first read is also
+  spared when Home's first read has brought the list.)
 - A filter's list. A tap on a filter shows at once the rows of that
   group which the list in memory holds, and the page reads the filter's
   first page, { "limit": 30, "kinds": [...] }. Which kinds make a group
@@ -2701,6 +2720,8 @@ Notifications page; 8.1, 8.2, 8.3):
   nothing else set anew. chat.service's `today` (4.17) is no use here:
   it moves only once setup is complete, and the rows of the vouching
   come before that.
+  (Since 2026-11-30, section 18.3: the rows of Home's Notifications list
+  read the signal too.)
 - A masterpod of before. An answer without `seq`, `count` and `unread`
   is taken as the first page: its rows are the list, the list has no
   `seq`, its count is the rows that came and its unread number the
@@ -2717,6 +2738,8 @@ Notifications page; 8.1, 8.2, 8.3):
   more: the page's own first read when the shell's has brought the list
   meanwhile, and an older page when another filter was tapped
   meanwhile.
+  (Since 2026-11-30, section 18.3: the same holds when Home's first read
+  has brought the list meanwhile.)
 
 Decided while building, where the plan left a point of the code open,
 each the smallest way seen:
@@ -2799,6 +2822,10 @@ was added, so the doormen count the same calls as before. The wallet's
 side is the shell's poll (8.1; 8.2, Notifications), the Notifications
 page and Home's number (8.2), session.service (8.3) and the words
 (8.8).
+(Since 2026-11-30, section 18.3, Home has more than a number: a list of
+the newest three notifications, drawn from the list in memory, and the
+first read after a login, when Home opens while the wallet has no list
+yet.)
 
 ### 4.23 A member sends Joy one picture with a message
 
@@ -3797,6 +3824,8 @@ buttons, and after the `409 request changed` of a request's card (14.3).
 (Since 2026-11-30, section 17.2, the picture of a business is drawn at a
 fourth place, above each post of the anoBox page, and is read the same
 way. How often the anoBox's own requests travel is in 4.28.)
+(Since 2026-11-30, section 18.2, at a fifth place: at the left of each
+line of Home's anoBox list, 40 pixels, read the same way.)
 
 Against a masterpod of before. It has none of the thirteen routes. The
 Sites page shows the refusal of its read in red, and a site's page reads
@@ -3887,6 +3916,11 @@ sends an id as the masterpod handed it out, 64 small hex characters.
   folderId`, `400 invalid before` and `400 invalid limit`, none of which
   the page brings about; and `404 folder not found`, for a folder that
   is gone, after which the page shows the anoBox itself (17.2).
+  (Since 2026-11-30, section 18.2: the anoBox page always sends `limit:
+  20`. Home sends this request too, for its list of the anoBox's newest
+  posts, with `limit: 3` (`HOME_LIST_LINES`) and neither `folderId` nor
+  `before`. Home sends no mark after it and no read of the folders
+  beside it.)
 - `/mark-anobox-seen`, new (masterpod 42.4). Body `{ upTo }`: the
   running number of the newest post on the screen. The page sends it by
   itself, always quiet, after a read of the anoBox's own list that
@@ -4027,6 +4061,14 @@ travels with every first page of a list and after most buttons. By the
 plan's reckoning it is about 110 bytes for each folder with a name of
 ten letters, and 11,063 bytes at the most, for fifty folders with names
 of forty Thai letters; no trial measured it.
+(Since 2026-11-30, section 18.2, `/list-anobox` alone is also Home's,
+with `limit: 3` and with no mark after it: when Home opens; each time
+the status's number of new posts has changed while Home is on the
+screen; after a read that got no answer, or an error of a server, once
+after each of the shell's next reads of the status, three times in a row
+at the most (`HOME_LIST_RETRIES`); and once more after an answer that a
+mark of the anoBox overtook. Nothing is read on a timer still: Home goes
+by the status that the shell reads anyway.)
 
 Against a masterpod of before. It has none of the eight routes, and its
 status has no `anoBoxNew`. By the code the menu's entry anoBox then
@@ -4038,6 +4080,11 @@ sentence, a site's line beside Unfollow, and the box before an unfollow.
 That was read in the code and not tried in a browser. So on the network
 the masterpod's part goes out on all three servers before the wallet's
 (17.7).
+(Since 2026-11-30, section 18.2, Home has no such line at all, against
+any masterpod. Against a masterpod of before the anoBox, by the code,
+Home's anoBox list shows its heading with no number and the refusal's
+reason in red; a read that was refused with a status from 400 to 499 is
+not made again by itself.)
 
 ## 5. Validator changes (anossoftware)
 
@@ -4464,6 +4511,10 @@ the list above does not hold: /sites, the Sites page, and
 the list above does not hold: /anobox, the anoBox, where the posts of
 the sites a pod follows arrive.)
 
+(Since 2026-11-30, section 18.1, the row of /home in the list above is
+out of date: Home is the greeting, things to do, three short lists of
+what is new and the tiles, and it has no balance card.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -4555,6 +4606,9 @@ newest message when the position of that message has risen
 (`lastMessage.position`), where the shell looked at the room's highest
 position (`lastPosition`): an edit or a delete of a message is a row of
 its own and raises the highest position, and it rings nothing.
+(Since 2026-11-30, section 18.3: Home's first read of the room list,
+right after a login, is one more read that is not the poll's and rings
+nothing. The poll's first look after a login still rings for nothing.)
 
 When the sound cannot ring. A browser lets a page make sound only after
 the person has touched the page, so the sound engine is made at the
@@ -5376,6 +5430,33 @@ anoBox" for one, and "99+ new posts in your anoBox" from a hundred on.
 It shows while the status's `anoBoxNew` is above 0, and no request is
 made for it. And the tiles have "anoBox", after Chat, with the same
 number at its top right.)
+(Since 2026-11-30, section 18.1, Home shows no balance card and no anos:
+the card stands on the Wallet page alone. Between "Things to do" and the
+tiles stand three short lists of what is new, anoBox, Chat and
+Notifications, each with three lines at the most and a heading that is a
+link to its own page and carries the number of the menu's entry. The
+lists and the tiles are drawn together, 1.5 seconds after Home opened at
+the latest. A name in one long word and a long line of "Things to do"
+now wrap.)
+(Since 2026-11-30, section 18.1, three lines left "Things to do": "3
+unread chats", "4 unread notifications", and the line of the anoBox that
+the clause of section 17.1 above tells, "3 new posts in your anoBox". "2
+chat requests" and every other line stay. So no line of Home carries one
+of the three numbers: each stands in the heading of its list and on its
+tile, and the number of the unread notifications is still the
+masterpod's count of all of them. The tile "anoBox" stays.)
+(Since 2026-11-30, sections 18.2 to 18.4, Home asks other things when it
+opens than this paragraph says. After /list-anos-accounts no balance is
+read, and Home reads no account again every 5 seconds: "as the Wallet
+page does" holds for Home no more. Only while a fund proposal is open
+does Home read the balances, once at its opening and quietly: that is
+the /get-account read the fund line goes by, and Home makes it for that
+line alone. New at the opening is /list-anobox with `limit` 3, for the
+anoBox list, which Home sends again each time the status's `anoBoxNew`
+has changed while it is on the screen; and right after a login
+/list-chat-rooms and /list-notifications with `limit` 30. The read of
+the wallet's settings, which this paragraph never named, is told in
+18.4.)
 
 Wallet. Titled "Wallet" (the subtitle left on 2026-11-06, section 11).
 On top the balance card (balance-card.component over balances.service,
@@ -5493,6 +5574,14 @@ shows "Waiting for the ledger…" until the wait sees it land; past 90
 seconds the page says "The account is not on the ledger yet after 90
 seconds. It may still land: refresh in a moment." and the 5-second poll
 picks it up.
+(Since 2026-11-30, section 18.4, the balance card stands on this page
+alone: Home shows it no more, and reads no balance but once while a fund
+proposal is open. So anos that arrive on an account that is not watched
+show when the Wallet page is next opened, or with the card's refresh
+button. And at the page's first opening after a login the card says
+"Reading…" until the page's own read has come, where Home had usually
+read the balances first; the card is filled when the page comes only
+when Home has read them for an open fund proposal.)
 
 The balance sheet (2026-11-10, section 11; balance-sheet.component,
 8.3), what a row of the balance card opens, on Home and on the Wallet
@@ -5520,6 +5609,8 @@ A row that leads somewhere is a link, and a tap on it closes the sheet.
 The sheet reads the balances service itself, as the card does, so it
 follows a refresh and the 5-second poll while it is open, and its rows
 add up to the amount in its title.
+(Since 2026-11-30, section 18.1: a row of the card opens the sheet on
+the Wallet page alone, since Home has no balance card.)
 
 Account. The account id in the title with a copy button (8.5). Then, in
 this order: balance, type, the latest transaction id, created; Refresh,
@@ -6183,6 +6274,10 @@ list: it lights no dot, rings nothing and moves no row, since the dot,
 the sound and the order go by the newest message's own position and
 time. "No chat keys in this tab: unlock
 again." shows without chat keys.
+(Since 2026-11-30, section 18.3, a third read fills the list: Home's,
+when it opens while the wallet has no chat list yet, in the first
+seconds after a login. It reads the whole list (`readFirstRooms`) and
+rings nothing.)
 
 One conversation, at /chat/:chatRoomId: a header with the avatar or icon
 (since 2026-11-22, section 11 and 4.15, the picture of a public room
@@ -7650,6 +7745,10 @@ in Home's line. No request is added to the poll. A status that was asked
 for before the answer of a mark of the anoBox came does not take the
 number back: the wallet keeps its own. A new post of a followed site
 writes no notification and rings nothing: the kinds stay twenty-eight.)
+(Since 2026-11-30, section 18.2, Home has no such line: the number
+stands in the heading of Home's anoBox list, and a change of it makes
+Home send `/list-anobox` with `limit` 3. No request is added to the poll
+still.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -7801,6 +7900,11 @@ excepted, with the keyholder and anos calls included.
                             anoBox page's line with Show reads it; anoBoxMarks, a plain field, is how many answers of a mark of
                             the anoBox have come, which the shell looks at before and after its read of the status; and
                             putAnoBoxSeen(anoBoxNew) puts a mark's answer into the status in memory and counts it.)
+                            (Since 2026-11-30, section 18.3: the rows of Home's Notifications list read minute too.)
+                            (Since 2026-11-30, section 18.2: no line of Home draws anoBoxNew any more; the heading of Home's
+                            anoBox list does, and Home goes by it to read its list again and to say which lines are new. Home
+                            looks at anoBoxMarks around that read as the shell does around its read of the status, and keeps it
+                            with the lines of its last read.)
     masterpod-api.service   the keyholder test app's api.service.ts, base path /api/masterpod, the two changed
                             routes and the four new ones added (since 2026-11-29, section 14.4: also one method
                             for each of the five routes of the business pods, masterpod 39) (Since 2026-11-29,
@@ -7986,6 +8090,10 @@ excepted, with the keyholder and anos calls included.
                             refresh running, and the round runs that read when it ends, quiet only when every
                             refresh that left word was quiet; otherwise the round ends as refresh ends, the lost
                             accounts' moves when an account is lost, then readAt
+                            (Since 2026-11-30, section 18.4: Home shares less of this than the row's first words say. It shows
+                            no balance card and has no timer for balances: the Wallet page alone makes the 5-second read. Home
+                            calls refresh(true) only while a fund proposal is open, once at its opening, for its line of the
+                            fund proposal; it still reads guardianVotes from the entries and asks isLost for its lines.)
     balance-sheet.component not a service: the component the balance card opens with MatBottomSheet
                             (2026-11-10; components/balance-sheet.component.ts, `BalanceSheetComponent`, the
                             data { kind }: available, staked, escrow or sending), listed here because it reads
@@ -8021,6 +8129,9 @@ excepted, with the keyholder and anos calls included.
                             front of Joy. A NavItem's badge is a number or a text, since that count reads "99+" from 100 on. And
                             anoBoxCount, a plain function of this file, is what the menu, Home's line and the anoBox page draw
                             the count with.)
+                            (Since 2026-11-30, section 18.1: Home's line is gone. anoBoxCount is what the menu, the heading of
+                            Home's anoBox list and the anoBox page draw the count with. The headings of Home's three lists take
+                            their numbers from the session, as the entries do.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -8084,6 +8195,14 @@ excepted, with the keyholder and anos calls included.
                             (section 11; 8.2, Chat) putWhole, through which every whole chat list goes into the
                             list in memory, hands the ids of the list's rooms to room-copies.service
                             (keepOnly), which deletes the copy of every room that is not among them
+                            (Since 2026-11-30, section 18.3: Home shares this service too, not the chat pages alone.
+                            preview(room, opened) and openPreviews(rooms, opened), a room's newest message as one line, moved in
+                            from pages/chat.page.ts, with RoomPreviews, the form of what a page has opened for its rows,
+                            NO_PREVIEWS and withPreviews: the Chat page's rows and Home's list of the chats with unread messages
+                            draw that line. And readFirstRooms(), the whole chat list for Home when it opens while the wallet
+                            has none, right after a login; it calls neither refreshRooms() nor refreshNews().)
+                            (Since 2026-11-30, section 18.3: the rows of Home's Chat list and of its anoBox list read today
+                            too.)
     marketplace.service     what the marketplace pages share (2026-11-06): load, get, mine and close (the reads
                             and the close), sideWords, mySide and firstWords, the rooms and invites about a
                             listing out of session.chatRooms (roomsAbout, myRoomAbout, invitesAbout,
@@ -8506,6 +8625,12 @@ beside `src/app/stickers.ts`, and the list above does not hold it:
 picture of a post that the masterpod refused, and the masterpod's own
 words of a refusal.)
 
+(Since 2026-11-30, section 18.3, one more file that is no service, which
+the list above does not hold: `src/app/notifications.ts`, the five
+groups of the notification kinds, each group's icon and the words for a
+row's time, which the Notifications page and Home's list of the newest
+notifications share.)
+
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
 11 and 4.18, IndexedDB holds one thing: the chat with Joy that is under
@@ -8601,6 +8726,10 @@ the moderators' page "Business pods": 72 px for the business and 48 px
 for each of the two people.)
 (Since 2026-11-30, section 17.2: also above each post of the anoBox
 page, 40 px: the business whose site the post is on.)
+(Since 2026-11-30, section 18: also at the left of each line of Home's
+anoBox list, the business whose site the post is on, and at the left of
+a chat with one other person on Home's Chat list, that person; 40 px
+each.)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -8623,6 +8752,9 @@ of the hint of New public room (40 px; 8.2, Chat). A private chat with
 one other person still shows that person's avatar. The row "Requests" of
 the chat list, the chat requests, the notifications and the pinned
 listing card are as they were.
+(Since 2026-11-30, section 18.3: also at the left of a line of Home's
+Chat list, 40 px, for every chat that is not a chat with one other
+person, as in the chat list.)
 
 ### 8.7 The marketplace components, the case chat components and the escrow trade's status box
 
@@ -8713,6 +8845,11 @@ src/app/components/:
   and the card holds no question of its own for it: its signal
   `confirmStart` is gone, and one field, `boxOpen`, keeps Start and the
   Release button from opening a second box.
+  (Since 2026-11-30, section 18.3: the chat list knows the pinned card's
+  three messages through `chat.service.ts` now. The one-line preview of
+  a room's newest message stands there (`preview` and `openPreviews`),
+  and `tradeMessageKind` is called for it there. Home's list of the
+  chats with unread messages draws the same line.)
 
 Two more small components, for the chat on an attestor case (2026-11-12,
 section 11; the plan is forclaude/wallet-case-chats-plan-1.md), under
@@ -9214,6 +9351,11 @@ read it.
 sentences: a new section `anobox`, one entry more in `nav` and one in
 `home`, two more in `site`, and new words for two sentences that were
 there, `sites.what` and `site.youFollow`. Section 17.5 tells them.)
+(Since 2026-11-30, section 18.5, the one entry more in `home`,
+`home.newPosts`, is taken out again, and with it `home.unreadChats` and
+`home.unreadNotifications`: nothing draws the three any more. Three
+entries are new in `home`: `seeAll`, `noUnreadChats` and `postPictures`.
+Each file holds as many entries as before.)
 
 ### 8.9 The confirmation box
 
@@ -27988,6 +28130,8 @@ it, not when, and not whether it is "pending anoCheck" or "anoChecked".
                             businessCount
     notifications page      the group Vouching holds seven kinds, the last three a business pod's; its filter reads
                             nav.approval when isBusinessSession says yes; the three kinds lead to /vouching
+                            (Since 2026-11-30, section 18.3: the groups stand in src/app/notifications.ts, NOTIFICATION_GROUPS,
+                            which the page takes as GROUPS; the filter and where the kinds lead stay in the page.)
     camera component        the input `pick` (8.4): no capture on the file input, and the line camera.orPickPicture
     business-case-facts     components/business-case-facts.component.ts, the three rows of a business pod on a case
                             page; its host and its rows are `display: contents`, so they fall into the two columns
@@ -28947,6 +29091,8 @@ The files, new or changed:
     work-badge.service        reportIds, businessReportId, seeReports and the read of /list-business-reports;
                               businessCount counts the requests and the reports (16.5)
     notifications.page.ts     the group Sites with its filter, and where the four kinds lead (16.6)
+                              (Since 2026-11-30, section 18.3: the group Sites stands in notifications.ts with the four others;
+                              its filter and where the four kinds lead stay in notifications.page.ts.)
     license.page.ts           one line more, for license.whatActive (16.7)
     session.service           a comment alone, on the three months of BusinessStatus
     i18n/en.ts, i18n/th.ts    the sentences (16.7)
@@ -29506,6 +29652,9 @@ and six are not. Which kinds make a group is the wallet's own list
 (`GROUPS` in `notifications.page.ts`): the masterpod knows no groups and
 is sent the kind names. None of the four goes out by email or to a
 phone.
+(Since 2026-11-30, section 18.3, the list is `NOTIFICATION_GROUPS` in
+`src/app/notifications.ts`, which the page takes as `GROUPS` and which
+Home's list of the newest notifications shares.)
 
 ### 16.7 The sentences a person reads, with the refusals
 
@@ -29983,6 +30132,8 @@ number, one more line on Home, and an Unfollow that asks once, on the
 new page and on a site's page. No new setting, no new npm package and no
 new service. Nothing of an anoBox is signed with an account's key, so no
 page of this section asks for a passkey.
+(Since 2026-11-30, section 18, Home has no line for the anoBox any more:
+it has a short list of the anoBox's newest posts, and the tile.)
 
 The words. Every sentence that a person reads says anoBox, with a small
 a and a capital B, and none says "Inbox" (decision 5). "anoBox",
@@ -30006,6 +30157,8 @@ The files, new or changed:
                               the comment over StatusAnswer, which names the two later fields (on the user's word, 17.7)
     app.ts                    the shell's 5-second read keeps the wallet's own number when a mark's answer came meanwhile (17.1)
     pages/home.page.ts        the line under "Things to do" (17.1)
+                              (Since 2026-11-30, section 18: that line is gone; the file holds Home's anoBox list and its read
+                              of /list-anobox, 18.2.)
     pages/site.page.ts        Unfollow asks once (17.4)
     i18n/en.ts, i18n/th.ts    the sentences (17.5)
     components/confirm-dialog.component, components/avatar.component and sites.ts
@@ -30014,6 +30167,11 @@ The files, new or changed:
     server/app.js             a comment alone, on where a post's id is handed out (on the user's word, 17.7)
 
 ### 17.1 The menu's entry and its number, with Home's tile and line
+
+(Since 2026-11-30, section 18.1, the heading names a line of Home that
+is gone: the lines that only gave a number left "Things to do". Home's
+tile stays, and the number also stands in the heading of Home's anoBox
+list.)
 
 **The entry.** `navigation.service` puts one entry right after Chat and
 in front of Sites: "anoBox" (`nav.anobox`), with the icon `inbox`, to
@@ -30073,6 +30231,12 @@ anoBox" from a hundred on (`home.newPosts`, with `anoBoxCount`). It
 shows while the number is above 0. It comes from the status alone: no
 request is made for it. A business pod's line of its license stays the
 first (15.4).
+(Since 2026-11-30, sections 18.1 and 18.2, that line of "Things to do"
+is gone, and so is the line of the unread chats; `home.newPosts` is
+taken out of the dictionary. The tile stays. And Home does make a
+request for the anoBox now: its anoBox list sends `/list-anobox` with
+`limit` 3 when Home opens, at each change of the number and after a read
+that failed.)
 
 **Nothing else rings** (decision 11): a new post of a followed site
 writes no row of the Notifications page and plays no sound. The number
@@ -30271,6 +30435,9 @@ entry, on Home's tile or on Home's line. Not kept over a step back: the
 line between "New" and "Earlier" (a step back is a new opening, and by
 then the posts were seen), and the posts beyond the first twenty. A new
 load of the wallet starts with the anoBox itself.
+(Since 2026-11-30, section 18.1, Home has no such line. The openings
+from Home are its tile, the heading of its anoBox list and a line of
+that list, and each is the anoBox itself.)
 
 **When the page is left**, no read begins any more, an answer that comes
 afterwards changes nothing on it, and no mark is sent for it. The answer
@@ -30500,6 +30667,10 @@ section 4, letter for letter, and the user's to change;
 `anobox.folders`, the name of the row of chips for a screen reader, is
 in the plan's appendix B alone. Where each sentence stands is told in
 17.1 to 17.4. The Thai is the build chat's (17.7).
+(Since 2026-11-30, section 18.5, `home.newPosts` is taken out again, so
+35 of the 36 entries stand, 5 of them functions. Each file still holds
+1,850 entries: with that one, two more entries of `home` went and three
+came.)
 
 **The note of the box before a folder is deleted**
 (`anobox.deleteFolderText`) is put together from the folder's name, how
@@ -30555,6 +30726,9 @@ shows as it came, with its status in front.
 - The Home screen's own change, where the balance card leaves Home and
   three short lists come (decision 8): a plan of its own. Home gets only
   the tile with its number and the one line.
+  (Since 2026-11-30, section 18: the Home screen's own change is built.
+  The balance card left Home and three short lists came; the one line is
+  gone again, and the tile with its number stays.)
 - Personal sites, and with them a personal site's posts in the anoBox: a
   later plan. So are likes, comments and stickers on a post, paying on a
   business site, and the move of pictures to the buckets. And a Report
@@ -30583,6 +30757,10 @@ shows as it came, with its status in front.
   as before this build.
 - A timer, and a read because a post arrived: a post that arrives while
   the page is open comes onto the screen at Show or at Refresh.
+  (Since 2026-11-30, section 18.2: for Home's anoBox list a read because
+  a post arrived is built: Home reads its three lines again when the
+  status's number has changed. The anoBox page itself still waits for
+  Show or Refresh, and no timer was added.)
 - Over a step back in the browser: the line between "New" and "Earlier",
   the place the person had scrolled to, and the posts beyond the first
   twenty.
@@ -30938,3 +31116,1040 @@ files, byte for byte; the second walk ran the commit).
   folder is empty."; and Unfollow, whose box asks once, after which the
   page says "Your anoBox is empty." Taking it back: the wallet first,
   since the new page needs the new masterpod.
+
+## 18. The Home screen
+
+Design settled 2026-11-30 (`forclaude/home-screen-plan-1.md`, final that
+day on the user's word; what it decided is cited below by its numbers:
+the user's decisions 1 to 10 and 37, the points 11 to 17 of the planning
+chat's first message, and the planner's readings 18 to 36). The wallet's
+Home no longer shows the balance card: the anos are on the Wallet page,
+where they already were. Home shows what is new instead. The user
+(decision 1): "Another thing to add to the proposal is a change of the
+homes screen. Right not the prominent feature is the anos, but I think
+that screen belongs in the wallet, where it currently already
+is.  Instead the home section should be about the inbox, chat
+notifications and the like." So three short lists stand between "Things
+to do" and the tiles: the newest posts in the pod's anoBox, the chats
+with unread messages, and the newest notifications. Each list has three
+lines at the most and a heading that leads to its own page and carries
+its number. What is new is bold with a dot. Three lines that only gave
+those numbers left "Things to do". And Home no longer reads the balances
+from the validators. It was planned and built right after the anoBox
+(section 17), which had left the Home screen's own change out (17.6).
+The wallet's code alone is changed. The masterpod is as the anoBox's
+build left it (`masterpodsoftware/docs/schemas.md` section 42): Home
+asks it for the anoBox's newest posts with a request that it has since
+then, `/list-anobox` (4.28). The wallet's own server and nginx are not
+changed, and neither are the validators, the doormen, the signing
+servers, the keyholders, the redraw program and the AI server's program.
+One build, 18.7.
+
+What the wallet gets: another Home. The Wallet page, the anoBox page,
+the Chat page and the Notifications page look and work as before, but
+for one thing that a person can notice: the Wallet page's card says
+"Reading…" for a moment when the page is first opened after a login
+(18.4). Two pieces of code that were the Chat page's and the
+Notifications page's own are shared with Home now (18.3). No new
+setting, no new npm package, no new service and no new route; and no
+request that the wallet did not send before: Home sends one that the
+anoBox page sends (18.2), and right after a login two that the shell
+sends (18.3). Home is the same in all four editions, for a business pod
+too (point 16).
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B (section 17). No sentence of this section says
+"vouched": the rule of section 14 holds here too. The personal sites'
+posts are not on Home: personal sites are a later plan.
+
+Where this section differs from the design
+(`forclaude/business-pods-proposal-1.md`, part 18, which is not
+changed): the name is anoBox; the three lists stand under "Things to
+do", not in the balance card's place above it (decision 7); three lines
+leave "Things to do", which the design left as it was (decision 8); Home
+stops reading the balances, of which the design says nothing (decision
+9); and the anoBox's lines come with a read of Home's own, where the
+design has them come "with the Inbox's own read" (decision 10).
+
+The files, new or changed:
+
+    pages/home.page.ts        Home's page: the balance card and both reads of the balances go; the three lists come, drawn
+                              together with the tiles; three lines leave "Things to do"; the read of the anoBox's lines; the
+                              first read of the chat list and of the notifications right after a login; the read of the balances
+                              only while a fund proposal is open; and the styles that let the greeting and a line of "Things to
+                              do" wrap (18.1 to 18.4); one sentence of the comment of its read of the anoBox's lines was
+                              reworded on the user's word (18.7)
+    notifications.ts          new, and no service: the groups of the notification kinds, each group's icon and the words for a
+                              row's time, which the Notifications page and Home share (18.3)
+    pages/notifications.page.ts
+                              takes those three things from the new file (18.3); and the comment of its own first read names
+                              Home's first read too (on the user's word, 18.7)
+    chat.service              preview and openPreviews, the one-line preview of a room's newest message, with the form
+                              RoomPreviews, NO_PREVIEWS and withPreviews, which the Chat page and Home share; and
+                              readFirstRooms, the first read of the chat list for Home (18.3)
+    pages/chat.page.ts        takes the preview's code from the service and keeps what it opened in one signal (18.3)
+    constants.ts              HOME_LIST_LINES 3, HOME_LISTS_WAIT_MS 1,500, HOME_LIST_RETRIES 3
+    i18n/en.ts, i18n/th.ts    three entries of `home` out and three in (18.5)
+    app.ts, components/balance-card.component, pages/wallet.page.ts, balances.service, session.service, navigation.service,
+    pages/anobox.page.ts, components/avatar.component and components/room-picture.component
+                              comments alone, seventeen in the nine files: each said that Home shows the balance card, reads the
+                              balances with the Wallet page or has a line for a number; or named the pages that read the clock's
+                              minute, the reader of the count of the anoBox's marks, or the places where a face and a room's
+                              mark are drawn, which Home is among now
+
+### 18.1 What Home shows, from the top
+
+`pages/home.page.ts` (`HomePage`), at `/home`, where a login lands once
+the setup is complete, the first entry of the menu; no outer card, the
+pieces sit on the page (8.2). Top to bottom (decision 7):
+
+1. **The greeting**, as before: the person's picture (the avatar, 8.6,
+   56 px) and "Hello, Somchai", with the first name, the username when
+   it is empty, and for a business pod the business's name (4.25).
+2. A red line when the list of the pod's anos accounts could not be
+   read, as before.
+3. **"Things to do"**, as before, the heading and the list hidden when
+   no line applies. Three lines are gone from it (below).
+4. **Three lists**, in this order: anoBox (18.2), Chat and Notifications
+   (18.3).
+5. **The tiles**, as before.
+
+The balance card is gone from Home (decisions 1 and 2). The Wallet page
+shows it as before (18.4).
+
+**A list** is a box with a heading and at most three lines
+(`HOME_LIST_LINES`; point 12).
+
+- The heading is one link to the list's own page (reading 22):
+  `/anobox`, `/chat` or `/notifications`. It holds the page's name as
+  the menu has it (`nav.anobox`, `nav.chat`, `nav.notifications`:
+  "anoBox", "Chat", "Notifications"); then the number that the menu's
+  entry and the tile carry, drawn as on a tile and left out when it is
+  0; and at its right end "See all" (`home.seeAll`). The three numbers
+  are read from the session, as the menu's are:
+  `anoBoxCount(session.anoBoxNew())`, which reads "99+" from 100 on
+  (17.1); `session.unreadRoomCount()`; and `session.unread()`, the
+  masterpod's count of all of the pod's unread notifications (4.22).
+- A line is a link too, to the place where its thing stands (point 13):
+  a post's line to the anoBox, a chat's line into that chat, a
+  notification's line to the Notifications page.
+- What is new or unread is bold, with a dot at the line's right.
+- A list with no line keeps its heading and says so in grey (point 14).
+
+**Side by side on a wide screen** (reading 21). The three boxes are the
+pieces of one row that wraps, each at least 280 pixels wide (`flex: 1 1
+280px`). Where the page is wide enough for three, they stand in one row.
+Where it is wide enough for two, the anoBox and Chat stand side by side
+and Notifications under them, as wide as both. On a phone they stand one
+under the other. In the build's walk nothing of Home was wider than its
+screen at 390, 1,024 and 1,280 points.
+
+**The lists and the tiles are drawn together** (reading 33). Right after
+a login the three lists do not have their lines yet, and each one that
+fills would push the tiles down under a finger: a reader of the plan
+measured the first tile moving from 454 points to 870. So until the
+lists have what they first draw, Home shows the greeting, the red line,
+"Things to do" and one grey word, "Loading" (`common.loading`). Then the
+three lists and the tiles are drawn in one go (`shown`). Home counts the
+lists as ready (`listsKnown`) when the wallet holds its chat list, it
+holds its notifications, and the first read of the anoBox's lines has
+answered or failed, or the lines of the last time stand (18.2). When
+that takes longer than 1.5 seconds (`HOME_LISTS_WAIT_MS`, the one timer
+of the page), the lists and the tiles are drawn anyway, and a list that
+has nothing yet says "Loading" by itself. Once they are drawn they stay
+for as long as Home is open: `shown` never goes back. At an opening of
+Home after the first one of a login, the wallet holds its two lists and
+the anoBox's lines of the last time stand, so the lists are ready at
+once and no "Loading" shows. In the build's walk, with the answers of
+Home's three first reads held back in Chrome for a moment, Home showed
+the greeting and the word "Loading" and no tile, and the three lists
+stood 0.3 seconds after the answers were let go. With the answers held
+back for longer than Home waits, the lists were drawn after 1.5 seconds,
+each saying "Loading", with the first tile 454 points from the page's
+top; when the answers came it stood at 602.
+
+**"Things to do"** (decision 8). The lines that stay, in their order,
+each only when it applies:
+
+1. For a business pod: "Pay your business license" while its license is
+   not paid, or "Your business license ends in 13 days" while fewer than
+   14 days are left (15.4).
+2. "Add a recovery selfie".
+3. "Add your recovery details".
+4. "Protect your passkey", on an Android phone while the recorded answer
+   is skipped.
+5. "Open your first anos account".
+6. "Finish creating your Spending account 2", one for each such account.
+7. "2 chat requests".
+8. "2 proposals open for your vote".
+9. "A fund proposal is open for your vote" (18.4).
+
+Gone are three lines that only gave a number: "3 unread chats", which
+stood in front of the chat requests; "3 new posts in your anoBox", which
+stood behind them and was built with the anoBox (17.1); and "4 unread
+notifications", which stood last. Each of the three numbers stands in
+the heading of its list and on its tile. The chat requests keep their
+line: a request waits for an answer, and it is no unread chat.
+
+**Two older flaws of Home, mended in passing** (reading 35; decision
+37). A first name or a business's name in one long word pushed the whole
+page sideways on a phone 360 points wide, by 123 points for a word of 34
+letters: the greeting now wraps inside a word (`overflow-wrap:
+anywhere`, with `min-width: 0`). And a long line of "Things to do" was
+cut with "…", so that "Your business license ends in 8 days" lost its
+end, and in Thai the number of days itself: such a line now stands whole
+on two lines, as the Account page's lines do (a row is as high as its
+words need and at least 48 pixels, and its title wraps).
+
+**The tiles**, as before: one square for each entry of the menu except
+Home itself and Log, with the entry's icon and label, drawn from the
+same list as the side panel (`navigation.service`, 8.3). A tile carries
+its entry's number at its top right: Chat the rooms with unread
+messages, anoBox the new posts (17.1), Notifications the unread
+notifications, and in the staff's editions Moderation, Business pods and
+Attesting the things on their pages that this device has not seen yet
+(8.1; 14.4, 16.5). A number of 0 is not drawn. Nothing of the tiles is
+changed by this build but the moment at which they are first drawn.
+
+**A pod whose setup is not complete** has no Home in its menu (8.1).
+When such a pod opens `/home` by its address, it sees the greeting, the
+red line, "Things to do" and its tiles at once, as before, and no list
+(reading 25): no request is made for one, since the masterpod refuses
+the anoBox and the chats to such a pod. A pod whose setup becomes
+complete while it stands on `/home`, which no link leads to, gets its
+lists then. The anoBox's lines come by a read of Home's own, since the
+effect that reads them goes by the setup too (18.2). The Notifications
+list is drawn from the list in memory, which the shell keeps before the
+setup is complete as well. The Chat list comes with the shell's next
+read: Home makes its two first reads (18.3) only when it opens.
+
+**Home marks nothing** (point 15). A post stays new until the person
+opens the anoBox, a chat stays unread until the person opens it, and a
+notification stays unread until the person opens the Notifications page:
+the three pages mark as they did.
+
+### 18.2 The anoBox list
+
+The newest posts of the pod's anoBox, the newest first, three at the
+most. A line:
+
+    at the left         the picture of the business whose site the post is on, round, 40 pixels (the avatar, 8.6), as the anoBox
+                        page has it above a post
+    the first line      the business's name, on one line, cut with "…" when it is long
+    the second line     the start of the post's text, with every line end and every run of blanks as one blank, on one line, cut
+                        with "…"; for a post of pictures alone "1 picture" or "3 pictures" (`home.postPictures`)
+    at the right        the post's time, as the chat list words a time (`chat.service`'s `shortWhen`): today the time, then
+                        "Yesterday", the weekday, the date
+    bold, with a dot    a post that arrived since the pod last opened its anoBox
+    a tap               opens the anoBox page, `/anobox`
+
+The page gets the first 200 characters of a post's text at the most
+(`POST_LINE_CHARS` and `startOf` in `home.page.ts`; reading 23), and one
+fewer when the cut would fall inside a character that takes two places
+in a string, as an emoji does. The screen shows one line of them;
+without the cut a screen reader would read out a post of 5,000
+characters as the name of one link. A line shows no picture of the post.
+
+With nothing in the anoBox, once a read has come back, the list says
+"Your anoBox is empty. When a site that you follow posts something, it
+arrives here." (`anobox.none`) and has the button "To the Sites page"
+(`anobox.toSites`), to `/sites`: the anoBox page's own sentence and
+button (17.2). A list that has neither a line nor an answer yet says
+"Loading". When a read failed, a red line says why, above the lines that
+stand (below).
+
+**The read.** Home did not send this request before:
+
+    POST /list-anobox        signed by the pod's session, at the level setup; quiet
+    body                     { "limit": 3 }
+    answer                   200 { posts: [ post ], seenSeq }
+
+The request and its answer are told in 4.28 (masterpod 42.3), and
+`masterpod-api.service`'s `listAnoBox(query, quiet)` sends it, with
+`limit` `HOME_LIST_LINES` and nothing else. Home uses of a post:
+`postId`, `seq`, `body`, `pictures` (only how many), `createdAt`, and of
+`site` the pod's id, its `username` and its `name`. `seenSeq` is the
+pod's mark as it stands: a post with a higher `seq` arrived since the
+pod last opened its anoBox. The read marks nothing, and Home sends no
+`/list-anobox-folders` with it and no `/mark-anobox-seen` after it.
+Nothing changes in who can read what: the request carries the pod's
+session and names no other pod, so the lines are the person's own.
+
+**When it is sent** (decision 10 and reading 32; `readPosts`, called
+from one effect of the page):
+
+1. When Home opens, once.
+2. Each time the number of new posts has changed while Home is on the
+   screen. That number is `session.anoBoxNew`, the `anoBoxNew` of the
+   status, which the shell reads every five seconds anyway (17.1). Home
+   reads the lines again when the number is another one than the last
+   one it saw (`newSeen`): a higher one, since a post arrived, or a
+   lower one, since the anoBox was opened on another device or a new
+   post is gone from it.
+3. After a read that got no answer at all, or an error of a server
+   (`owed`): again when a status is next put into the session, which the
+   shell does every five seconds, and so three times in a row at the
+   most (`HOME_LIST_RETRIES`, counted in `resends`). The shell puts a
+   status in only when the masterpod answered, so nothing is asked
+   again, and no try is used up, while the masterpod is away altogether:
+   the first good status then brings one read. A good answer sets the
+   count back. A read that the masterpod refused, with a status from 400
+   to 499, is not made again by itself.
+4. After an answer that had to be dropped because the wallet's own mark
+   of the anoBox overtook it (below): once.
+
+And never otherwise: no timer, and no request while nothing changes and
+nothing failed. The user had agreed to a read "once for each time the
+number goes up" (decision 10), and then said yes to what the code does
+more (reading 32, decision 37): a read at a fall of the number too, and
+the three tries. With a rise alone, when a business deleted one of three
+new posts, the deleted post stayed on Home, bold, and the third one,
+which was still new, lost its bold, until Home was opened again. A
+number also falls when the person opens the anoBox on another device,
+when the moderators take a new post down, and when the person unfollows
+a site on another device. And without the tries a read that failed right
+after a login left the list as one red line for as long as Home stayed
+open.
+
+**Which lines are bold** (reading 20; `freshPosts`). The new posts are
+the newest ones, so the bold lines are always the first ones of the
+list, and their count is a number: the posts of the answer whose `seq`
+is above the answer's `seenSeq` (`freshAtRead`), and no more than the
+status says are new at this moment (`session.anoBoxNew()`); the smaller
+one counts. The second half is what takes the bold away when the person
+opens the anoBox on another device: the status's number falls to 0
+within five seconds, and the dots go with it, before the read that the
+fall starts has answered. A number that fell also lowers the first half
+for good: when it rises again, no line is bold that was not, until the
+answer of the new read has come.
+
+**The lines of the last time** (reading 19; `kept` in `home.page.ts`).
+Home is made anew each time it is opened. It keeps the lines of its last
+read, with how many of them were new and for which pod, in the page's
+own memory; nothing of it is written to the device. When Home opens
+again it draws them at once, and the answer of its read then takes their
+place. So the two lists and the tiles under the anoBox list do not jump
+down a moment after Home opened. With the lines, Home keeps how many
+answers of a mark of the anoBox the wallet had counted when that read
+was asked (`session.anoBoxMarks`, 17.1). When one came since, the anoBox
+page was opened in between, and the kept lines are drawn with none of
+them bold. The page's memory is emptied when the wallet's page is loaded
+again, which Lock does (8.1), and another pod in the same tab does not
+take the lines up. What is kept are posts of business sites, which every
+anoPod with a finished setup can read.
+
+**Answers out of order.** Two reads can be on their way at once, when
+the number changes twice within a moment. The reads are counted
+(`reads`), and an answer is taken unless the answer of a later read was
+taken already (`taken`). So an earlier read's good answer still shows
+when the later read failed. An answer that comes after the person left
+Home (`left`), or for another pod than the one that asked, changes
+nothing.
+
+One answer more is dropped: one that was asked for before the wallet's
+own mark of the anoBox was answered, and comes after it
+(`session.anoBoxMarks` is another number than when the read was asked).
+That happens when the person steps back from the anoBox page to Home
+within the moment of the mark. The masterpod may have worked such an
+answer out before the mark, and it would then count posts as new that
+the person has just seen. Home drops it and, when it was the newest
+read, reads the lines again. For the same reason the shell, in the same
+case, keeps the wallet's own number in the status that it puts in
+(17.1).
+
+**A read that fails** (reading 24) shows its reason in red in the list,
+in the wallet's own words for it (`reasonOf` of `log.service`), such as
+"HTTP 0: could not reach the wallet proxy (network error)", as the
+anoBox page shows a failed read, and leaves the lines that stand. The
+red line stands while the newest read is a failed one. After the three
+more tries of point 3, or after a refusal, nothing asks again by itself:
+the next change of the number or the next opening of Home reads anew.
+
+**Against a masterpod of before the anoBox**, which has no
+`/list-anobox`. By the code the list then shows its heading with no
+number and the refusal's reason in red, and the read is not made again
+by itself, as after every refusal with a status from 400 to 499. That
+was not tried against such a masterpod; a reader of the plan ran a `404`
+and a `403` from a made-up server, with one red line each. So on the
+network the wallet of this build goes out after the masterpod of the
+anoBox's build (18.7).
+
+**How much travels, and how often.** A signed request to the masterpod
+carries about 9,600 bytes of signatures up, whatever it asks. Every five
+seconds Home sends nothing new, and less than before: no timer of Home's
+sends a request, and its 5-second read of the waiting accounts' balances
+is gone (18.4). When Home opens it sends one request more to the
+masterpod, `/list-anobox` with `limit` 3, and a second one within five
+seconds when a post arrived in the seconds before and the status had not
+told it yet. In the build's walk the request had 9,633 bytes, and its
+answer 24 bytes for an empty anoBox, 419 for one post and 1,210 for
+three; a post's text has at most 5,000 characters, so three posts are
+some 15,000 characters at the very most. When the number of new posts
+changes while Home is on the screen, the same request travels once more,
+within the five seconds of the status: at most one request in five
+seconds, and only while the number keeps changing. When a business
+posts, the wallet of every follower whose Home is on the screen at that
+moment sends this one request within five seconds; that is at most a
+third on top of the three requests that every open wallet sends in those
+five seconds anyway, and they come through the wallet servers, which the
+masterpod's doormen do not count. After a read that failed: up to three
+more, five seconds apart, then none. The chats and the notifications
+cost nothing but their first read after a login (18.3), and the pictures
+at the left of a line are read as every face and every room's mark is
+(18.3).
+
+### 18.3 The Chat list and the Notifications list
+
+Both are drawn from two lists that the wallet holds in memory,
+`session.chatRooms` (4.17) and `session.notifications` (4.22), which the
+shell's read of every five seconds keeps. Home asks nothing for them,
+with one exception, the first read after a login (below). A message or a
+notification that arrives shows in Home's list with the shell's own
+read.
+
+**The Chat list** (`unreadChats`). The chats with unread messages, the
+newest first, three at the most: `session.unreadRooms()`, the rooms
+whose newest message is somebody else's and above what this device has
+seen, in the chat list's order (`chat.service`'s `sorted`). A line is
+the Chat page's row (8.2, Chat): at the left the other person's picture
+for a chat with one other person (the avatar, 40 pixels), else the
+room's round mark (`<app-room-picture>`, 8.6, 40 pixels); the chat's
+name (`title`); the newest message on one line (`preview`, below); and
+at the right the time (`shortWhen` of `activityAt`). Every line of this
+list is unread, so every line is bold with a dot, as an unread row of
+the Chat page is. A tap opens that chat, `/chat/<the room's id>`. With
+no unread chat the list says "No unread chats." (`home.noUnreadChats`),
+and "Loading" while the wallet has no chat list yet. The heading's
+number is how many chats are unread, which can be more than the three
+lines.
+
+**The Notifications list** (`newestNotifications`). The newest
+notifications of the list in memory, read or not, three at the most. A
+line is the Notifications page's row (8.2, Notifications): the round
+disc of 40 pixels with the icon of the row's group, on the error colours
+for the group Security; the kind's sentence whole, on as many lines as
+it needs (`notifications.labels`; a kind the wallet does not know shows
+as it is); and under it the time ("Just now", "5 min ago", "3 h ago",
+then the day as the chat list words it). A tap opens the Notifications
+page, for every kind of notification. For the twenty-two kinds that lead
+somewhere, the row there is the link to the thing the notification is
+about (8.2). With no notification the list says "No notifications yet."
+(`notifications.none`), and "Loading" while the wallet has no list yet.
+
+**Which notification is bold** (reading 36; `unreadRow`). A row is bold
+with a dot only when it is unread as the wallet holds it and it is one
+of the list's first rows, as many as `session.unread()` says are unread.
+This is a guard in Home against an older fault, and no mend of it. The
+fault: a row that was marked read on another device is not sent again,
+so it stays "unread" in this wallet's memory until nothing is unread
+(4.22); the number is the masterpod's and is right. A reader of the plan
+showed three bold rows under a heading that said 1. The unread
+notifications are the newest ones, since a mark takes everything up to a
+number, so the first rows are the right ones; that does not hold to the
+letter for a pod whose rows an older wallet marked one by one. The
+direct way would set the rows right in the list in memory itself, which
+the Notifications page and the shell share; it was not taken, since it
+changes that page's list for a case this plan did not come for.
+
+**The first read after a login** (reading 18; decision 37). The shell
+keeps both lists: every five seconds it asks the masterpod for what is
+new in each, `/list-chat-rooms` and `/list-notifications` with `since`,
+and its first read of each after a login brings the whole chat list and
+the newest 30 notifications (4.17, 4.22). Right after a login the wallet
+has neither list yet, the shell's next read can be up to five seconds
+away, and Home is where a login lands: two of Home's three lists would
+say "Loading" for that long. So when Home opens while the wallet has no
+chat list and the pod's setup is complete, Home makes that first read
+itself: `chat.service`'s `readFirstRooms()`, new, `/list-chat-rooms`
+with no `since`, quiet. And the same for the notifications, while the
+wallet has no such list: `readFirstNotifications` in `home.page.ts`,
+`/list-notifications` with `limit` 30 (`NOTIFICATIONS_PAGE`), quiet,
+which is the Notifications page's own first read (4.22). Each answer is
+put in only while the wallet still has no such list and the pod is still
+the one that asked. A read that fails changes nothing and shows nothing,
+and the shell's next read brings the list. The Chat page and the
+Notifications page make such a first read when they are the first page
+after a login. `readFirstRooms()` is a method of its own: it calls
+neither `refreshRooms()` nor `refreshNews()` (4.17).
+
+The shell's next read then asks only for what is new: in the build's
+walk the two reads of the chat list after a login had the bodies `{}`
+and `{"since":0}`, and those of the notifications `{"limit":30}` and
+`{"since":15}`. So it is no request more: the one first read of a login
+is made a few seconds earlier. The planning chat's first message had
+said "no request" of the two lists; the user said yes to this one
+(decision 37).
+
+When both are on their way at once, Home's read and the shell's: Home's
+answer is put in only while the wallet still has no list, so it never
+takes the place of the shell's. The shell's answer for the notifications
+is dropped when Home's came first (4.22, "Answers in another order").
+Its answer for the chat list is then put in as a whole list a second
+time, as it is when the Chat page is opened in that same moment. The
+wallet's sound is not touched: only the shell's read rings, and its
+first look after a login rings for nothing, as before (8.1).
+
+**What the two pages share with Home** (reading 27), so that Home draws
+the same words as they do. Both pages look and work as before.
+
+- The one-line preview of a room's newest message moved from the Chat
+  page into `chat.service`: `preview(room, opened)`, the line of a row,
+  and `openPreviews(rooms, opened)`, which decrypts the newest message
+  of each of the rooms that is not opened yet and gives what it opened.
+  What a page has opened stays the page's own: one signal of the form
+  `RoomPreviews`, the texts and, for a trader's room, what the pinned
+  card posted, each by the message's id and the position of its newest
+  edit (`previewKey`). It begins as `NO_PREVIEWS`, grows by
+  `withPreviews`, and is gone with the page, as the Chat page's two maps
+  were. The page hands it to both methods. So Home opens the newest
+  message of the chats on its list alone, at most three at a time: when
+  it is opened, and each time that list changes while it is open. The
+  previews are decrypted in the browser, as on the Chat page.
+- The groups of the notification kinds, each group's icon and the words
+  for a row's time moved from the Notifications page into a new file
+  that is no service, `src/app/notifications.ts`: `NotificationGroup`
+  and `NOTIFICATION_GROUPS`, the five groups of the twenty-eight kinds
+  (4.22, 14.4, 16.6); `NOTIFICATION_ICONS`; `notificationGroupOf(kind)`
+  and `notificationIconOf(kind)`; and `notificationWhen(iso, words,
+  day)`, with the form `NotificationTimeWords`. The Notifications page
+  takes all of it from there; its `GROUPS` is `NOTIFICATION_GROUPS`. A
+  plan that adds a kind of notification adds it in that file.
+
+**The words that depend on the clock.** The rows of Home's Chat list and
+of its anoBox list read `chat.service`'s `today` (4.17), so a time that
+is worded by today's date is drawn again when the day changes. The rows
+of Home's Notifications list read `session.minute` (4.22), so "5 min
+ago" is drawn again each minute and at midnight.
+
+**The faces and the rooms' marks** (reading 34). The pictures at the
+left of a line are read as every face and every room's mark is (8.6):
+once for each load of the wallet's page, about 15,000 bytes for a face.
+Home draws up to seven faces where it drew one: the person's own beside
+the greeting, at most three businesses and the other person of at most
+three chats. The cache of the faces is as it was. A face whose read
+fails is asked for again at its very next draw, for as long as the read
+fails: that is the after-production item "faces: a failed read is asked
+again at once, over and over" (8.3), for which the user chose the list
+on 2026-11-22. So while the masterpod fails that read, an open Home has
+up to five such requests on their way at a time, as the chat list has. A
+reader of the plan ran it against a made-up server that answers `500` at
+once: 19,894 requests in 2.3 seconds from the new Home, 8,777 from the
+Home of before. The room pictures' pause of 30 seconds (8.3) was tried
+for the faces and taken out again: with that pause alone a face that
+failed once keeps its letter for as long as it stays on the screen, also
+after the masterpod is well again, where today's loop brings every face
+back within seconds.
+
+### 18.4 The balances
+
+**What Home no longer reads** (decision 9). Until this build Home read
+every anos account of the pod from a validator when it opened
+(`balances.service`'s `refresh`): `/get-account`, `/list-transactions`
+and `/list-escrows` for each account, and for an assisted, a guarded or
+a vault account one request more. And every five seconds, while an
+account was not on the ledger yet or anos were held or pending, it read
+those accounts again (`poll`, 8.3). All of it was for the balance card.
+Home shows no anos now and reads no balance, with one exception.
+
+**The fund proposal's line.** "A fund proposal is open for your vote"
+shows while a fund proposal is open and one of the pod's accounts has
+guardian votes and has neither proposed it nor voted on it (8.2). The
+guardian votes of an account are part of its balance entry
+(`guardianVotes`, 8.3). So:
+
+1. Home asks a validator for the open fund proposal when it opens,
+   `/list-fund-proposals` with `status: 'open'`, quietly, as before.
+2. Only when the answer holds an open proposal, the pod has an account
+   and Home was not left meanwhile, Home reads the balances once
+   (`balances.refresh(true)`, quietly). The line shows when that read
+   has come.
+3. Nothing is read again while Home stays open. The next opening of Home
+   asks again.
+
+**What Home still asks when it opens**, as before: the pod's accounts
+(`/list-anos-accounts`, quiet, into the session, a refusal in red), for
+the lines "Open your first anos account" and "Finish creating your
+Spending account 2"; the open DAO proposals (`/list-dao-proposals` with
+`status: 'open'` and `limit` 100, quiet), for "2 proposals open for your
+vote"; the open fund proposal (above); and the wallet's settings
+(`settings.service`'s `load`, quiet, 8.3), for "Protect your passkey",
+which the paragraph on Home in 8.2 never named. New are `/list-anobox`
+(18.2) and, right after a login, the two first reads (18.3).
+
+**What the Wallet page shows first** (reading 30). The Wallet page reads
+the balances itself when it opens, as it always did, and again every
+five seconds while something waits (8.2). Until this build Home had
+usually read them first, so the card on the Wallet page was filled when
+the page came. Now the card says "Reading…" (`common.reading`) until the
+Wallet page's own read has come, at the first opening of the Wallet page
+after a login. Not so while a fund proposal is open and the pod has an
+account: Home has then read the balances (above), and the card is filled
+when the page comes. In the build's walk the card said "Reading…" 16
+thousandths of a second after the tap and "100 anos" at 57, on this Mac;
+the page asked a validator three things for the one account, 9,625 to
+9,640 bytes each. Nothing of the Wallet page is changed but one comment.
+
+No other page rests on Home's read. The License page reads the balances
+itself, an account's page reads its own, and the lists of accounts that
+a page offers go by the accounts and by which of their keys open, with
+no read of the ledger.
+
+**What it saves.** At each opening of Home a validator gets three or
+four requests fewer for each of the pod's accounts, each about 9,600
+bytes up, and none every five seconds from Home. While a fund proposal
+is open the balances are read once at each opening of Home, as Home read
+them at every opening until now.
+
+### 18.5 The sentences a person reads
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Three entries
+of the section `home` are new, at its end, after `licenseEnds`:
+
+    home.seeAll               at the right end of each list's heading       "See all"              "ดูทั้งหมด"
+    home.noUnreadChats        the Chat list with no unread chat             "No unread chats."     "ไม่มีแชทที่ยังไม่ได้อ่าน"
+    home.postPictures         a post of one picture and no text             "1 picture"            "รูปภาพ 1 รูป"
+                              the same, for three                           "3 pictures"           "รูปภาพ 3 รูป"
+
+`home.postPictures` is a function of the number of pictures. The English
+has two forms and the Thai one, since Thai has no plural. And three
+entries are gone from both files, with the three lines of "Things to do"
+that drew them (decision 8; reading 28):
+
+    home.unreadChats          "3 unread chats"                  "3 แชทที่ยังไม่ได้อ่าน"
+    home.newPosts             "3 new posts in your anoBox"      "3 โพสต์ใหม่ใน anoBox ของคุณ"
+    home.unreadNotifications  "4 unread notifications"          "4 การแจ้งเตือนที่ยังไม่ได้อ่าน"
+
+So `home` holds 15 entries as before, 6 of them functions where 8 were,
+and each file holds 1,850 entries, as before this build.
+
+Used again, as the pages that have them write them, and not changed:
+
+    the three headings        "anoBox", "Chat" and "Notifications": the menu's `nav.anobox`, `nav.chat` and `nav.notifications`
+    the empty anoBox list     "Your anoBox is empty. When a site that you follow posts something, it arrives here." and the
+                              button "To the Sites page": the anoBox page's `anobox.none` and `anobox.toSites`
+    "Loading"                 `common.loading`: in the place of the lists and the tiles until they are drawn together, and in a
+                              list that has nothing yet when they are drawn after 1.5 seconds
+    the empty Notifications list
+                              "No notifications yet.": the Notifications page's `notifications.none`
+    a chat's second line      the Chat page's own, as far as a chat with an unread message can show them: the message,
+                              "Sticker", "Message deleted", "(cannot read)", and for the two traders of a marketplace chat the
+                              two lines of the pinned card's messages that the other trader's message gives. A line of Home's
+                              list never begins "You: " and never reads "No messages yet": the newest message of an unread chat
+                              is somebody else's
+    a notification's line     the Notifications page's own: the kind's sentence, such as "You were invited to a chat room", and
+                              the time, such as "5 min ago"
+    a failed read, in red     the wallet's own words for the reason (`reasonOf`), such as "HTTP 0: could not reach the wallet
+                              proxy (network error)", as the anoBox page shows a failed read
+
+The English and the Thai are the plan's, letter for letter (its section
+3 and its appendix A; reading 26), and the user's to change. "anoBox"
+stays in Latin letters. No sentence of this build says "vouched". A
+second reader that is a model held the three Thai sentences against the
+wallet's own Thai for the planning chat and found them right as they
+stand. No Thai reader has read them.
+
+### 18.6 Out of scope, not built
+
+- Anos on Home. The Wallet tile and the menu's entry lead to them.
+- A mark by Home (point 15). The numbers go when the person opens the
+  anoBox, the chat or the Notifications page.
+- A notification's line that leads to the thing the notification is
+  about. It leads to the Notifications page, where the row is the link
+  for the kinds that have one.
+- A picture of a post in its line, and more than one line of its text.
+- Anything new that rings. A message rings as before, and a post rings
+  nothing, as the anoBox's build decided (17.6).
+- Lists that grow. Each shows three lines at the most; the heading leads
+  to the page that has the rest.
+- Lines that are never behind the number. When a post arrives, the
+  heading's number rises with the status, and the new line comes with
+  the answer of the read that the rise starts. A post that was removed
+  on its site leaves Home's list in the same way, with the read that the
+  fallen number starts.
+- A read for what leaves the number as it was. The lines go by the
+  number alone, so these do not make Home read: a post whose text is
+  changed; an older post that is deleted or taken down, and a site
+  unfollowed on another device, when the number stays as it was; a post
+  that is deleted and written again, or the anoBox seen on another
+  device and a new post arriving, within one read of the status; and
+  every post from the hundredth new one on, where the masterpod counts
+  no further. The lines are right again at the next change of the number
+  or the next opening of Home.
+- Kept lines that are always right. The lines of the last time can show
+  for a moment a post that is gone, until the read's answer comes. And
+  in one rare case a line of them is bold that is not new, until that
+  answer comes: the person saw the anoBox on another device, and a new
+  post arrived, both while Home was not on the screen.
+- A wait for "Things to do". A line of it that comes after the lists are
+  drawn pushes the lists and the tiles down, as it pushed the tiles
+  until now: by 112 points on a phone for "Open your first anos
+  account", in a run of a reader of the plan. Its lines come from four
+  other reads, which Home does not wait for.
+- Tiles that never move on a slow line. When the lists are not ready 1.5
+  seconds after Home opened, the tiles are drawn under three lists that
+  say "Loading", and move down when the lines come: by 148 points on a
+  phone in the build's walk, for a person with an empty anoBox, and by
+  some 400 points when all three lists fill.
+- A limit on how often the lines are read while the number keeps
+  changing, but the status: one read in five seconds at the most.
+- A read that is made again without end. A read that the masterpod
+  refused is not made again by itself, and a read that got no answer is
+  given up after three more tries, also when the masterpod is well
+  again: the red line then stays until the number changes or Home is
+  opened anew.
+- A mend of the notifications' list in memory. A row that was marked
+  read on another device is not set right there; Home only does not draw
+  it bold (18.3).
+- A mend of the faces' cache (18.3).
+- A first read of the chat list by Home for a pod whose setup becomes
+  complete while it stands on `/home`: that list comes with the shell's
+  next read (18.1).
+- A timer on Home, but the one wait of 1.5 seconds at its opening.
+- A new look for the Wallet page, the anoBox page, the Chat page or the
+  Notifications page: all four are as they were.
+- A card of the Wallet page that shows something when the page's own
+  read of the accounts fails. It says "Reading…" and stays so, where it
+  showed what Home had read; the card's refresh button reads.
+- A look at whether the pod is still the one that asked, when Home
+  writes the list of the accounts into the session. That is older than
+  this build, and the Wallet page does the same.
+- A word in Home's chat lines on why a tab with no chat keys shows
+  "(cannot read)". The Chat page has its own red line for it.
+- Words for a screen reader for the number in a list's heading. The
+  number on a menu's entry has none either.
+- One sentence for the empty anoBox list. It has two sentences and a
+  button, where the two other lists have one sentence.
+- Personal sites, and with them a personal site's posts on Home: a later
+  plan. So are likes, comments and stickers on a post, paying on a
+  business site, and the move of pictures to the buckets. Home's anoBox
+  list draws what `/list-anobox` hands out, as text in the clear; when a
+  personal site's posts, which are encrypted, come into the anoBox, that
+  plan says how Home's line gets its text and what Home then keeps in
+  the page's memory.
+- Joy: no file of hers is touched. What she has to learn of this build
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about Home from files that tell the Home
+  of before.
+
+### 18.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 1 of `forclaude/home-screen-plan-1.md`, built on main at 328fa06
+with the working tree clean, against the masterpod as the anoBox's build
+left it (masterpodsoftware a75b0af), which this plan does not change.
+
+- The code is the plan's, letter for letter: the 70 places of its
+  appendix A in 16 files and its one new file,
+  `src/app/notifications.ts`, put in by the plan's own tool from the
+  plan file, every Old exactly once. Put in so, the 17 files were byte
+  for byte the files that the planning chat tried: its patch fits
+  328fa06, and what it makes was this build's code, with no file
+  differing. Then came two comments that the user asked for on the same
+  day (the point "Places that the plan does not name", below): since
+  then two of the 17 files, `pages/home.page.ts` and
+  `pages/notifications.page.ts`, differ from the tried ones, in one
+  comment each and nothing else.
+- `th.ts`: the Thai of the three new sentences is the plan's, in the
+  places of its appendix (reading 26); the build wrote none. The two
+  dictionaries hold the same 1,850 keys in the same order, each of the
+  same kind. No Thai reader has read the three.
+- The papers. This section, and in this file 43 clauses that begin
+  "Since 2026-11-30" and name this section, each beside the old words:
+  no old line of this file was changed. They stand at the 54 places that
+  the plan's list (`home-screen-plan-1-tools/documentation-places.md`,
+  its part 1.2) names in this file. A clause stands behind the
+  paragraph, the point or the row that holds its place; nearer to the
+  words it is about, it would cut an old line in two. So a clause can
+  stand many lines under those words: up to 114 lines in the paragraph
+  on the Wallet page in 8.2 and up to 56 in the one on Home, and between
+  25 and 43 lines in four more places (4.28's paragraph on how often the
+  requests travel, the row of `chat.service` in 8.3, the point of the
+  pinned card in 8.7, and the paragraph on the balance sheet in 8.2).
+  Each of those clauses names what it is about. Places that stand in one
+  paragraph and are about one thing share a clause, which tells each:
+  the eleven places of the paragraph on Home in 8.2 have three clauses
+  (what stands on Home; the lines of "Things to do"; what Home asks),
+  and two places share one clause in 4.28's paragraph on how often the
+  requests travel, in the paragraph on the Wallet page in 8.2 and in
+  17.1's paragraph on Home. Nine clauses stand inside rows of the file's
+  tables, in those blocks' own long lines, and one stands under a
+  heading, 17.1's, which names a line of Home that is gone. The row of
+  `balances.service` in 8.3 begins "what Home and the Wallet page
+  share", which the list does not name; the row's clause tells it with
+  the row's other place. README: one new row, for `notifications.ts`,
+  and the row of `chat.service.ts` lengthened in place, as that file is
+  kept: the two places of the list's part 1.1; and, on the user's word,
+  the row of `components/room-picture.component.ts` lengthened in place
+  too. The 34 lines of dated notes that the list names stand as they
+  stood.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-4DD4RNO4.js`,
+    2,661,795 bytes (2.66 MB, 439.21 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. That is the name that the planning
+    chat's tried copy gave: the name follows from the script's bytes.
+    The commit before gave `main-7RF2XFPB.js`, 2,651,607 bytes (2.65 MB,
+    437.75 kB).
+  - Beyond the plan's checks, the deploy's look at the page that a
+    wallet server serves, by the plan's own line and its own trial
+    (`trials/deploy/server-line-trial.sh`), with the port of the moment
+    in the place of 4300: each built page was served for a moment on
+    127.0.0.1. With this build's page the line printed `1`, and with the
+    page of the commit before `0`. The line holds no dollar sign.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> wallet`, then
+    the plan's `rig-copy-business-edition.mjs`): this wallet as it lay
+    and every other program at its last commit, the page built there to
+    the same `main-4DD4RNO4.js` with no warning, in four editions, the
+    business edition at `http://business.localhost:46303`; five
+    validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own with no window.
+    Eight step files, one after the other, each with code 0, in 8
+    minutes and 56 seconds: the sign-up plan's `business-1-create.mjs`
+    and `business-2-moderators.mjs`, the license plan's
+    `license-0-setup.mjs` and `license-1-pay.mjs`, the sites plan's
+    `sites-1-the-business.mjs`, and this plan's `home-1-a-person.mjs`,
+    `home-2-editions.mjs` and `home-3-fund-proposal.mjs`. The papers
+    went in after it, and so did the two comments of the point "Places
+    that the plan does not name", below: every file of the page that the
+    folder builds with them is the file of the page that this walk ran,
+    byte for byte. The first five make the business pod somnoodles, have
+    two moderators approve it, pay its license for twelve months and
+    give its site three posts; they run on the new Home as they are.
+    What this plan's three walk, as ploy, a person: Home right after a
+    login, with the answers of its three first reads held back in
+    Chrome, first for a moment and then for longer than Home waits
+    (18.1); a new person's Home, with the greeting, the three lists and
+    the tiles and no balance card, the empty anoBox list with its
+    sentence and its button, "No unread chats." and the two rows of the
+    vouching, bold with a dot, under the number 2; what the page asked
+    from the login on, by Chrome's record: `/list-anobox` once,
+    `/list-chat-rooms` and `/list-notifications` once each by Home and
+    then the shell's with `since`, the accounts, the DAO proposals, the
+    settings and a validator's `/list-fund-proposals`, and no balance; a
+    post that arrives while Home is on the screen and nothing is
+    pressed, whose line stood first, bold with a dot, 3.7 seconds later,
+    with the number 1 in the heading and on the tile and one more
+    `/list-anobox`; a post of one picture, which reads "1 picture";
+    sixteen seconds with nothing arriving, in which the page sent the
+    shell's three requests alone, three times each; a tap on the line,
+    which opens the anoBox with the posts under "New", and back on Home
+    the lines of the last time at once, none of them bold, with no
+    number; the anoBox seen on another device, after which the number
+    and the bold were gone 4.9 seconds later, with one `/list-anobox`
+    and no request to mark; a post that its business deletes again,
+    whose line came and was gone 4.1 seconds after the delete, with one
+    read; a read that fails, with one red line above the three lines
+    that stand, gone 2.8 seconds later after one more request; every
+    read failing, with four requests in all, the first and three more
+    about five seconds apart, and then none in eight seconds; a chat
+    request, which shows as "1 chat request" under "Things to do", above
+    the lists; a message, which shows in the Chat list with the shell's
+    own read, bold with a dot, with nothing asked for it, and whose line
+    opens that chat; a notification's line, which opens the
+    Notifications page, and back on Home no row bold and no number; a
+    heading, which opens its list's page; and the Wallet page, opened
+    for the first time since the login, with its three requests to a
+    validator (18.4), and after it six seconds on Home that asked a
+    validator for the open fund proposal alone. Then the three other
+    editions: the business pod in the business edition, a moderator and
+    an attestor have the same Home, with no balance card, and a person
+    who is made and not vouched has, at `/home`, the greeting, a red
+    line, "Things to do" and four tiles, no list and no request for one.
+    A first name in one word of 34 letters on a screen 360 points wide
+    stands on three lines, and the page stays 360 wide. In a Chrome that
+    asks for Thai, Home reads "ดูทั้งหมด", "ไม่มีแชทที่ยังไม่ได้อ่าน"
+    and "รูปภาพ 1 รูป". And the fund proposal: with none open, eleven
+    seconds on Home ask a validator for the open fund proposal alone;
+    with an open one, Home reads the balances once at each opening, the
+    line "A fund proposal is open for your vote" stands, whole on a
+    screen 360 points wide, and twelve seconds more ask nothing; with
+    the true answers again the line is gone. Three kinds of things in
+    these steps are done as no person and no server did them, each said
+    by its step: the person's mark of the anoBox is raised by hand in
+    the copy's own database, as the anoBox page of another device would
+    have raised it; requests of Home are held in Chrome, or ended as a
+    broken line ends them; and the open fund proposal with its one
+    guardian vote is made up in Chrome, where two answers are changed on
+    their way to the page, since the rig has no guardian. Each of the
+    eight prints is the planning chat's kept print line for line, but
+    for ids, times of day, seconds and thousandths of a second.
+  - The anoBox plan's own walk on this wallet (the plan's
+    `trials/anobox-walk.sh`, as it is), from a fresh world of the same
+    copy: ten step files, each with code 0, in 9 minutes and 17 seconds:
+    the five of the plans before, and the anoBox plan's five. Two of
+    those five ran as that plan keeps them, `anobox-2-folders.mjs` and
+    `anobox-3-unfollow.mjs`. Three ran from the mended copies of this
+    plan's tools (`trials/anobox-steps-on-this-wallet/`), since Home is
+    another page now: `anobox-1-arrives.mjs` taps the first line of
+    Home's anoBox list where it tapped Home's line under "Things to do",
+    and prints Home's reads of its lines where it said that no request
+    was sent; `anobox-4-many.mjs` reads the heading of Home's anoBox
+    list, which says "99+" after 120 posts; and in part 8 of
+    `anobox-5-slow-answers.mjs` the person stands on the Account page,
+    not on Home, while a post is written. Seven of the ten prints are
+    the planning chat's kept prints of that walk line for line, but for
+    ids, times of day, seconds and thousandths of a second, and, in the
+    lines of what Chrome itself recorded, the numbers of its notes and
+    the order of the entries. Three differ from theirs in one line each,
+    `sites-1-the-business`, `anobox-1-arrives` and `anobox-3-unfollow`:
+    the line of what Chrome itself raised, and there one count alone.
+    The business pod's page got a validator's `401` three times for each
+    of its three reads of an account (`/get-account`,
+    `/list-transactions` and `/list-escrows`) where the kept run, and
+    this build's own first walk, have two. By the code a validator
+    answers so for an account that is not on the ledger yet, so that is
+    one round more of reads before the business pod's new account
+    landed. It goes by how soon that account lands, in the steps of the
+    plans before, and not by Home. So the anoBox works on this build's
+    wallet as it was built.
+- A second reader, with none of the build chat's conclusions, held this
+  section, the 43 clauses and README's two places against the code, the
+  plan and the plan's list of places: first in a draft, then in the
+  working folder as the papers stood there before these notes had this
+  point. It found right: what the section tells of the main mechanism
+  (when the anoBox's lines are read, which lines are bold, the first
+  reads of a login, the balances); every name of the code that the
+  section and the clauses hold, among 184 names in backticks; every
+  quoted sentence against the two dictionaries, letter for letter, and
+  the counts of 18.5; every cited number of the plan; each of the 43
+  clauses behind its place and true by the code, with no old line of
+  this file changed; and every cross reference. It found fourteen
+  things. Five were wrong, each a sentence that said a little more than
+  the code or that this section itself contradicted: that no read of
+  Home's own is made for a pod whose setup becomes complete while it
+  stands on `/home`; "You: " and "No messages yet" among the words of a
+  chat's line on Home; that the row of the Notifications page is a link
+  for every kind; three sentences of this section's head and of 18.2, of
+  which each said more than the parts after it; and the day among what
+  the nine files' comments name. Three were true and not whole: what
+  else puts a status into the session, the Wallet page's card while a
+  fund proposal is open, and how many messages Home opens. Five were of
+  wording. And one named the two places of the point "Places that the
+  plan does not name", below. All were mended in this section and in the
+  clauses; those two places were left then and are told in that point.
+  It did not check what takes a run, how the page looks, or what the
+  Thai means. What was mended after its read was read by the build chat
+  alone.
+- Where the plan's text and the code of its appendix differ, this
+  section follows the code. The plan's section 1 names "two lines of the
+  styles each" for the greeting and for a line of "Things to do"; the
+  appendix has two properties on the greeting's one line and two lines
+  for the rows. The plan says that a failed read is made again "when the
+  shell has next read the status"; by the code it is made again when a
+  status is next put into the session, which the shell does every five
+  seconds, and which the answer of a mark of the anoBox, the end of the
+  wait for a license payment and the Account recovery page's own read do
+  too (17.1): each of them can use up one of the three tries. The plan,
+  with the comment of `readPosts` in its appendix, says that the shell
+  drops a status that a mark of the anoBox overtook; by the code of
+  `app.ts` the shell puts that status in, with the wallet's own number
+  in the place of the answer's (17.1); the comment was brought in line
+  on the user's word (the next point). The plan calls `/list-anobox` the
+  one request that Home did not send before, where right after a login
+  Home also sends the two first reads, which the plan itself tells. It
+  says that a pod whose setup becomes complete while it stands on
+  `/home` gets its Chat list and its Notifications list with the shell's
+  next read, and by no read of Home's own; by the code Home then reads
+  the anoBox's lines, and the notifications are in memory already
+  (18.1). Its section 3 has "You: " and "No messages yet" among the
+  words of a chat's line on Home, which a chat with an unread message
+  cannot show (18.5). It says that the row of the Notifications page is
+  a link to the thing a notification is about, which holds for
+  twenty-two of the twenty-eight kinds (8.2). It says that the Wallet
+  page's card says "Reading…" at the page's first opening after a login,
+  which does not hold while a fund proposal is open (18.4); and that
+  Home opens the newest message of at most three chats each time it is
+  opened, where it is three at a time (18.3). And its reading 29 names
+  the pages that read the day among what the seventeen comments of the
+  nine files say; that comment is in `chat.service.ts`, which is none of
+  the nine.
+- Places that the plan does not name, brought in line on the user's
+  word. The build searched the code and the two papers for a comment or
+  a sentence that it makes untrue or leaves short and that neither the
+  plan nor its list names, and a second reader searched again. None was
+  found that the build makes untrue. Two were found that it left short:
+  the comment of `readFirst` in `pages/notifications.page.ts`, which
+  named the shell's poll alone as what can bring the list before the
+  page's own first read, where Home's first read can bring it too (4.22
+  has two clauses for exactly that); and README's row of
+  `components/room-picture.component.ts`, "a room's round mark on the
+  chat pages", where Home's Chat list draws the mark as well. And one
+  sentence of the plan's own new comment, of `readPosts` in
+  `pages/home.page.ts`, said more than the code: that the shell drops a
+  status that a mark of the anoBox overtook. The build left the three,
+  listed them and asked; the user said on the same day: "Yes, fix them".
+  The comment of `readFirst` now says that Home's own first read can
+  have made the list too, and that an answer that comes after the
+  shell's or after Home's is dropped. README's row names the rows of
+  Home's Chat list, with its date inside the row. And the comment of
+  `readPosts` says that the shell keeps the wallet's own number in a
+  status that a mark of the anoBox overtook. No line of code changed
+  with the two comments: every file of the production build is the same,
+  byte for byte, as before them. The checks were run again on the files
+  as they are committed, and the walks were not. What was written after
+  the user's word was read by the build chat alone. A fourth place, in
+  this file, is told by a clause: the first words of the row of
+  `balances.service` in 8.3 (above).
+- Behind before this build, and not this build's to put right: what 17.7
+  lists as behind stands as it stood, but for one thing: the paragraph
+  on Home in 8.2 had no word of the read of the wallet's settings and
+  none of the number on the tile "Business pods", and 18.1 and 18.4 now
+  name both. Besides: the count "nineteen calls of `refreshRooms()`" in
+  4.17 and in a note of section 11, where the code has other numbers;
+  this build adds no call. README's part Layout still has no row for
+  `pages/home.page.ts`, `navigation.service.ts`, `balances.service.ts`,
+  `profile-cache.service.ts`, `components/balance-card.component.ts` and
+  `components/avatar.component.ts`, and its row of `constants.ts` names
+  no page size. And the head comment of `src/app/short-id.ts` names
+  Home's to-do lines among the users of the short form of an id, which
+  Home's lines do not use.
+- Not tried: a real phone, an iPhone simulator and an Android emulator
+  (the walk ran in Google Chrome with no window, at 360 and 390 points
+  for a phone's width); Safari and Firefox; a Thai reader for the three
+  sentences; a slow line that is a real one, where the walk held answers
+  back in Chrome; a real open fund proposal and a real guardian vote;
+  another device of the same person; this wallet against a masterpod of
+  before the anoBox (18.2); a screen reader; the planning chat's own
+  trials against a made-up masterpod and its readers' trials, which this
+  build did not run again: the 17 files are the tried ones, byte for
+  byte; `ng serve`; a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites, the anoBox and the Home screen go out as
+  one update, with three plans that are not built yet (personal sites,
+  likes and comments, paying on a business site), and this is the Home
+  screen's part of it. It is the wallet's step alone: no schema line, no
+  restart of a masterpod server, no new setting, no new package (so no
+  `npm ci`), no new name at deSEC and no change to nginx or to the
+  wallet's own server. One thing has to be true first beside what the
+  plans before ask (15.7, 16.9, 17.7): the masterpod of the anoBox's
+  build runs on prod1, prod2 and prod3, with its schema, since the new
+  Home asks for `/list-anobox`; that plan's own order already puts the
+  masterpod in front of the wallet. Then the wallet, the user's two
+  lines on wallet1 and then on wallet2, the same pull and the same build
+  as the parts before. Then one look on each wallet server that the page
+  it serves is the new one: `curl -s http://127.0.0.1:4300/ | grep -o
+  'main-[A-Z0-9]*[.]js' | head -1 | xargs -I NAME curl -s
+  http://127.0.0.1:4300/NAME | grep -c 'No unread chats'` prints `1` or
+  a higher number, where a wallet server that still serves the page of
+  before prints `0`. While one of the two serves the new page and the
+  other the page of before, nothing differs for anybody but Home itself.
+  Then the last part of the walk on a phone, with the business pod of
+  the walks before and the personal wallet that follows its site. It
+  takes the place, for Home, of the walk that 17.7 gives, which expects
+  Home's line "1 new post in your anoBox": log in to the personal
+  wallet, and Home shows the greeting and then three boxes, anoBox, Chat
+  and Notifications, and under them the tiles, with no balance (for a
+  moment the one word "Loading" can stand in their place); the business
+  posts, and within some seconds, with nothing pressed, the box anoBox
+  shows the post as its first line, bold and with a dot, and its heading
+  and the tile anoBox have the number 1; a tap on that line opens the
+  anoBox, with the post under "New"; back on Home the line is there, no
+  longer bold, and the number is gone from the heading and from the
+  tile; and the tile Wallet opens the Wallet page, with the balance card
+  on top, as before. Taking it back: the wallet's commit of this build
+  can be taken back alone, since the page of before asks nothing that
+  this build added and nothing else was changed.

@@ -9,7 +9,8 @@ import { RoomPictureCacheService } from '../services/room-picture-cache.service'
  * RoomPictureCacheService, one read per room and pictureAt per tab. While it
  * loads, and when it cannot be shown, the disc stands. In the chat list, at
  * the conversation's top and in its Room picture panel, and in the rows of
- * Find public rooms and New public room.
+ * Find public rooms and New public room. Since the Home screen's change
+ * (wallet spec 18) in the rows of Home's Chat list.
  */
 @Component({
   selector: 'app-room-picture',

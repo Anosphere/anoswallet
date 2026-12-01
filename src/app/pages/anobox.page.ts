@@ -27,8 +27,8 @@ const ANOBOX = 'anobox';
  * memory alone. It is taken up when the browser itself brings the page
  * back, at a step back or a step forward, and at no other opening: a step
  * back from a post's site lands in the folder the person was reading,
- * while a tap on the menu's entry, on Home's tile or on Home's line opens
- * the anoBox itself, where the new posts are. Only the pod that left it
+ * while a tap on the menu's entry, on Home's tile or in Home's anoBox list
+ * opens the anoBox itself, where the new posts are. Only the pod that left it
  * takes it up.
  */
 let remembered: { anopodId: string; folder: string | null } | null = null;
