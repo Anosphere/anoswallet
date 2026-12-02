@@ -529,6 +529,10 @@ export interface RoomItem {
   /** The highest position of any row of the room, 0 for a room with none. Since 2026-11-24 (masterpod spec 31) it is above `lastMessage.position` whenever the room's newest row is an edit or a delete. */
   lastPosition: number;
   createdAt: string;
+  /** The escrow trades that the masterpod holds for this chat: their transaction ids, the oldest first, each stored by the chat's seller before its transfer was sent (recordChatTrade). Only a marketplace chat, a private room about a listing, carries it. A missing one reads as none: every other room, and a masterpod of before. The pinned card shows a trade as the chat's only when its id is here, or is named by a message at or below `tradeTextUntil`. */
+  trades?: string[];
+  /** Up to which message position an id in a message's text still counts as a trade of this chat: the number the masterpod stored once, when it began to keep `trades`. A chat from before that keeps the trade its old messages name; no later message counts. Only a marketplace chat carries it, and it is the same number for all of them. A masterpod of before sends none, and the pinned card then counts every message. */
+  tradeTextUntil?: number;
 }
 
 export interface InviteItem {
@@ -1586,6 +1590,11 @@ export class MasterpodApiService {
 
   sendMessage(chatRoomId: string, message: string): Promise<ApiResponse<{ messageId: string; position: number }>> {
     return this.signed('/send-message', { chatRoomId, message });
+  }
+
+  /** Tells the masterpod that the escrow trade with this transaction id belongs to this marketplace chat. Only the chat's seller is taken, and the pinned card sends it after it has built the trade's transfer and before the transfer goes to a signing server or a validator: unless the answer is 201 or 200 the card sends nothing. 200 says that the chat holds the id already. Refused with 409 when another chat holds the id, since one trade stands on one chat, and when the chat holds 20 trades; with 403 for anybody but the chat's seller and for a room that is no private room about a listing. A masterpod of before answers 404. */
+  recordChatTrade(chatRoomId: string, transactionId: string): Promise<ApiResponse<{ chatRoomId: string; transactionId: string }>> {
+    return this.signed('/record-chat-trade', { chatRoomId, transactionId });
   }
 
   /** Gives a message of this pod's own a new text (2026-11-24, masterpod spec 31; wallet spec 4.19): `message` is the new text's ciphertext, as for /send-message. The masterpod writes a new row that names the message and changes none; the answer is that row's id and position. Refused in a chat about a listing, an old marketplace room and a chat about an attestor case (403), for another person's message (403), for a deleted one (409 message deleted) and more than 15 minutes after the message was sent (409 too late to edit). A masterpod of before answers 404. */

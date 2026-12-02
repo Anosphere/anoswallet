@@ -33,15 +33,17 @@ export function escrowStageWords(stage: string, side: 'seller' | 'buyer', words:
  * What the status box of an escrow trade can say (wallet spec 8.2, Escrow
  * trade, and 8.7; 2026-11-17, forclaude/wallet-trade-guide-plan-1.md). The
  * five stage words of an open trade, `open` for a stage word the wallet
- * does not know, and five states that are no stage: `checking` (the first
+ * does not know, and six states that are no stage: `checking` (the first
  * check is still running), `unread` (a read failed and nothing is known),
  * `noAccount` (no trade, and no account in the chat yet), `noTrade` (no
- * trade, an account is in the chat) and `released`. The escrow trade page
+ * trade, an account is in the chat), `otherChat` (no trade of this chat,
+ * while the same two people have an escrow open in another marketplace
+ * chat) and `released`. The escrow trade page
  * shows an open trade only, so it uses the stage words and `open`; the
  * pinned card of a marketplace chat (pinned-listing.component.ts) gives
- * the other five too.
+ * the other six too.
  */
-export type EscrowGuideState = 'checking' | 'unread' | 'noAccount' | 'noTrade' | 'waiting' | 'held' | 'releasing' | 'cancelling' | 'disputed' | 'released' | 'open';
+export type EscrowGuideState = 'checking' | 'unread' | 'noAccount' | 'noTrade' | 'otherChat' | 'waiting' | 'held' | 'releasing' | 'cancelling' | 'disputed' | 'released' | 'open';
 
 /** The colour of the status box: `ok` is green, `warn` is amber, `plain` is grey. */
 export type EscrowGuideTone = 'ok' | 'warn' | 'plain';
@@ -78,7 +80,11 @@ export function stateOfStage(stage: string): EscrowGuideState {
  * (wallet spec 8.8). Green only when the anos are in escrow for the buyer,
  * and when they are being released or are released. Amber where a person
  * must hold back: the buyer before the anos are in escrow, the seller
- * while they are in escrow, and a trade in dispute. Grey otherwise. The
+ * while they are in escrow, and a trade in dispute. Grey otherwise. In
+ * the state `otherChat` the headline is "Not in escrow", as before a
+ * trade, and it must stay that: the anos of the other chat are not held
+ * for this one, and a buyer who read "In escrow" here would pay for
+ * nothing. The
  * four steps: 1 the buyer sends an account, 2 the seller puts the anos in
  * escrow, 3 the buyer pays the seller, 4 the seller releases the anos.
  */
@@ -93,6 +99,8 @@ export function escrowGuide(state: EscrowGuideState, side: 'seller' | 'buyer', n
       return { tone: buyer ? 'warn' : 'plain', icon: 'lock_open', headline: words.notInEscrow, text: buyer ? words.buyerNoAccount(name) : words.sellerNoAccount(name), step: 1 };
     case 'noTrade':
       return { tone: buyer ? 'warn' : 'plain', icon: 'lock_open', headline: words.notInEscrow, text: buyer ? words.buyerNoTrade(name) : words.sellerNoTrade(name), step: 2 };
+    case 'otherChat':
+      return { tone: buyer ? 'warn' : 'plain', icon: 'lock_open', headline: words.notInEscrow, text: buyer ? words.buyerOtherChat(name) : words.sellerOtherChat(name), step: null };
     case 'waiting':
       return { tone: buyer ? 'warn' : 'plain', icon: 'hourglass_empty', headline: words.notYet, text: buyer ? words.buyerWaiting : words.sellerWaiting, step: 2 };
     case 'held':
