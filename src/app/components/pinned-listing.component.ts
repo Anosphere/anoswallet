@@ -35,24 +35,23 @@ export interface FoundAccountId {
   position: number;
 }
 
-/** The chat's released trade: the amount the card shows, and what the message about it needs, the link's id, its sender and receiver, and whether this pod sent it; namedAt, the position of the first message that names its id (2026-11-26), null for one taken by the rule of 2026-11-10. */
+/** The chat's released trade: the amount the card shows, and what the message about it needs, the link's id, its sender and receiver, and whether this pod sent it. */
 interface ReleasedTrade {
   amount: string;
   transactionId: string;
   from: string;
   to: string;
   mine: boolean;
-  namedAt: number | null;
 }
 
-/** A released trade's chain row whose transaction id the chat names, with the position of the first message that names it. */
-interface NamedRow {
+/** A released trade's chain row whose transaction id is one of the chat's (ownTrades), with its place in the chat's order. */
+interface OwnRow {
   row: TransactionItem;
-  namedAt: number;
+  order: number;
 }
 
-/** What one check of the chat's trade found: an open trade, a released one, neither, or a read that failed. */
-type Found = 'open' | 'released' | 'none' | 'unread';
+/** What one check of the chat's trade found: an open trade of this chat, a released one, no trade of this chat while an escrow is open that stands on another marketplace chat with the same other trader (elsewhere), none at all, or a read that failed. */
+type Found = 'open' | 'released' | 'elsewhere' | 'none' | 'unread';
 
 /**
  * The pinned listing card (wallet spec 8.2, Chat, and 8.7), drawn by the
@@ -113,14 +112,19 @@ type Found = 'open' | 'released' | 'none' | 'unread';
  * Yes of the Release box: an open trade
  * from /list-escrows, else a released one from /list-transactions since the
  * room was made, on the seller's spending accounts and this pod's accounts
- * named in the chat. A trade is the chat's when the chat names its
- * transaction id (2026-11-26; the card's own message about the trade puts
- * it there), the one named first when several are; only a chat that names
- * no trade that exists takes the newest trade whose other side is an
- * account named in the chat, the rule of 2026-11-10, which until
- * 2026-11-26 was the only one and made an older chat show the same two
- * people's newest trade. The card reads the room's messages itself for
- * those ids, since the page holds the newest ones only. A released trade ends the
+ * named in the chat. Which trade is the chat's, the masterpod says
+ * (forclaude/marketplace-chat-trade-plan-1.md): the chat's entry of the
+ * chat list carries `trades`, the transaction ids that the chat's seller
+ * stored there, each before its transfer was sent (start). A trade is the
+ * chat's when its id is among them, the first of them that the validators
+ * hold. A chat from before the masterpod kept trades also counts an id
+ * that one of its messages names, when the message's position is at or
+ * below the entry's `tradeTextUntil`: the card's own message about a trade
+ * put the id there. No later message counts by its text, since a member
+ * can type any id into a chat, and no trade is taken because its two
+ * accounts fit: both made a second chat between the same two people show
+ * the first chat's trade as its own. The card reads the room's messages
+ * itself for the ids, since the page holds the newest ones only. A released trade ends the
  * chat's trading: the box reads Released, no button of the guide comes
  * back, and "Close the listing" shows for the owner of an open listing. A
  * trade seen open here and then gone with nothing released reads Cancelled,
@@ -130,12 +134,24 @@ type Found = 'open' | 'released' | 'none' | 'unread';
  * failed "Cannot check right now"; a read that fails changes nothing else
  * on the card.
  *
+ * One escrow trade at a time between the same two people: when the chat
+ * has no trade of its own and the check finds an open escrow that stands
+ * on another marketplace chat of this pod with the same other trader
+ * (otherChatsTrades), the box reads "Not in escrow" with the sentence that
+ * says so, and the seller gets no "Put the anos in escrow". It is a rule
+ * of the card alone: a trade that no chat holds, one sent from the account
+ * page, is not seen by it.
+ *
  * The same check tells the chat of its trade (2026-11-10,
  * forclaude/wallet-trade-message-plan-1.md): when this pod sent the trade
  * and no message in the chat carries its transaction id, the card posts
  * "Escrow trade started", or "Escrow trade released" for a trade already
- * released. Start does not post it, so an answer lost on the way, a message
- * that failed or a tab closed in between still ends with the chat told.
+ * released. The message is news for the people in the chat. A card reads
+ * a trade from such a message only in a chat of before the masterpod
+ * kept the trades: when the message stands at or below the room's
+ * `tradeTextUntil` (ownTrades). Start does not post it, so an answer lost
+ * on the way, a message that failed or a tab closed in between still ends
+ * with the chat told.
  *
  * The check also finds the open dispute case of the chat's trade
  * (2026-11-12, forclaude/wallet-case-chats-plan-1.md), as the escrow trade
@@ -254,7 +270,7 @@ type Found = 'open' | 'released' | 'none' | 'unread';
               </div>
             } @else {
               <div class="buttons">
-                @if (theirAccountIds().length > 0) {
+                @if (theirAccountIds().length > 0 && !otherChat()) {
                   <button mat-flat-button type="button" (click)="openForm()" [disabled]="busy()">{{ t().pinned.startTrade }}</button>
                 }
                 <button mat-button type="button" class="how" (click)="showSteps.set(!showSteps())">{{ t().pinned.howItWorks }}</button>
@@ -364,14 +380,56 @@ export class PinnedListingComponent {
   private readonly older = signal<FoundAccountId[] | null>(null);
   /** Every account id in the chat, newest first: the card's own read of the room and the page's, which carries what arrived since. */
   private readonly ids = computed(() => [...this.accountIds(), ...(this.older() ?? [])].sort((a, b) => b.position - a.position));
-  /** Every id named in the chat with the position of the first message that names it (2026-11-26): account ids, and the transaction ids of the card's messages about a trade, which have the same shape, 64 hex characters. */
+  /** Every id named in the chat with the position of the first message that names it: account ids, and the transaction ids of the card's messages about a trade, which have the same shape, 64 hex characters. A message that is still being sent has no position yet and comes with 0: an id has that place only while no sent message names it. */
   private readonly named = computed<ReadonlyMap<string, number>>(() => {
     const named = new Map<string, number>();
     for (const a of this.ids()) {
       const at = named.get(a.accountId);
-      if (at === undefined || a.position < at) named.set(a.accountId, a.position);
+      if (at === undefined || at === 0 || (a.position > 0 && a.position < at)) named.set(a.accountId, a.position);
     }
     return named;
+  });
+  /** The trades this card stored for this chat on the masterpod (start), oldest first. The chat's entry of the chat list has them only after its next read, up to 5 seconds later, and the check that follows Start counts them at once. */
+  private readonly stored = signal<string[]>([]);
+  /**
+   * The ids that can be this chat's trade, each with its place in the
+   * order in which they count, 0 first. First the ids that a message of
+   * the chat names at a position at or below the room's `tradeTextUntil`,
+   * by the position of the first message that names each: the trades of a
+   * chat from before the masterpod kept them. An account id named there is
+   * among them, which does no harm: no trade has an account's id. Then the
+   * room's `trades`, the ids the masterpod holds for the chat, oldest
+   * first, and then the ids this card stored itself. An id in a later
+   * message's text is NOT among them: a member can type any id into a
+   * chat. Nor is an id in a message that is still being sent, which has
+   * no position yet (named): without that, the card of the person who
+   * types an id would count it for as long as the send takes. A room
+   * without `tradeTextUntil`, from a masterpod of before, counts every
+   * message.
+   */
+  private readonly ownTrades = computed<ReadonlyMap<string, number>>(() => {
+    const room = this.room();
+    const until = room.tradeTextUntil;
+    const order = new Map<string, number>();
+    const fromText = [...this.named()].filter(([, position]) => until === undefined || (position > 0 && position <= until)).sort((a, b) => a[1] - b[1]);
+    for (const [id] of fromText) order.set(id, order.size);
+    for (const id of [...(room.trades ?? []), ...this.stored()]) {
+      if (!order.has(id)) order.set(id, order.size);
+    }
+    return order;
+  });
+  /** The trades that the masterpod holds for this pod's other marketplace chats with the same other trader, from the chat list in memory: an escrow that is open under one of these ids stands on another chat of the same two people (check). Empty when this room has no other trader. */
+  private readonly otherChatsTrades = computed<ReadonlySet<string>>(() => {
+    const room = this.room();
+    const me = this.session.anopodId();
+    const other = otherTraderId(room, me);
+    const ids = new Set<string>();
+    if (other === null) return ids;
+    for (const entry of this.session.chatRooms()?.rooms ?? []) {
+      if (entry.chatRoomId === room.chatRoomId || otherTraderId(entry, me) !== other) continue;
+      for (const id of entry.trades ?? []) ids.add(id);
+    }
+    return ids;
   });
   /** The account ids the other trader posted, newest first (2026-11-12; until then the ids anyone but this pod posted), so a guest's messages never feed the trade form; with no other trader found in the room, the ids someone else posted. */
   protected readonly theirAccountIds = computed(() => {
@@ -397,6 +455,8 @@ export class PinnedListingComponent {
   protected readonly released = signal<ReleasedTrade | null>(null);
   /** A trade seen open here went away with nothing released. */
   protected readonly cancelled = signal(false);
+  /** The last check that read everything found no trade of this chat, and an open escrow that stands on another marketplace chat with the same other trader: the box says so, and the seller is offered no "Put the anos in escrow". */
+  protected readonly otherChat = signal(false);
   /** Null until the first check ends, true when the last check read everything, false when a read in it failed. */
   protected readonly read = signal<boolean | null>(null);
   protected readonly starting = signal(false);
@@ -429,7 +489,9 @@ export class PinnedListingComponent {
    * sent it, else in the buyer's. Else a closed listing: no box. Else the
    * check, by this pod's side from the listing: "Checking for a trade…"
    * until the first check ends, "Cannot check right now" after a read that
-   * failed. Else no trade: step 1 until an account is in the chat (for the
+   * failed. Else an escrow that is open on another chat with the same
+   * other trader (otherChat): "Not in escrow", and that only one trade at
+   * a time runs between the two. Else no trade: step 1 until an account is in the chat (for the
    * buyer one of this pod's own, for the seller one the other trader
    * posted), then step 2. A state with no trade has no amount, and the box
    * is given an empty one.
@@ -444,6 +506,7 @@ export class PinnedListingComponent {
     if (this.closed()) return null;
     if (this.read() === null) return escrowGuide('checking', this.side(), name, '', words);
     if (this.read() === false) return escrowGuide('unread', this.side(), name, '', words);
+    if (this.otherChat()) return escrowGuide('otherChat', this.side(), name, '', words);
     if (this.side() === 'buyer') return escrowGuide(this.myNamedAccounts().length === 0 ? 'noAccount' : 'noTrade', 'buyer', name, '', words);
     return escrowGuide(this.theirAccountIds().length === 0 ? 'noAccount' : 'noTrade', 'seller', name, '', words);
   });
@@ -499,10 +562,12 @@ export class PinnedListingComponent {
 
   private reset(): void {
     this.older.set(null);
+    this.stored.set([]);
     this.trade.set(null);
     this.tradeAccount.set('');
     this.released.set(null);
     this.cancelled.set(false);
+    this.otherChat.set(false);
     this.read.set(null);
     this.starting.set(false);
     this.confirmClose.set(false);
@@ -560,10 +625,18 @@ export class PinnedListingComponent {
    * front of the check for an earlier trade, as it did in the card. Then
    * the last guard against sending twice (2026-11-10): one fresh check
    * before anything is sent. A check that cannot be read sends nothing;
-   * a trade open or
-   * released in this chat sends nothing either, the card shows it, and
-   * what was built is dropped. Then /api/sign/<n>, with the passkey's
-   * answer sent along, and /anos-transfer. A 4xx answer is a refusal
+   * a trade open or released in this chat sends nothing either, the card
+   * shows it, and what was built is dropped; and so does an escrow that is
+   * open on another chat with the same other trader, which the box then
+   * says. Then the masterpod is told that this trade is this chat's
+   * (/record-chat-trade, with the id of the transfer that was built and
+   * the room the form stood in), BEFORE the transfer goes to a signing
+   * server or a validator: both traders' cards show a trade only when the
+   * chat holds its id, so a transfer that went out first could put anos
+   * in escrow that no chat shows. Any answer but a yes, and no answer,
+   * sends nothing and says so; an id that was stored for a transfer that
+   * then never went out shows nothing. Then /api/sign/<n>, with the
+   * passkey's answer sent along, and /anos-transfer. A 4xx answer is a refusal
    * (refusal). After any other answer, accepted or lost on the way (no
    * network, a 502 or 504: the validator stores the trade before it
    * answers), one more check shows the trade and posts its message (tell);
@@ -572,6 +645,7 @@ export class PinnedListingComponent {
    */
   protected async start(): Promise<void> {
     if (this.boxOpen || this.busy()) return;
+    const room = this.room();
     const from = this.from();
     const to = this.to();
     const anos = this.amount().trim();
@@ -610,10 +684,15 @@ export class PinnedListingComponent {
     await this.run(async () => {
       const found = await this.poll();
       if (found === 'unread') throw new Error(this.t().pinned.notSentUnread);
+      // An escrow on another chat with the same other trader: the check has closed the form, and the box says why.
+      if (found === 'elsewhere') return;
       if (found !== 'none') {
         this.starting.set(false);
         throw new Error(this.t().pinned.notSentAlready);
       }
+      const kept = await this.masterpod.recordChatTrade(room.chatRoomId, transfer.payload.transactionId);
+      if (!kept.ok) throw new Error(this.t().pinned.notRecorded(reasonOf(kept)));
+      if (this.roomId === room.chatRoomId) this.stored.update((ids) => [...ids, transfer.payload.transactionId]);
       const tx = await this.signing.sign(transfer, from, passkey);
       const res = await this.anos.anosTransfer(tx);
       if (!res.ok && res.status >= 400 && res.status < 500) throw new Error(this.refusal(res));
@@ -730,25 +809,26 @@ export class PinnedListingComponent {
 
   /**
    * What the chat's trade is, read from the validators (wallet spec 8.2,
-   * Chat; 2026-11-10, by the transaction id since 2026-11-26). First the
+   * Chat). First the
    * pod's accounts, when this tab has none yet, and the room's account
-   * ids, once (readIds). The chat's trade is the trade whose transaction
-   * id the chat names (named): the card's own message about a trade puts
-   * the id there, and it has the shape of an account id, so it is among
-   * the ids named in the chat; when the chat names several trades that
-   * exist, the one named first. Then /list-escrows on each watched
-   * account: an open trade named in the chat is shown. With none, and no
+   * ids, once (readIds). The chat's trade is a trade whose transaction
+   * id is one of the chat's (ownTrades): an id that the masterpod holds
+   * for this chat, or that a message of before names; when the validators
+   * hold several of them, the first in the chat's order. Then /list-escrows on each watched
+   * account: an open trade of the chat is shown. With none, and no
    * released trade kept from an earlier check, /list-transactions on each
    * watched account since the room was made (releasedLink): an
-   * escrowTransfer named in the chat is the chat's released trade, and it
+   * escrowTransfer of the chat is the chat's released trade, and it
    * stays; once it is kept nothing more is read, since a release ends the
-   * chat's trading. Only a chat that names no trade that exists takes a
-   * trade by the rule of 2026-11-10, the message may not be posted yet or
-   * never was: the newest trade whose other side is an account named in
-   * the chat, open first, else released since the room was made. Until
-   * 2026-11-26 that rule was the only one, so an older chat between the
-   * same two people on the same accounts showed their newest trade, with
-   * its amount, in place of its own. /list-escrows
+   * chat's trading. A trade whose id is not one of the chat's is never
+   * shown as the chat's, whatever accounts it runs between. Such a trade
+   * is looked at for one thing: when the chat has no trade of its own,
+   * an open escrow whose id the masterpod holds for another marketplace
+   * chat with the same other trader (otherChatsTrades) makes the check
+   * answer elsewhere, which closes the Start form and puts the notice
+   * into the box (otherChat). While the chat has no id of its own and no
+   * other chat with the same trader has one, nothing is read from the
+   * validators. /list-escrows
    * is read first because the validators write a release before the trade
    * leaves that list, so a trade gone from it is already on the chain. A
    * trade seen open and then gone with nothing released is cancelled. A
@@ -785,52 +865,45 @@ export class PinnedListingComponent {
         this.older.set(older);
       }
       const named = this.named();
+      const own = this.ownTrades();
+      const others = this.otherChatsTrades();
       const kept = this.released();
-      // With no account id in the chat there is nothing to look for, and nothing is read; nor once the released trade kept is one the chat names.
-      const watched = named.size > 0 && (kept === null || kept.namedAt === null) ? this.watched() : [];
+      // Nothing is read while there is nothing to find: no id that can be this chat's trade and none on another chat with the same trader; nor once a released trade is kept.
+      const watched = kept === null && (own.size > 0 || others.size > 0) ? this.watched() : [];
       const opened: { accountId: string; pairOne: PairOne }[] = [];
-      const openNamed: { trade: EscrowItem; myAccount: string; namedAt: number }[] = [];
-      const openPair: { trade: EscrowItem; myAccount: string }[] = [];
+      const open: { trade: EscrowItem; myAccount: string; order: number }[] = [];
+      let elsewhere = false;
       for (const accountId of watched) {
         const pairOne = await this.pairOne(accountId);
         opened.push({ accountId, pairOne });
         const res = await this.anos.listEscrows(pairOne, accountId, true);
         if (!res.ok) return this.unread(room);
         for (const trade of res.body.escrows) {
-          const namedAt = named.get(trade.transactionId);
-          if (namedAt !== undefined) {
-            openNamed.push({ trade, myAccount: accountId, namedAt });
-          } else {
-            const otherSide = trade.accountId === accountId ? trade.accountIdTo : trade.accountId;
-            if (named.has(otherSide)) openPair.push({ trade, myAccount: accountId });
-          }
+          const order = own.get(trade.transactionId);
+          if (order !== undefined) open.push({ trade, myAccount: accountId, order });
+          else if (others.has(trade.transactionId)) elsewhere = true;
         }
       }
-      // The released trade: a row the chat names, the one named first over every account, else the newest row by the pair rule.
-      let link: { row: TransactionItem; account: string; namedAt: number | null } | null = null;
-      if (openNamed.length === 0 && kept === null) {
+      // The released trade: of the rows whose id is one of the chat's, the first in the chat's order, over every account.
+      let link: { row: TransactionItem; account: string; order: number } | null = null;
+      if (open.length === 0 && kept === null && own.size > 0) {
         for (const { accountId, pairOne } of opened) {
-          const found = await this.releasedLink(pairOne, accountId, room.createdAt, named);
+          const found = await this.releasedLink(pairOne, accountId, room.createdAt, own);
           if (found === undefined) return this.unread(room);
-          if (found.named !== null) {
-            if (link === null || link.namedAt === null || found.named.namedAt < link.namedAt) link = { row: found.named.row, account: accountId, namedAt: found.named.namedAt };
-          } else if (found.pair !== null && (link === null || (link.namedAt === null && found.pair.position > link.row.position))) {
-            link = { row: found.pair, account: accountId, namedAt: null };
-          }
+          if (found !== null && (link === null || found.order < link.order)) link = { row: found.row, account: accountId, order: found.order };
         }
       }
       if (this.roomId !== room.chatRoomId) return 'unread';
       this.read.set(true);
-      openNamed.sort((a, b) => a.namedAt - b.namedAt);
-      openPair.sort((a, b) => b.trade.createdAt.localeCompare(a.trade.createdAt));
-      // The chat's open trade: the one named in the chat; else, with no named trade released either, the newest between the accounts.
-      let newest: { trade: EscrowItem; myAccount: string } | undefined = openNamed[0];
-      if (!newest && (link === null || link.namedAt === null)) newest = openPair[0];
-      if (newest) {
-        const { trade, myAccount } = newest;
+      open.sort((a, b) => a.order - b.order);
+      // The chat's open trade: of the open trades whose id is one of the chat's, the first in the chat's order.
+      const first = open[0];
+      if (first) {
+        const { trade, myAccount } = first;
         this.trade.set(trade);
         this.tradeAccount.set(myAccount);
         this.cancelled.set(false);
+        this.otherChat.set(false);
         this.seen = true;
         this.starting.set(false);
         if (trade.accountId === myAccount) {
@@ -842,11 +915,12 @@ export class PinnedListingComponent {
       this.trade.set(null);
       this.tellDisputeCase(null);
       if (link !== null && kept === null) {
-        this.released.set({ amount: link.row.amount, transactionId: link.row.transactionId, from: link.row.accountId ?? '', to: link.row.accountIdTo ?? '', mine: link.row.accountId === link.account, namedAt: link.namedAt });
+        this.released.set({ amount: link.row.amount, transactionId: link.row.transactionId, from: link.row.accountId ?? '', to: link.row.accountIdTo ?? '', mine: link.row.accountId === link.account });
       }
       const done = this.released();
       if (done !== null) {
         this.cancelled.set(false);
+        this.otherChat.set(false);
         this.seen = false;
         this.starting.set(false);
         if (done.mine) {
@@ -857,6 +931,11 @@ export class PinnedListingComponent {
       if (this.seen) {
         this.seen = false;
         this.cancelled.set(true);
+      }
+      this.otherChat.set(elsewhere);
+      if (elsewhere) {
+        this.starting.set(false);
+        return 'elsewhere';
       }
       return 'none';
     } catch {
@@ -959,17 +1038,15 @@ export class PinnedListingComponent {
    * The chat's released trade on this account, among the escrowTransfers
    * written since the room was made: /list-transactions with from the
    * room's createdAt, CARD_TRANSACTIONS_PAGE rows at a time, newest first,
-   * paging back while a page comes back full, every page (until 2026-11-26
-   * the read stopped at the first row of the pair rule). `named`: of the
-   * rows whose transaction id the chat names, the one named first
-   * (2026-11-26); `pair`: the newest row whose other side is an account
-   * named in the chat, the rule of 2026-11-10, for a chat that names no
-   * trade. Each null when there is none; undefined when a read fails.
+   * paging back while a page comes back full, every page. Of the rows
+   * whose transaction id is one of the chat's (`own`, the card's
+   * ownTrades), the first in the chat's order; null when there is none;
+   * undefined when a read fails. A row whose id is not one of the chat's
+   * is passed over, whatever accounts it ran between.
    */
-  private async releasedLink(pairOne: PairOne, accountId: string, from: string, named: ReadonlyMap<string, number>): Promise<{ named: NamedRow | null; pair: TransactionItem | null } | undefined> {
+  private async releasedLink(pairOne: PairOne, accountId: string, from: string, own: ReadonlyMap<string, number>): Promise<OwnRow | null | undefined> {
     let beforePosition: number | null = null;
-    let first: NamedRow | null = null;
-    let pair: TransactionItem | null = null;
+    let first: OwnRow | null = null;
     for (;;) {
       const body: { from: string; limit: number; beforePosition?: number } = { from, limit: CARD_TRANSACTIONS_PAGE };
       if (beforePosition !== null) body.beforePosition = beforePosition;
@@ -978,15 +1055,10 @@ export class PinnedListingComponent {
       const rows = res.body.transactions;
       for (const t of rows) {
         if (t.type !== 'escrowTransfer') continue;
-        const namedAt = named.get(t.transactionId);
-        if (namedAt !== undefined) {
-          if (first === null || namedAt < first.namedAt) first = { row: t, namedAt };
-        } else if (pair === null) {
-          const otherSide = t.accountId === accountId ? t.accountIdTo : t.accountId;
-          if (otherSide !== null && named.has(otherSide)) pair = t;
-        }
+        const order = own.get(t.transactionId);
+        if (order !== undefined && (first === null || order < first.order)) first = { row: t, order };
       }
-      if (rows.length < CARD_TRANSACTIONS_PAGE) return { named: first, pair };
+      if (rows.length < CARD_TRANSACTIONS_PAGE) return first;
       beforePosition = rows[rows.length - 1].position;
     }
   }
@@ -1008,4 +1080,11 @@ export class PinnedListingComponent {
 /** The ids once each, in the order first seen. */
 function unique(ids: string[]): string[] {
   return [...new Set(ids)];
+}
+
+/** For a trader of a marketplace chat, a private room about a listing, the anoPod id of the other of the two, the room's creator or the listing's owner, also when that person has left the room; null for every other room, and when `me` is neither of the two. */
+function otherTraderId(room: RoomItem, me: string | null): string | null {
+  if (room.type !== 'private' || !room.listing || me === null) return null;
+  if (room.creatorAnopodId === me) return room.listing.owner.anopodId;
+  return room.listing.owner.anopodId === me ? room.creatorAnopodId : null;
 }

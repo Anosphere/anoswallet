@@ -749,6 +749,7 @@ export const en = {
     open: 'Open',
     buyerNoAccount: (name: string) => `Send ${name} the account the anos should go to. Do not pay yet.`,
     buyerNoTrade: (name: string) => `Wait for ${name} to put the anos in escrow. Do not pay until this box says In escrow. A message in the chat is not proof.`,
+    buyerOtherChat: (name: string) => `You and ${name} already have a trade in escrow in another chat. Only one at a time. Nothing is held for this chat. Do not pay here.`,
     buyerWaiting: 'The validators are checking the trade. Do not pay yet.',
     buyerHeld: (name: string) => `The anos are held for you. The seller cannot take them back. Pay ${name} now and keep your payment slip.`,
     buyerReleasing: 'The anos were released. They will be in your account in a moment.',
@@ -756,6 +757,7 @@ export const en = {
     buyerReleased: 'The anos are in your account.',
     sellerNoAccount: (name: string) => `Ask ${name} to send the account the anos should go to.`,
     sellerNoTrade: (name: string) => `Put the anos in escrow for ${name}. You release them after you have been paid.`,
+    sellerOtherChat: (name: string) => `You and ${name} already have a trade in escrow in another chat. Only one at a time. Finish that one first.`,
     sellerWaiting: 'The validators are checking the trade.',
     sellerHeld: 'Look in your own bank account for the money. Release the anos only when it is there. A picture of a payment slip is not proof.',
     sellerReleasing: 'You released the anos. They will reach the buyer in a moment.',
@@ -1073,8 +1075,9 @@ export const en = {
     pickAccounts: 'Pick the accounts and an amount in anos',
     notSentUnread: 'Could not check for an earlier trade, so nothing was sent. Try again.',
     notSentAlready: 'Nothing was sent. This chat already has an escrow trade.',
+    notRecorded: (reason: string) => `The trade could not be recorded for this chat, so nothing was sent: ${reason}`,
     refused: (reason: string) => `The validator refused the trade: ${reason}`,
-    alreadyHeld: 'This account already has an escrow trade or a transfer waiting on the validators. Finish that first, or use another account.',
+    alreadyHeld: 'This account already has an escrow trade or a transfer waiting on the validators. Finish that first. If that one is with somebody else, you can use another account.',
     noAnswer: 'The validators did not answer. If the trade started, it will show here in a moment. If it does not, try again.',
     // The chat page knows this message by these words (trade-messages.ts). A change of the words needs the old words kept there.
     startedMessage: (anos: string, from: string, to: string, transactionId: string) =>
