@@ -32,7 +32,7 @@ export const MEMBERS_PAGE = 50;
 /** Find public rooms reads this many rooms at a time, and Show more as many again (wallet spec 8.2, Chat; 2026-11-22). */
 export const PUBLIC_ROOMS_PAGE = 50;
 
-/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). */
+/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1), and since the personal sites the search box of its tab People (wallet spec 19.1). */
 export const ROOM_SEARCH_DEBOUNCE_MS = 400;
 
 /** New public room shows at most this many rooms whose name holds the typed one (wallet spec 8.2, Chat; 2026-11-22). */
@@ -48,6 +48,53 @@ export const ROOM_PICTURE_READS_AT_ONCE = 5;
 /** A room picture read that failed is forgotten this long afterwards, and only then asked again (wallet spec 8.3; 2026-11-22). */
 export const ROOM_PICTURE_RETRY_MS = 30_000;
 
+/** The Sites page reads this many sites at a time, and Show more as many again (wallet spec 16.1; masterpod spec 41). */
+export const SITES_PAGE = 50;
+
+/** A site's page reads this many posts at a time, and Show older as many again (wallet spec 16.2). */
+export const SITE_POSTS_PAGE = 20;
+
+/** A picture of a post goes out redrawn (redrawImage in images.ts; wallet spec 16.3): its longer side at most this many pixels, a fresh JPEG at this factor. The masterpod takes a picture of at most as many pixels wide and high (its spec, section 41). */
+export const POST_PICTURE_SIDE = 720;
+export const POST_PICTURE_JPEG = 0.85;
+
+/** What the masterpod takes for a site (its spec, section 41): at most this many pictures in a post, and at most this many characters in a post's text, in the few lines about a business, or about a person on a personal site (wallet spec 19.1), and in a report's words. The pages count with these numbers, so a person sees a limit before the masterpod refuses. */
+export const POST_MAX_PICTURES = 4;
+export const POST_MAX_CHARS = 5000;
+export const SITE_ABOUT_MAX_CHARS = 1000;
+export const REPORT_MAX_CHARS = 2000;
+
+/** The owner of a personal site reads this many of its followers at a time, and Show more as many again (wallet spec 19; masterpod spec 43.4). */
+export const SITE_FOLLOWERS_PAGE = 50;
+
+/** A comment under a post of a site has at most this many characters, as the masterpod takes it (its spec, section 44), and the comments of a post are read this many at a time, with Show older comments as many again (wallet spec 20). */
+export const COMMENT_MAX_CHARS = 1000;
+export const SITE_COMMENTS_PAGE = 20;
+
+/** How long the masterpod has to answer a read of a post's comments (wallet spec 20): past it the read counts as not answered, its line shows with the button Retry, and the reads of comments that wait behind it get their turn. Without a limit one read on a stalled connection could hold them for the proxy's two minutes. */
+export const SITE_COMMENTS_READ_TIMEOUT_MS = 15_000;
+
+/** The anoBox page reads this many posts at a time, of the anoBox or of a folder, and Show older as many again (wallet spec 17.2; masterpod spec 42). */
+export const ANOBOX_PAGE = 20;
+
+/** The masterpod counts the new posts of an anoBox to this at the most (its spec, section 42): from here on the menu's number reads one less with a plus sign, "99+". */
+export const ANOBOX_NEW_MAX = 100;
+
+/** A folder's name has at most this many characters (masterpod spec 42). The page's boxes take no more, so a person sees the limit before the masterpod refuses. */
+export const ANOBOX_FOLDER_NAME_MAX_CHARS = 40;
+
+/** A mark of the anoBox that got no answer is sent again this many times at the most, each time after the shell has read the status (wallet spec 17.2). */
+export const ANOBOX_MARK_RESENDS = 3;
+
+/** Each of Home's three lists, the anoBox, Chat and Notifications, shows this many lines at the most (wallet spec 18). It is also the `limit` of Home's read of /list-anobox. */
+export const HOME_LIST_LINES = 3;
+
+/** Home draws its three lists and its tiles together, once the lists have what they first draw, and this long after it was opened at the latest (wallet spec 18.1): so nothing moves under a finger while the lists fill right after a login. */
+export const HOME_LISTS_WAIT_MS = 1_500;
+
+/** Home's read of the anoBox's lines that got no answer, or an error of a server, is made again this many times in a row at the most, each time after the shell has read the status (wallet spec 18.2). */
+export const HOME_LIST_RETRIES = 3;
+
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;
 
@@ -57,7 +104,7 @@ export const CARD_MESSAGES_PAGE = 200;
 /** The pinned listing card reads an account's transactions since the chat was made this many at a time, the most /list-transactions answers (wallet spec 8.2, Chat). */
 export const CARD_TRANSACTIONS_PAGE = 200;
 
-/** The attesting lists, the three attestor case pages, My case and My recovery case refresh this often while open (wallet spec 13.3). Since 2026-11-12 work-badge.service also reads the lists behind the numbers on the Attesting and the Moderation entries this often, in that edition, on every page but the entry's own (wallet spec 8.1, 8.3). */
+/** The attesting lists, the three attestor case pages, My case and My recovery case refresh this often while open (wallet spec 13.3). Since 2026-11-12 work-badge.service also reads the lists behind the numbers on the Attesting and the Moderation entries this often, in that edition, on every page but the entry's own (wallet spec 8.1, 8.3). The moderators' page Business pods reads its list this often while open, and the work badge service reads it for that entry's number the same way (wallet spec 14.3). Since the business sites that page has a second list, the open reports about a business, which both read this often too (wallet spec 16.5). */
 export const CASES_POLL_MS = 15_000;
 
 /** How long one keyholder has to answer a deposit call, the receiving-key fetch or the share (wallet spec 6), and since 2026-11-08 the owner lookup of a locked-out person (12.3): a stopped VM otherwise holds the deposit for the proxy's two minutes. */
@@ -83,6 +130,24 @@ export const LOG_STRING_MAX = 120;
 
 /** Google's Advanced Protection page, opened in a new tab by the Protect your passkey pane and page (wallet spec 8.2). */
 export const ADVANCED_PROTECTION_URL = 'https://landing.google.com/advancedprotection/';
+
+/** What a payment on a business's site is for has at most this many characters (wallet spec 21): a pay button's words, and what a payer types with the open Pay. The masterpod's limit (its spec, section 45). */
+export const PAY_WHAT_MAX_CHARS = 100;
+
+/** A business has at most this many pay buttons (wallet spec 21): the masterpod's limit. */
+export const PAY_BUTTONS_MAX = 20;
+
+/** A payer picks at most this many of what a pay button names (wallet spec 21): the masterpod's limit. */
+export const PAY_QUANTITY_MAX = 99;
+
+/** A business's Payments page reads this many payments at a time (wallet spec 21). */
+export const SITE_PAYMENTS_PAGE = 20;
+
+/** How long the masterpod may take to answer the start of a payment on a site, in milliseconds (wallet spec 21). Past it the payment screen says that the wallet got no answer, and that nothing was sent to a validator; the masterpod may have written the payment down all the same. */
+export const SITE_PAYMENT_START_TIMEOUT_MS = 30_000;
+
+/** How long the question whether a payment on a site is complete may take, in milliseconds (wallet spec 21): the masterpod asks three validators within eight seconds. Past it the wait for the payment takes the question for unanswered and asks again at its next look. */
+export const SITE_PAYMENT_CONFIRM_TIMEOUT_MS = 15_000;
 
 /** Millionths of an anos in one anos: every amount on the wire is millionths as a decimal string. */
 export const MILLIONTHS_PER_ANOS = 1_000_000n;

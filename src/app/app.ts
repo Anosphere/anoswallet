@@ -43,7 +43,8 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * wallet spec 13.1, named "Attestor"). The toolbar's name is a link to
  * Home once setup is complete. Since 2026-11-24 it is one short word in
  * bold letters of 18 px ("anoPod" in the wallet edition; the word
- * "wallet" went out of all three names), and the username beside it ends
+ * "wallet" went out of all three names; "Business" in the business
+ * edition, wallet spec 14.1), and the username beside it ends
  * in "…" when the top bar has no room for all of it, so the bar is never
  * wider than a phone's screen. The toolbar's words come from
  * the dictionary (wallet spec 8.8), and the language service is created
@@ -90,7 +91,8 @@ export class App {
   constructor() {
     void this.config.load().catch(() => undefined);
     // The notification poll (wallet spec 8.2): while a session is open, the
-    // notifications and the status (vouched, the counts) every 5 seconds,
+    // notifications and the status (vouched, the counts, and since wallet
+    // spec 17 the anoBox's number of new posts) every 5 seconds,
     // and the chat rooms with them once setup is complete (8.2, Chat). Since
     // 2026-11-24 the read of the chat rooms asks only for what is new and
     // puts it into the list in memory (chat.service's refreshNews; 4.17).
@@ -138,6 +140,7 @@ export class App {
     }
     if (this.polling) return;
     this.polling = true;
+    const anoBoxMarks = this.session.anoBoxMarks;
     try {
       const [, status, rooms] = await Promise.all([
         this.readNotifications(),
@@ -149,7 +152,8 @@ export class App {
         await this.loggedOut();
         return;
       }
-      if (status.ok) this.session.status.set(status.body);
+      // The status carries the number of new posts in the anoBox (wallet spec 17.1). A status that was asked for before the answer of a mark of the anoBox came can carry the number of before the mark: it keeps the number the wallet has.
+      if (status.ok) this.session.status.set(this.session.anoBoxMarks === anoBoxMarks ? status.body : { ...status.body, anoBoxNew: this.session.anoBoxNew() });
       // The read of the chat rooms has put its answer into the list in memory already (refreshNews): the sound is given that list as it stands now.
       const list = rooms?.ok ? this.session.chatRooms() : null;
       if (list) this.ring(list);
@@ -180,7 +184,9 @@ export class App {
    * since such an answer can carry the rows and the number of before the
    * mark. A read that is refused or not answered changes nothing. Every
    * call also looks at the clock, for the Notifications page's words that
-   * depend on the time (session.minute).
+   * depend on the time (session.minute), and since the Home screen's
+   * change (wallet spec 18) for the same words in Home's Notifications
+   * list.
    */
   private async readNotifications(): Promise<void> {
     this.session.minute.set(Math.floor(Date.now() / 60_000));

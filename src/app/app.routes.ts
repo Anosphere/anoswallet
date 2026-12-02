@@ -7,11 +7,15 @@ import { AccountPasskeysPage } from './pages/account-passkeys.page';
 import { AccountProtectPage } from './pages/account-protect.page';
 import { AccountRecoveryHomePage } from './pages/account-recovery-home.page';
 import { AccountRecoveryPage } from './pages/account-recovery.page';
+import { AnoBoxPage } from './pages/anobox.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
 import { AttestingDisputeCasePage } from './pages/attesting-dispute-case.page';
 import { AttestingRecoveryCasePage } from './pages/attesting-recovery-case.page';
 import { AttestingTradeCasePage } from './pages/attesting-trade-case.page';
 import { AttestingPage } from './pages/attesting.page';
+import { BusinessCreatePage } from './pages/business-create.page';
+import { BusinessPodsPage } from './pages/business-pods.page';
+import { BusinessVouchingPage } from './pages/business-vouching.page';
 import { CasesPage } from './pages/cases.page';
 import { ChatNewPage } from './pages/chat-new.page';
 import { ChatPage } from './pages/chat.page';
@@ -29,6 +33,7 @@ import { HomePage } from './pages/home.page';
 import { IdentityPage } from './pages/identity.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
 import { JoyPage } from './pages/joy.page';
+import { LicensePage } from './pages/license.page';
 import { LandingPage } from './pages/landing.page';
 import { ListingNewPage } from './pages/listing-new.page';
 import { ListingPage } from './pages/listing.page';
@@ -41,15 +46,21 @@ import { MyListingsPage } from './pages/my-listings.page';
 import { MyRecoveryCasePage } from './pages/my-recovery-case.page';
 import { NotedTransactionsPage } from './pages/noted-transactions.page';
 import { NotificationsPage } from './pages/notifications.page';
+import { PersonalSitePage } from './pages/personal-site.page';
 import { RecoverCasePage } from './pages/recover-case.page';
 import { RecoverOpenPage } from './pages/recover-open.page';
 import { RecoverPage } from './pages/recover.page';
 import { SeedPage } from './pages/seed.page';
 import { SetupPage } from './pages/setup.page';
+import { PaymentsPage } from './pages/payments.page';
+import { SitePayPage } from './pages/site-pay.page';
+import { SitePage } from './pages/site.page';
+import { SitesPage } from './pages/sites.page';
 import { TransactionHistoryPage } from './pages/transaction-history.page';
 import { VouchingPage } from './pages/vouching.page';
 import { WalletPage } from './pages/wallet.page';
 import { attestingGuard } from './attesting.guard';
+import { businessEditionMatch, businessPodMatch } from './business.match';
 import { moderationGuard } from './moderation.guard';
 import { recoveryGuard } from './recovery.guard';
 import { sessionGuard } from './session.guard';
@@ -59,14 +70,35 @@ import { sessionGuard } from './session.guard';
  * and the three Recover pages needs a session; /recover/case needs a
  * recovery session instead; the two Moderation pages need a session and the
  * moderator edition; the four Attesting pages a session and the attestor
- * edition; the three Cases pages a session.
+ * edition; the three Cases pages a session. Since the business pods (wallet
+ * spec 14.2) two paths have a second route in front of their own, each with
+ * a matcher of business.match.ts: /create shows the business pod's Create
+ * page in the business edition, and /vouching shows the business pod's
+ * vouching page when the anoPod of the session is a business pod. One
+ * route more carries that matcher, with no personal route behind it:
+ * /license, a business pod's License page (wallet spec 15.1), which is no
+ * page for a personal anoPod. And
+ * /business-pods, the moderators' page, needs a session and the moderator
+ * edition, as the two Moderation pages do. The two pages of the business
+ * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
+ * a session and are the same in every edition. So does /anobox, the
+ * anoBox (wallet spec 17), and so does the page of a personal site
+ * (wallet spec 19), /sites/personal/<the personal anoPod's id>. Since
+ * paying on a business site (wallet spec 21) a business's site has the
+ * payment screen under it, /sites/<the business pod's id>/pay for the
+ * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
+ * for a pay button, in every edition; and /payments, a business pod's
+ * Payments page, carries the matcher of /license and is no page for a
+ * personal anoPod.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
   { path: 'recover', component: RecoverPage, title: 'Recover account' },
   { path: 'recover/open', component: RecoverOpenPage, title: 'Locked out' },
   { path: 'recover/case', component: RecoverCasePage, canActivate: [recoveryGuard], title: 'My recovery' },
+  { path: 'create', component: BusinessCreatePage, canMatch: [businessEditionMatch], title: 'Create your business pod' },
   { path: 'create', component: CreatePage, title: 'Create your anoPod' },
+  { path: 'vouching', component: BusinessVouchingPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Get approved' },
   { path: 'vouching', component: VouchingPage, canActivate: [sessionGuard], title: 'Vouching' },
   { path: 'identity', component: IdentityPage, canActivate: [sessionGuard], title: 'Public ledger id' },
   { path: 'setup', component: SetupPage, canActivate: [sessionGuard], title: 'Setup' },
@@ -82,6 +114,8 @@ export const routes: Routes = [
   { path: 'security/bucket-two', redirectTo: 'account/recovery/details', pathMatch: 'full' },
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },
   { path: 'wallet', component: WalletPage, canActivate: [sessionGuard], title: 'Wallet' },
+  { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
+  { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },
   { path: 'wallet/:accountId', component: AccountPage, canActivate: [sessionGuard], title: 'Account' },
   { path: 'wallet/:accountId/escrow/:transactionId', component: EscrowTradePage, canActivate: [sessionGuard], title: 'Escrow trade' },
@@ -98,6 +132,12 @@ export const routes: Routes = [
       { path: ':chatRoomId', component: ChatRoomPage, title: 'Chat' },
     ],
   },
+  { path: 'anobox', component: AnoBoxPage, canActivate: [sessionGuard], title: 'anoBox' },
+  { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
+  { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },
+  { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
+  { path: 'sites/:anopodId/pay', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
+  { path: 'sites/:anopodId/pay/:buttonId', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },
   { path: 'marketplace', component: MarketplacePage, canActivate: [sessionGuard], title: 'Marketplace' },
@@ -115,6 +155,7 @@ export const routes: Routes = [
   { path: 'seed', component: SeedPage, canActivate: [sessionGuard], title: 'Vouch requests' },
   { path: 'moderation', component: ModerationPage, canActivate: [moderationGuard], title: 'Moderation' },
   { path: 'moderation/:caseId', component: ModerationCasePage, canActivate: [moderationGuard], title: 'Case' },
+  { path: 'business-pods', component: BusinessPodsPage, canActivate: [moderationGuard], title: 'Business pods' },
   { path: 'attesting', component: AttestingPage, canActivate: [attestingGuard], title: 'Attesting' },
   { path: 'attesting/trade/:caseId', component: AttestingTradeCasePage, canActivate: [attestingGuard], title: 'Trade case' },
   { path: 'attesting/dispute/:caseId', component: AttestingDisputeCasePage, canActivate: [attestingGuard], title: 'Dispute case' },

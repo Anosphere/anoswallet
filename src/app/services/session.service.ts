@@ -4,7 +4,7 @@ import { ChatKeys, CryptoService, Envelope, HybridPublicKey, SessionKeys } from 
 import type { RoomsAnswer } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 
-/** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3). */
+/** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3); since 2026-11-29 also `business`, and since the anoBox `anoBoxNew`, each told at its field. */
 export interface StatusAnswer {
   anopodId: string;
   vouched: boolean;
@@ -17,6 +17,27 @@ export interface StatusAnswer {
   bucketTwoInfos: number;
   /** The pod's live appointment (masterpod spec 16): moderator, attestor, validator or masterPod (the last two since 2026-11-10, masterpod spec 16.7), or null when it holds none; an older masterpod sends no field. */
   role?: 'moderator' | 'attestor' | 'validator' | 'masterPod' | null;
+  /** A business pod's facts and where its vouching by the moderators stands (masterpod spec 39.6; wallet spec 14.4); null for a personal anoPod; an older masterpod sends no field. */
+  business?: BusinessStatus | null;
+  /** How many posts arrived in this pod's anoBox since it last opened it, counted to ANOBOX_NEW_MAX at the most (masterpod spec 42; wallet spec 17.1): the number on the anoBox entry of the menu. An older masterpod sends no field. */
+  anoBoxNew?: number;
+}
+
+/** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval or, since the business sites (masterpod spec 41), after the newest report about the business that a moderator upheld. Since the business license (masterpod spec 40; wallet spec 15) it also carries `paidUntil`, the date the pod's license is paid until as the masterpod's row has it, null for a pod that has bought nothing, and `active`, whether that date is still ahead. A masterpod of before sends neither. */
+export interface BusinessStatus {
+  kind: 'solo' | 'registered';
+  name: string;
+  country: string;
+  registrationNumber: string | null;
+  person: { anopodId: string; username: string } | null;
+  requestedAt: string | null;
+  approvals: number;
+  declinedAt: string | null;
+  vouchedAt: string | null;
+  anoCheckedAt: string | null;
+  anoCheck: 'pending' | 'checked' | null;
+  paidUntil?: string | null;
+  active?: boolean;
 }
 
 /** The two ids of docs/public-ledger-id.md, hex. */
@@ -108,13 +129,13 @@ export class SessionService {
   notificationsSeq: number | null = null;
   /** The list's `count` (2026-11-25): how many notifications the pod has in all, by the answer that was last put into the list. "Show older" stands on the Notifications page while the list holds fewer rows. */
   readonly notificationsCount = signal(0);
-  /** The list's `unread`: how many of the pod's notifications are unread, all of them and not only the rows in memory. It is the number on the Notifications entry of the menu, on its Home tile and in Home's line. Until 2026-11-25 it was the unread rows among the newest 100, as a list. */
+  /** The list's `unread`: how many of the pod's notifications are unread, all of them and not only the rows in memory. It is the number on the Notifications entry of the menu, on its Home tile and in the heading of Home's Notifications list. Until 2026-11-25 it was the unread rows among the newest 100, as a list. */
   readonly unread = signal(0);
   /** How many times a first page was put into the list (putNotifications). The Notifications page reads it: with a filter on, it reads that filter's first page again each time. */
   readonly notificationPages = signal(0);
   /** How many answers of /mark-notifications-read have come (putNotificationsRead). An answer of /list-notifications that was asked for before a mark's answer came can carry the rows and the number of before the mark, so it is dropped: whoever asks looks at this count before and after. */
   notificationMarks = 0;
-  /** The clock's minute, as a signal (2026-11-25; wallet spec 4.22). A row of the Notifications page words its time by the clock ("Just now", "5 min ago", "3 h ago", "Yesterday"). The page reads this signal, so those words are drawn again each minute and at midnight. The shell's 5-second read of the notifications looks at the clock; it runs for every logged-in pod, before setup is complete too. */
+  /** The clock's minute, as a signal (2026-11-25; wallet spec 4.22). A row of the Notifications page words its time by the clock ("Just now", "5 min ago", "3 h ago", "Yesterday"). The page reads this signal, so those words are drawn again each minute and at midnight. Since the Home screen's change (wallet spec 18) the rows of Home's Notifications list read it too. The shell's 5-second read of the notifications looks at the clock; it runs for every logged-in pod, before setup is complete too. */
   readonly minute = signal(Math.floor(Date.now() / 60_000));
   /** The chat list in memory (the rooms, the invites to this pod, the join requests on its rooms), null until the first answer of /list-chat-rooms. Until 2026-11-24 it was that route's latest answer, set anew every 5 seconds. Since then (wallet spec 4.17; chat.service.ts) only the first read of a login and the read after a person's own action bring the whole list; the shell's 5-second read and the Chat page's opening bring what is new, which is put into this list, and the open conversation's read writes the members' seen positions into it. It is set anew only when something in it changed. */
   readonly chatRooms = signal<RoomsAnswer | null>(null);
@@ -140,6 +161,12 @@ export class SessionService {
   readonly isSeed = computed(() => (this.status()?.isSeed || this.status()?.isSuperSeed) ?? false);
   /** The pod's appointed role from the status (wallet spec 4.3, 2026-11-08): moderator, attestor, validator or masterPod (the last two since 2026-11-10); null when it holds none; undefined while there is no status, or the masterpod sent no role. */
   readonly role = computed(() => this.status()?.role);
+  /** The business pod's part of the status (wallet spec 14.4): null for a personal anoPod, while there is no status, and from a masterpod that sent no such field. */
+  readonly business = computed(() => this.status()?.business ?? null);
+  /** How many posts arrived in the pod's anoBox since it last opened it (wallet spec 17.1), from the status, which the shell reads every five seconds: the number on the anoBox entry of the menu, on its Home tile and in the heading of Home's anoBox list. 0 while there is no status, and from a masterpod that sent no such field. */
+  readonly anoBoxNew = computed(() => this.status()?.anoBoxNew ?? 0);
+  /** How many answers of /mark-anobox-seen have come (putAnoBoxSeen). A status that was asked for before a mark's answer came can carry the number of before the mark, so the shell looks at this count before and after its read and keeps the wallet's own number when it moved. Since the Home screen's change (wallet spec 18.2) Home looks at it in the same way around its read of the anoBox's lines, and keeps it with the lines of its last read. */
+  anoBoxMarks = 0;
 
   /**
    * Opens the session: the pod, its session keys, its profile. Everything
@@ -263,7 +290,8 @@ export class SessionService {
   /**
    * A first page of /list-notifications becomes the list in memory, and the
    * answer's three numbers the list's. The first read after a login or a
-   * page load, by the shell or by the Notifications page, and the shell's
+   * page load, by the shell, by the Notifications page or, since the Home
+   * screen's change (wallet spec 18), by Home, and the shell's
    * read of the first page after it missed a row. An answer without the
    * numbers, from a masterpod of before, is taken as the first page too:
    * the list then has no `seq`, so the next read asks for the first page
@@ -298,6 +326,14 @@ export class SessionService {
     this.notifications.set(rows);
     this.unread.set(rows.filter((n) => !n.read).length);
     this.notificationMarks += 1;
+  }
+
+  // --- the anoBox's number (wallet spec 17.1) --------------------------------
+
+  /** The masterpod has raised this pod's mark of its anoBox (/mark-anobox-seen): the status in memory gets the number of new posts that the mark's answer carries, 0 unless a post arrived meanwhile, so the menu's number goes at once and does not wait for the shell's next read. */
+  putAnoBoxSeen(anoBoxNew: number): void {
+    this.status.update((status) => (status === null ? null : { ...status, anoBoxNew }));
+    this.anoBoxMarks += 1;
   }
 
   // --- the next-step rule (wallet spec 8.1) ---------------------------------

@@ -37,6 +37,29 @@ validators' new "account" level (section 5.3).
                                 a request is good (section 3 and 4.11; 2026-11-20, from the signing servers' own
                                 update on); on the network also Google Cloud KMS, which holds its wallet pairs
 
+(Since 2026-11-29, section 15 and 4.26, the masterpod answers one more
+question of a validator, `POST /check-fund-payment`, which a validator
+asks before it takes a payment to the fund (anossoftware spec 35, of
+2026-11-27). And the masterpod itself asks a validator, `POST
+/list-fund-payments`, for what a business pod paid into the fund:
+masterpod spec 40.)
+
+(Since 2026-11-30, section 16 and 4.27, the browser asks the wallet
+origin for one thing more, with no login and with nothing signed: `GET
+/site-pictures/<post id>/<number>`, a picture of a post on a business
+pod's site. The proxy asks the masterpod for it, `GET
+/site-post-picture/<post id>/<number>`. And the masterpod calls the two
+servers of its image scanner for every picture of a new post, as it does
+for a public room's picture since 2026-11-28: masterpod spec 38 and
+41.5.)
+(Since 2026-12-01, section 19.5, the same address also brings a picture
+of a post on a personal site. What comes then is no picture to a
+browser: the masterpod stores such a picture encrypted to the site's key
+and answers it as `application/octet-stream`, and the page fetches those
+bytes with its own code and opens them. The masterpod's image scanner
+sees a personal post's pictures too, before they are encrypted:
+masterpod spec 43.5.)
+
 Ports on this machine: 4200 ng serve (the user runs it), 4300 the proxy,
 3300 the signing server, the rest as they are.
 
@@ -70,6 +93,12 @@ on this machine).
     VAULT_LOCK_MINUTES    2    the same on a vault account (30 days, 43200; 20 before)
     LOCK_OFFSET_MINUTES   1    how much more than its lock a guarded or vault transfer may be dated ahead (10; 5 before)
 
+(Since 2026-11-29, section 14.1, the business edition's unit sets `RP_ID`
+itself, to `business.wallet.anocloud.com`, which is the masterpod's
+`BUSINESS_RP_ID`: a variable of the process wins over the same line of
+the env file. The table has no row for `EDITION`: 12.1, 13.1 and 14.1
+tell it, and it is `wallet`, `moderator`, `attestor` or `business`.)
+
 The three lock numbers are the validators' (anossoftware's
 network/testnet.env); the wallet dates a guarded or vault transfer the
 lock plus the offset ahead and a validator refuses one outside its
@@ -98,6 +127,8 @@ Routes
                                       the three counts are the list lengths (signingServers since 2026-11-13); the browser
                                       never sees an address; defaultValidator is DEFAULT_VALIDATOR,
                                       still answered and no longer read by the browser (2026-11-10, above)
+                                      (Since 2026-11-29, section 14.1: edition has a fourth value, "business",
+                                      and the business edition's rpId is its own address's name.)
     GET  /api/health                  200 { status: "ok" }
     ANY  /api/masterpod/<path>        forwarded to MASTERPOD_URL/<path>
     POST /api/masterpod/ask-joy       a message to Joy (2026-11-24, 4.18; the point on a message to Joy, below): forwarded
@@ -115,6 +146,17 @@ Routes
                                       asked of MASTERPOD_URL/sticker-picture/<set>/<number> and handed on as image/webp,
                                       marked to be kept for a year
     anything else under /stickers     404 { error: "Not Found", path }, also for a method other than GET
+    GET  /site-pictures/<post id>/<number>
+                                      (since 2026-11-30, 4.27; the point on the pictures of a site's posts, below) a
+                                      picture of a post on a business pod's site: asked of
+                                      MASTERPOD_URL/site-post-picture/<post id>/<number> and handed on under its own
+                                      type, marked to be kept for thirty days
+                                      (Since 2026-12-01, section 19.5: also a picture of a post on a personal site, which the
+                                      masterpod answers encrypted, as application/octet-stream; it is handed on under that type
+                                      and marked to be kept for the thirty days too.)
+    anything else under /site-pictures
+                                      (since 2026-11-30, 4.27) 404 { error: "Not Found", path }, also for a method other
+                                      than GET and for a request that brings a body
     everything else                   the files of DIST_DIR; index.html for a path that is not a file (the router's deep links)
 
 The Home Screen files (2026-11-21, section 11). Four of the files of
@@ -151,6 +193,8 @@ is no service worker, and every load still comes from the proxy. An
 iPhone settles at the moment of adding whether an icon is an app or a
 bookmark (seen on iOS 18.6, section 11), so a change of the display
 mode reaches only a wallet that is added after it.
+(Since 2026-11-29, section 14.1, the one manifest serves the business
+edition too, so all four show "anoPod".)
 
 Behaviour
 - Bodies are streamed, never parsed: no express.json in front of the
@@ -161,7 +205,10 @@ Behaviour
   proxy, the cookies, the Referer (the address of the wallet page the
   person is on), the browser's name and the person's languages among
   them. The Origin goes through as received, so the backends' CORS
-  rules see http://localhost:4200 as they do today. The Connection
+  rules see http://localhost:4200 as they do today. (Since 2026-11-29,
+  section 14.1, the business address's Origin goes through the same
+  way. The masterpod's list names it. The validators' and the
+  keyholders' lists do not, and they answer without it.) The Connection
   header is the one the proxy library writes itself, for each side:
   "close" to the masterpod, a keyholder and a signing server,
   "keep-alive" to a validator (2026-11-11, the point on the connections
@@ -202,7 +249,9 @@ Behaviour
   lists and is sent once. A fourth header is not the proxy's: nginx on
   the wallet servers adds "Strict-Transport-Security: max-age=31536000"
   to every answer under the three wallet names, where TLS is
-  (deploy/nginx/wallet.conf), as on the monitor. A browser that has
+  (deploy/nginx/wallet.conf), as on the monitor. (Since 2026-11-29,
+  section 14.1, under the four wallet names: the business address has a
+  block of its own in that file.) A browser that has
   seen it uses https only for that name for a year. Accepted with it:
   if the certificate of a wallet name ever runs out, such a browser
   shows an error with no way to go on, where a browser that has not
@@ -272,8 +321,25 @@ Behaviour
     more: the picked picture above the message box and the picture in a
     sent message are drawn from blob: addresses, so the policy is as it
     was.
+    Since 2026-11-30 a picture of a post on a business pod's site,
+    /site-pictures/<post id>/<number> (4.27), is one more picture of the
+    wallet's own address, so 'self' covers it; and a picture that a
+    business picked for a new post is drawn from a blob: address until
+    the post is sent (16.3). The policy is as it was.
+    (Since 2026-12-01, section 19.3: a picture of a personal site's post
+    is drawn from a blob: address too. What lies at /site-pictures/<post
+    id>/<number> for it is encrypted bytes, which no picture tag names:
+    the page's own code fetches and opens them, and hands the opened
+    picture to its picture tag as a blob: address. The policy is as it
+    was.)
   - "connect-src 'self'": the page's code calls only the wallet's own
     address, where every call goes to /api.
+    (Since 2026-12-01, section 19.3, the page's code makes one more call
+    that does not go to /api, beside the update check's `fetch('/')` of
+    2026-11-22 (8.1): it fetches /site-pictures/<post id>/<number>
+    itself, for a picture of a personal site's post. That is the
+    wallet's own address, so 'self' covers it, and the policy is as it
+    was.)
   - "frame-ancestors 'none'": no page may show the wallet inside a
     frame, which is what "X-Frame-Options: DENY" above says too.
   - "base-uri 'self'": the page's base address, which its relative
@@ -299,7 +365,11 @@ Behaviour
   connection for every call, as before.
 - The stickers' pictures (2026-11-23, section 11; 4.16). One address
   outside /api is asked of a backend: GET /stickers/<set>/<number>, in
-  front of the build's files. The set's name is 1 to 32 small letters,
+  front of the build's files.
+  (Since 2026-11-30, 4.27, a second address outside /api is asked of the
+  masterpod: GET /site-pictures/<post id>/<number>. The point on the
+  pictures of a site's posts tells it, below.)
+  The set's name is 1 to 32 small letters,
   digits and hyphens and the number two digits, as the masterpod has
   them; the address is taken only in exactly that form, with nothing
   after it. The proxy asks the masterpod for
@@ -367,6 +437,36 @@ Behaviour
   redraws it. Nothing here changed for it: the proxy hands a request's
   body on as it comes and reads none of it, and nginx on the wallet
   servers takes a body of 72 MB, deploy/nginx/wallet.conf.)
+- The pictures of a site's posts (2026-11-30; 4.27, section 16). A
+  second address outside /api is asked of the masterpod, the stickers'
+  way: GET /site-pictures/<post id>/<number>, in front of the build's
+  files, one picture of a post on a business pod's site. The address is
+  taken only as 64 small hex characters and one digit from 1 to 4, with
+  nothing after it. The proxy asks the masterpod for
+  /site-post-picture/<post id>/<number>, a read that needs no login, and
+  sends none of the browser's headers with it. Only one answer is handed
+  on as a picture: a 200 that the masterpod calls image/jpeg, image/png
+  or image/webp. It goes to the browser under that type with its length
+  and "Cache-Control: public, max-age=2592000, immutable", and with no
+  other header of the masterpod's: thirty days, where a sticker has a
+  year, because a post can be deleted or taken down. Everything else
+  under /site-pictures is marked "no-store": every other answer of the
+  masterpod's, with its status and its body; 502 { error: "masterpod
+  unavailable" }; and 404 { error: "Not Found", path } for an address of
+  another form, for any method but GET and for a request that brings a
+  body, for which the masterpod is not asked. The masterpod answers 304
+  with no body to a caller that sends a picture's ETag back; as for a
+  sticker, that never happens here, since the browser's If-None-Match
+  stops at the proxy and the proxy hands the browser no ETag. Part 4.27
+  tells it whole.
+  (Since 2026-12-01, section 19.5, one answer more is handed on and kept
+  for the thirty days: a 200 that the masterpod calls
+  application/octet-stream. That is a picture of a post on a personal
+  site, encrypted to the site's key. So four types are handed on under
+  /site-pictures, and the fourth is no picture to a browser: the page
+  fetches it with its own code and opens it. "Everything else" is
+  everything but those four. A personal site's post can be deleted and
+  cannot be taken down: no moderator's button reaches it.)
 - The signed envelope's path is the backend path: the browser signs
   "/complete-setup" and posts to /api/masterpod/complete-setup; the proxy
   strips its prefix and the masterpod sees /complete-setup.
@@ -375,7 +475,8 @@ Behaviour
 Development: proxy.conf.json sends /api to http://localhost:4300, so ng
 serve on 4200 goes through the real proxy; since 2026-11-23 it sends
 /stickers there too, so a development page shows the stickers'
-pictures. `npm run server` starts the
+pictures. (Since 2026-11-30, 4.27, it sends /site-pictures there as
+well, for the pictures of a site's posts.) `npm run server` starts the
 proxy; `npm run build` then `npm run server` serves the built app on 4300
 for a production-like check.
 
@@ -413,7 +514,8 @@ per session and asks the other when it does not answer (8.3).
                                    creation: { payload: object },
                                    passkey: { assertion: object, covers: [hex (32)] } }
                             transaction: what the browser built and signed with its own keys: a creation, a
-                            transfer, a transferToFund, a fundProposal or a follow-up.
+                            transfer, a transferToFund, a fundProposal or a follow-up. (Since 2026-11-29,
+                            section 15.2: or a paymentToFund, a business pod's license payment.)
                             creation: the creation of the signer's account, its payload alone (about 21 KB),
                             without its eight signatures, which the server does not read. It goes with every
                             request but a creation's own: there the transaction is the creation, and the
@@ -474,6 +576,33 @@ signing.service, which sends that account's creation (8.3).
 
 ## 4. Masterpod changes
 
+(Since 2026-11-29, 4.25 tells what the business pods change at the
+masterpod, as the wallet meets it. The app's part is section 14.)
+
+(Since 2026-11-29, 4.26 tells what the business license changes at the
+masterpod, as the wallet meets it. The app's part is section 15.)
+
+(Since 2026-11-30, 4.27 tells what the business sites change at the
+masterpod, as the wallet meets it. The app's part is section 16.)
+
+(Since 2026-11-30, 4.28 tells what the anoBox changes at the masterpod,
+as the wallet meets it. The app's part is section 17.)
+
+(Since 2026-12-01, section 19 tells what the personal sites change, both
+sides in one place: what the wallet sends to the masterpod and reads
+from it (19.1, 19.3 and 19.4), and the app's part. No new part of this
+section 4 was written for it; the parts below have a clause at each
+place that it touches. The masterpod's own part is its spec's section
+43.)
+
+(Since 2026-12-01, section 20 tells what the likes and comments change,
+both sides in one place: what the wallet sends to the masterpod and
+reads from it, six new requests and three more values on each post of a
+list (20.1 to 20.3 and 20.5), and the app's part. No new part of this
+section 4 was written for it; the parts below have a clause at each
+place that it touches. The masterpod's own part is its spec's section
+44.)
+
 ### 4.1 identity_blob
 
 anopods gets one column, identity_blob BYTEA CHECK (octet_length <=
@@ -511,6 +640,25 @@ for one of them may stake for it, and the appointment opens nothing
 else. The account page's Stake for list reads the role (8.2). An older
 masterpod sends no role field, and the wallet then shows daoVote and
 guardian only (since 2026-11-10; until then it showed all six purposes).
+
+(Since 2026-11-29, 4.25 and section 14.4, the answer also carries
+`business`: null for a personal anoPod, and for a business pod its facts
+and where its approval by the moderators stands. An older masterpod
+sends no such field, and the wallet then takes the pod for a personal
+one.)
+
+(Since 2026-11-29, 4.26 and section 15.4, the `business` of a business
+pod also carries `paidUntil` and `active`: the date its license is paid
+until, and whether that date is still ahead. An older masterpod sends
+neither, and the wallet then has no entry License in its menu and no
+line of a license on Home.)
+
+(Since 2026-11-30, 4.28 and section 17.1, the answer also carries
+`anoBoxNew`, a whole number from 0 to 100: how many posts arrived in the
+pod's anoBox since the pod last opened it, counted to 100 at the most.
+It is the number on the menu's entry anoBox. An older masterpod sends no
+such field, and the wallet then takes the number for 0: the entry stands
+with no number.)
 
 ### 4.4 anos accounts
 
@@ -1098,6 +1246,23 @@ Only the creator of a public room sets its picture, and can put another
 in its place at any time; no route takes a picture away. A picture is
 at most 320 pixels wide and high and at most 100,000 bytes there. No env
 variable and no npm package.
+(Since 2026-11-28 the masterpod has two env variables for a room's
+picture, `PICTURE_REDRAW_URL` and `PICTURE_CHECK_URL`, which switch its
+image scanner on: the paragraph under the block of
+/set-chat-room-picture. It still has no npm package for it: the library
+that draws a picture again is in the redraw program, on a server of its
+own.)
+(Since 2026-11-30, 4.27: the same two env variables switch the image
+scanner for every picture of a post on a business pod's site too. With
+neither, a post's picture is stored as the wallet sent it, as a room's
+is.)
+(Since 2026-12-01, section 19.3: the same two env variables switch the
+image scanner for every picture of a post on a personal site too. With
+the scanner on or off, the masterpod then encrypts such a picture to the
+site's key and stores the encrypted bytes, never the picture as the
+wallet sent it. With neither variable the picture is checked by the
+masterpod itself as a room's picture is, and is not drawn again and not
+judged: masterpod spec 43.5.)
 
     POST /set-chat-room-picture (setup), new
     body: { chatRoomId, picture: { contentType, image } }; contentType is image/jpeg, image/png or
@@ -1110,6 +1275,37 @@ variable and no npm package.
             picture of their type, or more than 320 pixels wide or high)
     a masterpod of before: 404, as for any route it does not have
 
+(Since 2026-11-28, the masterpod's spec, section 38: the masterpod has
+an image scanner, which two lines of its settings switch on. With
+neither line this route is as the block above has it. With the scanner
+on, a picture that passed the checks above is drawn again as a fresh
+JPEG by a small program on a server of its own, that JPEG is judged by a
+model on a second server, and on a pass the masterpod stores the redrawn
+JPEG, not the bytes that came: the stored type is then image/jpeg,
+whatever type was sent. The body and the `200` answer are as above.
+Three answers are new. Each comes after the checks above, and with each
+nothing is stored and the room keeps the picture it has: `422 picture
+stopped: <rule>`, a status that the masterpod did not answer before,
+when the model stopped the picture, where `<rule>` is the rule's name as
+the second server gave it, a word of 2 to 20 lowercase letters (the four
+rules of 2026-11-28 are `sexual`, `violence`, `hate` and `monarchy`);
+`400 invalid picture: image could not be read`, when the first server
+could not open the picture; and `503 picture check unavailable`, when
+one of the two servers gave no answer in time or none that can be used.
+The `400 invalid picture: image must be at most 100000 bytes` of the
+checks above now also answers a redrawn JPEG that is heavier than that.
+An answer can take up to about 20 seconds: the masterpod waits up to 5
+seconds for the first server and up to 15 for the second. "The same
+picture sent again answers the pictureAt of before" then holds only if
+the first server hands back the same bytes for the same picture, which
+was not tried. The tab that set the picture keeps the JPEG that it sent
+and does not read the stored one back, for as long as its page is not
+loaded again and the room keeps that picture (8.2, Chat, "Room picture";
+room-picture-cache.service, 8.3); every other tab and device reads the
+redrawn JPEG, and so does that tab once its page is loaded again. The
+wallet's side of the new answers is 8.2, Chat, "Room picture": a
+sentence of its own for the `422` and for the `503`.)
+
     POST /get-chat-room-picture (setup), new
     body: { chatRoomId }
     answer: 200 { chatRoomId, picture: { contentType, image }, pictureAt }
@@ -1117,6 +1313,10 @@ variable and no npm package.
             public); 404 no picture
     the caller need not be a member of the room
     a masterpod of before: 404, as for any route it does not have
+
+(Since 2026-11-28: a picture that was set while the masterpod's image
+scanner was on comes back as the redrawn JPEG, with the contentType
+image/jpeg, whatever type was sent.)
 
     POST /list-chat-rooms and POST /list-public-chat-rooms (setup), one field more
     answer: as before, and each room carries pictureAt after name: an ISO 8601 string, or null for a
@@ -1149,6 +1349,11 @@ first GET that hands out data. A set comes into the database by a
 script that the operator runs on a masterpod server (`npm run stickers
 -- look <folder>` and `-- write <folder>`); no route writes a sticker.
 No env variable and no npm package.
+(Since 2026-12-01, section 20.4: stickers are no longer the chat's
+alone. A comment under a post of a site can be a sticker: a comment
+whose whole text is a sticker's code. The masterpod gained nothing for
+it in its stickers' part: the three tables, the two reads and the script
+are as they were.)
 
     POST /list-stickers (setup), new
     body: {}
@@ -1182,6 +1387,14 @@ other, whose whole text is the sticker's code:
 The masterpod stores it as it stores every message and cannot tell it
 from a text. The reader's wallet draws the picture from that text
 alone: it needs no list for it (8.2, Chat; src/app/stickers.ts).
+(Since 2026-12-01, section 20.4: so it is for a sticker in a chat. A
+sticker under a post is a comment, sent with `/create-site-comment`,
+with the same code as its whole text. On a business's site the masterpod
+stores a comment's text in the clear, as it stores the post's, so there
+it holds the code as it came; it does not look at it, and a code that
+names no sticker is a comment whose picture does not come. On a personal
+site the comment arrives as ciphertext, which the masterpod cannot
+read.)
 
 The wallet asks for the list once after each login, when a conversation
 is first opened: /list-stickers through the proxy, as any masterpod
@@ -1196,6 +1409,13 @@ none of the three and the chat looks as it did before. A set that is
 put in while a wallet is open shows in that wallet after its next
 login; a sticker of that set that somebody sends to it is drawn at
 once, since a picture needs no list.
+(Since 2026-12-01, section 20.4: the list is also asked for when the
+comments under a post are first opened, whichever of the two comes first
+after a login. It is the same ask, signed and quiet, still once for a
+login and never on a timer; after a read that kept nothing, the next
+conversation or the next comments that are opened ask again. And the
+list is for the comment box too: the smiling face in front of it and the
+stickers under it. A comment box has no suggestions.)
 
 A picture does not come through /api. Every answer under /api is JSON
 or plain text that a browser may not keep (section 2), and a picture on
@@ -1211,6 +1431,12 @@ proxy has one address outside /api for it (section 2):
     a masterpod that cannot be reached: 502 { error: "masterpod unavailable" }, "no-store"
     an address of another form under /stickers, and any method but GET: 404 { error: "Not Found", path },
             "no-store", and the masterpod is not asked
+
+(Since 2026-11-30, 4.27, the proxy has a second address outside /api,
+for a picture of a post on a business pod's site: GET
+/site-pictures/<post id>/<number>.)
+(Since 2026-12-01, section 19.5, the same address brings a picture of a
+post on a personal site too, as encrypted bytes.)
 
 A phone fetches a picture when it is about to show it, keeps it for a
 year, and does not ask in that time whether it has changed. An answer
@@ -1229,6 +1455,9 @@ POST.
 The wallet's side is the conversation and the chat list (8.2, Chat),
 stickers.service, session.service and masterpod-api.service (8.3), the
 words (8.8), and src/app/stickers.ts.
+(Since 2026-12-01, section 20.4: and
+`components/post-feedback.component`, what stands under a post, whose
+comment box has the chat's stickers button and its panel.)
 
 ### 4.17 The chat list: only what is new
 
@@ -1349,6 +1578,9 @@ list.
   name this: it is what its rule "when nothing came, the list in memory
   is not set anew" took away, seen in a trial and put back (section
   11).
+  (Since 2026-11-30, section 18.3: the rows of Home's Chat list and of
+  its anoBox list read `today` too, so the time in them follows a change
+  of the day the same way.)
 - A read that is refused or not answered changes nothing, and the next
   one asks again.
 
@@ -1369,6 +1601,11 @@ count the same calls as before. The wallet's side is the shell's poll
 (8.1; 8.2, Notifications), the chat list and the conversation (8.2,
 Chat), and chat.service, session.service and masterpod-api.service
 (8.3).
+(Since 2026-11-30, section 18.3, the wallet's side also has Home: its
+list of the chats with unread messages, drawn from the list in memory,
+and the chat list's first read of a login, which Home makes itself when
+it opens while the wallet has no chat list yet (`readFirstRooms` in
+chat.service).)
 
 ### 4.18 Joy, the wallet's AI
 
@@ -1441,7 +1678,41 @@ chat with every message.)
     a masterpod of before: 404
 
 What leaves the wallet. A message to Joy is the one thing in the wallet
-that a member writes and the masterpod reads. The conversation and the
+that a member writes and the masterpod reads.
+(Since 2026-11-30, section 16: three more texts reach the masterpod in
+the clear and are kept there in the clear. A post on a business pod's
+site and the few lines of a site are for every anoPod to read, and the
+words of a report about a business are for the moderators.)
+(Since 2026-11-30, section 17: a fourth text reaches the masterpod in
+the clear and is kept there in the clear, the name of a folder of a
+pod's anoBox, at most 40 characters; it is handed to that pod alone. The
+masterpod also keeps in the clear, though nobody types it, which post a
+pod moved into which folder or deleted from its anoBox, and how far the
+pod has seen its anoBox, 4.28.)
+(Since 2026-12-01, section 19: the few lines of a personal site reach
+the masterpod in the clear too, are kept there in the clear and are for
+every anoPod with a finished setup to read. The text of a post on a
+personal site does not: it leaves the wallet encrypted, under a key that
+the site's owner and everybody who follows the site, or once followed
+it, has held, and the masterpod cannot read it (19.3). The pictures of
+such a post leave the wallet in the clear, as a business's do: for the
+seconds of the check they are in the clear at the masterpod and, with
+the image scanner on, at the redraw server and the AI server; then the
+masterpod encrypts each to the site's key and stores the encrypted
+bytes. And the masterpod keeps in the clear, though nobody types it: who
+has a personal site, who follows it and since when, who has asked to
+follow, when each post was written and changed, and how many pictures it
+has, with their sizes.)
+(Since 2026-12-01, section 20: one more text reaches the masterpod in
+the clear and is kept there in the clear, also after it was deleted or
+taken down: a comment under a post of a business's site, 1 to 1,000
+characters, which every anoPod with a finished setup can read while it
+stands. A comment under a post of a personal site does not: it leaves
+the writer's wallet encrypted, under the site's text key, and the
+masterpod cannot read it (20.3). And the masterpod keeps in the clear,
+though nobody types it: who likes which post, of both kinds of site, and
+who wrote a comment under which post, when, and how many bytes it has.)
+The conversation and the
 opened memory file travel in the clear inside the signed request, pass
 through the masterpod's memory and go to Anthropic, whose model reads
 them to write the answer. The masterpod writes neither into a table or
@@ -1600,6 +1871,8 @@ Decided while building, each a small thing the talk had not named:
   `auto_awesome`, for every pod whose setup is complete, in all three
   editions: the list of such a pod is the same in each, and the
   masterpod's routes ask for no more than level setup.
+  (Since 2026-11-30, section 17.1: two entries stand between Chat and
+  Joy, anoBox and then Sites, 16.1.)
 - The memory file has a page of its own, /joy/memory, reached by Memory
   on the Joy page, so a phone's Back goes from it to the chat.
 - New chat and Delete all each ask in the confirmation box first (8.9),
@@ -2387,6 +2660,16 @@ variable and no npm package.
                  since
           before: only the rows with a seq below it, a whole number from 1 to 9007199254740991
           kinds: only rows of these kinds, a list of 1 to 21 of the twenty-one kind names, each once
+                 (Since 2026-11-29, 4.25: 1 to 24 of the twenty-four kind names. A masterpod of before
+                 refuses a list that holds one of the three new names: invalid kinds.)
+                 (Since 2026-11-30, 4.27: 1 to 28 of the twenty-eight kind names. A masterpod of before
+                 refuses a list that holds one of the four new names too.)
+                 (Since 2026-12-01, section 19.1: 1 to 31 of the thirty-one kind names. A masterpod of before refuses a list
+                 that holds one of the three new names too.)
+                 (Since 2026-12-01, section 20.5: 1 to 33 of the thirty-three kind names. A masterpod of before refuses a list
+                 that holds one of the two new names too.)
+                 (Since 2026-12-01, section 21.5: 1 to 34 of the thirty-four kind names. A masterpod of before refuses a list
+                 that holds the one new name too.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -2426,6 +2709,10 @@ rows (`NOTIFICATIONS_PAGE`, constants.ts).
 What the wallet does with it (session.service, the shell's poll and the
 Notifications page; 8.1, 8.2, 8.3):
 
+(Since 2026-11-30, section 18.3, Home is a third reader of the list: it
+draws the newest three rows, and when it opens while the wallet has no
+list yet, it makes the first read itself.)
+
 - The list and its three numbers. The wallet keeps the list in memory,
   session.notifications, newest first, as before, and three numbers
   beside it: session.notificationsSeq, session.notificationsCount and
@@ -2434,6 +2721,11 @@ Notifications page; 8.1, 8.2, 8.3):
 - The first read. While the list has no `seq`, the shell's read asks
   for { "limit": 30 }: that is the first read after a login or a page
   load. Its answer is the list.
+  (Since 2026-11-30, section 18.3, the first read is also Home's: opened
+  while the wallet has no list, Home asks for { "limit": 30 } itself,
+  quietly, and its answer is put in only while there is still no list
+  and the pod is still the one that asked. The shell's next read then
+  sends that list's `seq` as `since`.)
 - The read on the timer (`readNotifications()` in app.ts). Every later
   read sends the list's `seq` as `since`. The rows that come back go on
   top of the list, and the answer's three numbers are the list's. When
@@ -2465,6 +2757,8 @@ Notifications page; 8.1, 8.2, 8.3):
   in the first seconds after a login, before the shell's poll has read
   it; a filter's first page; and "Show older". The last two change
   neither the list's `seq` nor its count: they bring rows for the page.
+  (Since 2026-11-30, section 18.3: the page's own first read is also
+  spared when Home's first read has brought the list.)
 - A filter's list. A tap on a filter shows at once the rows of that
   group which the list in memory holds, and the page reads the filter's
   first page, { "limit": 30, "kinds": [...] }. Which kinds make a group
@@ -2532,6 +2826,8 @@ Notifications page; 8.1, 8.2, 8.3):
   nothing else set anew. chat.service's `today` (4.17) is no use here:
   it moves only once setup is complete, and the rows of the vouching
   come before that.
+  (Since 2026-11-30, section 18.3: the rows of Home's Notifications list
+  read the signal too.)
 - A masterpod of before. An answer without `seq`, `count` and `unread`
   is taken as the first page: its rows are the list, the list has no
   `seq`, its count is the rows that came and its unread number the
@@ -2548,6 +2844,8 @@ Notifications page; 8.1, 8.2, 8.3):
   more: the page's own first read when the shell's has brought the list
   meanwhile, and an older page when another filter was tapped
   meanwhile.
+  (Since 2026-11-30, section 18.3: the same holds when Home's first read
+  has brought the list meanwhile.)
 
 Decided while building, where the plan left a point of the code open,
 each the smallest way seen:
@@ -2630,6 +2928,10 @@ was added, so the doormen count the same calls as before. The wallet's
 side is the shell's poll (8.1; 8.2, Notifications), the Notifications
 page and Home's number (8.2), session.service (8.3) and the words
 (8.8).
+(Since 2026-11-30, section 18.3, Home has more than a number: a list of
+the newest three notifications, drawn from the list in memory, and the
+first read after a login, when Home opens while the wallet has no list
+yet.)
 
 ### 4.23 A member sends Joy one picture with a message
 
@@ -3070,6 +3372,1180 @@ Left as it is.
   keyboard is up, as it does after a tap into the box itself (the
   frame's 100vh; not this section's).
 
+### 4.25 The business pods: one changed request, one more field in four answers, five new routes
+
+Added 2026-11-29 (`forclaude/business-pod-application-plan-1.md`, its step
+2; section 11 has no note for it: the build's note is 14.7). A business
+pod is an anoPod of a business, made at the wallet's fourth address with
+a passkey of its own, and approved by two moderators in place of the
+seeds' vouching. The user: "I would say that business.wallet.anopod.com
+is a separate thing, kind of like wallet.anopod.com and you sign up
+exactly as if it were a personal anopod, except you go through the
+business flow." And: "For verification, instead of requesting to be
+vouched by a seed, the request with auto go to the moderators." The
+masterpod's part is its spec's section 39, which has every body, every
+check in its order and every answer. This part tells what the wallet
+sends and reads. The app's part is section 14. The proxy needs no
+change for any of it: it forwards everything under /api/masterpod, with
+no list of paths (section 2).
+
+The requests, each a POST with a JSON body. "Session request" is the
+signed envelope of every route at level session or above.
+
+- `/create-anopod`, changed (masterpod 39.3). The business Create page
+  sends the envelope it sends for a person, with `business` and with no
+  `firstName` and no `lastName`:
+
+      { anopodId, challenge, username,
+        business: { kind: "solo" | "registered", name, country, registrationNumber },
+        selfie: { contentType, image }, passkey, ephemeralAuthKey, ephemeralAuthKeyPq }
+
+  `registrationNumber` is a text for a registered business and null for
+  a solo one; an empty text is refused. New refusals: `400 bad request
+  shape` for a `business` that is no object, or beside a first or last
+  name; `400 invalid business kind`, `400 invalid business name`, `400
+  invalid business country`, `400 invalid business registrationNumber`.
+  The name is 1 to 100 characters, with no space at either end and no
+  bar, the full-width bar included. The passkey is checked under the
+  masterpod's `BUSINESS_RP_ID`. The answer is the one of today. On 201
+  the masterpod has written the business's name as the anoPod's first
+  name, with an empty last name, so every list and page that prints a
+  first and a last name prints the business's name. A payload without
+  `business` is treated as before.
+- `/check-anopod-status`, one more field (masterpod 39.6). The answer
+  gains `business`: null for a personal anoPod, and for a business pod
+
+      business: { kind, name, country, registrationNumber,
+                  person: { anopodId, username } | null,
+                  requestedAt, approvals, declinedAt,
+                  vouchedAt, anoCheckedAt, anoCheck }
+
+  `person` is the personal anoPod that the open request names and, once
+  the pod is approved, the one the approved request named; null before
+  the first request and after a decline. `approvals` is 0, 1 or 2.
+  `vouchedAt` is the moment of the second approval. `anoCheckedAt` is
+  that moment plus three months, and `anoCheck` is null until the pod is
+  approved, then `pending`, and `checked` from `anoCheckedAt` on.
+  `vouchCount`, which counts seeds' vouches, is 0 for a business pod. An
+  older masterpod sends no `business`.
+  (Since 2026-11-29, 4.26: `business` gains two fields at its end,
+  `paidUntil` and `active`, for the business license.)
+  (Since 2026-11-30, 4.27: the three months run from the second approval
+  or, once a moderator has upheld a report about the business, from the
+  newest such report. So `anoCheckedAt` can be later than the approval
+  plus three months, and a pod that was `checked` is `pending` again.
+  The fields are as they were.)
+- `/request-business-vouch`, new, a session request of the business pod
+  (masterpod 39.4). Body `{ anopodId }`, the person's own personal
+  anoPod, found with `/search-usernames`, which is not changed. `201 {
+  anopodId, requestedAt }`. Refusals, in the masterpod's order: `400 bad
+  request shape`, `403 not a business pod`, `409 already vouched`, `400
+  invalid anopodId`, `404 anopod not found`, `409 not a personal anopod
+  with setup complete`, `409 request already open`. Nobody is notified.
+- `/list-business-vouch-requests`, new, a session request of a moderator
+  with an empty body (masterpod 39.5). `{ requests: [ ... ] }`, the open
+  requests, the oldest first, each
+
+      { anopodId, username, name, kind, country, registrationNumber, createdAt, requestedAt,
+        person: { anopodId, username, firstName, lastName },
+        approvedBy: { anopodId, username, at } | null,
+        declinedBefore: { username, at } | null }
+
+  with no picture: the page reads the two pictures of a card with
+  `/get-anopod-profile`, once for each anoPod. `403 not a moderator` for
+  anybody else.
+- `/approve-business-pod` and `/decline-business-pod`, new, a
+  moderator's (masterpod 39.5). Body `{ anopodId, requestedAt }`: the
+  business pod, and the moment of its request as the list gave it, which
+  says which request the moderator looked at. An approval answers `200 {
+  anopodId, approvals: 1, vouched: false }` or `200 { anopodId,
+  approvals: 2, vouched: true }`; a decline `200 { anopodId, declined:
+  true }`. Refusals, after `403 not a moderator` and the three of the
+  body (`400 bad request shape`, `400 invalid anopodId`, `400 invalid
+  requestedAt`): `404 request not found` (no request is open, or the pod
+  is approved already), `409 request changed` (the pod was declined and
+  has asked again since the list was read), and for an approval `403
+  your own business` and `409 already approved by you`.
+- `/get-anopod-id`, new, with no login (masterpod 39.7). Body `{
+  username }`. `200 { username, anopodId }`; `400 invalid username: 3 to
+  32 characters, a-z, 0-9 and _`; `404 username not found`. The
+  locked-out page of the business address asks it.
+- `/get-recovery-case`, `/get-break-glass-case` and `/get-trade-case`,
+  one more field each (masterpod 39.10). Beside `profile` the answer
+  carries `business`: null for a personal anoPod, and for a business pod
+
+      business: { kind: "solo" | "registered", country, registrationNumber,
+                  person: { anopodId, username, firstName, lastName } | null }
+
+  `person` is the personal anoPod that two moderators approved for the
+  pod, and null while the pod is not approved. No picture is in it. An
+  older masterpod sends no such field, and the case page then reads as
+  it did.
+- `/list-notifications` (4.22): `kinds` takes three more names,
+  `businessVouchApproved` (the first approval), `businessVouchDeclined`
+  and `businessPodApproved` (the second approval). There are twenty-four
+  kinds. A business pod gets no row of the kind `vouched`.
+  (Since 2026-11-30, 4.27: `kinds` takes four more names, the business
+  sites', and there are twenty-eight kinds.)
+  (Since 2026-12-01, section 19.1: `kinds` takes three more names, the
+  personal sites', and there are thirty-one kinds.)
+  (Since 2026-12-01, section 20.5: `kinds` takes two more names,
+  `sitePostCommented` and `siteCommentAnswered`, and there are
+  thirty-three kinds.)
+  (Since 2026-12-01, section 21.5: `kinds` takes one more name,
+  `sitePaymentReceived`, and there are thirty-four kinds.)
+
+What the wallet never sends. `/send-vouch-request` for a business pod:
+its page of the approval has no such button, and the masterpod answers
+`403 not for a business pod`, as it does to a seed's
+`/approve-vouch-request` of a request that a business pod has (masterpod
+39.9).
+
+The passkey checks (masterpod 39.2). There are six: the one of
+`/create-anopod`, which is told above, and those of `/unlock`,
+`/add-passkey`, `/check-signing-passkey`, `/open-recovery-case` and
+`/unlock-recovery-pod`, which keep their bodies and their answers. Each
+checks the passkey under the name of the kind of the pod: `RP_ID` for a
+personal anoPod, `BUSINESS_RP_ID` for a business pod. A passkey that was
+made under one name is refused under the other with `401 passkey
+verification failed`. The page takes its name from the proxy (`rpId` of
+`/api/config`, 14.1), so it never asks a phone for the other kind.
+
+Against a masterpod of before. A business pod cannot be made or logged
+in. And the Notifications page's last filter asks with the three new
+kind names, which that masterpod refuses, so the filter fails for every
+anoPod at every address.
+(Since 2026-11-30, section 16.6, the filter meant here, Vouching, is no
+longer the last of the row: Sites stands after it.)
+So on the network the masterpod's part goes out
+on all three servers before the wallet's (14.7). A case page needs
+nothing: it gets no `business` and reads as it did.
+
+### 4.26 The business license: one new request, and two more fields of the status
+
+Added 2026-11-29 (`forclaude/business-pod-fee-plan-1.md`, its step 2;
+section 11 has no note for it: the build's note is 15.7). A business pod
+is active while its license is paid. One month costs 1 anos, and a pod
+can be paid 12 months ahead at the most. The user: "Business pods can be
+active or inactive. To be in active state they have to pay. Right now,
+while Anos are cheap, let's say 1 Anos per month. They can pay up to 1
+year in advance. So, if they pay 12 months, a month later they can add 1
+month." The masterpod's part is its spec's section 40, which has every
+body, every check in its order and every answer. This part tells the
+masterpod's two things that the wallet uses, as the wallet sends and
+reads them. The app's part is section 15. The proxy needs no change for
+any of it: it forwards everything under /api/masterpod, and everything
+under /api/anos/<n>, with no list of paths (section 2).
+
+- `/check-business-license`, new, a session request of a business pod
+  with an empty body (masterpod 40.4). For its answer the masterpod reads
+  from a validator what each spending account of the pod paid into the
+  fund, works out anew until when the pod is paid, writes that date on
+  the pod's row when the row has none or an earlier one, and answers
+  `200`:
+
+      { checked:    true | false,
+        active:     true | false,
+        paidUntil:  "<moment>" | null,
+        price:      { amount, since } | null,
+        nextPrice:  { amount, from } | null,
+        offers:     [ { months, amount, until } ],
+        canAddFrom: "<moment>" | null,
+        payments:   [ { transactionId, accountId, amount, createdAt, months, from, until } ] }
+
+  An amount is millionths of an anos as a decimal string, `"1000000"`
+  for 1 anos, and a moment is ISO 8601 in UTC with milliseconds.
+  `checked` is false when no validator answered the masterpod in time,
+  which is ten seconds at the worst: everything else is then worked out
+  from the pod's row as it was, and `payments` is empty. `active` says
+  whether the pod is paid at this moment, and `paidUntil` until when;
+  null for a pod that has bought nothing. `price` is what one month
+  costs today and the price's first moment; null when no price is in
+  force. `nextPrice` is the first price of the masterpod's record whose
+  first moment is still ahead, or null. `offers` are what can be paid at
+  this moment: one entry for 1 month, one for 2 months and so on, as
+  many as fit under the 12 months, each with its amount and with the
+  moment the pod would then be paid until; empty when no month fits or
+  no price is in force. `canAddFrom` is, for a pod to which no month can
+  be added now, the moment from which one can; else null. `payments` are
+  the pod's license payments as this count read them, the newest first,
+  at most 50, each with what it bought: `months` whole months from
+  `from` to `until`, or 0 and two nulls for a payment that bought
+  nothing. `createdAt` is whatever the payment's sender signed: the
+  wallet's type takes a text or null there, and the page shows no day
+  for a text that is no date. Refusals, after those of every
+  session request: `403 anopod not vouched` and `403 setup not complete`
+  (the route is at the level setup), then `403 not a business pod` for a
+  personal anoPod. When no validator answers, the answer is still a
+  `200`, with `checked: false`, and never a `503`.
+- `/check-anopod-status`, two more fields (masterpod 40.7). The
+  `business` of a business pod (4.25) gains at its end
+
+      paidUntil: "<moment>" | null,
+      active:    true | false
+
+  `paidUntil` is the date on the pod's row, null for a pod that has
+  bought nothing, and `active` whether that date is still ahead. No
+  validator is asked for them: the date is as fresh as the pod's last
+  `/check-business-license`, the one request that brings it up to date.
+  A personal anoPod's `business` stays null.
+
+What the wallet does not send. `/check-fund-payment` (masterpod 40.3) is
+asked by the validator that receives a payment to the fund, before it
+takes it. The wallet meets its answer as that validator's own: a `202`,
+or a `400` whose `error` is the masterpod's reason word for word (15.2,
+15.5). And the masterpod's own read from a validator,
+`/list-fund-payments` (masterpod 40.6), is made inside
+`/check-business-license`, each time the wallet sends that request: one
+question for each spending account of the pod, and one more for every
+further 200 payments of an account.
+
+How often the request travels. The wallet sends
+`/check-business-license` at four moments and at no other: when the
+License page opens; by the page's Refresh; right before the page's Pay
+box opens; and while a payment is waited for, once that payment has left
+the paying account's waiting list, every five seconds until the answer
+holds it or the wait ends, which as a rule is once (15.1, 15.3). The
+menu's entry and Home's line read the status, which the shell reads
+every five seconds as before, and cost no request of their own (15.4).
+
+Against a masterpod of before. Its status carries neither field, and
+both are optional in the wallet's type. The menu then has no entry
+License and Home no line (15.4), and a business pod's wallet is the one
+it was. The page, reached by its address alone, shows its failed read in
+red under its first sentences. So on the network the masterpod's part
+goes out on all three servers before the wallet's (15.7).
+
+### 4.27 The business sites: thirteen new requests, a post's picture by its address, four more kinds, and a later day in the status
+
+Added 2026-11-30 (`forclaude/business-sites-plan-1.md`, its step 2;
+section 11 has no note for it: the build's note is 16.9). A business pod
+that has paid its license has a site: a page of its own with a few lines
+that the business writes about itself and with its posts, which every
+anoPod that has finished its setup can read and follow. The user: "We
+will also be adding a new tab, called sites. These are public sites that
+can be business or personal." And: "A business site can get followers.
+And then you will receive updates from that business when they post
+updates." The masterpod's part is its spec's section 41, which has every
+body, every check in its order and every answer. This part tells what
+the wallet sends and reads. The app's part is section 16. For the
+thirteen signed requests the proxy needs no change: it forwards
+everything under /api/masterpod, with no list of paths (section 2). For
+a post's picture it has one new address of its own, which this part
+tells after the requests.
+(Since 2026-12-01, section 20.1: every anoPod that has finished its
+setup can also like a post of a business's site, take the like back, and
+write a comment under the post. Six more signed requests carry it, and
+the proxy needs no change for them either.)
+
+Three forms come back in the answers.
+
+- A site, as `/get-site` hands it out, and `/list-sites` without `about`
+  (masterpod 41.3; the wallet's types `SiteItem` and `SiteRow`):
+
+      { anopodId, username, name, kind, country,
+        approvedAt, anoCheck, anoCheckedAt,
+        active, about, followers, following }
+
+  `anopodId` is the business pod's id, which is also the site's id: a
+  pod has one site. `username` and `name` are the pod's own, and `name`
+  is the business's name that two moderators looked at. `kind` is `solo`
+  or `registered`, `country` two capital letters. `approvedAt` is the
+  moment of the second moderator's approval. `anoCheck` is `pending` or
+  `checked`. While it is `pending`, `anoCheckedAt` is the moment from
+  which it is `checked`: three months after the approval, or three
+  months after the newest report about the business that a moderator
+  upheld. Once it is `checked`, `anoCheckedAt` is null: beside
+  `approvedAt` it would tell every reader, for good, that a report was
+  once upheld, and on which day. `active` says whether the license is
+  paid at this moment. `about` is the few lines the business wrote, an
+  empty text when it wrote none; a site in a list comes without the
+  field. `followers` is how many pods follow the site, and `following`
+  whether the caller does. The registration number and the person behind
+  the business are not in it. The wallet's type takes null for
+  `approvedAt` and `anoCheck` too, which only a row that was changed by
+  hand has.
+  (Since 2026-12-01, section 19.1: `/get-site` answers for a personal
+  site too, in a form of its own, the wallet's type `PersonalSiteItem`:
+  `{ anopodId, username, name, kind, createdAt, about, followers,
+  following, requested, siteKey }`. There `anopodId` is a personal
+  anoPod's id, `name` is the person's own first and last name, and
+  `kind` is `personal`, a third value. A personal site has none of a
+  business's fields `country`, `approvedAt`, `anoCheck`, `anoCheckedAt`
+  and `active`. `requested` says that the caller has asked to follow and
+  has no answer yet. `siteKey` is the caller's wrapped copy of the
+  site's secret, as hex, for the site's owner and for a follower, and
+  null for everybody else (19.2). A row of a list of personal sites is
+  that form without `about` and `siteKey` (`PersonalSiteRow`).)
+  (Since 2026-12-01, section 21.1: a business's site as `/get-site`
+  hands it out has two values more (masterpod 45.3): `payTo`, the id of
+  the anos account that the business picked to be paid into, and
+  `payButtons`, its pay buttons, each `{ buttonId, what, amount }`, in
+  the order they were made. While nobody can pay on the site, because
+  the business has picked no account or its license is not paid at that
+  moment, `payTo` is null and `payButtons` is empty. A personal site has
+  neither value, and `/list-sites` hands out neither. The wallet's type
+  `SiteItem` takes both as optional: a masterpod of before sends
+  neither, and a site's page then draws no pay button.)
+- A post, as `/list-site-posts` hands it out (masterpod 41.5;
+  `SitePostItem`):
+
+      { postId, seq, body, pictures: [ { number, width, height } ],
+        createdAt, editedAt, takenDown }
+
+  `seq` is the post's running number: over all sites a later post has a
+  higher one. `body` is the text, empty for a post of pictures alone.
+  `pictures` names each picture by its number, 1 to 4, with its width
+  and height in pixels; the bytes come by the picture's address, below.
+  `editedAt` is null for a post whose text was never changed.
+  `takenDown` is true only in the list of the site's own pod, for a post
+  that a moderator took down: it then has its text and no pictures.
+  (Since 2026-12-01, section 19.3: a post of a personal site comes with
+  an empty `body` and with one field more, `sealed`: its text as
+  ciphertext in base64, which the owner's wallet made. The wallet opens
+  it into `body` in a copy of the post, and marks a post that it could
+  not open (`unreadable`, a field of the wallet's own type that the
+  masterpod never sends). `takenDown` is never true of such a post: no
+  moderator takes one down.)
+  (Since 2026-12-01, section 20.1: each post comes with three fields
+  more: `likes`, how many like it; `comments`, how many comments stand
+  under it, replies among them; and `liked`, whether the caller likes
+  it. The wallet's type takes the three as optional: a masterpod of
+  before sends none, and a page then draws nothing under a post. The
+  owner's list has them for a post that a moderator took down too, and
+  the page draws nothing under such a post.)
+- A report, one entry of `/list-business-reports` (masterpod 41.7;
+  `BusinessReportItem`):
+
+      { reportId, createdAt, words, own,
+        business: { anopodId, username, name, kind, country, registrationNumber,
+                    anoCheck, anoCheckedAt, active,
+                    person: { anopodId, username, firstName, lastName } | null,
+                    earlier: { upheld, dismissed } },
+        reporter: { anopodId, username, firstName, lastName } }
+
+  `words` is what the sender wrote. `own` is true when the calling
+  moderator sent the report, or a business pod that this moderator is
+  the person behind did: another moderator has to close it. `person` is
+  the personal anoPod of the person behind the business. `earlier` is
+  how many reports about this business were closed before, as upheld and
+  as dismissed. Here `anoCheckedAt` stays the moment also once the
+  business is `checked`: the moderators are handed it, a site's readers
+  are not.
+
+The requests, each a POST with a JSON body. "Session request" is the
+signed envelope of every route at level session or above. The first ten
+are at the level setup: to a pod that is not approved, or has not
+finished its setup, the masterpod answers `403 anopod not vouched` or
+`403 setup not complete` before anything of the route. The last three
+are a moderator's, and answer `403 not a moderator` to everybody else.
+The wallet sends an id as 64 small hex characters; the masterpod takes
+an id in a body in its other forms too, as on every route, and small hex
+alone in a picture's address. Every route but `/list-sites` and
+`/list-business-reports`, which reads nothing of its body, also answers
+`400 bad request shape` for a body that lacks a field or has it in the
+wrong type, which no page of the wallet sends.
+(Since 2026-12-01, sections 20.1 and 20.2: six requests more, all
+`POST`. Five are at the level setup: `/like-site-post` and
+`/unlike-site-post` (body `{ postId }`, answer `200 { postId, liked,
+likes }`), `/list-site-comments` (`{ postId, before, limit }`, `200 {
+comments, total }`), `/create-site-comment` (`{ postId, body, replyTo }`
+for a post of a business's site and `{ postId, sealed, replyTo }` for a
+post of a personal site, `201 { commentId, seq, createdAt, comments }`)
+and `/delete-site-comment` (`{ commentId }`, `200 { commentId, deleted:
+true, comments }`). The sixth is a moderator's,
+`/take-down-site-comment` (`{ commentId }`, `200 { commentId, takenDown:
+true, comments }`). The list below has an entry for none of them: 20.2
+tells each as the wallet sends and reads it, and the masterpod's spec,
+44.3, has every check in its order.)
+
+- `/list-sites`, new (masterpod 41.3). Body `{ limit, offset, search,
+  followed }`, all optional. The wallet sends two shapes of it. For the
+  tab "Find sites": `limit`, always 50 (`SITES_PAGE`); `search`, what
+  the search box holds without the blanks at its ends, and only when
+  something is left; and `offset`, at Show more, how many sites the
+  masterpod has handed out for that search word so far. For the tab
+  "Following": `{ followed: true, limit: 200 }`, the masterpod's most
+  for one read. `200 { sites: [ site ] }`, each without `about`: the
+  most followed first and then the newest business pod first; or, with
+  `followed`, the sites the caller follows, the one followed last first.
+  A search keeps the sites whose business name or username holds the
+  word anywhere, capital and small letters alike. A site whose license
+  has run out stays in both lists. Refusals: `400 invalid limit`, `400
+  invalid offset`, `400 invalid followed` and `400 invalid search`, the
+  last also for a search together with `followed`. The page sends none
+  of them: its search box takes 100 characters at the most.
+  (Since 2026-12-01, section 19.1: the body takes one field more,
+  `personal`, and the wallet sends three shapes of it, each by a method
+  of its own. For the tab that read "Find sites" and reads "Businesses":
+  as above. For the new tab "People": the same with `personal: true`;
+  the answer's `sites` are then the personal sites, each without `about`
+  and `siteKey`, the most followed first and then the newest, and a
+  search keeps the sites whose owner's name or username holds the word.
+  For the tab "Following": `{ followed: true, limit: 200 }` as before,
+  and the answer now holds three lists, `sites`, `personal` and
+  `requested`: the business sites the caller follows, the personal sites
+  it follows, and the personal sites it has asked to follow and that
+  have not answered; the limit holds for each list by itself. Every
+  answer also says `ownPersonalSite`: whether the caller is a personal
+  anoPod that has made its site. One refusal more, `400 invalid
+  personal`, also for `personal` together with `followed`; the page
+  brings neither about.)
+- `/get-site`, new (masterpod 41.3). Body `{ anopodId }`, the id from
+  the page's address. `200 { site }`. `400 invalid anopodId` for an id
+  that is none, and `404 site not found` when no business pod has that
+  id or the business pod has never paid a license. The page takes both
+  as "There is no such site" (16.2).
+  (Since 2026-12-01, section 19.1: `/get-site` answers `200` for the id
+  of a personal anoPod that has made its site, with the form of a
+  personal site. `404 site not found` is for a pod that has no site: a
+  business pod that has never paid a license, a personal anoPod that has
+  made none, or no pod at all. The page's sentence has one sentence more
+  at its end (19.6). A site's page whose address names a personal site
+  moves on to that site's own page, and a personal site's page moves on
+  to this one for a business's id.)
+- `/list-site-posts`, new (masterpod 41.5). Body `{ anopodId, before,
+  limit }`. The wallet sends `limit: 20` (`SITE_POSTS_PAGE`) and, at
+  Show older, `before`: the running number of the oldest post it has
+  read. `200 { posts: [ post ] }`, the newest first. A post that its
+  owner deleted is in nobody's list, and one that a moderator took down
+  is in its owner's alone. Refusals: `400 invalid anopodId`, `400
+  invalid before`, `400 invalid limit`, `404 site not found`.
+  (Since 2026-12-01, section 19.3: the posts of a personal site are
+  handed to its owner and to its followers alone, each with `sealed`,
+  and a follower is handed all of them, the ones of before the approval
+  too. Everybody else is answered `403 not a follower`, a pod whose
+  request is still open among them. The personal site's page asks for
+  the posts only when the site's answer said that this pod is handed
+  them. So it meets that refusal only when the owner removed the pod
+  between the two answers, and then reads the site again.)
+  (Since 2026-12-01, section 20.2: each post of the answer comes with
+  `likes`, `comments` and `liked`. And `403 not a follower` is also what
+  each of the five new requests at the level setup answers for a post of
+  a personal site, to everybody who is neither the site's owner nor a
+  follower at that moment. So a page can meet it at a like, at a
+  comment, at a delete and at a read of comments, when the owner removed
+  the pod after the posts were read. What stands under the post then
+  says "You no longer follow this site, so this was not done. Press
+  Refresh." where the button stands.)
+- `/follow-site` and `/unfollow-site`, new (masterpod 41.4). Body `{
+  anopodId }`. `200 { anopodId, following, followers }`: `following` is
+  true after a follow and false after an unfollow, and `followers` is
+  the site's number after it. A second follow, and an unfollow by a pod
+  that does not follow, get the same good answer. Nobody is asked and
+  nobody is told. Refusals: `400 invalid anopodId`, `404 site not
+  found`, and `400 your own site`, which the page does not bring about:
+  a pod's own site has no Follow.
+  (Since 2026-11-30, 4.28 and section 17.4: neither route's body, answer
+  or code is changed. A follow now also fixes where the site begins in
+  the follower's anoBox: the masterpod's database writes the running
+  number of the site's newest standing post into the follow's row, and
+  the site's later posts arrive in the anoBox. An unfollow takes the
+  site's posts out of the anoBox, but for the ones in folders, and a
+  follow anew does not bring them back. "Nobody is asked" stays true of
+  the masterpod; the wallet asks the person once, in the confirmation
+  box, before it sends an unfollow.)
+  (Since 2026-12-01, section 19.1: `/follow-site` refuses a personal
+  site, `403 follow by request`, after `400 your own site`; the wallet
+  does not send it for one. A personal site is followed by a request,
+  `/request-site-follow`, which its owner approves or declines. So there
+  somebody is asked, and each of the three steps writes a notification.
+  `/unfollow-site` works for both kinds, with the same body and answer;
+  for a personal site the masterpod deletes the follower's wrapped copy
+  of the site's secret with the follow.)
+  (Since 2026-12-01, section 20.1: an unfollow of a personal site leaves
+  the pod's likes and comments where they are, and the pod can no longer
+  delete them, since each of the new requests then answers it `403 not a
+  follower`; the site's owner can delete the comments. The box before
+  such an unfollow says so (20.6).)
+- `/report-business`, new (masterpod 41.7). Body `{ anopodId, words }`:
+  the business, and what is wrong in the sender's own words, as they
+  were typed. The masterpod takes the blanks and line ends off both
+  ends and wants 1 to 2,000 characters. `201 { reportId }`. Nobody is
+  notified. Refusals: `400 invalid anopodId`, `404 site not found`,
+  `400 your own business` (a pod's own site has no such button), `400
+  invalid words`, and `409 report already open` while the caller has a
+  report about this business that no moderator has closed, for which
+  the page has a sentence (16.4).
+  (Since 2026-12-01, section 19.1: a report does not reach a personal
+  site. `/report-business` with the id of one is answered `404 site not
+  found`, and a personal site's page has no such button.)
+- `/set-site-about`, new (masterpod 41.4). Body `{ about }`: the few
+  lines, 0 to 1,000 characters, stored as they came; an empty text takes
+  them away. `200 { anopodId, about }`. Refusals: `403 not a business
+  pod`; `403 license not paid`, for which the page has a sentence
+  (16.7); `400 invalid about`.
+  (Since 2026-12-01, section 19.1: a personal anoPod that has made its
+  site writes that site's few lines with the same request, and needs no
+  license. One that has made none is answered `403 no personal site`,
+  where it was answered `403 not a business pod`; no page brings that
+  about.)
+- `/create-site-post`, new (masterpod 41.5). Body `{ body, pictures }`:
+  the text as it was typed, 0 to 5,000 characters, and the pictures, a
+  list of 0 to 4, each `{ contentType: "image/jpeg", image }` with the
+  bytes as base64. The wallet always sends the list, empty for a post of
+  text alone, and each picture is its own redraw (16.3). `201 { postId,
+  seq, createdAt }`. The refusals, in the masterpod's order:
+
+      403 not a business pod, 403 license not paid
+      400 invalid body                        more than 5,000 characters
+      400 a post has at most 4 pictures
+      400 empty post                          no picture, and a text that is empty or blanks alone
+      400 invalid picture <n>: <why>          picture n is not what a picture has to be: nothing was sent to the image scanner
+      429 too many posts today                the site wrote 100 posts in the last 24 hours
+      400 invalid picture <n>: image could not be read              the redraw server could not open picture n
+      400 invalid picture <n>: image must be at most 600000 bytes   the redrawn picture n is too heavy
+      422 picture <n> stopped: <rule>         the AI server stopped picture n; the rule's name, such as sexual, violence or hate
+      503 picture check unavailable           a server of the image scanner gave no usable answer, or the pictures were not through in time
+      403 license not paid, 429 too many posts today   once more when the post is written
+
+  With the masterpod's image scanner on (4.15), every picture is drawn
+  again and judged before the post is stored, one picture after the
+  other, and the first picture that is refused ends the post: nothing is
+  stored. The answer comes inside 28 seconds. With the scanner off, a
+  picture is stored as the wallet sent it. Which of these refusals the
+  page says in a sentence of its own is in 16.7.
+  (Since 2026-12-01, section 19.3: a personal anoPod posts on its own
+  site with the same route, in a form of its own, `{ sealed, pictures
+  }`: the text as ciphertext in base64, made by its wallet, in the place
+  of `body`, and the pictures in the clear, as above. It needs no
+  license. Its refusals: `400 bad request shape` for a business's form;
+  `403 no personal site` for a pod that has made none; `400 invalid
+  sealed` for a ciphertext that is not 28 to 20,028 bytes; `400 empty
+  post` for no picture and a ciphertext of 28 bytes, which is an empty
+  text; and the refusals of the pictures, of the image scanner and of
+  the hundred posts of a day as above. The masterpod cannot count the
+  characters of a ciphertext: the wallet's box holds the 5,000. Each
+  checked picture is then encrypted to the site's key and stored so,
+  with the scanner on or off, never as the wallet sent it. The encrypted
+  picture is 1,628 bytes heavier, and the 600,000 bytes of the table
+  above count the stored bytes: a personal post's picture itself may
+  weigh 598,372 bytes at the most.)
+- `/edit-site-post`, new (masterpod 41.5). Body `{ postId, body }`: a
+  new text for a post of the caller's own site; the pictures stay. `200
+  { postId, editedAt }`. Refusals: `403 not a business pod`, `403
+  license not paid`, `400 invalid postId`, `400 invalid body`, `404 post
+  not found`, and `400 empty post` for a post with no picture whose new
+  text is empty or blanks alone.
+  (Since 2026-12-01, section 19.3: a personal anoPod changes the text of
+  a post of its own site with the same route, in the form `{ postId,
+  sealed }`; the pictures stay. Its refusals: `400 bad request shape`,
+  also for a business's form; `403 no personal site`; `400 invalid
+  postId`; `400 invalid sealed`; `404 post not found`; and `400 empty
+  post` for a post with no picture whose new ciphertext has 28 bytes.)
+- `/delete-site-post`, new (masterpod 41.5). Body `{ postId }`. `200 {
+  postId, deleted: true }`. A business pod whose license is not paid
+  can still delete. Refusals: `403 not a business pod`, `400 invalid
+  postId`, and `404 post not found`, after which the page takes the
+  post off the screen as after a good answer.
+  (Since 2026-12-01, section 19.3: a personal anoPod deletes a post of
+  its own site with the same route. The masterpod then deletes the
+  post's ciphertext and its encrypted pictures; the post's row stays,
+  marked as removed, with no text. A personal anoPod that has made no
+  site is answered `403 no personal site`, where it was answered `403
+  not a business pod`.)
+  (Since 2026-12-01, section 20.1: for a post of a personal site the
+  masterpod then deletes the comments under the post too, and the post's
+  number of comments ends at zero. The comments under a business's post
+  that is deleted stay in their table, and so do the likes of a deleted
+  post of either kind; no route hands them out, and each of the new
+  requests answers `404` for such a post.)
+- `/list-business-reports`, new, a session request of a moderator with
+  an empty body (masterpod 41.7). `200 { open, reports: [ report ] }`:
+  the open reports that this moderator is handed, the oldest first, 50
+  at the most, and `open`, how many there are in all. A report about a
+  business that the caller is the person behind is not in the list and
+  not in the count, and neither is one about the caller's own pod.
+- `/close-business-report`, new, a moderator's (masterpod 41.7). Body `{
+  reportId, outcome }`, the outcome `upheld` or `dismissed`. `200 {
+  reportId, outcome }`. One moderator is enough. Refusals: `400 invalid
+  reportId`, `400 invalid outcome`; `404 report not found`, when another
+  moderator closed it a moment before, after which the card goes; `403
+  your own report`, which the page does not bring about, since the two
+  buttons are off on a report that the list marks `own`; and `403 your
+  own business`, for the reported business pod itself and for the person
+  behind it, who is not handed that report.
+- `/take-down-site-post`, new, a moderator's (masterpod 41.7). Body `{
+  postId }`. `200 { postId, takenDown: true }`. Refusals: `400 invalid
+  postId`, and `404 post not found`, after which the page takes the post
+  off the screen.
+  (Since 2026-12-01, section 19.1: a take-down does not reach a post of
+  a personal site. The route answers `404 post not found` for one, and a
+  personal site's page has no such button in any edition.)
+
+A post's picture, by its address. The masterpod hands one out with no
+session, no signature and no body: `GET /site-post-picture/<post
+id>/<number>` (masterpod 41.5), the level "none", as a sticker's picture
+(4.16). It answers `200` with the picture's bytes and their type, or
+`404 { error: "no picture" }` for an id or a number that cannot be one,
+a post that is not there, a post that was deleted or taken down, and a
+number that the post does not have. The wallet's page does not ask it
+under /api. A picture tag of the page names an address of the wallet's
+own, and the proxy has a second address outside /api for it (section
+2):
+
+    GET /site-pictures/<post id>/<number>   for example /site-pictures/<64 small hex characters>/2
+    asked of the masterpod as GET /site-post-picture/<post id>/<number>, with none of the browser's headers
+
+- The address is taken only in exactly that form: 64 small hex
+  characters and one digit from 1 to 4, with nothing after it
+  (`SITE_PICTURE_PATH` in `server/app.js`).
+- None of the browser's headers goes on to the masterpod, not even the
+  three that go with a call under /api: every header of the request but
+  `Connection` is taken off before the forward.
+- Only one answer is handed on as a picture: a 200 that the masterpod
+  calls `image/jpeg`, `image/png` or `image/webp`
+  (`ownSitePictureHeaders`). It goes to the browser under that type,
+  with its length and "Cache-Control: public, max-age=2592000,
+  immutable" (`SITE_PICTURE_KEEP`), and with no other header of the
+  masterpod's: the browser keeps the picture for thirty days and does
+  not ask in that time whether it has changed. A picture never changes
+  under its address.
+- Every other answer of the masterpod's goes on with its status and its
+  body, as JSON when the masterpod said JSON and as plain text for
+  anything else, with "Cache-Control: no-store": a picture that is not
+  there, an answer of another type, an error.
+  (Since 2026-12-01, section 19.5: for a post of a personal site the
+  masterpod answers `200` with the picture as it stores it, encrypted,
+  under the type `application/octet-stream`, to whoever has the address.
+  The proxy hands that answer on too, under that type, with its length
+  and the same thirty days: four types are handed on, and
+  `application/octet-stream` is no longer "an answer of another type". A
+  picture tag cannot draw those bytes. The page fetches them with its
+  own code, and only a wallet that holds the site's secret opens them
+  (19.3).)
+- The same mark stands on what the proxy answers under /site-pictures by
+  itself: `502 { error: "masterpod unavailable" }`, and `404 { error:
+  "Not Found", path }` for an address of another form, for any method
+  but GET, HEAD among them, and for a request that brings a body. For
+  those three the masterpod is not asked. A request brings a body when
+  it has a `Transfer-Encoding` header or a `Content-Length` other than
+  0; no browser sends one for a picture, and the proxy library would
+  write such a body onto the connection to the masterpod, after the
+  ask.
+- The masterpod's answer for a picture carries an ETag, and it answers
+  `304` with no body to a caller that sends the mark back (masterpod
+  41.5). That never happens here, as for a sticker: the browser's
+  If-None-Match stops at the proxy with its other headers, so the
+  masterpod always answers with the whole picture, and the proxy hands
+  the browser no ETag to ask with.
+- A picture carries the three safety headers and the page's policy, as
+  every answer outside /api does. The wait and what is logged are those
+  of every forward: 120 seconds, and a line for a 502.
+
+So whoever has a picture's exact address can open that one picture with
+no anoPod. The address holds the post's id, 64 random characters, which
+the masterpod hands out only inside a signed request: in the list of a
+site's posts, in its answer to the business's own new post, and as the
+reference of the notification that tells a business of a take-down. A
+business's posts are public by the user's word: "Public means that every
+logged-in anoPod can read it. For business sites, yes, for personal,
+no." And one thing follows from the thirty days: after a post is deleted
+or taken down the masterpod answers `404` for its pictures at once, but
+a browser that fetched a picture before can still show it for up to
+thirty days. The wallet's page no longer lists the post. Thirty days
+where a sticker has a year, because a sticker is never taken away. The
+masterpod's own answer for a picture carries no "Cache-Control": the
+thirty days are this program's, one line of `server/app.js`.
+(Since 2026-11-30, 4.28 and section 17, the masterpod hands a post's id
+out at a fourth place, still only inside a signed request: in the list
+of a pod's anoBox and of its folders, `/list-anobox`. The anoBox page
+draws a post's pictures by the same address.)
+(Since 2026-12-01, section 19.3: that holds for a business's post. A
+personal site's post is for its owner and its followers alone. At the
+address of its picture the masterpod hands out the encrypted picture, to
+whoever has the address, and only a wallet that holds the site's secret
+opens it. The masterpod hands the id of such a post out to the site's
+owner and its followers alone: in the list of the site's posts, in its
+answer to the owner's own new post, and in the list of a follower's
+anoBox and folders; a pod that followed once and keeps such a post in a
+folder is still handed its id there, with the post locked. The thirty
+days hold there too: a browser that fetched the encrypted bytes can
+still hand them to the page after the post is deleted, and a person who
+was removed keeps what their browser has fetched.)
+(Since 2026-12-01, section 20.5: the masterpod hands a post's id out in
+one more place, for both kinds of site: as the reference of the
+notification `sitePostCommented`, which goes to the site's own pod. For
+a personal site "to the site's owner and its followers alone" stays true
+with it. A post's id is no secret all the same: a pod that unfollowed a
+personal site, or that its owner removed, still knows the ids of the
+posts it was handed, and each of the new requests asks by itself whether
+the caller is the owner or follows at that moment. The answer of a like
+and of its taking back names the post's id that the request sent.)
+
+Two requests that were there:
+
+- `/list-notifications` (4.22): `kinds` takes four more names,
+  `businessReportUpheld`, `businessReportDismissed`, `sitePostTakenDown`
+  and `anoCheckRestarted` (masterpod 41.9). There are twenty-eight
+  kinds. The first two go to the pod that sent a report, when a
+  moderator closed it, and their `referenceId` is the id of the business
+  pod that the report was about. The last two go to a business pod: when
+  a moderator took one of its posts down, with the post's id as the
+  reference, and when a report about it was upheld, with the pod's own
+  id. A dismissed report tells the business nothing, and nobody is told
+  that a report was sent. None of the four goes out by email or to a
+  phone.
+  (Since 2026-12-01, section 19.1: `kinds` takes three more names, and
+  there are thirty-one kinds. `siteFollowRequest` goes to the owner of a
+  personal site when a pod asks to follow it; `siteFollowApproved` and
+  `siteFollowRejected` go to the pod that asked, when the owner approved
+  or declined. The `referenceId` of all three is the id of the personal
+  anoPod whose site it is. None of the three goes out by email or to a
+  phone.)
+  (Since 2026-12-01, section 20.5: `kinds` takes two more names, and
+  there are thirty-three kinds. `sitePostCommented` goes to a site's own
+  pod when somebody else writes a comment under one of its posts; its
+  `referenceId` is the post's id. `siteCommentAnswered` goes to a
+  comment's writer when the site replies to it; its `referenceId` is the
+  id of the site's pod. Each is written only while the pod has no unread
+  notification of that kind for that reference, so not for every
+  comment. Neither goes out by email or to a phone.)
+  (Since 2026-12-01, section 21.5: `kinds` takes one more name, and
+  there are thirty-four kinds. `sitePaymentReceived` goes to a business
+  pod when a payment on its site is complete; its `referenceId` is the
+  business pod's own id. It is written only while the pod has no unread
+  notification of that kind, so not for every payment. It does not go
+  out by email or to a phone.)
+- `/check-anopod-status` (4.25, 4.26): the `business` of a business
+  pod's status keeps its fields. `anoCheck` and `anoCheckedAt` now
+  follow the three months as the masterpod counts them since its section
+  41.8: from the second approval or, when a moderator has upheld a
+  report about the business, from the newest such report. So after an
+  upheld report the day is later, and a pod that was `checked` is
+  `pending` again. Here `anoCheckedAt` stays the moment also once the
+  pod is `checked`.
+
+How often the requests travel. Nothing new is read on a timer by the two
+new pages. `/list-sites`: when the Sites page opens, 400 milliseconds
+after the last key in its search box, at Show more, at Refresh, and each
+time the tab "Following" opens. `/get-site` and `/list-site-posts`, the
+two together: when a site's page opens or its address names another
+site, at its Refresh, at Retry after a first read that failed, after a
+new post was taken, after a post whose answer the page did not see, and
+once more when a button's answer came while such a read was on its way;
+`/list-site-posts` alone at Show older. One request for each press of
+Follow, Unfollow, Send the report, Save, Post, Delete, Take down, Uphold
+and Dismiss. A post's picture is fetched by its address when it comes
+near the screen, once in thirty days for each browser. The picture of a
+business, in a row of the Sites page, at the top of a site and on a
+report's card, is read as every face is, with `/get-anopod-profile`,
+once for each anoPod until the page is loaded again (8.6).
+`/list-business-reports` is the one request on a timer: every 15 seconds
+in the moderator edition, right after `/list-business-vouch-requests`,
+by the page "Business pods" while it is open and by `work-badge.service`
+on every other page (16.5). The page also sends the two when it opens,
+at its Refresh, after a good answer or a `404` of one of its four
+buttons, and after the `409 request changed` of a request's card (14.3).
+(Since 2026-11-30, section 17.2, the picture of a business is drawn at a
+fourth place, above each post of the anoBox page, and is read the same
+way. How often the anoBox's own requests travel is in 4.28.)
+(Since 2026-11-30, section 18.2, at a fifth place: at the left of each
+line of Home's anoBox list, 40 pixels, read the same way.)
+(Since 2026-12-01, section 19.1: nothing new is read on a timer by the
+personal sites either. The Sites page sends `/list-sites` in two more
+shapes: for the tab "People" when that tab first opens, 400 milliseconds
+after the last key in its search box, at its Show more and at its
+Refresh; and the three lists of "Following" in the one read of before.
+Whether a personal anoPod has made its site rides on every answer of
+`/list-sites`, so no request asks for it. A personal site's page sends
+`/get-site` when it opens, when its address names another site, at
+Refresh and after a new post, and then `/list-site-posts` only for the
+site's owner and for a follower; when those have come, the owner's page
+sends `/list-site-follow-requests` and `/list-site-followers`, the two
+side by side. One request for each press of Ask to follow, Decline,
+Remove, Save, Post, Delete and Unfollow; Approve sends two,
+`/get-chat-public-keys` and then `/approve-site-follow`; Create your
+site sends one. An encrypted picture is fetched by its address when its
+place comes within 800 pixels of the box that the wallet's pages scroll
+in, once in thirty days for each browser.)
+(Since 2026-12-01, section 20.2: nothing new is read on a timer by the
+likes and comments either. One request for each tap on Like.
+`/list-site-comments` when a person opens the comments under a post, at
+Show older comments, once after a comment of their own and once after a
+reply, at Reply on a comment whose reply got no answer, after a Delete
+or a Take down where the screen needs it, at Retry, and for each post
+whose comments are open when the page reads its list of posts again; and
+one small read for the number alone when a reply found its comment gone.
+`/list-stickers` at the first opening of comments after a login, unless
+a conversation asked for it before. One request for each comment, reply,
+Delete and Take down. The face of a comment's writer is read as every
+face is, with `/get-anopod-profile`, once for each anoPod until the page
+is loaded again (8.6).)
+
+Against a masterpod of before. It has none of the thirteen routes. The
+Sites page shows the refusal of its read in red, and a site's page reads
+"There is no such site", since that masterpod answers `404` for
+`/get-site`. The page "Business pods" shows the refusal of the reports'
+read in red under "Reports", and its requests are as they were. The
+Notifications page's sixth filter asks with the four new kind names,
+which that masterpod refuses (`invalid kinds`), so that one filter
+fails; the five others are as they were. The address of a post's picture
+gets that masterpod's `404`, which is not kept. So on the network the
+masterpod's part goes out on all three servers before the wallet's
+(16.9).
+(Since 2026-12-01, section 19.7, the filter Sites asks with seven kind
+names, the four and the personal sites' three. So that one filter also
+fails against a masterpod that has the business sites and not the
+personal sites; and against such a masterpod the tab "People" lists the
+businesses, since it does not know `personal`. The order of the deploy
+rules both out: the masterpod's part goes out first.)
+(Since 2026-12-01, section 20.2, the filter Sites asks with nine kind
+names: the four, the personal sites' three and the two of the comments
+under a post. So that filter is refused too, `400 invalid kinds`, by a
+masterpod that has the personal sites and not the likes and comments.
+The posts of such a masterpod come without `likes`, `comments` and
+`liked`, so the pages draw nothing under a post, and no page asks a new
+route. The order of the deploy rules it out: the masterpod's schema
+file, then its code, then the wallet (20.7).)
+
+### 4.28 The anoBox: eight new requests, one more number in the status, and what a follow and an unfollow now do
+
+Added 2026-11-30 (`forclaude/anobox-plan-1.md`, its step 2; section 11
+has no note for it: the build's note is 17.7). Every anoPod that has
+finished its setup has an anoBox: the posts that the business sites it
+follows wrote since it began to follow each, the newest first, with
+folders of the pod's own. The user: "So, we will also add another tab,
+called inbox. This is where a person received messages from personal
+sites and business sites that they follow." And: "1. That sounds good, I
+do want to add that I want to call the inbox the anoBox." The
+masterpod's part is its spec's section 42, which has every body, every
+check in its order and every answer. This part tells what the wallet
+sends and reads. The app's part is section 17. The proxy needs no
+change: it forwards everything under /api/masterpod, with no list of
+paths (section 2). A post's picture comes by its address, as on a site;
+that address and the proxy's part of it are as 4.27 tells them.
+(Since 2026-12-01, section 19.4: an anoBox also holds the posts of the
+personal sites a pod follows: what such a site posts after its owner
+approved the pod's request. They arrive among the businesses' posts, in
+the one order.)
+
+Two forms come back in the answers.
+
+- A post, as `/list-anobox` hands it out (masterpod 42.3; the wallet's
+  type `AnoBoxPostItem`):
+
+      { postId, seq, body, pictures: [ { number, width, height } ],
+        createdAt, editedAt,
+        site: { anopodId, username, name, anoCheck, following },
+        canGoBack }
+
+  The first six fields are the post as its own site's list has it
+  (4.27), without `takenDown`: a post that its business deleted, or that
+  a moderator took down, is in no anoBox and in no folder. `site` is the
+  business whose site the post is on: the business pod's id, which is
+  the site's id; its username; `name`, the business's name that two
+  moderators looked at; and `anoCheck`, `pending` or `checked`, as the
+  masterpod works it out at this read. `following` says whether the
+  caller follows that site at this moment. `canGoBack` says whether the
+  post stands in the caller's anoBox once it is in no folder: the caller
+  follows its site, and began to before the post was written. In the
+  anoBox's own list both are true for every post. In a folder's list
+  both are false for a post of a site that the caller no longer follows,
+  and `canGoBack` alone is false for a post of a site that the caller
+  follows anew since after the post. The business's kind and country are
+  not in it, and neither is its picture, which the page reads as every
+  face is read (8.6). The wallet's type takes null for `anoCheck` too,
+  which only a row that was changed by hand has; the page then draws
+  neither word.
+  (Since 2026-12-01, section 19.4: the form has three things more for a
+  post of a personal site. `site.kind`, which is there for such a post
+  alone and holds the one word `personal`: `site` is then the person
+  whose site it is, with a personal anoPod's id, the person's own name
+  as `name` and a null `anoCheck`. A business's post has no `kind`, so
+  the sentence above stays true of a business. `sealed`, the text as
+  ciphertext in base64, with an empty `body`, which the wallet opens
+  into `body` in a copy of the post (`unreadable`, a field of the
+  wallet's own, for one that it could not open). And `locked: true`, in
+  a folder's list alone, for a post of a personal site that the caller
+  no longer follows: it comes without `sealed` and with an empty list of
+  pictures.)
+  (Since 2026-12-01, section 20.1: a post comes with `likes`, `comments`
+  and `liked` too, as in its own site's list, in the anoBox's own list
+  and in a folder's. So the post as its own site's list has it is nine
+  fields now, where it was six. A post that comes `locked` has none of
+  the three, and the page draws nothing of the likes and comments under
+  it.)
+- A folder, as `/list-anobox-folders` hands it out (masterpod 42.5;
+  `AnoBoxFolderItem`):
+
+      { folderId, name, posts, cannotGoBack }
+
+  `posts` is how many posts the folder holds that stand on their sites.
+  `cannotGoBack` is how many of those cannot go back to the anoBox: they
+  are gone with the folder when it is deleted (17.3).
+
+The requests, each a POST with a JSON body. All eight are session
+requests, the signed envelope of every route at level session or above,
+and all eight are at the level setup: to a pod that is not vouched or
+approved, or has not finished its setup, the masterpod answers `403
+anopod not vouched` or `403 setup not complete` before anything of the
+route. Each reads and writes the caller's own things alone: the caller
+is the pod of the session, and no request names another pod. The wallet
+sends an id as the masterpod handed it out, 64 small hex characters.
+
+- `/list-anobox`, new (masterpod 42.3). Body `{ folderId, before, limit
+  }`, all optional. The wallet always sends `limit: 20` (`ANOBOX_PAGE`);
+  `folderId` when it reads a folder's list, and none for the anoBox's
+  own; and `before` at Show older, the running number of the oldest post
+  it has read. `200 { posts: [ post ], seenSeq }`, the newest first:
+  without `folderId` the posts of the caller's anoBox, with it the posts
+  that the caller moved into that folder. `seenSeq` is the caller's mark
+  as it stands, 0 for a pod that has none: a post with a higher number
+  arrived since the pod last opened its anoBox. A read marks nothing. An
+  answer with fewer than 20 posts is the list's end, and the page then
+  has no Show older. Refusals: `400 bad request shape`, `400 invalid
+  folderId`, `400 invalid before` and `400 invalid limit`, none of which
+  the page brings about; and `404 folder not found`, for a folder that
+  is gone, after which the page shows the anoBox itself (17.2).
+  (Since 2026-11-30, section 18.2: the anoBox page always sends `limit:
+  20`. Home sends this request too, for its list of the anoBox's newest
+  posts, with `limit: 3` (`HOME_LIST_LINES`) and neither `folderId` nor
+  `before`. Home sends no mark after it and no read of the folders
+  beside it.)
+  (Since 2026-12-01, section 19.4: the answer is `{ posts, seenSeq,
+  siteKeys }`. `siteKeys` is a list of `{ anopodId, siteKey }`: the
+  caller's wrapped copy of the secret of each personal site among the
+  answer's posts that the caller follows, once for a site, as hex. A
+  post that comes locked brings no copy, and the list is empty when the
+  answer holds no post of a followed personal site. The wallet hands the
+  list to `site-keys.service`, which opens the copies and then the
+  posts' texts, right after the answer has come.)
+- `/mark-anobox-seen`, new (masterpod 42.4). Body `{ upTo }`: the
+  running number of the newest post on the screen. The page sends it by
+  itself, always quiet, after a read of the anoBox's own list that
+  brought a post above the mark (17.2); nothing else sends it. `200 {
+  seenSeq, anoBoxNew }`: the mark as this request left it, and how many
+  posts are above the mark a moment later, which is 0 unless a post
+  arrived meanwhile. The wallet puts that number into its status at once
+  (17.1). The masterpod never lowers a mark, and never sets one above
+  the highest number that a post has. Refusal: `400 invalid upTo`, which
+  the page does not bring about.
+- `/move-anobox-post`, new (masterpod 42.6). Body `{ postId, folderId
+  }`: a post that the caller holds, and the folder it goes into, or
+  `null` for back to the anoBox. The wallet always sends both fields.
+  `200 { postId, folderId }`. A post that goes from the anoBox into a
+  folder leaves the anoBox's list; one that goes back stands at its old
+  place. Refusals: `400 bad request shape`, `400 invalid postId` and
+  `400 invalid folderId`, which the page does not bring about; `404
+  folder not found`, after which the page reads the folders again; `404
+  post not found`, when the caller does not hold the post any more,
+  after which the post leaves the screen; and `409 post cannot go back`,
+  for a move back of a post in a folder whose `canGoBack` is false, for
+  which the page has a line (17.3).
+- `/delete-anobox-post`, new (masterpod 42.6). Body `{ postId }`: a post
+  that the caller holds, in the anoBox or in a folder. `200 { postId,
+  deleted: true }`. From then on the post is in no list of the caller's,
+  and nothing brings it back; the post itself stays on its site.
+  Refusals: `400 bad request shape` and `400 invalid postId`, which the
+  page does not bring about, and `404 post not found`, after which the
+  page takes the post off the screen as after a good answer.
+- `/list-anobox-folders`, new (masterpod 42.5). An empty body, and the
+  page sends it quiet. `200 { folders: [ folder ] }`: the caller's
+  folders in the order of their names, capital and small letters alike.
+  It has no refusal of its own.
+- `/create-anobox-folder`, new (masterpod 42.5). Body `{ name }`: the
+  name as it was typed. The masterpod takes the blanks off its ends and
+  wants 1 to 40 characters, none of them a control character, which a
+  line end and a tab are, or a line or paragraph separator, and not
+  blanks and format characters alone. `201 { folderId, name }`, the name
+  as it was stored. Refusals: `400 bad request shape`, which the page
+  does not bring about; and `400 invalid name`, `403 folder limit
+  reached`, at 50 folders, and `409 folder name taken`, capital and
+  small letters alike, for each of which the page has a sentence (17.5).
+- `/rename-anobox-folder`, new (masterpod 42.5). Body `{ folderId, name
+  }`: a folder of the caller's and its new name, as for a new folder.
+  `200 { folderId, name }`. Refusals: `400 bad request shape` and `400
+  invalid folderId`, which the page does not bring about; `400 invalid
+  name` and `409 folder name taken`, with the sentences of a new folder;
+  and `404 folder not found`, after which the page reads the folders and
+  shows the anoBox itself.
+- `/delete-anobox-folder`, new (masterpod 42.5). Body `{ folderId }`.
+  `200 { folderId, deleted: true }`. Each post of the folder whose
+  `canGoBack` is true is back in the caller's anoBox; a post whose
+  `canGoBack` is false is in no list of the caller's any more, and stays
+  on its site. The answer does not say how many posts went which way:
+  the page reads the folders right before its box and says the number
+  there (17.3). Refusals: `400 bad request shape` and `400 invalid
+  folderId`, which the page does not bring about; and `404 folder not
+  found`, which the page takes as done.
+
+A move and a delete raise the mark (masterpod 42.6). Before a post goes
+from the anoBox into a folder, and before a post is deleted from the
+anoBox itself, the masterpod raises the caller's mark to that post's
+number, when the mark stands below it. Every post up to that number then
+counts as seen, and the status's number follows at its next read. In a
+wallet whose mark was answered this changes nothing: the page marks
+right after it has read the list, before a person can press a button. It
+shows only after a mark that failed (17.2).
+
+Who can read what. A pod's anoBox, its folders and its mark are handed
+to that pod alone: no route hands them to anybody else. The business is
+told nothing of what a pod does with a post: not that it was moved, not
+that it was deleted from an anoBox, and not that somebody unfollowed.
+The masterpod keeps all of it readable, in the clear: each pod's folders
+with their names, which post each pod moved into which folder or deleted
+from its anoBox, and how far each pod has seen its anoBox (masterpod
+42.1). Who follows which site was kept before (4.27).
+(Since 2026-12-01, section 19: so it is for a business. The owner of a
+personal site reads who follows it and who asks, and can remove a
+follower; a business still sees a number alone. Nobody but the owner
+sees who follows a personal site. And the masterpod keeps more in the
+clear: who has a personal site, its few lines, who follows which
+personal site and since when, who has asked, when each post was written
+and changed, and how many pictures it has, with their sizes. It cannot
+read a personal post's text, a stored picture, or a wrapped copy of a
+site's secret; it has each picture in the clear for the seconds of the
+check.)
+(Since 2026-12-01, sections 20.1 and 20.5: the three things that the
+sentence names stay so, and a site's own pod is now told one thing that
+a pod does with a post: a comment under it writes the notification
+`sitePostCommented` to the site, one for a post while it is unread. Of a
+like the site is told a number alone: nobody is notified, and no route
+hands out who likes a post. A comment shows its writer, with name,
+username and picture, to everybody who is handed the post: on a personal
+site to the owner and to every follower, so a follower who writes a
+comment is seen by the other followers, where the owner alone saw who
+follows. And the masterpod keeps more in the clear: who likes which
+post, of both kinds of site; who wrote a comment under which post, when,
+and how many bytes it has; and the text of a comment on a business's
+site, also after it was deleted or taken down, with the pod that removed
+it. It cannot read the text of a comment on a personal site.)
+
+Four requests that were there:
+
+- `/check-anopod-status` (4.3): one field more, `anoBoxNew`, a whole
+  number from 0 to 100: how many posts of the caller's anoBox have a
+  running number above the caller's mark, counted to 100 at the most. A
+  post that the pod moved into a folder or deleted is not counted. A pod
+  that has not finished its setup is answered 0. Every other field is as
+  it was. The wallet's type has the field optional: a masterpod of
+  before sends none, and the wallet then takes 0 (17.1).
+- `/follow-site` and `/unfollow-site` (4.27): neither's body, answer or
+  code is changed. The row that a follow writes now also says where the
+  follow begins: the masterpod's database writes the running number of
+  the site's newest standing post into it, and the follower's anoBox
+  holds the site's posts with a higher number. So a follow brings what
+  the site writes from then on, and none of its earlier posts. An
+  unfollow deletes the row, as before: from that moment the site's posts
+  are in the pod's anoBox no more, but for the ones that the pod moved
+  into a folder, and a follow anew begins at the site's newest post. The
+  wallet asks the person once before it sends an unfollow (17.4).
+  (Since 2026-12-01, section 19.1: that was the anoBox's build. With the
+  personal sites `/follow-site` refuses a personal site (`403 follow by
+  request`), and the row of a follow of a personal site, which the
+  owner's approval writes, also holds the follower's wrapped copy of the
+  site's secret; it is null in a follow of a business's site.)
+  (Since 2026-12-01, section 20.1: an unfollow leaves the pod's likes
+  and comments under the site's posts. On a business's site the pod can
+  still take a like back and delete a comment of its own; on a personal
+  site it can do neither once it no longer follows.)
+- `/list-notifications` (4.22) is as it was: a new post of a followed
+  site writes no notification, and there are twenty-eight kinds still.
+  (Since 2026-12-01, section 19.1: there are thirty-one kinds. A new
+  post still writes no notification, on a personal site neither.)
+  (Since 2026-12-01, section 20.5: there are thirty-three kinds, and
+  `kinds` takes two more names. A new post still writes no notification.
+  A comment under a post writes one to the site's own pod, and the
+  site's reply one to the comment's writer, each once while it is
+  unread.)
+  (Since 2026-12-01, section 21.5: there are thirty-four kinds, and
+  `kinds` takes one more name. A new post still writes no notification.
+  A payment on a business's site that is complete writes one to the
+  business pod, once while it is unread.)
+
+How often the requests travel. Nothing new is read on a timer. Every 5
+seconds the status that the shell reads anyway (8.2, Notifications) has
+one number more in its answer: some 15 bytes, and in the build's walk a
+status's answer had 265 bytes. `/list-anobox` and
+`/list-anobox-folders`, the two together: when the anoBox page opens, at
+a tap on a chip, at Refresh, at Show, after the delete of a folder, when
+the open folder turns out to be gone, at a tap on the menu's entry with
+a folder open, after a good answer or a `404 post not found` of a post's
+button whose list is no longer on the screen, and once more when a
+button's answer came while such a read was on its way. `/list-anobox`
+alone at Show older, and once more in the same case.
+`/list-anobox-folders` alone: after a move, also one that was refused
+with `404 folder not found`; after every answer of Create and of Save, a
+refusal too; in "Create and move", after a create that was answered `409
+folder name taken` and after a refused move; after the delete of a post
+that was in a folder; after a post in a folder that turned out to be
+gone; and when Delete folder is pressed, for its box.
+`/mark-anobox-seen`: once after a read of the anoBox's own list that
+brought a post above the mark; and when it got no answer, or an error of
+a server, once more after each of the shell's next reads of the status,
+three times at the most (`ANOBOX_MARK_RESENDS`), and only while the page
+is open. One request for each press of a folder's button in the box
+"Move this post to", of Back to the anoBox, of Create and of Save, and
+of Delete, Unfollow and Delete folder in their boxes. "Create and move"
+is the move alone when the page knows a folder of that name; else the
+making of the folder and then the move, with a read of the folders
+between the two when the masterpod says that the name is taken. A post's
+picture is fetched by its address when it comes near the screen, once in
+thirty days for each browser, so a person who saw the post on its site
+has it already (4.27). The picture of the business above a post is read
+as every face is, with `/get-anopod-profile`, once for each anoPod until
+the page is loaded again (8.6). In the build's walk the three answers of
+an opening, the folders, the list and the mark, had 14, 897 and 27
+bytes, with two posts in the list and no folder; each of the three
+requests carried about 9,600 bytes up, nearly all of them signatures. A
+post's text has at most 5,000 characters, so the twenty posts of one
+read are 100,000 characters at the very most. The folders' answer
+travels with every first page of a list and after most buttons. By the
+plan's reckoning it is about 110 bytes for each folder with a name of
+ten letters, and 11,063 bytes at the most, for fifty folders with names
+of forty Thai letters; no trial measured it.
+(Since 2026-11-30, section 18.2, `/list-anobox` alone is also Home's,
+with `limit: 3` and with no mark after it: when Home opens; each time
+the status's number of new posts has changed while Home is on the
+screen; after a read that got no answer, or an error of a server, once
+after each of the shell's next reads of the status, three times in a row
+at the most (`HOME_LIST_RETRIES`); and once more after an answer that a
+mark of the anoBox overtook. Nothing is read on a timer still: Home goes
+by the status that the shell reads anyway.)
+(Since 2026-12-01, section 19.4: the text of a personal site's post
+travels as `sealed`, the base64 of the ciphertext, a third longer than
+the text's bytes with the 28 bytes that the encryption adds; and an
+answer that holds such a post carries `siteKeys`, 3,450 characters for
+each personal site among its posts. The 100,000 characters above hold
+for twenty business posts: a personal post's `sealed` has 26,704
+characters at the most, the base64 of 20,028 bytes, so twenty personal
+posts are 534,080 characters at the very most. In the planning chat's
+made-up database an answer of twenty posts weighed 7,885 bytes with
+business posts alone and 44,354 with ten of the twenty from ten personal
+sites. The copies travel again with every such answer, though a wallet
+that has opened a site's copy needs it no more until its page is loaded
+anew. An encrypted picture is kept by the browser for the thirty days as
+a plain one is.)
+(Since 2026-12-01, section 20.2: the anoBox page draws the likes and the
+comments under each post that this pod can open, so a like, a read of
+comments and a comment travel from this page too, each at a tap; nothing
+new is read on a timer. And each post of a list carries three values
+more, some 39 bytes: the 897 bytes of the build's walk, and the 7,885
+and 44,354 bytes of the planning chat's made-up database, are of lists
+without them. The planning chat of the likes and comments measured 8,665
+bytes for the same twenty posts of business sites.)
+
+Against a masterpod of before. It has none of the eight routes, and its
+status has no `anoBoxNew`. By the code the menu's entry anoBox then
+stands with no number, Home has no line for it, and the anoBox page
+shows the refusal of its read in red under its chips, with the line that
+the folders could not be read. And three sentences say what following
+does on a masterpod of this build alone: the Sites page's first
+sentence, a site's line beside Unfollow, and the box before an unfollow.
+That was read in the code and not tried in a browser. So on the network
+the masterpod's part goes out on all three servers before the wallet's
+(17.7).
+(Since 2026-11-30, section 18.2, Home has no such line at all, against
+any masterpod. Against a masterpod of before the anoBox, by the code,
+Home's anoBox list shows its heading with no number and the refusal's
+reason in red; a read that was refused with a status from 400 to 499 is
+not made again by itself.)
+(Since 2026-12-01, section 20.2: against a masterpod that has the anoBox
+and not the likes and comments, the posts of the anoBox come without
+`likes`, `comments` and `liked`, and the anoBox page draws nothing of
+them under a post.)
+
 ## 5. Validator changes (anossoftware)
 
 ### 5.1 A nonces table and two variables
@@ -3274,6 +4750,11 @@ what the keyholder test app sends, with the stand-ins replaced:
 
 - publicLedgerId: the real PLID, 32 bytes (docs/public-ledger-id.md).
 - lookupId: the real rule, section 6 there.
+  (Since 2026-11-29, section 14.3: for a business pod both ids are made
+  as section 9 there makes them, from the business's name and the id of
+  the person's personal anoPod as well as the birth record. At the
+  business address the locked-out stepper's step 1 asks the business's
+  name and the username of that anoPod.)
 - shareType: backupcode at setup, securitybucket1 and securitybucket2 at
   each bucket add, and breakglasskey at each anos account creation, the
   type nothing sent before.
@@ -3320,6 +4801,8 @@ Everything the three test apps compute stays as the records say
 flows/how_a_wallet_builds_a_transaction.md). New or changed:
 
     PLID, lookupId      docs/public-ledger-id.md; scrypt from @noble/hashes/scrypt, SHA-256 from @noble/hashes
+                        (Since 2026-11-29, section 14.4: a business pod's two ids by section 9 of that file,
+                        with the same scrypt and the same SHA-256.)
     identityBlob        AES-256-GCM under the encryption key of PLID (32) || lookupId (32): iv || ciphertext || tag, 92 bytes
     break-glass seed    32 random bytes per anos account. breakGlassKey: P-256 scalar = HKDF(seed, "anos/break-glass-p256/v1", 48)
                         as an integer mod (n - 1), plus 1, the backup code's rule; breakGlassPostQuantumKey: ML-DSA-87
@@ -3404,6 +4887,25 @@ flows/how_a_wallet_builds_a_transaction.md). New or changed:
                         { v: 1, protect, passkeyNames }: a map from an added passkey's passkey id (hex) to the name
                         the person gave it, 1 to 40 characters. The main passkey has no entry. The masterpod stores
                         no name and cannot read one.
+    a personal site's keys (2026-12-01)
+                        (Since 2026-12-01, section 19.2 and 19.3, four things more, all of them made of what was there.)
+                        The site's pair: X25519 with ML-KEM-1024, the pair a dispute case has (generateHybridKeys). Its
+                        public halves, 32 and 1,568 bytes, go to the masterpod; its secret is 96 bytes, the X25519 secret
+                        (32) || the ML-KEM seed (64) (siteSecretOf), and the pair is made again from it.
+                        A wrapped copy: the 96 bytes wrapped to one pod's chat public keys as a dispute case's secret is
+                        (wrapSiteSecret and unwrapSiteSecret are wrapCaseSecret and unwrapCaseSecret), 1,725 bytes.
+                        The text key: HKDF(the 96 bytes, "masterpod/site-text/v1", 32). A post's text goes under it as a
+                        chat message goes under a room key (encryptText, decryptText): nonce (12) || ciphertext || tag
+                        (16), as base64, 28 bytes for an empty text.
+                        A picture: encrypted by the masterpod to the site's public halves, in the form the keyholders are
+                        sent a secret (HKDF info "keyholder/hybrid/v1"), 1,628 bytes more than the picture; opened here
+                        with decryptFromHybrid (openSitePicture). Its authenticated data is "masterpod/site-picture/v1"
+                        || the post's id (32 bytes) || the picture's number (1 byte) (sitePictureAad).
+                        (Since 2026-12-01, section 20.3: a comment under a post of a personal site goes under the same text key,
+                        by the same two functions, and it is the WRITER'S wallet that makes the ciphertext, `sealed`: the
+                        masterpod takes 29 to 4,028 bytes of it, a text of 1 to 1,000 characters, sent as base64. So a
+                        follower's wallet encrypts with the key too, where until then it only opened. A comment's ciphertext is
+                        not bound to its post or to its writer, as a post's text is not bound to its post.)
 
 ## 8. The web app (src/)
 
@@ -3469,6 +4971,33 @@ kept the same way, in the same place; 4.23, section 11.)
     /seed                    the vouch request inbox (seeds only)
     /log                     the activity log, newest 40 calls, polls excepted (the test apps' Log)
 
+(Since 2026-11-29, section 14.2, two paths have a second route in front
+of their own: /create shows the business pod's Create page in the
+business edition, and /vouching shows a business pod's page of the
+approval when the anoPod of the session is a business pod. The moderator
+edition has one page more, /business-pods.)
+
+(Since 2026-11-29, section 15.1, a business pod's wallet has one page
+more, which the list above does not hold: /license, the License page,
+where the pod pays its license. For a personal anoPod that path is no
+page.)
+
+(Since 2026-11-30, section 16.1, every wallet has two pages more, which
+the list above does not hold: /sites, the Sites page, and
+/sites/:anopodId, one site of a business pod.)
+
+(Since 2026-11-30, section 17.2, every wallet has one page more, which
+the list above does not hold: /anobox, the anoBox, where the posts of
+the sites a pod follows arrive.)
+
+(Since 2026-11-30, section 18.1, the row of /home in the list above is
+out of date: Home is the greeting, things to do, three short lists of
+what is new and the tiles, and it has no balance card.)
+
+(Since 2026-12-01, section 19.1, every wallet has one page more, which
+the list above does not hold: /sites/personal/:anopodId, one personal
+site, by the id of its personal anoPod.)
+
 In app.routes.ts the three Guardians routes (2026-11-08, section 11; the
 plan is forclaude/wallet-guardians-plan-1.md) sit between dao/new and
 dao/:proposalId: the router takes the first route that matches, and
@@ -3497,6 +5026,29 @@ editions "Moderator" (12.1) and "Attestor" (13.1). It read "anoPod
 wallet", "Moderator wallet" and "Attestor wallet" before, in letters of
 22 px. The username beside it ends in "…" when the top bar has no room
 for all of it.
+(Since 2026-11-29, section 14.3, a business pod's entry for /vouching
+reads "Approval" where a person's reads "Vouching": two moderators
+approve a business pod, and no seed vouches for it. The moderator
+edition has the entry "Business pods" after Moderation, with a number of
+its own. And the brand reads "Business" in the business edition, 14.1.)
+(Since 2026-11-29, section 15.4, a business pod's menu has one entry
+more, "License", right after Wallet, once its setup is complete and the
+masterpod's status says whether its license is paid.)
+(Since 2026-12-01, section 21.4, a business pod's menu has one entry
+more, "Payments", right after License, for the same sessions as
+License.)
+(Since 2026-11-30, section 16.1, every menu has one entry more, "Sites",
+right after Chat and in front of Joy, once the setup is complete, in
+every edition. And the number on the moderator edition's entry "Business
+pods" counts the open reports about a business too, 16.5.)
+(Since 2026-11-30, section 17.1, every menu has one entry more,
+"anoBox", once the setup is complete, in every edition. It is the entry
+right after Chat, and "Sites" stands after it, still in front of Joy.
+The entry carries a number: how many posts arrived in the pod's anoBox
+since the pod last opened it, 100 at the most, drawn as "99+" from a
+hundred on. The masterpod counts it for the pod and the wallet reads it
+with the status, so it is the same on every device of the pod; the two
+numbers of the next paragraph are a device's own.)
 
 Two more entries carry a number since 2026-11-12 (section 11; the plan
 is forclaude/wallet-case-chats-plan-1.md, its decisions 15 and 25): the
@@ -3540,6 +5092,9 @@ newest message when the position of that message has risen
 (`lastMessage.position`), where the shell looked at the room's highest
 position (`lastPosition`): an edit or a delete of a message is a row of
 its own and raises the highest position, and it rings nothing.
+(Since 2026-11-30, section 18.3: Home's first read of the room list,
+right after a login, is one more read that is not the poll's and rings
+nothing. The poll's first look after a login still rings for nothing.)
 
 When the sound cannot ring. A browser lets a page make sound only after
 the person has touched the page, so the sound engine is made at the
@@ -3690,6 +5245,27 @@ window nothing is written.
 
 ### 8.2 The screens
 
+(Since 2026-11-29, section 14.3 tells the screens of a business pod: the
+first page and Create at the business address, the page of the approval,
+the step "Business paperwork" of the recovery details, the two boxes of
+the locked-out page, the moderators' page "Business pods" and the new
+part of the three case pages. The paragraphs below tell a personal
+anoPod's.)
+
+(Since 2026-11-29, section 15.1 tells one more screen of a business pod:
+the License page, where it pays its license.)
+
+(Since 2026-11-30, sections 16.1 to 16.5 tell two more screens of every
+wallet, the Sites page and one site, and the second list of the
+moderators' page "Business pods", the reports about a business.)
+
+(Since 2026-11-30, section 17.2 tells one more screen of every wallet:
+the anoBox page, at /anobox.)
+
+(Since 2026-12-01, section 19.1 tells one more screen of every wallet, a
+personal site's page, and what the Sites page has more: a third tab, and
+the part "Your site" for a personal anoPod.)
+
 Landing. One outlined card, at most 560 px wide, centred on the page,
 its content centred, the same in every edition; nothing stands above it
 (the test-site notice is gone; 2026-11-13, section 11). From the top of
@@ -3738,6 +5314,10 @@ Create, a linear Material stepper
    201: the session is open; "Your anoPod is created, now get vouched",
    Continue to /vouching. If the registration returned a PRF output it is
    kept; otherwise setup will unlock first, as the test app does.
+   (Since 2026-11-29, section 14.3, the business address has a Create
+   page of its own in this one's place: the kind of business, its name,
+   its country and its registration number in the first step, and in
+   the third a picture that can be picked from the phone.)
 
 Vouching. Title "Get vouched". Until vouched: the subtitle "Someone who
 already has an anoPod confirms they know you."; the status line
@@ -3755,6 +5335,10 @@ this session. Once vouched, all of that is gone and the card shows only a
 big "You've been vouched", "N people vouched for you. You can continue to
 the next step." (1 person when it is one) and a big Continue to
 /identity. A seed approving or declining uses /seed.
+(Since 2026-11-29, section 14.3, this is a personal anoPod's page. A
+business pod has a page of its own at the same address, "Get your
+business pod approved": it asks the moderators with
+/request-business-vouch, and its menu entry reads "Approval".)
 
 Identity, three panes
 1. Why: the plain-English explanation, in these points: step 6 of setup
@@ -3780,6 +5364,12 @@ Identity, three panes
    goes back; "All information is correct" computes the PLID and the
    lookup id (scrypt takes well under a second), drops the answers, and
    goes to /setup.
+   (Since 2026-11-29, section 14.3, for a business pod the two ids are
+   made from the business's name and the id of the person's personal
+   anoPod as well, both taken from the pod's status, by section 9 of
+   docs/public-ledger-id.md. The Why pane has a paragraph in front, the
+   review has two rows more, and until two moderators have approved the
+   pod the Why pane's Continue is off.)
 
 Setup. A Start button. In order: generate the encryption key, the backup
 code, the backup code keys, the chat pair, blob1, blob2,
@@ -3864,6 +5454,9 @@ above the steps. It replaced the two bucket pages on 2026-11-05 (section
 Then the done view: "Done. On file for a recovery: 1 selfie, 2 photos
 and 4 details." (the status counts), "You can add more any time under
 Account." and Go to wallet, by the next-step rule.
+(Since 2026-11-29, section 14.3, a business pod has one step more, after
+the ID: "Business paperwork". Its photos go to bucket two with the ID's
+at Finish and count towards the five photos of a visit.)
 
 On a first visit, until the details are on file (an image and three
 infos, the next-step rule's line), steps 2 to 5 are required: each Next
@@ -3874,6 +5467,10 @@ phone before Next on the selfie and Finish at the end, so Back costs
 nothing; each send makes one key with the keyholders, which is why the
 details go in one batch. A failed deposit or call shows the error and
 Retry, which starts that send again with a fresh key.
+(Since 2026-11-29, section 14.3: on a first visit a registered business
+also needs one photo of its paperwork, so that step is required too and
+Finish waits for five pieces. While it has given none, the ID step takes
+four photos and keeps the fifth for it.)
 
 Account. "Your account", at /account, in the navigation once setup is
 complete, after DAO. Since 2026-11-18 (section 11; the plan is
@@ -3925,6 +5522,9 @@ photos and 4 details on file", "None on file yet"). The status only
 counts, since everything is encrypted, so the rows say how many, never
 which. The next-step rule (8.1) and Home's Things to do do not pass
 this page: they open the walkthrough directly.
+(Since 2026-11-29, section 14.3, the row Recovery details opens the
+walkthrough at step 2 for a business pod too: its paperwork step is the
+step after it, and its photos count among that row's photos.)
 
 Protect your passkey (2026-11-07, section 11), at /account/protect,
 reached from Home's Things to do on an Android phone while the recorded
@@ -4002,7 +5602,9 @@ it is read); then the success line and, in red, the error line.
    password manager.", the button "Save the new passkey". The passkey
    registration of Create, over the same challenge: the anoPod's id as
    the user id, the username, the first and last name as the display
-   name (the username when both are empty), the PRF extension, and
+   name (the username when both are empty; since 2026-11-29, 4.25, for
+   a business pod the business's name, which stands where a first name
+   stands, with an empty last name), the PRF extension, and
    every credential id of the list as the exclude list, so a place that
    already holds a passkey of this anoPod refuses instead of replacing
    it. That refusal, the browser's InvalidStateError, shows "This place
@@ -4097,6 +5699,10 @@ under the row (the card's padding and border, the page's padding). The
 page is then at its end, Check stands where it was pressed and the three
 lines stand above it. Nothing moves when all of that is on the screen
 already.
+(Since 2026-11-29, section 14.3, a business pod's id is checked as it is
+made: from the business's name and the personal anoPod's id of the pod's
+status, and the nine typed answers. A paragraph under the page's first
+names the two things more that a locked-out business pod is found by.)
 
 Security alerts (2026-11-21, section 11; the plan is
 forclaude/security-alerts-plan-1.md, its step 3, and the masterpod's
@@ -4255,7 +5861,9 @@ button with a line to itself is "Turn on alerts for this phone".
 Home (2026-11-06, section 11), at /home, where an unlock lands once
 setup is complete, first in the navigation; no outer card. Top to
 bottom: the greeting, the person's avatar (8.6, 56 px) and "Hello,
-Somchai" (the first name, the username when it is empty); the balance
+Somchai" (the first name, the username when it is empty; since
+2026-11-29, 4.25, for a business pod the business's name, which stands
+where a first name stands); the balance
 card of the Wallet paragraph below, the same component, with its rows
 and the sheets they open (2026-11-10, section 11); "Things to do",
 a short list of links, the heading and the list hidden when none
@@ -4301,6 +5909,44 @@ of "4 unread notifications", and the one that the Notifications tile and
 the menu's entry carry, is the count of all of the pod's unread
 notifications, as the masterpod answers it with every read; until then
 it was the unread rows among the newest 100.
+(Since 2026-11-29, section 15.4, a business pod's "Things to do" has one
+line in front of all of these, to /license: "Pay your business license"
+while its license is not paid, and "Your business license ends in 13
+days" while fewer than 14 days are left. And its tiles have "License".)
+(Since 2026-11-30, section 17.1, "Things to do" has one line more, to
+/anobox, right after the line of the chat requests and in front of the
+lines of the votes: "3 new posts in your anoBox", "1 new post in your
+anoBox" for one, and "99+ new posts in your anoBox" from a hundred on.
+It shows while the status's `anoBoxNew` is above 0, and no request is
+made for it. And the tiles have "anoBox", after Chat, with the same
+number at its top right.)
+(Since 2026-11-30, section 18.1, Home shows no balance card and no anos:
+the card stands on the Wallet page alone. Between "Things to do" and the
+tiles stand three short lists of what is new, anoBox, Chat and
+Notifications, each with three lines at the most and a heading that is a
+link to its own page and carries the number of the menu's entry. The
+lists and the tiles are drawn together, 1.5 seconds after Home opened at
+the latest. A name in one long word and a long line of "Things to do"
+now wrap.)
+(Since 2026-11-30, section 18.1, three lines left "Things to do": "3
+unread chats", "4 unread notifications", and the line of the anoBox that
+the clause of section 17.1 above tells, "3 new posts in your anoBox". "2
+chat requests" and every other line stay. So no line of Home carries one
+of the three numbers: each stands in the heading of its list and on its
+tile, and the number of the unread notifications is still the
+masterpod's count of all of them. The tile "anoBox" stays.)
+(Since 2026-11-30, sections 18.2 to 18.4, Home asks other things when it
+opens than this paragraph says. After /list-anos-accounts no balance is
+read, and Home reads no account again every 5 seconds: "as the Wallet
+page does" holds for Home no more. Only while a fund proposal is open
+does Home read the balances, once at its opening and quietly: that is
+the /get-account read the fund line goes by, and Home makes it for that
+line alone. New at the opening is /list-anobox with `limit` 3, for the
+anoBox list, which Home sends again each time the status's `anoBoxNew`
+has changed while it is on the screen; and right after a login
+/list-chat-rooms and /list-notifications with `limit` 30. The read of
+the wallet's settings, which this paragraph never named, is told in
+18.4.)
 
 Wallet. Titled "Wallet" (the subtitle left on 2026-11-06, section 11).
 On top the balance card (balance-card.component over balances.service,
@@ -4418,6 +6064,14 @@ shows "Waiting for the ledger…" until the wait sees it land; past 90
 seconds the page says "The account is not on the ledger yet after 90
 seconds. It may still land: refresh in a moment." and the 5-second poll
 picks it up.
+(Since 2026-11-30, section 18.4, the balance card stands on this page
+alone: Home shows it no more, and reads no balance but once while a fund
+proposal is open. So anos that arrive on an account that is not watched
+show when the Wallet page is next opened, or with the card's refresh
+button. And at the page's first opening after a login the card says
+"Reading…" until the page's own read has come, where Home had usually
+read the balances first; the card is filled when the page comes only
+when Home has read them for an open fund proposal.)
 
 The balance sheet (2026-11-10, section 11; balance-sheet.component,
 8.3), what a row of the balance card opens, on Home and on the Wallet
@@ -4445,6 +6099,8 @@ A row that leads somewhere is a link, and a tap on it closes the sheet.
 The sheet reads the balances service itself, as the card does, so it
 follows a refresh and the 5-second poll while it is open, and its rows
 add up to the amount in its title.
+(Since 2026-11-30, section 18.1: a row of the card opens the sheet on
+the Wallet page alone, since Home has no balance card.)
 
 Account. The account id in the title with a copy button (8.5). Then, in
 this order: balance, type, the latest transaction id, created; Refresh,
@@ -4772,6 +6428,9 @@ copy button, Position, When the full date and time. "Nothing on the
 ledger for this account yet." when empty without a range, "No
 transactions between these dates." with one; a failed read in red. Read
 when opened, by Refresh and by a range change only, no poll.
+(Since 2026-11-29, section 15.4, a payment to the fund, which is a
+business pod's license payment, reads "Paid to the fund" in the rows,
+and its kind in the details reads "payment to the fund".)
 
 A note per row (2026-11-07, section 11), the person's own record of what
 money a transaction was for, kept on the masterpod under the pod (4.6):
@@ -4803,6 +6462,8 @@ and each history has its own "Add a note" and its own note, "Transferred
 to own account" on the sender's and "Transferred from own account" on the
 receiver's. Before, the note was one per transaction, and the second
 account's history showed and edited the first account's note.
+(Since 2026-11-29, section 15.4, the row of a payment to the fund, a
+business pod's license payment, presets the kind Other.)
 
 Noted transactions (2026-11-07, section 11), at /wallet/notes, opened by
 the "Noted transactions" button on the Wallet page: the pod's notes over
@@ -5103,6 +6764,10 @@ list: it lights no dot, rings nothing and moves no row, since the dot,
 the sound and the order go by the newest message's own position and
 time. "No chat keys in this tab: unlock
 again." shows without chat keys.
+(Since 2026-11-30, section 18.3, a third read fills the list: Home's,
+when it opens while the wallet has no chat list yet, in the first
+seconds after a login. It reads the whole list (`readFirstRooms`) and
+rings nothing.)
 
 One conversation, at /chat/:chatRoomId: a header with the avatar or icon
 (since 2026-11-22, section 11 and 4.15, the picture of a public room
@@ -5239,6 +6904,39 @@ browser cannot read as a picture is refused with the camera's sentence,
 "The browser cannot read this file as a picture. Pick another photo.",
 in the conversation's red line, and nothing is sent. A refusal of the
 masterpod shows in the same red line, and the picture of before stays.
+(Since 2026-11-28, 4.15 and the masterpod's spec, section 38: two
+refusals of the masterpod's image scanner show in that red line as a
+sentence of the wallet's own, in the wallet's language, with no "HTTP"
+and no status in front. `pictureCheckSentence`, a function of
+chat-room.page.ts that stands in front of `dayKey`, picks the sentence
+from the answer's status and its `error` words together, and
+`pictureChosen` asks it whenever the call did not come back as a 2xx.
+Status 503 with the words `picture check unavailable`, exactly: "The
+picture check is not answering right now, so this picture was not saved.
+Please try again in a few minutes." Status 422 with words that begin
+with `picture stopped:` and a space, by the rule's name that follows
+them. `sexual`: "The picture check stopped this picture: it seems to
+show nudity or sex. Please pick another picture." `violence`: "The
+picture check stopped this picture: it seems to show violence or a bad
+injury. Please pick another picture." `hate`: "The picture check stopped
+this picture: it seems to show a hate sign. Please pick another
+picture." Every other name, `monarchy` among them, and no name at all:
+"The picture check stopped this picture. Please pick another picture."
+That general sentence names no reason, so the red line names no rule for
+a picture that the rule `monarchy` stopped (the plan's decision 16), and
+a rule that is added on the AI server later needs no change here. The
+Log page (8.2, Log) still shows the masterpod's answer as it came, the
+rule's name in it. Every other answer that is no 2xx shows as before,
+"HTTP" with the status and, when the answer has them, its `error` words:
+a `422` or a `503` with other words, the scanner's `400 invalid picture:
+image could not be read`, and an answer whose body has no `error` text
+among them. With the scanner on the masterpod's answer can take up to
+about 20 seconds. The page sets no time limit of its own on this request
+(the wallet's proxy gives every backend 120 seconds, section 2). For
+that time the file box, Send and the page's other buttons are switched
+off, the page's 3-second read of new messages is not made, and the page
+shows no words of its own. The Thai of the five sentences is in th.ts;
+it is the build chat's, and no Thai reader has read it.)
 The file box is switched off while an action of the page runs. The
 panel closes when the page goes on to another conversation. The creator
 puts another picture in its place the same way, at any time, and cannot
@@ -5336,6 +7034,15 @@ eight points). Stickers work in every chat. What a person sees:
   one, and the thread stays where it is. They send a sticker from the
   panel. A guest in such a chat, who has no card, has the strip like
   everybody else.
+
+(Since 2026-12-01, section 20.4: stickers are no longer the chat's
+alone. The comment box under a post has the smiling face, and the panel
+under the box with the row of sets and the clock, as in a chat. One tap
+on a sticker sends it as a comment at once, and a sticker that was sent
+as a comment joins the stickers sent lately of the phone. A comment
+whose whole text is a sticker's code is drawn as that sticker's picture,
+111 by 96 pixels, and with the word "Sticker" where the picture does not
+come. The comment box has no suggestions.)
 
 Edit and delete (2026-11-24, section 11; 4.19; the plan is
 forclaude/chat-edit-delete-plan-1.md, whose section 1 is what a person
@@ -5929,7 +7636,11 @@ members of a room see, the words "Sent" and "Seen" of the paragraph "One
 conversation", above.
 
 Joy (2026-11-24, section 11; 4.18): two screens. The chat, at /joy, in
-the navigation and on Home once setup is complete, after Chat. One
+the navigation and on Home once setup is complete, after Chat. (Since
+2026-11-30, section 16.1, the entry Sites stands between Chat and Joy.)
+(Since 2026-11-30, section 17.1, two entries stand between them: anoBox,
+and then Sites.)
+One
 frame as high as the screen leaves under the top bar, as the Chat page
 is, at most 820 px wide and centred on a desktop. From its top: a
 header with a round mark (the icon `auto_awesome`), the name "Joy",
@@ -6527,6 +8238,26 @@ anoPod"; neither links anywhere. alertSettingsChanged, one kind for
 every change of the pod's alert list, reads "Your security alerts were
 changed" and links to the Security alerts page, /account/alerts; its
 reference id is the pod's own id, which the link does not use.
+(Since 2026-11-30, section 17.1, the poll's status read also brings
+`anoBoxNew`, the number on the menu's entry anoBox, on its Home tile and
+in Home's line. No request is added to the poll. A status that was asked
+for before the answer of a mark of the anoBox came does not take the
+number back: the wallet keeps its own. A new post of a followed site
+writes no notification and rings nothing: the kinds stay twenty-eight.)
+(Since 2026-11-30, section 18.2, Home has no such line: the number
+stands in the heading of Home's anoBox list, and a change of it makes
+Home send `/list-anobox` with `limit` 3. No request is added to the poll
+still.)
+(Since 2026-12-01, section 19.1, there are thirty-one kinds. A new post
+still writes no notification and rings nothing, on a personal site
+neither; the three new kinds are a request to follow and its two
+answers.)
+(Since 2026-12-01, section 20.5, there are thirty-three kinds. A new
+post still writes no notification; the two new kinds are new comments
+under a post of one's own site, and a site's reply to one's comment.)
+(Since 2026-12-01, section 21.5, there are thirty-four kinds. A new post
+still writes no notification; the one new kind is a payment that a
+business received on its site.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -6562,6 +8293,38 @@ and shows under All only. Gone are the subtitle "Newest first; refreshed
 every 5 seconds", the envelope, the date with seconds, the 16 characters
 of the reference id, and the two buttons under the list, "Mark N read"
 and "Refresh".
+(Since 2026-11-29, section 14.4, there are twenty-four kinds. The group
+Vouching also holds a business pod's three, businessVouchApproved,
+businessVouchDeclined and businessPodApproved, so the four groups hold
+5, 6, 6 and 7 kinds. In a business pod's wallet that group's filter
+reads "Approval". A row of any of the three is a link, to the pod's own
+page of the approval at /vouching: eighteen kinds are links, and the
+other six are not.)
+(Since 2026-11-30, section 16.6, the row has a sixth filter at its end,
+Sites, and there are twenty-eight kinds. The new group Sites holds the
+business sites' four, businessReportUpheld, businessReportDismissed,
+sitePostTakenDown and anoCheckRestarted, so the five groups hold 5, 6,
+6, 7 and 4 kinds. Its rows have a grey disc with the icon of the menu's
+Sites entry, web. A row of any of the four is a link, to a site:
+twenty-two kinds are links, and the other six are not.)
+(Since 2026-12-01, section 19.1, there are thirty-one kinds. The group
+Sites holds three more, siteFollowRequest, siteFollowApproved and
+siteFollowRejected, so the five groups hold 5, 6, 6, 7 and 7 kinds. A
+row of any of the three is a link, to a personal site's page:
+twenty-five kinds are links, and the other six are not.)
+(Since 2026-12-01, section 20.5, there are thirty-three kinds. The group
+Sites holds two more, sitePostCommented and siteCommentAnswered, so the
+five groups hold 5, 6, 6, 7 and 9 kinds. A row of either is a link. New
+comments lead to the pod's own site, `/sites/<its id>` for a business
+pod and `/sites/personal/<its id>` for a person; a reply leads to
+`/sites/<the id of the site that replied>`, a business's page, which
+leads on to a personal site's page when the id names one. So
+twenty-seven kinds are links, and the other six are not.)
+(Since 2026-12-01, section 21.5, there are thirty-four kinds. The group
+Sites holds one more, sitePaymentReceived, so the five groups hold 5, 6,
+6, 7 and 10 kinds. A row of it is a link, to the business pod's Payments
+page, `/payments`. So twenty-eight kinds are links, and the other six
+are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -6617,7 +8380,9 @@ excepted, with the keyholder and anos calls included.
     session.service         signals: anopodId, username, firstName, lastName, the session keys, the PRF output
                             while needed and the key blob key derived from it (2026-11-08), the encryption key,
                             the chat keys, the PLID and lookup id, the status
-                            from /check-anopod-status, the keyholder receiving keys, the
+                            from /check-anopod-status (since 2026-11-29, section 14.4: with `business`, and the
+                            signal `business` beside it, null for a personal anoPod; a business pod's firstName
+                            is the business's name and its lastName is empty), the keyholder receiving keys, the
                             accounts (keyBlob ciphertext and creation, never open keys), the chat rooms (the
                             latest /list-chat-rooms answer), the seen positions with markSeen and the unread
                             rooms (2026-11-05); the next-step rule; passkeyCredentialId (2026-11-18, section 11),
@@ -6656,8 +8421,25 @@ excepted, with the keyholder and anos calls included.
                             seq, count, unread), the rows of a read with `since`, put on top; and
                             putNotificationsRead(upTo), after a mark's answer; NotificationItem carries `seq`,
                             optional, and NotificationsAnswer is the answer's type, its three numbers optional
+                            (Since 2026-11-30, section 17.1: the status's type, StatusAnswer, has `anoBoxNew`, optional, since a
+                            masterpod of before sends none; anoBoxNew, a signal beside it, is that number, or 0 while there is
+                            no status or no such field: the menu's entry anoBox, its Home tile and Home's line draw it, and the
+                            anoBox page's line with Show reads it; anoBoxMarks, a plain field, is how many answers of a mark of
+                            the anoBox have come, which the shell looks at before and after its read of the status; and
+                            putAnoBoxSeen(anoBoxNew) puts a mark's answer into the status in memory and counts it.)
+                            (Since 2026-11-30, section 18.3: the rows of Home's Notifications list read minute too.)
+                            (Since 2026-11-30, section 18.2: no line of Home draws anoBoxNew any more; the heading of Home's
+                            anoBox list does, and Home goes by it to read its list again and to say which lines are new. Home
+                            looks at anoBoxMarks around that read as the shell does around its read of the status, and keeps it
+                            with the lines of its last read.)
     masterpod-api.service   the keyholder test app's api.service.ts, base path /api/masterpod, the two changed
-                            routes and the four new ones added; the marketplace routes of 2026-11-06: getListing,
+                            routes and the four new ones added (since 2026-11-29, section 14.4: also one method
+                            for each of the five routes of the business pods, masterpod 39) (Since 2026-11-29,
+                            section 15.1: also checkBusinessLicense, with the types BusinessLicense, LicenseOffer
+                            and LicensePayment, masterpod 40.4) (Since 2026-11-30, section 16: also one method for
+                            each of the thirteen signed routes of the business sites, with the types SiteItem,
+                            SiteRow, SitesQuery, SitePostItem and BusinessReportItem, masterpod 41); the marketplace
+                            routes of 2026-11-06: getListing,
                             listingId on createChatRoom, mine and status any on listListings, no hpkeKey on
                             createListing, the fuller RoomListing and the listing on an invite; the four noted
                             transaction routes and the two settings routes (2026-11-07); listMyBreakGlassMoves
@@ -6747,6 +8529,40 @@ excepted, with the keyholder and anos calls included.
                             query as the body and answers a NotificationsAnswer (session.service, above), where it
                             took unreadOnly and sent { unreadOnly }; and markNotificationsRead(upTo), which sends
                             { upTo } and is always quiet, where it took the ids of the rows to mark and sent them
+                            (Since 2026-11-30, section 17 and 4.28: also one method for each of the eight routes of the anoBox,
+                            masterpod 42, with the types AnoBoxPostItem and AnoBoxFolderItem: listAnoBox(query, quiet),
+                            markAnoBoxSeen(upTo), which is always quiet, moveAnoBoxPost(postId, folderId),
+                            deleteAnoBoxPost(postId), listAnoBoxFolders(quiet), createAnoBoxFolder(name),
+                            renameAnoBoxFolder(folderId, name) and deleteAnoBoxFolder(folderId).)
+                            (Since 2026-12-01, section 19: also eleven methods for the personal sites, with the types
+                            PersonalSiteItem, PersonalSiteRow, SiteFollowRequestItem, SiteFollowerItem and SiteKeyItem,
+                            masterpod 43. Seven send the seven new routes: createPersonalSite(publicKey, siteKey),
+                            requestSiteFollow(anopodId), listSiteFollowRequests(quiet), approveSiteFollow(requestId, siteKey),
+                            rejectSiteFollow(requestId), listSiteFollowers(query, quiet) and removeSiteFollower(anopodId). Four
+                            send a route that was there, in the personal sites' form: listPersonalSites(query, quiet) and
+                            listFollowedSites(limit, quiet) send /list-sites, createPersonalPost(sealed, pictures) sends
+                            /create-site-post, and editPersonalPost(postId, sealed) sends /edit-site-post. So /list-sites has
+                            three methods, and those two routes two each. Changed besides: listSites answers `ownPersonalSite`
+                            too, as the two new methods of /list-sites do; getSite answers a SiteItem or a PersonalSiteItem;
+                            SitePostItem has `sealed` and `unreadable`; AnoBoxPostItem has `site.kind`, `sealed`, `locked` and
+                            `unreadable`; and listAnoBox answers `siteKeys`.)
+                            (Since 2026-12-01, section 20.2: also six methods for the likes and comments, masterpod 44:
+                            likeSitePost(postId) and unlikeSitePost(postId); listSiteComments(postId, { before, limit }, quiet),
+                            the one signed call to the masterpod that passes a time limit, SITE_COMMENTS_READ_TIMEOUT_MS, 15
+                            seconds, which the two private calls `signed` and `post` hand on to LogService.post;
+                            createSiteComment(postId, { body } or { sealed }, replyTo); deleteSiteComment(commentId); and, a
+                            moderator's, takeDownSiteComment(commentId); with the type SiteCommentItem. None is quiet, but for
+                            the one read of comments that asks for the number alone. SitePostItem and AnoBoxPostItem have
+                            `likes`, `comments` and `liked`, all three optional.)
+                            (Since 2026-12-01, sections 21.2 to 21.4: also seven methods for paying on a business site,
+                            masterpod 45.3: setSitePayAccount(accountId), createSitePayButton(what, amount),
+                            editSitePayButton(buttonId, what, amount), deleteSitePayButton(buttonId), startSitePayment(payment),
+                            confirmSitePayment(transactionId, quiet) and listSitePayments({ before, limit }, quiet); with the
+                            types SitePayButton, SitePaymentItem, SitePayments and SitePaymentStart. The read of a post's
+                            comments is no longer the one signed call to the masterpod that passes a time limit: two of the
+                            seven pass one too, startSitePayment, SITE_PAYMENT_START_TIMEOUT_MS, 30 seconds, and
+                            confirmSitePayment, the question whether a payment is complete, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, 15
+                            seconds. And a SiteItem has `payTo` and `payButtons`, both optional (21.1).)
     keyholder-api.service   the keyholder test app's, base path /api/keyholder/<n>
     anos-api.service        the anos test app's account-api.service.ts, base path /api/anos/<the session's
                             validator> (2026-11-10, below; /api/anos/<defaultValidator> until then),
@@ -6786,7 +8602,8 @@ excepted, with the keyholder and anos calls included.
                             11) are tried once, with no time limit, and never sent again by the
                             wallet on its own, since one that got no answer may still have been taken: the
                             session moves on, the failure is shown as before, and the person's next try goes
-                            to the next validator
+                            to the next validator (Since 2026-11-29, section 15.2: ten submissions, with
+                            /payment-to-fund, paymentToFund, a business pod's license payment.)
     guardian-accounts.service
                             the pod's guardian accounts (2026-11-08): read(quiet), /get-account for each of the
                             session's accounts at once, quietly, signed by pair one opened from the keyBlob and
@@ -6829,6 +8646,10 @@ excepted, with the keyholder and anos calls included.
                             refresh running, and the round runs that read when it ends, quiet only when every
                             refresh that left word was quiet; otherwise the round ends as refresh ends, the lost
                             accounts' moves when an account is lost, then readAt
+                            (Since 2026-11-30, section 18.4: Home shares less of this than the row's first words say. It shows
+                            no balance card and has no timer for balances: the Wallet page alone makes the 5-second read. Home
+                            calls refresh(true) only while a fund proposal is open, once at its opening, for its line of the
+                            fund proposal; it still reads guardianVotes from the entries and asks isLost for its lines.)
     balance-sheet.component not a service: the component the balance card opens with MatBottomSheet
                             (2026-11-10; components/balance-sheet.component.ts, `BalanceSheetComponent`, the
                             data { kind }: available, staked, escrow or sending), listed here because it reads
@@ -6850,9 +8671,25 @@ excepted, with the keyholder and anos calls included.
                             complete, Chat and Notifications with their unread counts; the side panel and the
                             Home tiles both draw it; DAO after Marketplace and before Account (2026-11-08);
                             Moderation and Attesting with the counts of work-badge.service, the next line
-                            (2026-11-12, section 11); Joy after Chat and before Marketplace, with the icon
+                            (2026-11-12, section 11; since 2026-11-29, section 14.4: Business pods after
+                            Moderation in the moderator edition, with a count of its own, and the label
+                            "Approval" on the entry of /vouching for a business pod); Joy after Chat and
+                            before Marketplace, with the icon
                             auto_awesome and no count, once setup is complete, in every edition (2026-11-24,
-                            section 11; 4.18)
+                            section 11; 4.18) (Since 2026-11-29, section 15.4: License right after Wallet, with
+                            the icon card_membership and no count, for a business pod whose status carries
+                            `active`.) (Since 2026-11-30, section 16.1: Sites right after Chat and in front of Joy,
+                            with the icon web and no count, once setup is complete, in every edition.)
+                            (Since 2026-11-30, section 17.1: anoBox right after Chat, with the icon inbox and a count, the
+                            status's `anoBoxNew`, once setup is complete, in every edition; Sites stands after it, still in
+                            front of Joy. A NavItem's badge is a number or a text, since that count reads "99+" from 100 on. And
+                            anoBoxCount, a plain function of this file, is what the menu, Home's line and the anoBox page draw
+                            the count with.)
+                            (Since 2026-11-30, section 18.1: Home's line is gone. anoBoxCount is what the menu, the heading of
+                            Home's anoBox list and the anoBox page draw the count with. The headings of Home's three lists take
+                            their numbers from the session, as the entries do.)
+                            (Since 2026-12-01, section 21.4: Payments right after License, with the icon payments and no count,
+                            for a business pod whose status carries `active`.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -6872,6 +8709,11 @@ excepted, with the keyholder and anos calls included.
                             seeAttesting(ids) and seeModeration(ids), which a page's own load calls with the ids
                             it read: they become the page's ids and are all marked seen; attestingWorkIds and
                             openCaseIds, the rule as two functions, which the two pages share with the timer
+                            (Since 2026-11-30, section 16.5: the number on the moderator edition's entry "Business
+                            pods", which 14.4 tells, counts the open reports about a business too: reportIds,
+                            businessReportId and seeReports, and a read of /list-business-reports every 15 seconds.
+                            And for all three pages a hand-over that brings no id that is new to the seen list
+                            changes nothing there, where it put the handed ids at the list's end as its newest.)
     chat.service            what the chat pages share (2026-11-05): room keys (roomKeyOf, wrapFor), decryptMessage,
                             piecesOf, a room's title, kind, icon and other person, the order by activity, shortWhen,
                             timeOf and dayLabel, requestedRooms, refreshRooms; listingWords, a listing in a few
@@ -6911,6 +8753,14 @@ excepted, with the keyholder and anos calls included.
                             (section 11; 8.2, Chat) putWhole, through which every whole chat list goes into the
                             list in memory, hands the ids of the list's rooms to room-copies.service
                             (keepOnly), which deletes the copy of every room that is not among them
+                            (Since 2026-11-30, section 18.3: Home shares this service too, not the chat pages alone.
+                            preview(room, opened) and openPreviews(rooms, opened), a room's newest message as one line, moved in
+                            from pages/chat.page.ts, with RoomPreviews, the form of what a page has opened for its rows,
+                            NO_PREVIEWS and withPreviews: the Chat page's rows and Home's list of the chats with unread messages
+                            draw that line. And readFirstRooms(), the whole chat list for Home when it opens while the wallet
+                            has none, right after a login; it calls neither refreshRooms() nor refreshNews().)
+                            (Since 2026-11-30, section 18.3: the rows of Home's Chat list and of its anoBox list read today
+                            too.)
     marketplace.service     what the marketplace pages share (2026-11-06): load, get, mine and close (the reads
                             and the close), sideWords, mySide and firstWords, the rooms and invites about a
                             listing out of session.chatRooms (roomsAbout, myRoomAbout, invitesAbout,
@@ -7017,6 +8867,11 @@ excepted, with the keyholder and anos calls included.
                             opened, and never on a timer; a refusal, no answer and an answer that is no list
                             keep nothing, so the next conversation that is opened asks again; an answer that
                             comes once the login it was asked for has ended is dropped
+                            (Since 2026-12-01, section 20.4: what stands under a post, components/post-feedback.component, calls
+                            load() too, each time its comments are opened. So the list is asked for once after each login, when
+                            a conversation or the comments under a post are first opened, whichever comes first, and after a
+                            read that kept nothing the next conversation or the next comments that are opened ask again. Never
+                            on a timer still.)
     src/app/stickers.ts     no service, the plain functions the chat pages share for stickers (2026-11-23,
                             section 11; 4.16): the types StickerSet ({ name, stickers }), StickerEntry ({ number,
                             tags }), Sticker ({ set, number }) and Suggestion ({ sticker, cut }); readStickerSets
@@ -7031,6 +8886,9 @@ excepted, with the keyholder and anos calls included.
                             anopod-wallet.stickers-sent, for the phone and not for one pod; where the storage is
                             blocked nothing is kept and no clock shows); and suggestedStickers (the strip's
                             stickers for a typed text, 8.2, Chat)
+                            (Since 2026-12-01, section 20.4: the functions are no longer the chat pages' alone. What stands
+                            under a post uses stickerNamed, for a comment whose whole text is a code, stickerCode, stickerSrc,
+                            recentStickers and rememberSticker, and the type Sticker; it does not use suggestedStickers.)
     signing.service         the signing servers through the proxy (2026-11-13, section 11; until then
                             /api/sign/public-keys and /api/sign on one server): publicKeys(), GET
                             /api/sign/<n>/public-keys, and sign(transaction, signerAccountId), POST /api/sign/<n>, n
@@ -7076,7 +8934,12 @@ excepted, with the keyholder and anos calls included.
                             key; pairOneFromKeyBlob opens both kinds of blob, 64 bytes inside or 128, and no
                             longer goes through unwrapKeyBlob, which stays the reader of the blob with both
                             pairs and is called by the login alone; fingerprint(payload) and
-                            signingChallenge(fingerprints); the constant SIGNING_PASSKEY_LABEL
+                            signingChallenge(fingerprints); the constant SIGNING_PASSKEY_LABEL (Since 2026-11-29,
+                            section 15.2: buildPaymentToFund, the types PaymentToFundPayload and
+                            PaymentToFundTransaction, and the constant LICENSE_PURPOSE.)
+                            (Since 2026-12-01, section 19.2 and 19.3: siteSecretOf, wrapSiteSecret, unwrapSiteSecret,
+                            siteTextKey, sitePictureAad and openSitePicture, the HKDF label INFO.siteText and the constant
+                            SITE_PICTURE_LABEL; section 7.)
     passkey.service         the keyholder test app's; since 2026-11-18 (section 11) register() hands back the new
                             credential's id and its transports with the registration and takes an exclude list,
                             the credential ids the anoPod already has, so a place that holds one of them refuses
@@ -7320,6 +9183,40 @@ excepted, with the keyholder and anos calls included.
                             when the connection breaks. The Log's entry for such a call holds the status and
                             the two numbers, and none of the lines' text
 
+(Since 2026-11-29, section 15.1 and 15.3, the wallet has one service
+more, which the list above does not hold: license.service, a business
+pod's license as the wallet holds it, and the wait for a license payment
+that is on its way.)
+
+(Since 2026-11-30, section 16, one more file that is no service stands
+beside `src/app/stickers.ts`, and the list above does not hold it:
+`src/app/sites.ts`, the address of a post's picture, the sentence for a
+picture of a post that the masterpod refused, and the masterpod's own
+words of a refusal.)
+
+(Since 2026-11-30, section 18.3, one more file that is no service, which
+the list above does not hold: `src/app/notifications.ts`, the five
+groups of the notification kinds, each group's icon and the words for a
+row's time, which the Notifications page and Home's list of the newest
+notifications share.)
+
+(Since 2026-12-01, section 19.2, the wallet has one service more, which
+the list above does not hold: site-keys.service, the keys of personal
+sites that this wallet has opened, in the page's memory alone, for the
+pod that is logged in. And one component more,
+components/locked-picture.component, one picture of a personal site's
+post (19.3). The sentence below stays true with them: nothing of a
+site's keys touches localStorage, sessionStorage or IndexedDB.)
+(Since 2026-12-01, section 20.2, the wallet has one component more,
+which the list above does not hold: components/post-feedback.component,
+the likes and the comments under one post. It takes the words of a
+refusal from `src/app/sites.ts` (`refusalOf`), as the sites' pages do.
+It is no service and keeps nothing once its page is left. Nothing of it
+writes to localStorage, sessionStorage or IndexedDB, but for one thing:
+a sticker that was sent as a comment joins the stickers sent lately of
+the phone, as one sent in a chat does; and its stickers' panel reads the
+stickers sent lately from there, as a chat's does (20.4).)
+
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
 11 and 4.18, IndexedDB holds one thing: the chat with Joy that is under
@@ -7370,6 +9267,11 @@ That holds for the live camera's frame and for a chosen file alike. The
 live camera is shown as that square, 320 pixels wide at most, and the
 photo taken is shown at 160 pixels, the largest any page draws a public
 selfie. The other two qualities are as they were.
+(Since 2026-11-29, section 14.3, the component has an input `pick`.
+With it the file input has no capture, so a phone offers the pictures it
+holds as well as its camera, and the line above the input reads "Or pick
+a picture from your phone". The business pod's Create page uses it, with
+the quality `publicSelfie`. Without it the file input is as it was.)
 
 ### 8.5 The copy button
 
@@ -7404,6 +9306,25 @@ page (72 px) and beside the proposer on the DAO proposal page (40 px);
 since 2026-11-12 (section 11) in the person's chats about an attestor
 case on My case and My recovery case (8.7), and beside each attestor in
 the conversation's "Invite an attestor" panel (8.2, Chat; 40 px).
+(Since 2026-11-30, section 16: also in the rows of the Sites page (48
+px), at the top of a site (72 px), and on the cards of the reports on
+the moderators' page "Business pods": 72 px for the business and 48 px
+for each of the two people.)
+(Since 2026-11-30, section 17.2: also above each post of the anoBox
+page, 40 px: the business whose site the post is on.)
+(Since 2026-11-30, section 18: also at the left of each line of Home's
+anoBox list, the business whose site the post is on, and at the left of
+a chat with one other person on Home's Chat list, that person; 40 px
+each.)
+(Since 2026-12-01, section 19.1: also in the rows of the Sites page's
+tab People and of the two lists of people under Following (48 px), at
+the top of a personal site (72 px), and on the owner's page beside each
+pod that asks to follow and each follower (40 px). Above a post of a
+personal site, on the anoBox page and in Home's anoBox list, the face is
+the person's whose site it is (19.4).)
+(Since 2026-12-01, section 20.1: also beside each comment under a post,
+the comment's writer, 32 px, on a business's site, on a personal site
+and on the anoBox page.)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -7426,6 +9347,9 @@ of the hint of New public room (40 px; 8.2, Chat). A private chat with
 one other person still shows that person's avatar. The row "Requests" of
 the chat list, the chat requests, the notifications and the pinned
 listing card are as they were.
+(Since 2026-11-30, section 18.3: also at the left of a line of Home's
+Chat list, 40 px, for every chat that is not a chat with one other
+person, as in the chat list.)
 
 ### 8.7 The marketplace components, the case chat components and the escrow trade's status box
 
@@ -7516,6 +9440,11 @@ src/app/components/:
   and the card holds no question of its own for it: its signal
   `confirmStart` is gone, and one field, `boxOpen`, keeps Start and the
   Release button from opening a second box.
+  (Since 2026-11-30, section 18.3: the chat list knows the pinned card's
+  three messages through `chat.service.ts` now. The one-line preview of
+  a room's newest message stands there (`preview` and `openPreviews`),
+  and `tradeMessageKind` is called for it there. Home's list of the
+  chats with unread messages draws the same line.)
 
 Two more small components, for the chat on an attestor case (2026-11-12,
 section 11; the plan is forclaude/wallet-case-chats-plan-1.md), under
@@ -7638,7 +9567,9 @@ word, id, code, path, field name and key ("Send guardedAnosTransfer",
 browser tab's titles; Material's screen-reader labels ("Open calendar"
 and the like); the developer-worded errors of crypto.service.ts. Every edition
 speaks both languages, the staff pages of the moderator and attestor
-editions too. The Thai was written by the build chat from the plan's
+editions too. (Since 2026-11-29, section 14.3: the business edition too,
+and the moderators' page "Business pods". Two words stay as they are in
+every language: "pending anoCheck" and "anoChecked".) The Thai was written by the build chat from the plan's
 style and glossary, for Thai readers to correct; a correction is an
 edit of th.ts.
 
@@ -7878,6 +9809,11 @@ Only `sticker` is drawn as a word on the page; the three others, and
 "สติกเกอร์", "สติกเกอร์", "สติกเกอร์ที่ส่งล่าสุด" and "ชุดสติกเกอร์". Both
 languages are the words of the patch that the plan names (its section
 7), and no Thai reader has read the Thai.
+(Since 2026-12-01, section 20.4: the comment box under a post uses the
+four entries too: `stickers` names its smiling face,
+`stickersSentLately` its clock, `stickerSet` a set's button and
+`sticker` a sticker's button, and `sticker` is the word in the place of
+a comment's picture that does not come.)
 Joy (2026-11-24, section 11; 4.18): `nav` gains `joy`, "Joy", after
 `chat`, and a new group `joy` stands after `rooms`, 30 entries, two of
 them functions. The chat page's own, nine: `title`, "Joy"; `notice`,
@@ -7997,7 +9933,15 @@ both files are `subtitle`, "Newest first; refreshed every 5 seconds",
 and `markRead`, "Mark 2 read", with the subtitle and the button.
 `title`, `none` and the twenty-one `labels` are as they were. The four
 other filters take words that exist: `common.all`, `nav.chat`,
-`nav.cases` and `nav.vouching`. The row of filters is named
+`nav.cases` and `nav.vouching`. (Since 2026-11-29, section 14.4, there
+are twenty-four `labels`, and in a business pod's wallet the last filter
+takes `nav.approval` in the place of `nav.vouching`.) (Since 2026-11-30,
+section 16.6, there are twenty-eight `labels`. The filter meant there,
+Vouching, is the fifth of six: the sixth, Sites, takes `nav.sites`.)
+(Since 2026-12-01, section 19.6, there are thirty-one `labels`.)
+(Since 2026-12-01, section 20.6, there are thirty-three `labels`.)
+(Since 2026-12-01, section 21.6, there are thirty-four `labels`.)
+The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
 order: "ความปลอดภัย", "ใหม่", "ก่อนหน้านี้", "แสดงรายการเก่ากว่า",
@@ -8006,6 +9950,35 @@ order: "ความปลอดภัย", "ใหม่", "ก่อนหน�
 for letter (its section 7; compared by a script), which the user read
 with the plan. The Thai is the planning chat's, and no Thai reader has
 read it.
+(Since 2026-11-30, section 17.5, the dictionary has the anoBox's
+sentences: a new section `anobox`, one entry more in `nav` and one in
+`home`, two more in `site`, and new words for two sentences that were
+there, `sites.what` and `site.youFollow`. Section 17.5 tells them.)
+(Since 2026-11-30, section 18.5, the one entry more in `home`,
+`home.newPosts`, is taken out again, and with it `home.unreadChats` and
+`home.unreadNotifications`: nothing draws the three any more. Three
+entries are new in `home`: `seeAll`, `noUnreadChats` and `postPictures`.
+Each file holds as many entries as before.)
+(Since 2026-12-01, section 19.6, the dictionary has the personal sites'
+sentences: 40 new entries, 3 in `notifications.labels`, so there are
+thirty-one `labels`, 13 in `sites`, 23 in `site` and 1 in `anobox`; and
+new words for five sentences that were there, `sites.what`, for the
+second time, `sites.tabFind`, `sites.noneFollowed`, `site.notFound` and
+`anobox.deleteText`. Each file holds 1,890 entries. Section 19.6 tells
+them.)
+(Since 2026-12-01, section 20.6, the dictionary has the sentences of the
+likes and comments: 34 new entries, 2 in `notifications.labels`, so
+there are thirty-three `labels`, and 32 at the end of `site`, four of
+them functions; and new words for four sentences that were there,
+`site.yours`, `site.yoursPersonal`, `site.unfollowTextPersonal` and
+`site.removeText`. Each file holds 1,924 entries. Section 20.6 tells
+them.)
+(Since 2026-12-01, section 21.6, the dictionary has the sentences of
+paying on a business site: 79 new entries, 1 in `nav`, 1 in
+`notifications.labels`, so there are thirty-four `labels`, 6 at the end
+of `site`, and two new sections, `pay` with 45 and `payments` with 26;
+seventeen of the 79 are functions. No sentence that was there has other
+words. Each file holds 2,003 entries. Section 21.6 tells them.)
 
 ### 8.9 The confirmation box
 
@@ -8175,6 +10148,8 @@ but not before every other wait: `approve` opens pair one and builds
 first, which are steps inside the browser, and in the Send box and the
 Start box a read from a validator comes before the button can be
 pressed (`ready`).
+(Since 2026-11-29, section 15.2: in the Pay box of a business pod's
+License page too.)
 `approve` (2026-11-20), a function or left out, with `passkey`: the
 caller's own step, `() => Promise<void>`, which the second button runs
 straight from its click in place of `checkSessionPasskey`. The caller
@@ -8246,6 +10221,55 @@ the passkey line, "To
 confirm, this phone or computer will ask for your passkey, the one you
 log in with." (`passkeyCheck.note`). Each does nothing while a box is
 already open.
+(Since 2026-11-29, section 15.2, a sixth place beside these five uses
+it: the License page of a business pod, before a license payment, with
+`askConfirm`. Its box keeps Cancel, and gives `passkey`, `approve` and
+`ready`.)
+(Since 2026-11-30, sections 16.3 to 16.5, two pages more open it, with
+`askConfirm`, at four places: a site's page before the owner's Delete of
+a post and before a moderator's Take down, and the moderators' page
+"Business pods" before Uphold and before Dismiss of a report. Each box
+has a title, no rows and one note, and keeps Cancel. Three of the four
+give `danger`, and Dismiss does not. None gives `passkey`: nothing on a
+site and nothing about a report is signed with an account's key.)
+(Since 2026-11-30, sections 17.3 and 17.4, three more boxes are opened,
+each with `askConfirm`, at four places: on the anoBox page before the
+delete of a post from the pod's anoBox, before the delete of a folder
+and before an unfollow, and on a site's page before an unfollow. So a
+site's page opens it at a third place, and the anoBox page is one more
+page that opens it. Each box has a title, no rows and one note, keeps
+Cancel and gives `danger`. None gives `passkey`: nothing of an anoBox is
+signed with an account's key.)
+(Since 2026-12-01, sections 19.1 and 19.3, four more boxes are opened,
+each with `askConfirm`: on the Sites page before Create your site, and
+on a personal site's page before the owner's Delete of a post, before
+the owner's Remove of a follower and before a follower's Unfollow. So
+two pages more open it. Each box has a title, no rows and one note, and
+keeps Cancel. The last three give `danger`; Create your site does not,
+since it makes something. None gives `passkey`: nothing of a personal
+site is signed with an account's key. The unfollow of a personal site on
+the anoBox page is the anoBox's own box, with another note (19.4).)
+(Since 2026-12-01, section 20.1, two more boxes are opened, each with
+`askConfirm`, both under a post (components/post-feedback.component):
+before the Delete of a comment, and in the moderator edition before the
+Take down of a comment on a business's site. Each has a title, notes and
+no lines, each gives `danger`, and neither gives `passkey`. The title
+and the first note speak of a comment or of a reply. The delete of
+somebody else's comment has a second note, "Its writer is not told.",
+and a take-down has the note "Nobody is told. This cannot be taken
+back.")
+(Since 2026-12-01, sections 21.2 and 21.4, two more boxes are opened,
+each with `askConfirm`, on two new pages. The payment screen of a
+business's site (pages/site-pay.page) opens one before a payment. Its
+title is "Pay 6 anos?", with the amount; it has the lines To, For when
+the payment has words, From and "You pay as", and three notes, the last
+of them the passkey line; it keeps Cancel, and its second button reads
+Pay. It gives `passkey`, `approve` and `ready`, as the License page's
+box does (15.2): it too builds a transfer on the account's latest
+transaction id, which is read from the moment the box opens. And a
+business pod's Payments page (pages/payments.page) opens one before the
+Delete of a pay button, with a title, one note and no lines; it gives
+`danger` and no `passkey`.)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -8300,7 +10324,12 @@ of a locked transfer, Release, Dispute, Cancel and Start) that
 makes fourteen buttons, which is every place the wallet signs with an
 account's key: twelve calls in ten files hand what they built to
 `SigningService.sign` (8.3), and the moderator's sign-off signs with
-pair one itself (`CryptoService.signSignOff`). What asks for no passkey:
+pair one itself (`CryptoService.signSignOff`).
+(Since 2026-11-29, section 15.2, the Pay box of a business pod's License
+page is an eighth box that asks. That makes fifteen buttons, and
+thirteen calls in eleven files hand what they built to
+`SigningService.sign`.)
+What asks for no passkey:
 every request to the masterpod, which is signed with the keys of the
 log-in (a chat message, "Send my account" in the card, a listing and its
 close, a DAO proposal, a support and a vote on one, and an attestor's or
@@ -8331,6 +10360,11 @@ https://attestor.wallet.anocloud.com and https://moderator.wallet.anocloud.com
 and the one id wallet.anocloud.com, the proxy's RP_ID, and the proxy's URLs
 point at the real servers through the committed network/wallet.env
 (section 11, Deploy build 1).
+(Since 2026-11-29, section 14.1 and 14.5: on the network there are four
+origins, https://business.wallet.anocloud.com among them, and two ids:
+wallet.anocloud.com, the proxy's RP_ID in three editions, and
+business.wallet.anocloud.com, the business unit's own RP_ID and the
+masterpod's BUSINESS_RP_ID. On this machine both ids are localhost.)
 
 The three lock numbers come from the proxy: on this machine its defaults
 1, 2 and 1 match the local validators and no env file is needed; on the
@@ -8508,6 +10542,10 @@ Cloud machines.
   before a new one can be opened; and what the two answers give out:
   the masterpod sees the lookup id one step earlier, and anyone who
   knows an anoPod id can learn the credential ids of its passkeys.
+  (Since 2026-11-29, 4.25, anyone can also learn the id of the anoPod
+  that has a username, with no login: /get-anopod-id, which the
+  locked-out page of the business address asks. It tells nothing that
+  /search-usernames does not tell every logged-in anoPod.)
 - From the public ledger id check plan
   (forclaude/wallet-ledger-id-check-plan-1.md, 2026-11-18, its section
   3): a way to change a public ledger id (nothing changes one after
@@ -8779,7 +10817,8 @@ that differed from the plan and why.
   replaces its one selfie, the bucket pages keep a list with Remove.
 - The camera's live preview needs `getUserMedia`; a refused or absent camera
   shows a line and leaves the file input, `accept="image/*"
-  capture="user"`, which is always there.
+  capture="user"`, which is always there. (Since 2026-11-29, section
+  14.3: with the component's `pick` the file input has no capture.)
 - `ng build` clean. The browser checks (a pod created through the stepper
   appears in the masterpod; the vouch round trip between two tabs) wait for
   the user's ng serve and the reset masterpod; they are part of step 11's
@@ -8919,7 +10958,8 @@ plan's line numbers matched the tree (web_app at 13d9760, signingserver at
 ceremonies and no longer reads the page's host. New: `network/wallet.env`,
 the three units, the nginx site, the install script, `LICENSE`, the
 README section "The wallet servers", the `RP_ID` row and `rpId` in
-section 2. In signingserver: its unit, its install script, `LICENSE`,
+section 2. (Since 2026-11-29, section 14.1, there are four units:
+`wallet-business.service` is the fourth.) In signingserver: its unit, its install script, `LICENSE`,
 `"license": "Apache-2.0"`, the README section "On signing1".
 
 Chosen where the plan was silent:
@@ -8939,7 +10979,10 @@ Chosen where the plan was silent:
 - The six appendix B files were copied out of the plan by line range, so
   they are byte-identical to it; `wallet-attestor.service` and
   `wallet-moderator.service` are `wallet.service` with the three lines
-  the plan names replaced and nothing else (diff checked). Mode 644, like
+  the plan names replaced and nothing else (diff checked). (Since
+  2026-11-29, section 14.1, `wallet-business.service` is the fourth: the
+  same file with those three lines its own and four lines more, its
+  `Environment=RP_ID` line under three lines of comment.) Mode 644, like
   the doorman's scripts: they run with `sh`. `LICENSE` is the masterpod's
   file, same SHA-256 in both repositories.
 - In `PasskeyService` the `await this.config.load()` is the first line of
@@ -8963,7 +11006,9 @@ Checked here, with Node 24.22.0 from nvm:
   `{"status":"ok"}`, and the boot lines ended `edition attestor`,
   `rp id wallet.anocloud.com`; with `RP_ID=` empty the boot stopped with
   `Error: RP_ID must not be empty`, exit code 1; without the variable
-  `/api/config` answered `"rpId":"localhost"`. One more boot, with
+  `/api/config` answered `"rpId":"localhost"`. (Since 2026-11-29, section
+  14.7: the business edition was booted the same way, with `RP_ID` in
+  the process's own environment over the env file's line.) One more boot, with
   `--env-file=network/wallet.env` as the units run it, answered
   `{"validators":8,"keyholders":8,"shareThreshold":3,"defaultValidator":1,"edition":"wallet","rpId":"wallet.anocloud.com"}`
   and printed the eight doormen, api.anocloud.com and signing1 in its boot
@@ -10864,6 +12909,9 @@ masterpod keeps storing exactly what it receives.
   server and reads the selfie's length on the Log page, expecting a few
   hundred thousand characters, not millions, and the preview the right way
   up.
+- (Since 2026-11-29, section 14.3, a file can also be picked through a
+  file input without capture, the component's `pick`. What the component
+  does with a picked file today is told in 8.4.)
 
 ### The DAO, step 4 (2026-11-08)
 
@@ -12318,7 +14366,9 @@ the build's script as it is, 2,116,082 bytes (`main-FHPDFECC.js`), 4 to
 told the other types. The site `deploy/nginx/wallet.conf` now says so,
 inside each of the three named server blocks: `gzip on`, `gzip_vary on`,
 `gzip_comp_level 6` and
-`gzip_types text/css text/javascript application/javascript`.
+`gzip_types text/css text/javascript application/javascript`. (Since
+2026-11-29, section 14.1: four named server blocks, the business
+address's with the same four lines.)
 
 - On the wire: a browser that sends `Accept-Encoding: gzip` gets the
   script and the style file with `content-encoding: gzip`; at level 6
@@ -12754,6 +14804,7 @@ the doormen, the masterpod, the keyholders or the signing server.
   the calls beyond the waiting connections only miss the saving. With
   two wallet servers and three editions each, that is at most 192
   waiting connections on one doorman, and in practice far fewer.
+  (Since 2026-11-29, section 14.1: four editions each, so at most 256.)
 - Unchanged: the masterpod's forward, the keyholders' loop and the two
   signing forwards, which give no agent, so those backends get a new
   connection for every call (decision 3). The text of the two signing
@@ -12866,7 +14917,8 @@ the doormen, the masterpod, the keyholders or the signing server.
   run-through is the user's, after the deploy (the plan's section 3).
   Only the wallet has something to deploy, wallet1 and then wallet2;
   the step takes effect when the three units restart, which the
-  install script does, and a wallet tab needs no reload. This line,
+  install script does, and a wallet tab needs no reload. (Since
+  2026-11-29, section 14.1: four units.) This line,
   from any machine, prints three times. Before this step the second
   and the third are about equal (0.5 to 0.65 seconds from the user's
   Mac on 2026-11-11). After it the third is clearly shorter:
@@ -13601,7 +15653,13 @@ variable and no npm package; the proxy (`server/`) is not touched.
   a thing that is still on the page is never among the ones the cut to
   500 drops; when the list would not change nothing is set and nothing
   is written, so the Attesting page's 15-second poll does not write to
-  localStorage every time. No read starts while another runs
+  localStorage every time.
+  (Since 2026-11-30, section 16.5: the handed ids join the list as its
+  newest only when the hand-over brings an id that the list does not
+  hold; a hand-over of ids that are all seen already sets and writes
+  nothing. For the Attesting and the Moderation page a thing that is
+  still on the page is still never among the ones the cut drops.)
+  No read starts while another runs
   (`reading`), as the shell's poll does it, and a read that ends after
   the pod changed writes nothing. One effect follows
   `session.anopodId()`: for every new pod and when the session closes it
@@ -14278,7 +16336,7 @@ closed page (`deploy/nginx/closed.html`): the plan does, and the README's
 point "The closed page" names the show. Changed: `closed.html`,
 `deploy/nginx/wallet.conf` (the block `location /launch/` in each of the
 three server blocks, and its header comment), the README's point, this
-note. The photos are in no repo. Step 4, the music, came the same day;
+note. (Since 2026-11-29, section 14.1: four server blocks.) The photos are in no repo. Step 4, the music, came the same day;
 its part is at the end of this note, and it changed the show's times.
 
 What the build chose where the plan was silent:
@@ -17962,7 +20020,8 @@ policy are the plan's steps 2 to 4 and are not in this build.
   in full. Its decision 9: a page under another address can no longer
   read an answer through the wallet's `/api`, because the backends'
   CORS headers are dropped with the rest. No page does: each of the
-  three wallet names calls its own `/api`.
+  three wallet names calls its own `/api`. (Since 2026-11-29, section
+  14.1: four wallet names.)
 - What follows from the plan's code, written here so that it is not
   taken for a fault. What the proxy does in each case was seen in the
   run below. A body sent in pieces has no length, so the backend sees
@@ -18096,7 +20155,8 @@ site of the wallet servers. There is no route, no line of
 validators, the doormen, the masterpod, the keyholders and the signing
 servers are not touched, and no validator has to pull. The page's
 content security policy is the plan's steps 3 and 4 and is not in this
-build.
+build. (Since 2026-11-29, section 14.1, the wallet has four names, where
+this paragraph says three.)
 
 - `server/app.js`, as the plan's 2.1 gives it. The constant
   `PAGE_HEADERS` with its comment, in front of `API_HEADERS`. In
@@ -18109,7 +20169,8 @@ build.
   nine times, three for each of the three wallet names: in the name's
   `server` block after its `access_log` line, and inside its
   `location = /closed.html` and inside its `location /launch/`, in
-  both after the `add_header Cache-Control` line. It is the monitor's
+  both after the `add_header Cache-Control` line. (Since 2026-11-29,
+  section 14.1: twelve times, three for each of the four wallet names.) It is the monitor's
   line, character for character
   (`monitorsoftware/deploy/nginx/monitor.conf`). The two locations
   need their own copy, because an `add_header` inside a `location`
@@ -18126,7 +20187,8 @@ build.
   beside step 1's three; `nosniff` is in both lists and is sent once.
 - The https-only header (decisions 11 and 12). nginx adds
   `Strict-Transport-Security: max-age=31536000` to every answer under
-  the three names, the proxy's answers and its own. A browser that has
+  the three names, the proxy's answers and its own. (Since 2026-11-29,
+  section 14.1: the four names.) A browser that has
   seen it uses https only for that name for a year. Accepted by the
   plan with it: if the certificate of a wallet name ever runs out,
   such a browser shows an error with no way to go on, where a browser
@@ -18264,7 +20326,8 @@ build.
   place, runs `nginx -t` and reloads nginx. If `nginx -t` refuses the
   file, the script stops there: nginx keeps running with the file it
   had, and the three units are not restarted, so the program of
-  before keeps running too. A wallet page that was open before the
+  before keeps running too. (Since 2026-11-29, section 14.1: the four
+  units.) A wallet page that was open before the
   deploy keeps working.
 
 ### The page's content security policy, report-only (2026-11-19)
@@ -18767,7 +20830,8 @@ was sent. Try again in a moment."
   opened the blob before. A login of a vouched anoPod whose setup is
   complete reads the account list itself and puts it into the session,
   once, and once more after a store; before, the pages read it. The
-  store runs in all three editions.
+  store runs in all three editions. (Since 2026-11-29, section 14.1: in
+  all four.)
 - Readings where the plan left a detail open. BUILD-DATE is 2026-11-20.
   The Thai line is in the words of the group's other lines. A new
   import line stands where the planning chat's tried copy has it, so
@@ -19289,6 +21353,9 @@ not planned when this was written.
   the masterpod's folder and outside this step: the comment at line 51
   of `src/anopods/anopods.service.js` ("The wallet sends one of about
   1280") and line 1816 of its `docs/schemas.md`.
+- (Since 2026-11-29, section 14.3, a business pod's picture is cut the
+  same way, with the quality `publicSelfie`: the middle of the picture as
+  a square of at most 320 pixels, also when it is a picked logo.)
 
 ### The sentences on what a verdict does, turned the right way round (2026-11-21)
 
@@ -19424,7 +21491,9 @@ signing servers are not touched, and no validator has to pull.
   it is switched off in the app). A passkey is the phone's and not the
   browser's, so the same passkey logs in from the app. The three
   editions are three addresses, so each is an icon of its own, with
-  the same name and the same picture.
+  the same name and the same picture. (Since 2026-11-29, section 14.1:
+  four editions and four addresses, the business address with the same
+  name and the same picture too.)
 - Readings where the plan left a detail open. The wording of section
   2's paragraph, of the README's lines and of this note is this
   build's. The paragraph stands after the routes of section 2, under
@@ -19444,7 +21513,9 @@ signing servers are not touched, and no validator has to pull.
      the sizes above.
   3. The proxy's own `createApp` over that build, in a script of the
      moment, on 127.0.0.1 alone and on a port the system picked, once
-     for each of the three editions: 180 checks, all as expected. `GET
+     for each of the three editions: 180 checks, all as expected. (Since
+     2026-11-29, section 14.1, there is a fourth edition, which was no
+     part of these checks.) `GET
      /manifest.webmanifest` answers 200 as `application/manifest+json;
      charset=utf-8`, with the three safety headers and the page's
      policy, character for character. Each of the three pictures
@@ -19530,6 +21601,8 @@ signing servers are not touched, and no validator has to pull.
   and then on wallet2, as GitHub's main 07ad832 (pull request 41),
   together with the masterpod's step 1 (the plan's 6.2). Looked at
   from the build's Mac afterwards: each of the three wallet names
+  (since 2026-11-29, section 14.1, there is a fourth, which did not
+  exist at this look)
   answered `/manifest.webmanifest` as `application/manifest+json`,
   byte for byte the file of `public/`, from both wallet servers; the
   three pictures answered as `image/png`, byte for byte; and the page
@@ -19905,7 +21978,8 @@ touched by it.
   verified (the user's word). Then this step went out on wallet1 and on
   wallet2 as GitHub's main 78b9582 (pull request 42), whose tree is the
   one that was checked. Looked at from the build's Mac afterwards: each
-  of the three wallet names answered `/alerts-worker.js` as
+  of the three wallet names (since 2026-11-29, section 14.1, there is a
+  fourth, which did not exist at this look) answered `/alerts-worker.js` as
   `text/javascript`, byte for byte the file of `public/`, and its page
   named `main-OPBCOZNH.js`, on ten of ten new connections each. Then the
   user made the trial of the plan's 6.4 on two phones, each opened from
@@ -20593,6 +22667,12 @@ server/ only the words of one comment, after the build's report.
     that works takes the red line away. The red line stands between
     the thread and the message box, and the message box stays inside
     the frame.
+    (Since 2026-11-28, 4.15 and 8.2, "Room picture": a refusal still
+    shows in red as "HTTP", the status and the masterpod's words, the
+    one tried here too, except two of the four refusals of the
+    masterpod's image scanner, `422 picture stopped: <rule>` and `503
+    picture check unavailable`, which show as a sentence of the wallet's
+    own.)
   - From the creator's room straight to another chat, which keeps the
     same page: the panel is closed.
   - Find public rooms with 50 rows, 25 of them with a picture: 25
@@ -20663,6 +22743,11 @@ server/ only the words of one comment, after the build's report.
     browser's, in the browser's language and not the wallet's.
   - A photo of 1 by 1 pixel is sent as it is; the masterpod takes any
     picture inside its limits.
+    (Since 2026-11-28, 4.15 and the masterpod's spec, section 38: with
+    its image scanner on, the masterpod stores a picture inside its
+    limits only when the scanner passes it, and then as the JPEG that it
+    had drawn again. The wallet still sends a photo of 1 by 1 pixel as
+    it is.)
 - Not checked: a real phone; iPhone Safari; a photo from a phone's own
   picture list or its camera, and its weight (the made-up photos went
   out at 1,900 to 9,200 bytes; a real one is some 15,000 to 30,000 by
@@ -21084,6 +23169,11 @@ new package and nothing new under `deploy/`.
   3. Where the list is kept: in the session (`stickerSets`), which a
      login's end empties. A list read that fails keeps nothing, and the
      next conversation that is opened asks again. No timer.
+     (Since 2026-12-01, section 20.4: the first opening of the comments
+     under a post asks for the list too, and after a read that kept
+     nothing the next comments that are opened ask again. The same holds
+     for this note's deploy point, which says that each conversation
+     that is opened asks for the list once.)
   4. A picture that fails in the conversation: the word "Sticker" in an
      ordinary bubble, until the conversation is opened again. In the
      panel and in the strip a picture that cannot be fetched leaves its
@@ -21239,7 +23329,8 @@ new package and nothing new under `deploy/`.
   before its first restart (the masterpod's spec, 28). Then the wallet,
   the user's two lines on wallet1 and then on wallet2, with no `npm ci`
   (no package file changed); the second line's install script restarts
-  the three units, which the changed `server/app.js` needs. Against a
+  the three units, which the changed `server/app.js` needs. (Since
+  2026-11-29, section 14.1: the four units.) Against a
   masterpod of before, each conversation that is opened asks
   /list-stickers once and gets 404, and nothing shows. A wallet that
   is open on a phone meanwhile keeps the script it has until it is
@@ -21843,7 +23934,9 @@ script only six words of the two dictionaries and one comment.
   a scratch copy of it with the change, the same looks in both.
   (1) The top bar by itself: Home in the three editions, usernames of 3
   to 32 letters, eight widths (320, 360, 375, 390, 393, 402, 412 and
-  430 px), English and Thai, 608 looks in each build. In the build of
+  430 px), English and Thai, 608 looks in each build. (Since 2026-11-29,
+  section 14.1, there is a fourth edition, whose brand reads "Business";
+  it was no part of these looks.) In the build of
   5d8495c 349 of them can be pushed sideways and the Lock button is off
   the screen in 346; in the build with the change none can and it is
   off in none, and no text or part outside the top bar stands
@@ -21874,7 +23967,8 @@ script only six words of the two dictionaries and one comment.
   newest call. No other text or part stands elsewhere.
   (3) While the Update button shows: the three editions, usernames of 3
   to 32 letters, seven widths from 320 to 600 px, both languages, 252
-  looks in each build. No look can be pushed sideways in either. The
+  looks in each build. (Since 2026-11-29, section 14.1, there is a
+  fourth edition, which was no part of these looks.) No look can be pushed sideways in either. The
   build of 5d8495c cuts the brand with "…" at 320 px in every edition
   and both languages, at 360 px in three of those six (Thai in the
   wallet and the attestor edition, English in the moderator edition)
@@ -22477,7 +24571,8 @@ key for Anthropic.
   routes. Then the wallet, the user's two lines on wallet1 and then on
   wallet2, with no `npm ci` (no package file changed); the install
   script restarts the three units, which ends an answer that is being
-  written at that moment. In the minutes between the two servers, a
+  written at that moment. (Since 2026-11-29, section 14.1: the four
+  units.) In the minutes between the two servers, a
   page of the new build can be answered by the server of before. Joy
   then still answers, but as plain text that nginx collects, so the
   words come in lumps or all at the end, and an answer from which
@@ -23849,7 +25944,9 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   trial's between the two wrote down every request and its answer and
   could hold an answer back, refuse a request or change an answer. The
   database is the one the masterpod's trial left its tools for: ten
-  pods and 439 notifications of all twenty-one kinds. The login was
+  pods and 439 notifications of all twenty-one kinds. (Since 2026-11-29,
+  section 14.4, there are twenty-four kinds.) (Since 2026-11-30, section
+  16.6, there are twenty-eight.) The login was
   made up (no passkey: fresh session keys from the wallet's own code,
   written onto a pod's row). Everything after it was real: every
   request signed by the wallet's code and checked by the masterpod's,
@@ -23952,12 +26049,29 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   - A masterpod server on the code of before step 1 (f6348af on the new
     tables): every answer came without `seq`, every read asked for the
     first page, the page drew the 30 rows and sent no mark; under a
-    filter it showed the newest 30 rows of every kind. With the two
+    filter it showed the newest 30 rows of every kind. (Since 2026-11-29,
+    section 14.4, the last filter asks with three kind names more, a
+    business pod's.) (Since 2026-11-30, section 16.6, that filter is the
+    fifth of six, and the last one, Sites, asks with the four kind names
+    of the business sites.) With the two
     kinds of server answering in turn, the wallet asked for the first
     page after an answer without `seq` and with `since` after one with
     it, and a mark that reached the old code was refused with 400 bad
     request shape and changed nothing. With the new code alone again
     the mark went through at the page's next opening.
+    (Since 2026-12-01, section 19.1, of the kinds that this point of the
+    note counts in its first paragraph, and of the filter told just
+    above: there are thirty-one kinds, and the filter Sites asks with
+    seven kind names, the four of the business sites and the three of
+    the personal sites.)
+    (Since 2026-12-01, section 20.5: there are thirty-three kinds, and
+    the filter Sites asks with nine kind names: the four of the business
+    sites, the three of the personal sites and the two of the comments
+    under a post.)
+    (Since 2026-12-01, section 21.5: there are thirty-four kinds, and
+    the filter Sites asks with ten kind names: the four of the business
+    sites, the three of the personal sites, the two of the comments
+    under a post and the one of a payment on a business's site.)
 - Made-up people with the real page, at random. Three people, each in a
   Chrome of their own, and 2,100 random steps in three rounds with
   three seeds: notifications written one, two or up to 130 at a time
@@ -24004,7 +26118,11 @@ masterpod deploy is done"). No new package, no env variable, nothing in
   after a tap on it. Measured in each: nothing wider than the screen,
   no sentence cut, the five filters in one row that scrolls inside its
   strip on a phone (the last filter ends at 406 of 390 in English and
-  at 444 of 360 in Thai) and stands whole on a computer, the frame 720
+  at 444 of 360 in Thai; since 2026-11-29, section 14.3, that filter
+  reads "Approval" in a business pod's wallet, which was not measured;
+  since 2026-11-30, section 16.6, a sixth filter, Sites, stands after
+  it, and the row was not measured again)
+  and stands whole on a computer, the frame 720
   wide in the middle of its room at 1024 and at 1280. Row for row the
   built page is the plan's picture, with one difference: for ten rows
   there is no "Show older", since nothing older is left.
@@ -24646,6 +26764,8 @@ pointing at the same backends; the masterpod lists both origins in
 `WEB_ORIGIN`. On this machine the user restarts the proxy with
 `EDITION=moderator npm run server` to work as a moderator; both editions
 live on 4200 through the same `proxy.conf.json`, one at a time.
+(Since 2026-11-29, section 14.1, there are four editions and four
+origins: `business` is the fourth, at business.wallet.anocloud.com.)
 
 What the edition changes: the navigation shows Moderation (12.3) when the
 edition is moderator and a session is open; the landing card's title says
@@ -24658,6 +26778,25 @@ else. A moderator's pod is an ordinary pod
 (username starting with `moderator`, vouched by a super seed, setup
 complete, a spending account staked 1000 anos for moderator through the
 account page's Send, as today); every other page works as it does.
+(Since 2026-11-29, section 14.3, the moderator edition changes two
+things more: the navigation shows Business pods after Moderation, and a
+wallet whose anoPod has finished its setup reads the business pods' open
+requests every 15 seconds, for the number on that entry.)
+(Since 2026-11-30, sections 16.4 and 16.5, it changes two things more: a
+site's page has the button Take down on each post, and that wallet also
+reads the open reports about a business every 15 seconds, which count on
+the entry "Business pods" with the requests.)
+(Since 2026-12-01, section 19.1: Take down stands on a business's site
+alone. A personal site's page has no such button in any edition, the
+masterpod answers `404 post not found` for a take-down of a personal
+site's post, and a moderator who does not follow such a site is handed
+none of its posts.)
+(Since 2026-12-01, section 20.1, the moderator edition changes one thing
+more: a comment under a post of a business's site has the button Take
+down, for a moderator who neither wrote the comment nor owns the site.
+It asks once and sends `/take-down-site-comment`. A comment on a
+personal site has none, and the masterpod answers `404 comment not
+found` for a take-down of one.)
 
 ### 12.2 Routes and guards
 
@@ -24672,6 +26811,9 @@ recovery session (`RecoveryService.hasSession`), else `/recover`.
 `/moderation` and `/moderation/:caseId` need a session (`sessionGuard`) and
 the moderator edition; a pod that is not a moderator sees the masterpod's
 `403 not a moderator` as "This anoPod is not a moderator" on the page.
+(Since 2026-11-29, section 14.2, the moderator edition has a third page,
+/business-pods, behind the same guard. And at the business address
+/recover/open asks two things more in its first step, 14.3.)
 
 ### 12.3 The screens
 
@@ -24691,6 +26833,10 @@ their Apple or Google account; the phone number in it since
 2026-11-12, section 11; until then "your birth record and an
 email"). Button: Start, to `/recover/open`, which since 2026-11-18
 opens with the walk-through below.
+(Since 2026-11-29, section 14.3, the sentence is the same at the
+business address, and a person needs two things more there: the name of
+the business and the username of their personal anoPod. The stepper's
+first step says so.)
 "Continue
 a recovery": "Already opened a case on this device? Unlock it with the
 passkey you made then." Button: Continue, which runs `/challenge`
@@ -24720,7 +26866,9 @@ shows the screen before; on screen 1 it opens `/recover`. A new
 screen or view starts at its top: the page scrolls there. No host
 name is typed into a sentence: <site> below is the configuration's
 `rpId`, the name a password list shows, and <address> is the page's
-own host; in the wallet edition both read wallet.anocloud.com.
+own host; in the wallet edition both read wallet.anocloud.com. (Since
+2026-11-29, section 14.1, in the business edition both read
+business.wallet.anocloud.com.)
 
 1 of 5, "Try your passkey here": "There is no password, so there is
 nothing to reset. You made a passkey when you made your anoPod. Your
@@ -24826,6 +26974,16 @@ top. Leaving the screen unticks the box.
    A masterpod refusal shows as `/challenge: <reason>`. Once found, with
    the form empty, a line says the account was found and the answers
    dropped, and that filling the form in again starts over.
+   (Since 2026-11-29, section 14.3, at the business address step 1 asks
+   two things more above the birth record: the name of the business and
+   the username of the person's personal anoPod. Next asks the masterpod
+   for that anoPod's id, /get-anopod-id, and makes the lookup id with
+   `businessIdsOf`. The line above the form reads "We turn the name of
+   the business and this birth record into the same lookup id you made
+   at setup, on this device, and neither is sent. The username is sent,
+   to find your personal anoPod." A miss reads "No business pod was set
+   up with these three. Check the name of the business, the username
+   and each field of the birth record, and try again.")
    Since 2026-11-18 (4.9, section 11) the `/challenge` request carries
    the lookup id too. When a case is already open for it the masterpod
    answers `409`, and the page shows, in red as every line there, "A
@@ -24850,6 +27008,9 @@ top. Leaving the screen unticks the box.
    at least 6 digits. The spaces around either are dropped first; a box
    with nothing else in it counts as empty. Nobody types a username;
    there is no username path.
+   (Since 2026-11-29, section 14.3, at the business address a username
+   is typed in step 1: the personal anoPod's, as one of the three things
+   a business pod is found by. It is no path of its own to a case.)
 3. Open my case: one button. `/challenge` (openCase, the anoPod id) gives
    a fresh challenge and the username; the passkey registration with the
    PRF extension, that id as user handle and the username as name and
@@ -25072,6 +27233,14 @@ hands the ids of the cases it read that are open or in review to
 work-badge.service (8.3, `seeModeration`): they are what the number on
 the Moderation entry counts (8.1), and this device has seen them all
 then, so the number clears when the page is opened.
+(Since 2026-11-29, section 14.3, the moderator edition has a second
+page with a list, "Business pods" at /business-pods: the business pods
+that ask to be approved. Its requests count on its own entry, not on
+Moderation. And in the list of recovery cases above, the row of a
+business pod's case prints the business's name where a person's two
+names stand, and does not say that it is a business pod's, 14.6.)
+(Since 2026-11-30, section 16.5, the page "Business pods" has a second
+list, the open reports about a business, which count on its entry too.)
 
 **Case** (`/moderation/:caseId`), from `/get-recovery-case`, refreshed by a
 button and every 15 s
@@ -25082,6 +27251,11 @@ button and every 15 s
   required has both, a case of before has at least one of the two, and
   until then the Email row always showed), the lookup id with Copy, the
   status.
+  (Since 2026-11-29, section 14.3, for a business pod this block is
+  headed "The business pod", one sentence under the heading says whose
+  selfie and ID the buckets hold, and three rows stand under the name,
+  from the answer's `business`: the kind with the registration number,
+  the country, and the person behind it.)
 - The timeline: every event, the acting moderator's username, the details
   in words (a note shown as typed).
 - Schedule: a date-time and a meeting link, Save (`/schedule-recovery-case`).
@@ -25126,7 +27300,9 @@ button and every 15 s
                             2026-11-12), set by the locked-out stepper at the open and by every /get-recovery-pod
                             answer (applyPod), emptied by close(); RecoveryPodAnswer carries contactPhone and
                             anosAccounts, both optional, since a masterpod of before sends neither
-    masterpod-api.service   one method per new route (masterpod 12.4); challenge() takes the three new purposes,
+    masterpod-api.service   one method per new route (masterpod 12.4; since 2026-11-29, section 14.4, also `business` in
+                            RecoveryCaseAnswer, and getAnopodId for the locked-out page of the business
+                            address); challenge() takes the three new purposes,
                             openCase with the anoPod id the keyholders named, and answers its username
                             (2026-11-08); since 2026-11-18 (4.9) challenge() takes the lookup id too for
                             openCase, and its answer carries credentialIds; listAnosAccounts items carry
@@ -25159,17 +27335,22 @@ button and every 15 s
     config.service          edition in WalletConfig
     identity form           the nine-field form of the identity page becomes a component both the identity page
                             and the locked-out stepper use; the identity page's behaviour does not change
+                            (since 2026-11-29, section 14.3: the form itself is as it was; at the business
+                            address the stepper has two boxes above it, and a business pod's identity page
+                            a paragraph in front of its Why pane)
     find passkey            the walk-through in front of the locked-out stepper (2026-11-18), a component the
                             locked-out page shows first: five screens, the start page's unlockWithPasskey behind
                             "Try Log in now", and done, at which the page shows its stepper; it keeps nothing, and
                             it asks the masterpod only what a Log in asks
     shell                   Moderation in the navigation when edition is moderator and a session is open
+                            (since 2026-11-29, section 14.3: and Business pods after it)
 
 ### 12.5 Running it on this machine
 
     masterpod       npm run db:setup (the new tables and alters), restart; WEB_ORIGIN unchanged locally
     keyholders      RECOVERY_POD_HOSTS default (localhost) already covers the masterpod
     the proxy       npm run server as today; EDITION=moderator npm run server to work as a moderator
+                    (since 2026-11-29, section 14.5: EDITION=business npm run server for the business address)
     pods            a person's pod with setup, both buckets and an anos account or two (its break-glass
                     seeds deposited); a moderator pod moderatorjoy vouched by the super seed, setup complete,
                     a spending account funded from another account and staked 1000 anos for moderator; a
@@ -25266,7 +27447,9 @@ clean. What this section left open and how it was decided:
 
 - `EDITION` is read by `server/config.js` through a `oneOf` helper:
   `wallet` or `moderator`, `wallet` by default, anything else refused at
-  boot (`EDITION must be one of wallet, moderator, got "x"`); `server/app.js`
+  boot (`EDITION must be one of wallet, moderator, got "x"`; since
+  2026-11-29, section 14.1, the list is wallet, moderator, attestor,
+  business); `server/app.js`
   answers it in `/api/config` as `edition`. `ConfigService` gets the
   `Edition` type, `edition` in `WalletConfig` and a `moderatorEdition`
   computed. A proxy started before this build answers no `edition`, which
@@ -25339,7 +27522,9 @@ clean. What this section left open and how it was decided:
   browser: `/moderation` without a session lands on the landing page;
   the shell renders. The edition flag was checked on a throwaway proxy on
   port 4399: `EDITION=moderator` answers `"edition":"moderator"`, the
-  default answers `wallet`, `EDITION=bogus` refuses to boot. The
+  default answers `wallet`, `EDITION=bogus` refuses to boot. (Since
+  2026-11-29, section 14.1, `EDITION=business` boots, as the fourth
+  edition.) The
   moderation pages themselves need a moderator session, the live
   keyholders and the validators' stake: the user's run-through (12.5).
 
@@ -25473,6 +27658,9 @@ is the app's part. Three builds in three fresh chats, planned in
 pointing at the same backends; the masterpod lists its origin in
 `WEB_ORIGIN`. On this machine the user restarts the proxy with
 `EDITION=attestor npm run server`.
+(Since 2026-11-29, section 14.1, `EDITION` has a fourth value: `wallet`,
+`moderator`, `attestor` or `business`. A fourth proxy serves it, and the
+masterpod lists its origin too.)
 
 What the edition changes: the navigation shows Attesting (13.3) when the
 edition is attestor and a session is open; the toolbar's brand reads
@@ -25519,7 +27707,9 @@ The Trades tab: the `assistedAnosTransfer` rows of `/list-assisted-transfers`
 from the session's validator (8.3, 2026-11-10; since 2026-11-08 the list carries the
 break-glass moves too, told apart by `type`; those belong to the Recoveries
 tab's case pages), each row the sender as a person (`/list-anos-account-profiles` once for
-the whole list: selfie, username, names; an unknown account shows its id
+the whole list: selfie, username, names (since 2026-11-29, section 14.6:
+for a business pod its picture and the business's name, and the row does
+not say that it is one); an unknown account shows its id
 and "not on this masterpod"), the amount in anos, when the trade was made,
 and the case state from `/list-attestor-cases` matched by transaction id:
 "No case yet" with an Open a case button, or the status in words (Open, In
@@ -25558,7 +27748,12 @@ then, so the number clears when the page is opened.
 **Trade case** (`/attesting/trade/:caseId`), from `/get-trade-case`,
 refreshed by a button and every 15 s. Top to bottom:
 
-- The person: public selfie, username, names, the status in words. Under
+- The person: public selfie, username, names, the status in words.
+  (Since 2026-11-29, section 14.3, for a business pod this block is
+  headed "The business pod", one sentence under the heading says whose
+  selfie and ID the buckets hold, and three rows stand under the name,
+  from the answer's `business`: the kind with the registration number,
+  the country, and the person behind it.) Under
   these facts, since 2026-11-12 (section 11), the chat with the person
   (8.7, `<app-case-chat-start>`): Start chat while the case is open or in
   review, which makes a private room about the case (`/create-chat-room`
@@ -25672,6 +27867,9 @@ every 15 s, the trade case's frame. Top to bottom:
 
 - The person: public selfie, username, names, the status in words; the
   Start chat button under these facts, as on the trade case (2026-11-12).
+  (Since 2026-11-29, section 14.3, a business pod's block reads as on
+  the trade case: the heading "The business pod", the sentence under it
+  and the three rows.)
 - The recovery: the recovery case's status in words and the moderators'
   approvals, each "username · time".
 - The moves: per move the old account with its type, the new account with
@@ -26053,7 +28251,9 @@ and how it was decided:
   served bundle carries the new routes. The edition flag on a throwaway
   proxy on port 4399: `EDITION=attestor` answers `"edition":"attestor"`,
   the default answers `wallet`, `EDITION=bogus` refuses to boot with
-  `EDITION must be one of wallet, moderator, attestor, got "bogus"`. The
+  `EDITION must be one of wallet, moderator, attestor, got "bogus"`.
+  (Since 2026-11-29, section 14.1: `EDITION must be one of wallet,
+  moderator, attestor, business, got "bogus"`.) The
   attestor pages themselves need an attestor session, the live keyholders
   and the validators' stake; the Cases pages a person's session with a
   case: the user's run-through (13.5).
@@ -26169,3 +28369,8923 @@ was decided:
   the second sign-off to decide the case and post two attestations per
   move, and the lost accounts' cards to read "being written" and then
   "Moved to …".
+
+## 14. The business edition
+
+Design settled 2026-11-29 (`forclaude/business-pod-application-plan-1.md`,
+final that day on the user's word; its decisions and readings are cited
+below by their numbers). A business pod is an anoPod for a business. It
+is made at a fourth address of the wallet, business.wallet.anocloud.com,
+with a passkey of its own. No seed vouches for it: it asks the
+moderators, the request names the person's own personal anoPod, and two
+moderators approve it. The masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 39 (the table, the five
+routes, the two passkey names, the three case reads). Part 4.25 above
+tells what the wallet sends and reads, and
+`docs/public-ledger-id.md` section 9 a business pod's two ids. This
+section is the app's part. The validators, the keyholders, the doormen
+and the signing servers are not changed: a business pod is to them an
+anoPod like any other. One build, 14.7.
+
+The user's rule for every sentence a person reads (decision 67): "I
+don't think business pods are part of the vouching system. They're
+outisde of that. The vouching system is for anoPods, not the business
+pods." So a business pod's pages say that it is approved, and never that
+it is vouched: the one sentence of them that holds the word, on its page
+of the approval, says that no seed vouches for it. The names inside the
+code keep the word: the routes `/request-business-vouch`
+and `/list-business-vouch-requests`, the kinds `businessVouchApproved`
+and `businessVouchDeclined`, the file `business-vouching.page.ts`, and
+the wallet's address `/vouching`, which a person can read in the address
+bar. The one thing a business pod shares with the seeds' vouching is the
+flag `vouched` of its status, which the second approval sets and every
+gate reads.
+
+### 14.1 A fourth edition
+
+`EDITION` (12.1, 13.1) gains `business`: `wallet`, `moderator`,
+`attestor` or `business`, `wallet` by default, anything else refused at
+boot (`EDITION must be one of wallet, moderator, attestor, business, got
+"x"`). `ConfigService` gets `businessEdition` beside the two others, and
+`unreadable` (14.4).
+
+The four addresses and the two passkey names:
+
+    address                        edition    port on a wallet server  the passkey name its page uses
+    wallet.anocloud.com            wallet     4300                     wallet.anocloud.com
+    attestor.wallet.anocloud.com   attestor   4301                     wallet.anocloud.com
+    moderator.wallet.anocloud.com  moderator  4302                     wallet.anocloud.com
+    business.wallet.anocloud.com   business   4303                     business.wallet.anocloud.com
+
+A passkey is tied for good to the name it was made under, and a phone
+offers it only to a page that asks under that name. The page takes the
+name from its own proxy (`rpId` of `GET /api/config`, section 2). The
+three older units leave `RP_ID` to the shared file `network/wallet.env`.
+The business unit, `deploy/wallet-business.service`, sets it itself,
+`Environment=RP_ID=business.wallet.anocloud.com`, beside its `EDITION`
+and its `PORT`: Node lets a variable of the process win over the same
+line of a file given with `--env-file`. So a personal anoPod can be
+logged in at the first three addresses and not at the fourth, and a
+business pod at the fourth alone. A person with both has two passkeys,
+and each address shows the one that belongs to it. The two are two
+anoPods, each with a session of its own: a person can be logged in at
+wallet.anocloud.com and at business.wallet.anocloud.com at the same
+moment. The masterpod has both names, `RP_ID` and `BUSINESS_RP_ID`, and
+checks each passkey under the name of its pod's kind (4.25).
+
+Under `deploy/`: the fourth unit; in `deploy/nginx/wallet.conf` a fourth
+`server` block, the moderator's with the name and the port, and the name
+in the block of port 80; `scripts/install-system-files.sh` installs,
+enables and restarts four units. The certificate on the wallet servers
+is for every name under wallet.anocloud.com, so the new name needs none.
+The masterpod lists the fourth origin in `WEB_ORIGIN`.
+
+What the edition changes. The toolbar's brand reads "Business". The
+first page has words of its own. `/create` shows the business pod's
+Create page. The locked-out page asks two things more. Nothing else: by
+decision 13 a business pod has everything a personal anoPod has ("a
+business pod should have everything a personal pod has"), so after its
+sign-up the menu and every page are the wallet's.
+(Since 2026-11-29, section 15, a business pod's wallet has three things
+that a personal anoPod's has not: the License page, its entry in the
+menu, and one line on Home.)
+(Since 2026-11-30, section 16, it has more that a personal anoPod's has
+not: on the Sites page the part "Your site", and on its own site the box
+for the few lines, the box for a new post, and Edit and Delete on its
+posts. The entry Sites and the two pages themselves are every wallet's.)
+(Since 2026-12-01, section 19.1, a personal anoPod's wallet has the part
+"Your site" on the Sites page too, with Create your site or, once the
+site is made, a link to it; and on its own personal site it writes its
+few lines and its posts. And a personal anoPod has what a business pod
+has not: a business pod has no personal site and sees no Create your
+site. It can ask to follow a person's site. A third page, a personal
+site's, is every wallet's too.)
+The moderator edition
+gains the page "Business pods" (14.3). The one manifest serves this
+edition too: on a phone's Home Screen the business address has the
+wallet's own name and picture, "anoPod" (reading 52).
+
+### 14.2 Routes and matchers
+
+    /create           the business pod's Create page (business edition)
+    /vouching         the business pod's page of the approval (a session whose anoPod is a business pod)
+    /business-pods    the business pods that ask to be approved (moderator edition)
+                      (since 2026-11-30, section 16.5: and the open reports about a business)
+
+The first two paths are the personal pages' own. In `app.routes.ts` each
+has a second route in front of the personal one, with a matcher of
+`business.match.ts` in `canMatch`. The router takes the route when its
+matcher says yes and goes on to the personal route when it says no, so
+the two personal pages are the ones they were.
+
+- `businessEditionMatch`, on `/create`: yes when the proxy's edition is
+  `business`. It waits for the configuration, so the page is the right
+  one from its first draw. When the configuration cannot be read, nobody
+  knows which Create page this address has, and a passkey made on the
+  wrong one opens nothing: the answer is then the first page, `/`, which
+  shows the reason, and the next tap reads the configuration again. That
+  holds at all four addresses (reading 62).
+- `businessPodMatch`, on `/vouching`, in front of `sessionGuard`: yes
+  when the anoPod of the session is a business pod. It is
+  `isBusinessSession(session, config)`: the status's `business` when a
+  status is there, and the edition in the moment before, because a
+  log-in opens the session a moment before it reads the status. At the
+  business address every session is a business pod's, since no personal
+  passkey logs in there. It asks nothing of the masterpod, so a tap on
+  the menu's entry never waits.
+
+`/business-pods` stands behind `moderationGuard`, as the two Moderation
+pages do (12.2): a session and the moderator edition. A pod that is no
+moderator sees the masterpod's `403 not a moderator` as "This anoPod is
+not a moderator". `/recover/open` is one route in every edition. The
+browser tab's titles are "Create your business pod", "Get approved" and
+"Business pods".
+
+(Since 2026-11-29, section 15.1, one route more has a matcher: /license,
+the License page, with `businessPodMatch` in `canMatch`, as /vouching
+has it. Its tab's title is "Business license".)
+
+### 14.3 The screens
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8), in the
+sections `landingBusiness`, `businessCreate`, `businessVouching`,
+`businessPods` and `businessCase`, and as single keys in `shell`, `nav`,
+`camera`, `identity`, `accountLedgerId`, `recovery`, `recoverOpen` and
+`notifications.labels`. Two words stay as they are in every language:
+"pending anoCheck" and "anoChecked".
+(Since 2026-11-30, section 16.7, the section `businessPods` has 18
+entries more, for the reports, and `notifications.labels` four more.)
+(Since 2026-12-01, section 19.6, `notifications.labels` has three more,
+the personal sites'.)
+(Since 2026-12-01, section 20.6, `notifications.labels` has two more,
+the two of the comments under a post.)
+
+**The first page** in the business edition: the card of 8.2 with words
+of its own. "Your business pod", "An anoPod for your business. Log in
+with its passkey, or create one.", the buttons "Log in" and "Create
+business pod", and "Lost your passkey?" with the link Recover account.
+After a Log in that failed, the authenticator's own message and "No
+passkey for this site on this device? A business pod has a passkey of
+its own. The passkey of your personal anoPod does not work here. Create
+a business pod instead." In every edition: when the configuration could
+not be read, the reason stands in red where a failed log-in's stands
+(`ConfigService.unreadable`). For the moment before the configuration
+has arrived the page shows the wallet's own words.
+
+**Create** (`/create`, `business-create.page.ts`). A card "Create your
+business pod" with one paragraph on what a business pod is and that the
+person needs a personal anoPod that has finished its setup, then a
+linear stepper of four steps.
+
+1. "Your business". "What kind of business is it?" with two choices,
+   "I run it as myself, for example as a freelancer, a coach, a blogger
+   or with a shop of my own" (`solo`) and "It is registered with a
+   government, for example a company or a partnership" (`registered`).
+   Neither is picked beforehand, because the kind cannot be changed
+   later (reading 57). "Name of the business", at most 100 characters;
+   with a bar in it, the full-width bar included, its hint turns red and
+   reads as the birth record form's line on the bar. "Country", the list
+   the birth record's form has. For a registered business "Registration
+   number", at most 100 characters. "The kind, the name, the country and
+   the registration number cannot be changed later." Next waits for a
+   kind, a name, a country and, for a registered business, a number.
+2. Username: the personal Create page's step, checked as typed.
+3. "Picture". The camera component with the quality `publicSelfie` and
+   `pick` (8.4): a photo taken now, or a picture picked from the phone
+   under "Or pick a picture from your phone", cut as a selfie is, the
+   middle as a square of at most 320 pixels (reading 50). It is not
+   scanned: two moderators look at it (decision 12).
+4. Create: one button, "Create business pod". `/challenge` (create), the
+   passkey registration with the PRF extension under the page's own
+   `rpId`, with the business's name as the display name, the two
+   ephemeral keys, `/create-anopod` with `business` (4.25). On 201 the
+   session is open. The status is set in the same step from what was
+   just sent, so the menu and `/vouching` know from the first moment
+   that this is a business pod, and the masterpod's own status is read
+   after it. "Your business pod is created. Next, ask the moderators to
+   approve it." Continue to `/vouching`.
+
+**The page of the approval** (`/vouching` for a business pod,
+`business-vouching.page.ts`). Title "Get your business pod approved",
+and until the approval the subtitle "Two moderators check that a real
+person stands behind this business." What it shows follows the pod's
+status, which the shell reads every 5 seconds, so the page changes by
+itself.
+
+- No request open. "How it works", in three paragraphs: "A business pod
+  is not vouched for by seeds. Two moderators approve it."; that the
+  person first says which personal anoPod is theirs, that a moderator
+  then writes to that anoPod in a chat and may ask questions, set up a
+  video call and ask to see the ID or the business's paperwork on the
+  call; and that the page changes by itself after two approvals. "Find
+  your own personal anoPod": a username box and Search
+  (`/search-usernames`), the anoPod found with its picture, its name and
+  its username, and the button "This is me. Send the request."
+  (`/request-business-vouch`). The refusal for an anoPod that cannot be
+  named reads "Pick a personal anoPod that has finished its setup. A
+  business pod, or an anoPod that is still being set up, cannot be
+  named."; any other shows as it came. After a decline a line in front
+  says "The moderators declined your request on <day>. You can ask
+  again."
+- A request open. "Your request is with the moderators", "You asked on
+  <when> and named <username>.", "<n> of 2 moderators have approved.",
+  and "What to expect" in three points (reading 32): "A moderator will
+  send a chat request to your personal anoPod, <username>. Log in to
+  your personal wallet, open Chat and accept it."; "A moderator's
+  username starts with the word moderator."; "A moderator never asks you
+  to send anos." Two grey lines: the page checks every few seconds and
+  Log in brings the pod back here; and "Named the wrong anoPod? It
+  cannot be changed here, and you cannot take the request back. Once the
+  moderators decline it, you can ask again."
+- Approved. "Your business pod is approved", then "Two moderators
+  approved it. You can continue to the next step." until the setup is
+  done and "Two moderators approved it." after (reading 78). Then "For
+  now it is "pending anoCheck". If nobody shows us that it is a fake, it
+  becomes "anoChecked" on <day>.", or "It is anoChecked." once
+  `anoCheck` is `checked`. A big Continue, to where the next-step rule
+  says: the birth record until the setup is done, then a recovery step
+  that is still open, and the wallet after those.
+
+While the pod is not approved, the menu's entry for this page reads
+"Approval" (`nav.approval`), where a person's reads "Vouching".
+
+**Identity** for a business pod. The nine answers are those of the
+person behind the business. The pod's two ids are made by
+`businessIdsOf`, from the business's name and the personal anoPod's id
+of the status, and the nine answers. Nobody types the two. The Why pane
+has a paragraph in front: "This is the birth record of the person who
+runs <name>: you. Give the same answers as for your personal anoPod.
+…". The review has two rows more, "Business" and "Your personal
+anoPod". The ids are made only once the pod is approved, because only
+then is the personal anoPod the approved one (reading 45): until then
+the paragraph reads "The public ledger id of a business pod is made once
+two moderators have approved it. Come back here after the approval." and
+Continue is off.
+
+**Public ledger id** under Account, for a business pod: the check makes
+the id the same way. Under the page's first paragraph: "A business pod
+is found by two things more: the name of the business, <name>, and the
+username of your personal anoPod, <username>. If you are ever locked
+out, you type those two as well."
+
+**Account recovery** for a business pod: one step more, after the ID,
+"Business paperwork". A registered business reads "Now photos of your
+business's paperwork: its registration paper or its license, the page
+that shows the name of the business and its number. Usually that is one
+page. …", and on a first visit it needs at least one photo (decision
+68). A person who runs the business as themselves reads "If your
+business has a license or a permit, add a photo of it. If it has none,
+press Next.", and the step is optional (reading 42). The photos go to
+bucket two with the ID's, in the one request of Finish, and count
+towards the five photos of a visit (reading 43). While a registered
+business has given no paperwork photo on its first visit, the ID step
+takes four photos and then reads "Four photos for now. The fifth of this
+visit is kept for your business's paperwork, the next step." (reading
+59). While Finish is off, the line under it reads for a registered
+business "At least one photo of your ID, one photo of the business's
+paperwork, your email, your phone and a friend or family member." The
+selfie and the ID are the person's
+own (decision 63). The paperwork is read where the rest of bucket two is
+read: by a moderator and by an attestor on a recovery case, and by an
+attestor on a transfer out of an assisted account once the pod has
+shared its lookup id (decision 65). Not at the approval.
+
+**Locked out** (`/recover/open`) in the business edition. Step 1 has two
+boxes above the birth record, under "A business pod is found by three
+things: the name of the business, the username of your personal anoPod,
+and your birth record.": "Name of the business" ("As you typed it when
+you made the business pod. Capital letters and extra spaces make no
+difference.") and "Username of your personal anoPod" ("The anoPod that
+you named when you asked the moderators."). The line above the form
+reads "We turn the name of the business and this birth record into the
+same lookup id you made at setup, on this device, and neither is sent.
+The username is sent, to find your personal anoPod." Next reads the
+configuration first, because the address decides how the ids are made.
+Then it asks the masterpod for the personal anoPod's id
+(`/get-anopod-id`, with no login), makes the lookup id with
+`businessIdsOf` and asks the keyholders who owns it, as before. "No
+anoPod has this username. Check the username of your personal anoPod."
+for a `404` or a `400`; "No business pod was set up with these three.
+Check the name of the business, the username and each field of the birth
+record, and try again." for a miss, and for a name with a bar, which is
+told before the masterpod is asked. From there the page is the one it is
+for a person, and the recovery passkey is made under the business
+address's own name.
+
+**Notifications**. Three kinds more, in the last group (14.4): "A
+moderator approved your business pod. One more approval is needed.",
+"The moderators declined the request of your business pod. You can ask
+again." and "Two moderators approved your business pod." In a business
+pod's wallet that group's filter reads "Approval". Each row leads to the
+pod's page of the approval, for good.
+(Since 2026-11-30, section 16.6, that group is the fourth of five and
+its filter the fifth of six: the group Sites and its filter stand after
+them.)
+
+**Business pods** (`/business-pods`, moderator edition,
+`business-pods.page.ts`). Title "Business pods", subtitle "Business pods
+that ask to be approved. Each one names the personal anoPod of the
+person behind it. Write to that person in a chat, check that the
+business is real and that this person really made the business pod, then
+approve or decline. It takes two moderators to approve, and one to
+decline." The open requests from `/list-business-vouch-requests`, the
+oldest first, one card each; "No open requests." without one; "Fetching…"
+until the first answer; Refresh under the list. The list is read when
+the page opens, by Refresh, and quietly every 15 seconds while the page
+is open. A moderator sees no paper here (decision 7).
+(Since 2026-11-30, section 16.5, the page has a second list under the
+requests, "Reports": what people sent about a business from its site,
+from `/list-business-reports`, read with the requests and as often. One
+moderator closes a report, as upheld or as dismissed.)
+
+A card: the business's picture, its name and its username; "Registered
+business, number <number>" or "A person who runs the business as
+themselves", and the country's name with its two letters; "asked
+<when>". Under "The person behind it": that anoPod's picture, name and
+username, and the button "Chat with this person". Then one line on the
+approvals: "No approval yet. Two are needed.", "<username> approved on
+<when>. One more approval is needed." or "You approved this. Another
+moderator has to give the second approval." Where it holds: "This
+request names your own anoPod, so other moderators have to approve it."
+and "A request of this business pod was declined before, by <username>
+on <when>." The two pictures are read with `/get-anopod-profile`, once
+for each anoPod (reading 46).
+
+Three buttons.
+
+- "Chat with this person" opens the wallet's ordinary private chat with
+  that anoPod: the room the two already have, or a new one
+  (`ChatService.openPrivateChat`, reading 47). There is no tooling of
+  its own (decision 5).
+- Approve is one tap, `/approve-business-pod`. The first approval stays
+  on the card. The second, by another moderator, approves the pod, and
+  the card goes. It is off on a request that names the moderator's own
+  anoPod, where the chat button is off as well, and on one the moderator
+  has approved.
+- Decline asks once, in the confirmation box: "Decline this request?",
+  "<name> is told that the moderators declined. It can ask again.", and
+  a red Decline. Then `/decline-business-pod`, and the card goes. One
+  moderator is enough.
+
+Both name the request as the card shows it, the pod and the moment of
+its request (reading 56). A pod that was declined can ask again and name
+another anoPod, so a tap on a card of the request before is refused
+(`409 request changed`): the list is read again, and the card reads
+"This business pod was declined and has asked again since this page read
+the list. Press Refresh, and look at its new request before you approve
+or decline." A `404` takes the card away: another moderator gave the
+second approval, or declined. Any other refusal stays on the card as it
+came.
+
+The menu's entry "Business pods" stands after Moderation, with a number:
+the requests that this device has not seen yet (reading 53). A good read
+of the page marks them all seen, so the number clears when the page is
+opened. Every wallet that is logged in at the moderator address with an
+anoPod whose setup is complete reads the list every 15 seconds for that
+number, on every page but this one. Moderators get no notification.
+(Since 2026-11-30, section 16.5, the number counts the open reports
+about a business too: the requests and the reports that this device has
+not seen yet. A good read of the page marks both seen, and the wallet
+reads both lists every 15 seconds on every other page.)
+
+**A business pod on a case page**: on the moderators' recovery case
+(12.3, Case), the attestors' recovery case and the attestors' trade case
+(13.3), each only when the answer's `business` is there (4.25). The
+block's heading reads "The business pod" where it reads "The person".
+Under it one sentence in grey: "This anoPod is a business pod. The
+selfie and the ID in its buckets are those of the person behind it. The
+business's paperwork is in bucket two, with the ID." for a registered
+business, and "This anoPod is a business pod of a person who runs the
+business as themselves. The selfie and the ID in its buckets are that
+person's. A license or a permit is in bucket two only if they added
+one." for the other kind. And under the row of the name three rows
+(`<app-business-case-facts>`): "Business pod", with "Registered
+business, number <number>" or "A person who runs the business as
+themselves"; "Country", with the country's name and its two letters; and
+"The person behind it", with that anoPod's public picture, name and
+username, or "Not approved yet: two moderators have not approved a
+person for this business pod." The picture is not in the case's answer,
+which the page reads again every 15 seconds: it comes from the profile
+that the wallet reads once for a pod in a tab. For a made-up registered
+business the block reads, on the moderators' case page:
+
+    The business pod
+    This anoPod is a business pod. The selfie and the ID in its buckets are those of
+    the person behind it. The business's paperwork is in bucket two, with the ID.
+
+    Username               somnoodles
+    Name                   Som's Noodles Co., Ltd.
+    Business pod           Registered business, number 0105561234567
+    Country                Thailand (TH)
+    The person behind it   [that person's picture] Som Fifth som
+    Email, Phone, Lookup id, Status, as before
+
+On the two attestors' pages the row of the status alone follows the
+three rows. A case of a personal anoPod reads on all three pages as it
+did. A page
+shows these four facts of a business pod and no more: not who approved
+it, not when, and not whether it is "pending anoCheck" or "anoChecked".
+
+### 14.4 Services and state, new or changed
+
+    business.match.ts       the two matchers and isBusinessSession (14.2): true when the anoPod of the session is a
+                            business pod, by its status when one is there and by the edition in the moment before;
+                            the menu and the Notifications page ask it for the word "Approval"
+    config.service          Edition gains `business`; businessEdition; unreadable, why the last read of the
+                            configuration failed: null until a read has failed, and null again after a good one,
+                            so while the read after a failed one runs it still holds that reason; a read that
+                            failed is made again by the next load()
+    session.service         BusinessStatus, the `business` of /check-anopod-status (4.25), optional in the status,
+                            since an older masterpod sends none; the signal business, null for a personal anoPod and
+                            while there is no status
+    masterpod-api.service   getAnopodId (no login), requestBusinessVouch, listBusinessVouchRequests (with the quiet
+                            flag), approveBusinessPod and declineBusinessPod; BusinessVouchRequestItem; and
+                            BusinessCaseFacts, the optional `business` in the answers of the three case reads
+    public-ledger-id.ts     holdsBar, BUSINESS_LABEL, BusinessParts, businessPartsValid, assembleBusiness and
+                            businessIdsOf (docs/public-ledger-id.md section 9); identityIdsOf is as it was
+    chat.service            openPrivateChat(anopodId), New chat's "Message someone" as a function: the room list is
+                            read first; the private room of just the two that is about no listing and no case is
+                            the answer when there is one; else the person's chat public keys, a new room key,
+                            /create-chat-room private, the invite, and the room's id. It refuses one's own anoPod,
+                            and makes no room when nobody knows whether the two have one (no list in memory and a
+                            read that failed). The New chat page keeps its own copy
+    work-badge.service      a third list beside Attesting and Moderation: businessIds, businessCount, seeBusiness,
+                            and WorkSeen.business on this device. One thing is one request of one pod,
+                            businessRequestId: the pod's id, a colon and the moment of the request, so a pod that
+                            asks again after a decline counts anew. In the moderator edition, for a session whose
+                            setup is complete, the list is read every 15 seconds (CASES_POLL_MS), quietly, on
+                            every page but /business-pods
+                            (Since 2026-11-30, section 16.5: a fourth list, reportIds, the open reports about a
+                            business, with businessReportId, seeReports and a read of /list-business-reports;
+                            businessCount counts both lists against WorkSeen.business.)
+    navigation.service      the entry of /vouching reads nav.approval for a business pod's session; Business pods
+                            after Moderation in the moderator edition, with the icon business_center and
+                            businessCount
+    notifications page      the group Vouching holds seven kinds, the last three a business pod's; its filter reads
+                            nav.approval when isBusinessSession says yes; the three kinds lead to /vouching
+                            (Since 2026-11-30, section 18.3: the groups stand in src/app/notifications.ts, NOTIFICATION_GROUPS,
+                            which the page takes as GROUPS; the filter and where the kinds lead stay in the page.)
+    camera component        the input `pick` (8.4): no capture on the file input, and the line camera.orPickPicture
+    business-case-facts     components/business-case-facts.component.ts, the three rows of a business pod on a case
+                            page; its host and its rows are `display: contents`, so they fall into the two columns
+                            of the page's own list of facts
+    the pages of 14.3       business-create, business-vouching and business-pods, new; landing, identity,
+                            account-ledger-id, account-recovery, recover-open, moderation-case,
+                            attesting-recovery-case and attesting-trade-case, changed
+    shell                   the brand "Business" in the business edition
+
+The three kinds of notification, which the masterpod writes (4.25) and
+the wallet draws in the group Vouching:
+
+    businessVouchApproved   the first approval of the open request      "A moderator approved your business pod. One more approval is needed."
+    businessVouchDeclined   a decline                                   "The moderators declined the request of your business pod. You can ask again."
+    businessPodApproved     the second approval                         "Two moderators approved your business pod."
+
+With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
+(Since 2026-11-30, section 16.6: twenty-eight kinds, in five groups of
+5, 6, 6, 7 and 4.)
+(Since 2026-12-01, section 19.1: thirty-one kinds, in five groups of 5,
+6, 6, 7 and 7.)
+(Since 2026-12-01, section 20.5: thirty-three kinds, in five groups of
+5, 6, 6, 7 and 9.)
+(Since 2026-12-01, section 21.5: thirty-four kinds, in five groups of 5,
+6, 6, 7 and 10.)
+All three are links, to `/vouching`. A business pod gets no row of the
+kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
+
+### 14.5 Running it on this machine
+
+    masterpod       npm run db:setup (the table business_pods and the widened check on last_name), restart;
+                    WEB_ORIGIN and RP_ID unchanged locally; without a line BUSINESS_RP_ID that name is RP_ID's,
+                    localhost
+    the proxy       EDITION=business npm run server to work at the business address; EDITION=moderator npm run
+                    server for the page Business pods
+    pods            a person's pod with setup complete, to be named; two moderator pods (an approval asks for
+                    the appointment alone, and no stake: reading 49); the business pod itself is made at the
+                    business edition's Create
+
+(Since 2026-11-29, section 15, the masterpod's `npm run db:setup` also
+brings what the business license needs: the table `license_prices` with
+its first price, and the column `paid_until` of `business_pods`,
+masterpod 40.8.)
+
+(Since 2026-11-30, section 16, it also brings what the business sites
+need: the five tables `sites`, `site_posts`, `site_post_pictures`,
+`site_follows` and `business_reports`, the counter `site_post_seq`, and
+the column `ano_check_from` of `business_pods`, masterpod 41.2. Without
+them the masterpod of this build answers `500` for a business pod's
+status.)
+
+(Since 2026-11-30, section 17, it also brings what the anoBox needs: the
+three tables `anobox_folders`, `anobox_posts` and `anobox_marks`, the
+column `from_seq` of `site_follows` with the trigger that sets it, one
+more index of `site_posts`, and two functions of the database, masterpod
+42.2. Without them the masterpod of this build answers `500` for the
+status of every pod whose setup is complete, and for the anoBox.)
+
+(Since 2026-12-01, section 19, it also brings what the personal sites
+need: the three tables `personal_sites`, `site_follow_requests` and
+`site_post_texts`, and the column `site_key` of `site_follows`,
+masterpod 43.2. No new sequence and no new function comes with them, and
+no index or trigger on a table of before; two of the three tables have a
+trigger of their own for `updated_at`, and `site_follow_requests` has
+two indexes. Without them the masterpod of this build answers `500` for
+`/list-anobox` of everybody and for `/list-sites` of every person, and
+of a business pod when it asks with `followed` or `personal`: so the
+anoBox and Home's anoBox list fail for everybody, and the Sites page for
+every person; the status still answers. That the posts and the pictures
+of every site fail there too, a business's among them, is read in the
+masterpod's code and was not tried (masterpod 43.2).)
+(Since 2026-12-01, section 20, it also brings what the likes and
+comments need, the last block of the masterpod's schema file: the three
+tables `site_post_likes`, `site_post_comments` and `site_post_counts`,
+and one more counter, `site_comment_seq`, masterpod 44.2. No table of
+before gets a column, an index or a trigger, and the check of the
+notifications' kinds is widened to thirty-three. A masterpod that has
+the likes and comments, on a database without that block, answers `500`
+for `/list-site-posts`, for `/list-anobox` and for the three new routes
+that were asked, a like, the list of comments and a new comment; the
+health page, the status and the notifications still answer. The planning
+chat tried that, and so did the masterpod's build; that a folder's list
+and the other new routes fail there too is read in the code.)
+(Since 2026-12-01, section 21, it also brings what paying on a business
+site needs, the last block of the masterpod's schema file: the three
+tables `site_pay_accounts`, `site_pay_buttons` and `site_payments`, and
+one more counter, `site_payment_seq`, masterpod 45.2. No table of before
+gets a column, an index or a trigger, and the check of the
+notifications' kinds is widened to thirty-four. A masterpod that has the
+site payments, on a database without that block, answers `500` for
+`/get-site` of a business whose license is paid, so for that business's
+site page and for a payment screen of it, and for
+`/confirm-site-payment`; its own clock logs an error at each run and
+runs on; the health page, the status, the notifications, the list of
+sites, the anoBox, a site's posts and a like still answer. The planning
+chat tried that, and so did the masterpod's build.)
+
+With the one name localhost a browser offers both kinds of passkey at
+every address, and the masterpod's check by the kind of pod is never
+met. Two names on one machine are a name that ends in `.localhost`: the
+business edition's proxy with `RP_ID=business.localhost`, its page
+opened at `http://business.localhost:<port>`, and the masterpod with
+`BUSINESS_RP_ID=business.localhost` and that origin in `WEB_ORIGIN`.
+The build's walk ran so (14.7), in Google Chrome, which reads every name
+that ends in `.localhost` as this machine. Safari and Firefox were not
+tried.
+
+### 14.6 Out of scope, not built
+
+- The fee of a business pod, the record of prices and the validator's
+  question at a payment: the next plan of the addition. Sites, posts and
+  the Inbox, the Report business button and the complaints, which join
+  the page "Business pods": the plan after it. A payments tab of a
+  business pod, and paying for Joy: later plans.
+  (Since 2026-11-29, section 15: the fee, the record of prices and the
+  answer to the validator's question are built, as the business license;
+  the masterpod's part is its spec's section 40. The rest of this point
+  stands.)
+  (Since 2026-11-30, section 16: the sites, the posts, the Report
+  business button and the reports, which joined the page "Business
+  pods", are built too; the masterpod's part is its spec's section 41.
+  The Inbox, which is to be called the anoBox, is the plan after it. A
+  payments tab and paying for Joy are later plans still.)
+  (Since 2026-11-30, section 17: the Inbox is built too, under the name
+  anoBox; the masterpod's part is its spec's section 42. A payments tab
+  and paying for Joy are later plans still.)
+- Drawing "pending anoCheck" and "anoChecked" anywhere but on the pod's
+  own page of the approval. The sites draw them.
+  (Since 2026-11-30, sections 16.1, 16.2 and 16.5: a row of the Sites
+  page, the top of a site and a report's card draw them.)
+  (Since 2026-11-30, section 17.2: the anoBox page draws them too, above
+  each post.)
+- A button that takes a request back, or changes the anoPod it names.
+  Only a decline ends an open request, and the waiting page says so.
+- A history of a pod's earlier requests: the masterpod keeps the last
+  decline alone.
+- Anything that takes an approval away again, or stops the three months:
+  there is no route for it. The page says "If nobody shows us that it is
+  a fake", and when somebody does, it is a line of SQL by hand.
+  (Since 2026-11-30, section 16.5: a report that a moderator upholds
+  starts the three months again, with no line by hand, and a pod that
+  was "anoChecked" is "pending anoCheck" once more. Still nothing takes
+  an approval away.)
+- A mark in a chat that its writer is a moderator. Anybody can take a
+  username that starts with "moderator" today; the three sentences of
+  the waiting page are what a person has until that start is reserved
+  (after production, decision 16).
+- The two lists of cases, the moderators' and the attestors', do not say
+  that a row is a business pod's: a row prints the business's name where
+  a person's two names stand, and the case's own page says the rest. The
+  attestors' page of an escrow dispute, which opens no bucket, does not
+  say it either.
+- A clean-up of business pods that were declined or abandoned, a second
+  person who can recover a business pod, and icons of their own for the
+  wallet's four addresses on a phone's Home Screen: after production
+  (decisions 16 and 70).
+- Joy: no file of hers is touched (decision 69). She learns of business
+  pods at the end of the series, from
+  `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until then she
+  answers a question about one from files that do not know one.
+- A change to the kind, the name, the country or the number of a
+  business pod, or to the personal anoPod once the pod is approved.
+- A business pod as a moderator or an attestor: those addresses ask for
+  a personal passkey.
+
+### 14.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-29)
+
+Step 2 of `forclaude/business-pod-application-plan-1.md`, built on main
+at 84bdc53 with the working tree clean, against the masterpod of the
+plan's step 1 (masterpodsoftware 2b4954d).
+
+- The code is the plan's, letter for letter: the 134 places of its
+  appendix B in 27 files and its 6 new files
+  (`deploy/wallet-business.service`, `src/app/business.match.ts`,
+  `components/business-case-facts.component.ts` and the pages
+  `business-create`, `business-vouching` and `business-pods`), put in by
+  the plan's own tool from the plan file, every Old exactly once. The 33
+  files are byte for byte the files the planning chats tried: their
+  patch fits 84bdc53, and what it makes differs from this build in
+  `th.ts` alone, where the patch holds English marks.
+- `th.ts`: the 96 sentences and 5 new sections of `en.ts`, the same keys
+  in the same places, written by the build chat from the glossary and
+  the style of `forclaude/wallet-languages-plan-1.md` 1.6. Readings
+  where the glossary has no word. "business pod" stays in Latin letters,
+  as anoPod and seed do. "approve" is อนุมัติ, the glossary's word, and
+  never รับรอง, the word of the seeds' vouching (decision 67). The word
+  "moderator" in "starts with the word moderator" stays in Latin
+  letters: it is a part of a username. "paperwork" is เอกสารของธุรกิจ and
+  "registration paper" เอกสารจดทะเบียน. The two words "pending anoCheck"
+  and "anoChecked" are as they are. No Thai reader has read it.
+- The papers. This section and 4.25. `docs/public-ledger-id.md`: a
+  section 9 and two sentences in section 7. README: fifteen texts at the
+  thirteen places of the plan's list, changed in place. And in this file
+  78 clauses that begin "Since 2026-11-29" (fourteen of them with a
+  small s, inside a sentence), one at each place that part
+  2.3 and the front part of the plan's list
+  (`business-pod-application-plan-1-tools/documentation-places.md`) name
+  here; places that stand in one paragraph share a clause. The dated
+  notes and sentences of earlier builds got one too, 31 of the 78: each
+  keeps its words, which were true on its day. The two notes on the size
+  of Joy's wallet file got none: Joy's files are no step's work
+  (decision 69).
+- Checked, each from a scratch copy of the working folder:
+  - The ids, by the planning chat's `ledger-id-trial.mjs`: 18 checks,
+    "everything as expected", and its print is the kept print line for
+    line. It holds the wallet's file against Node's own scrypt and
+    SHA-256.
+  - The production build, with `node_modules` as a clone: no error and
+    no warning; `main-P24GT5CB.js`, 2.49 MB (416.88 kB as it travels),
+    and `styles-HGVKDO6M.css`, 8.56 kB.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> wallet`): the
+    masterpod of 2b4954d as a clean copy, this wallet as it lay, built
+    there to the same `main-P24GT5CB.js`, in four editions, the business
+    edition at `http://business.localhost:46303` with the passkey name
+    `business.localhost`. Six made-up people, then the planning chat's
+    eight step files one after the other, each with code 0, in 5 minutes
+    and 31 seconds. It ran twice, each time in a fresh copy with people
+    of its own: once before the second reader's findings in the Thai
+    were mended, and again on the wallet as it is committed. What the
+    steps walk: a registered business made by a person whose Chrome
+    holds the personal passkey, which is not offered at the business
+    address; the two moderators, with the number on the menu, the chat
+    button, the first and the second approval; the pod's road to its
+    wallet, with the paperwork step and four ID photos before it; a lost
+    passkey, from the two boxes to "You're back in.", with the
+    moderators' case page of a business pod; a decline and a second
+    request of a business that a person runs as themselves; the
+    attestors' signatures under the recovered pod's moves, with their
+    recovery case page; a transfer out of an assisted account of the
+    business pod, with the attestors' page of it and both buckets
+    pulled, and a person's own recovery case, which reads as it did; and
+    the second kind of business pod on an attestor's case page. Each
+    print of the second run is the planning chat's kept print line for
+    line, but for ids, times and the validator a page picked.
+  - `sh -n` and `dash -n` on `scripts/install-system-files.sh`: clean.
+  - Beyond the plan's list: the planning chat's `unit-trial.mjs`, which
+    starts `server/index.js` as a unit does. With `EDITION=business` and
+    `RP_ID=business.wallet.anocloud.com` in the process's environment
+    and a made-up settings file whose line says
+    `RP_ID=wallet.anocloud.com`, `/api/config` answered
+    `"edition":"business","rpId":"business.wallet.anocloud.com"`; as the
+    moderator edition with no `RP_ID` of its own,
+    `"rpId":"wallet.anocloud.com"`.
+- Two second readers, each with none of the build chat's conclusions.
+  One held the 96 Thai sentences against their English and the
+  glossary: 85 stood, and 11 were mended, three of which could be read
+  as saying something else than the English; four more got a smaller
+  change of wording. One held these papers against the code, the
+  masterpod's section 39 and the plan, about 580 statements: 13 were
+  mended, three that were wrong, two clauses that broke the sentence
+  after them, three wrong section numbers and five that said a little
+  more than the code. It ran the ids' trial, the build and the
+  comparison with the tried copy again, with the same prints.
+- Not tried: a phone, where the two passkey names meet a real passkey
+  list for the first time; the new pages in Thai in a browser; the two
+  names of the network as real addresses; nginx with the fourth block
+  (`nginx -t` runs on a wallet server, in the install script); Safari
+  and Firefox with a name that ends in `.localhost`; this wallet against
+  a masterpod of before; `ng serve`.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the fee and the sites go out as one update (decision 15). In
+  that update the masterpod's part is done on all three servers first.
+  Then the wallet, the user's two lines on wallet1 and then on wallet2,
+  with no `npm ci` (no package changed). The install script's last line
+  then reads "The four units were restarted", and one line more on each
+  server shows the fourth: `systemctl is-active wallet-business; curl -s
+  http://127.0.0.1:4303/api/config; echo`, which prints `active` and a
+  line with `"edition":"business","rpId":"business.wallet.anocloud.com"`.
+  Before it, at deSEC: an A and an AAAA record for `business.wallet`,
+  with the balancer's two addresses.
+  (Since 2026-11-30, section 17: the one update holds a fourth thing,
+  the anoBox, 17.7.)
+  (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
+  the personal sites. The fifth is the Home screen, of 2026-11-30,
+  18.7.)
+  (Since 2026-12-01, section 20.7: the one update holds a seventh thing,
+  the likes and comments: the masterpod's schema file first, then its
+  code, then the wallet.)
+
+## 15. The business license
+
+Design settled 2026-11-29 (`forclaude/business-pod-fee-plan-1.md`, final
+that day on the user's word; its decisions and readings are cited below
+by their numbers). A business pod is active while its license is paid.
+One month costs 1 anos, and a pod can be paid 12 months ahead at the
+most. The user (decision 1): "Business pods can be active or inactive.
+To be in active state they have to pay. Right now, while Anos are cheap,
+let's say 1 Anos per month. They can pay up to 1 year in advance. So, if
+they pay 12 months, a month later they can add 1 month." And (decision
+3): "I think the business pod needs to pay from the business pod's
+wallet." The owner opens a page of the business pod's wallet, License,
+picks a number of months and a spending account of the pod, and pays.
+The payment is the validators' own type for a payment into the fund that
+is no stake, `paymentToFund` with the field `paymentFor` (anossoftware
+spec 35), which no program sent before this build. The validator that
+receives it asks the masterpod before it takes it. Once it is written,
+the masterpod reads the pod's payments from a validator and works out
+until when the pod is paid. The masterpod's part of this specification
+is `masterpodsoftware/docs/schemas.md` section 40 (the rule, the record
+of prices, the two routes, how a pod's date is worked out, the read from
+a validator, the two new fields of the status). Part 4.26 above tells
+what the wallet sends and reads. This section is the app's part. The
+validators, the doormen, the signing servers and the keyholders are not
+changed: their part was built before (anossoftware spec 35). One build,
+15.7.
+
+What the wallet gets: one page and one service behind it, one more entry
+in a business pod's menu, one more line on its Home, and the words of an
+account's history for the new kind of payment. No new setting and no new
+npm package. A personal anoPod's wallet does not change (decision 12).
+
+The word. "License" stands in the wallet already for a business's own
+paper: "its registration paper or its license", "a license or a permit"
+(14.3). So the page's first sentences say which license this is: "It is
+this business pod's own license in the anoSphere, not a license or a
+permit of your business." (reading 33). The rule of section 14 holds
+here too: a sentence that a person reads says that a business pod is
+approved, never vouched. One sentence of this section speaks of it, a
+refusal: "This business pod is not approved yet." (15.5). And the fund
+is written "the fund", in small letters, in every sentence a person
+reads, as the wallet's other pages have it.
+
+### 15.1 The page and what it reads
+
+    /license          the License page (a session whose anoPod is a business pod)
+
+One route, in `app.routes.ts` right after `/wallet`, with
+`businessPodMatch` (14.2) in `canMatch`, in front of `sessionGuard`. For
+a personal anoPod the route does not match, and the address goes where
+an address that the wallet does not know goes: to the first page. The
+browser tab's title is "Business license". The page is
+`pages/license.page.ts`. What it shows it takes from
+`services/license.service.ts` (`LicenseService`), which keeps two things
+while a pod is logged in: the masterpod's last answer of
+`/check-business-license` (4.26), and the wait for a license payment
+that is on its way (15.3). Both live in a service and not in the page,
+so that a wait goes on while the person is on another page of the
+wallet. Another pod's log-in, or none, clears both. Nothing of it is
+kept beyond the tab's life.
+
+What the page reads when it opens, by its Refresh button, and right
+before its Pay box opens (15.2), in this order (`load`):
+
+1. `/list-anos-accounts` (quiet), into the session's accounts. A failure
+   stands in red, `/list-anos-accounts: <reason>`. While it stands, a pod
+   with no account in the session is not told that it has none.
+2. At the same time: `/check-business-license`, and the balances
+   (`BalancesService.refresh`, quiet). A read of the balances that is
+   already running is waited for first, for five seconds at the most:
+   the balances' own refresh returns at once while one runs, and the
+   page wants a read that began after its own start. A failed read of
+   the license stands in red, `/check-business-license: <reason>`, and
+   leaves what the page had.
+3. A look whether a payment to the fund waits on one of the pod's
+   spending accounts already (15.3).
+
+While it reads, a bar moves under the first sentences, Pay and Refresh
+are off, and the red line under the offer is not drawn. When the read of
+the accounts and the read of the license both fail, the accounts' line
+alone shows. A read sets the months back to 1 when the number picked is
+no longer offered. An answer that comes back after a newer one is not
+taken: each read has a number, and the service keeps the answer of the
+highest.
+
+A business pod that is not approved yet, or has not finished its setup,
+has no entry for the page (15.4). Opened by its address all the same,
+the page shows the masterpod's refusal of its first read in red,
+`/list-anos-accounts: HTTP 403: …`, under its first sentences: both of
+its reads are at the level setup.
+
+These three moments, and one more during a wait (15.3), are the only
+ones at which the wallet asks `/check-business-license`. For each such
+request the masterpod asks a validator at least once for each spending
+account of the pod, and once more for every further 200 payments of an
+account (masterpod 40.6). The menu's entry and Home's line cost no
+request: they read the status (15.4).
+
+The page is one card, "Business license". Top to bottom:
+
+- The first sentences, always: "A business pod is active while its
+  license is paid. The license is paid in anos, by the month, from an
+  account of this business pod, and the anos go into the fund. It is
+  this business pod's own license in the anoSphere, not a license or a
+  permit of your business."
+  (Since 2026-11-30, section 16.7, one sentence more stands right under
+  them, always, on what the license brings: the site.)
+- The state, one line in larger letters behind an icon, from the
+  answer's `active` and `paidUntil`: "Active. Paid until <moment>." in
+  the primary colour, with the icon `verified`; or, with the icon
+  `error`, "Not active. No license has been paid yet." for a pod with no
+  date and "Not active. The license ran out on <moment>." for a pod
+  whose date has passed.
+- When the answer's `checked` is false, in red: "The payments could not
+  be read just now. The date above may be behind, and nothing can be
+  paid from this page for the moment. Press Refresh in a moment." The
+  page then has no form (reading 29).
+- The price: "One month costs 1 anos.", or, when `price` is null, "No
+  price is set at the moment, so no license can be paid." When
+  `nextPrice` is there, a grey line under it: "From <moment> one month
+  costs 2 anos. Months that are paid stay paid."
+- One of three things:
+  - while a wait runs, the wait's line, in the form's place (15.3);
+  - else, with `checked` true and at least one offer, the heading "Pay"
+    and the form, which is told below;
+  - else, with `checked` true and a `canAddFrom`: "No month can be added
+    yet: a license can be paid 12 months ahead at the most. A month can
+    be added from <moment>."
+- The page's own line, in red: why Pay opened no box, or why a payment
+  was refused (15.2, 15.5). Under it the line that says how the last
+  wait ended (15.3).
+- "License payments": the answer's `payments`, one row each in three
+  columns: the day of the payment, the amount, and what it bought, "1
+  month, Nov 29, 2026 to Dec 29, 2026", or "added no month" for a
+  payment that bought nothing. With no payment: "No license payment
+  yet.", or, when `checked` is false, "The payments are not shown,
+  because they could not be read."
+- Refresh. It is off while a read runs, while a payment is being sent,
+  and while a wait runs.
+
+A moment is shown in the time of the person's own device, with the time
+of day (`LanguageService.dateTime`): the state, the next price, the
+moment from which a month can be added, and the line of a payment that
+is written. A day stands where the hour does not matter: the offer, the
+box's "Paid until" and the rows of the payments. A payment whose date is
+no date shows no day.
+
+**The form.** With no spending account whose keys open
+(`BalancesService.usableAccounts`, the type `spending`): "This business
+pod has no spending account to pay from yet. Open one on the Wallet page
+and send anos to it, for example from your personal wallet." and the
+button "To the Wallet page". Only a spending account can pay into the
+fund (anossoftware spec 35). With one, two lists stand side by side:
+"Months", one entry for each offer of the answer ("1 month", "3
+months"), with 1 picked at first; and "Pay from", one entry for each
+spending account, its name and what it can spend ("Spending account · 25
+anos"), and the name alone for an account that is not on the ledger or
+whose balance is not read. Until the person picks an account, the paying
+account is the first that can pay the offer, else the first. Under the lists the offer in words, "3 months
+for 3 anos. The license is then paid until Feb 28, 2027.", and the
+button "Pay 3 anos". The page works out no month and no date of its own:
+the months, the amount and the day are the offer's (reading 24).
+
+An account pays only when it is on the ledger, its balance is read, it
+has nothing waiting to be written, it sells in no open escrow trade, and
+it can spend the offer's amount. Otherwise Pay is off, and one red line
+under the offer says why, the first of these that holds:
+
+    the balances hold no entry of it, or its read failed    "This account's balance could not be read. Press Refresh."
+    it is not on the ledger yet                             "This account is not on the ledger yet." (common.notOnLedger)
+    its waiting list holds a row                            "A transfer of this account is waiting to be written. The account can pay once that is done."
+    it sells in an open escrow trade                        "An escrow trade is open. This account can send again when it closes." (account.escrowOpen)
+    it can spend less than the offer's amount               "This account holds less than 3 anos. Send anos to it, for example from your personal wallet, then press Refresh."
+
+An account has one waiting transaction at the most on a validator, which
+refuses a second while the first waits; so the page does not offer one.
+
+### 15.2 The payment
+
+Pay, the form's button (`askPay`). It does nothing while the page is
+busy or a box is open.
+
+1. Everything is read once more, as when the page opens (15.1), so that
+   the box shows what holds at this moment (reading 29). No box opens
+   when the read of the license failed, when the masterpod reached no
+   validator (`checked` false), or when a wait runs now, which is the
+   case when another device of the pod has a payment on its way: the
+   page then shows that state. When the months picked are no longer
+   offered, or cost another amount than the button said, the page's line
+   reads "What can be paid has changed since this page was read. Look at
+   the form and press Pay again." And when the picked account can no
+   longer pay, its line stands under the offer (15.1).
+2. The confirmation box opens (8.9), with `askConfirm`. The title: "Pay
+   3 anos for the business license?" Three rows: "For", with "Business
+   license, 3 months"; "From", with the account's name and its short id,
+   "Spending account · 19d16f43…1968", or the short id alone for an
+   account with no name; and "Paid until", with the day of the offer's
+   `until`. Two notes: "The anos go into the fund. A license payment is
+   not given back.", and the passkey line (`passkeyCheck.note`). The
+   buttons: Cancel and "Pay". The box gives `passkey`, `approve` and
+   `ready`.
+3. `ready`, from the moment the box opens: pair one of the paying
+   account, opened from its key blob, and the account's latest
+   transaction id (`/get-account`, quiet). Without one the box's button
+   stays off, under "No latest transaction on the ledger yet"
+   (`common.noLatest`).
+4. `approve`, the box's button. When the answer named a next price and
+   that price's first moment has come since, it stops, and the box
+   reads in red "The price has changed since this box opened. Close it
+   and pay at the new price.": the payment is dated now, and the
+   masterpod counts it at the price of its date. Otherwise it builds the
+   payment (`CryptoService.buildPaymentToFund`), which pair one signs,
+   and asks the device for the passkey that opened the session, for
+   exactly that payload (`askSigningPasskey`, 8.9).
+5. After the box: a signing server adds the wallet pair
+   (`SigningService.sign`, with the passkey's answer, section 3), and
+   the payment goes to the validator of the session, `POST
+   /payment-to-fund` (`AnosApiService.paymentToFund`). It is a
+   submission like the nine before it (8.3): one try, and never sent
+   again by the wallet on its own.
+
+The payment as the wallet builds it (anossoftware spec 35):
+
+    { "payload": {
+        "accountId":             "<the paying spending account>",
+        "transactionId":         "<the SHA-256 of the canonical payload without it>",
+        "previousTransactionId": "<the paying account's latest transaction id>",
+        "transactionType":       "paymentToFund",
+        "amount":                "<the offer's amount, in millionths>",
+        "accountIdTo":           "<the fund's account id>",
+        "createdAt":             "<the moment the box's button was pressed>",
+        "paymentFor":            "businessLicense"
+      },
+      "signatures": { "key1", "postQuantumKey1", "walletKey", "walletPostQuantumKey" } }
+
+`createdAt` is ISO 8601 in UTC with milliseconds, the one form the
+masterpod counts by (masterpod 40.5). `paymentFor` is the constant
+`LICENSE_PURPOSE`. A payment carries no months: the masterpod works them
+out from the amount and the price of the payment's own date (decision
+4).
+
+What comes back, and what the page does with it:
+
+    202 { transactionId }                    the validator took the payment: the wait begins (15.3)
+    no answer: status 0, 502, 503 or 504     the wait begins all the same, for the id the wallet gave the payment
+    a 500, or any other status from 500 up   the same: a validator may have taken the payment
+    any other refusal                        a red line under the form (15.5); no wait
+
+A send that got no answer is never shown as a refusal: the validator may
+have taken the payment, and a second press could then pay twice. An
+error on the way to the send (the signing server's, for one) stands in
+red under the form, as it came.
+
+Nothing is sent before Pay is pressed in the box and the passkey has
+answered for the payment that was built. A refusal means that nothing
+has left the account: the validator asks the masterpod before it stores
+anything.
+
+### 15.3 The wait
+
+After a payment is sent, the wallet waits for it to be written
+(`LicenseService`, reading 30). The wait is the service's, so it goes on
+while the person is on another page of the wallet: the payment's end is
+seen, the masterpod is asked, which writes the pod's date, and Home's
+line goes away by itself (15.4). While a wait runs, the License page has
+no form, so no second payment can be made from it. A bar moves, Refresh
+is off, and one line stands in the form's place:
+
+    a validator took the payment, or lists it as waiting      "The payment is on its way. This page shows the new date once it is written. That takes a few seconds."
+    the send got no answer, and no look has found it yet      "The wallet got no answer when it sent the payment. It is looking whether a validator took it. That can take a minute."
+    the account's history lists it, and the masterpod's       "The payment is written. The license date is being brought up to date."
+    count does not hold it yet
+
+Under it, in grey, once the clock's minute lies a full minute after the
+wait's start, which is one to two minutes into the wait: "This is taking
+longer than usual. A payment that is not written after about six minutes
+is dropped, and then nothing leaves the account." The clock's minute is
+`SessionService.minute` (8.3), which the shell's read of the
+notifications sets.
+
+**A look.** The first comes two seconds after the wait begins
+(`FIRST_LOOK_MS`), the others every five seconds (`ACCOUNT_POLL_MS`),
+and only while a payment waits. Two looks never run at once. One look:
+
+1. It reads the paying account's waiting list and its newest 20
+   transactions from the validator of the session (`/list-transactions`
+   with `limit: 20`, quiet), signed by pair one, which is opened from
+   the account's key blob for that one read. A read that fails, and keys
+   that are no longer in RAM, leave the wait as it is: the next look
+   tries again.
+2. When the payment is in the waiting list, nothing more is asked. A
+   send that had got no answer is known to be taken from here on, and
+   the line becomes the first of the three.
+3. When it is not, the masterpod is asked, `/check-business-license`
+   (quiet), which has it count the pod's payments anew. When that answer
+   is `checked` and its `payments` hold this payment, the wait ends:
+   with "Paid." when the payment has an `until`, and with the line of a
+   payment that added no month when it has none.
+4. Otherwise, when the account's newest transactions list the payment:
+   the first such look makes the line the third of the three, and every
+   later one is a miss.
+5. Otherwise, when the masterpod's answer is `checked`: a miss. The
+   payment is in no waiting list, in no history and in no count.
+6. Otherwise the look says nothing: the payment is not in the history,
+   and the masterpod could not look, or could not be asked.
+
+Twelve misses in a row (`LOOKS_BEFORE_THE_END`), which is one minute,
+end the wait: as `notWritten` when the history never listed the payment,
+and as `notCounted` when it did. A look that finds the payment waiting,
+or finds it in the history for the first time, starts the count anew.
+
+**The limit.** A wait lasts nine minutes at the most (`WAIT_LIMIT_MS`).
+The validators drop a payment that is not approved after five minutes,
+by a sweep that runs once a minute, and a minute of looks follows; so
+after nine minutes the wait has either seen the payment's end or cannot
+see it. A look that begins after the limit still runs whole, so that a
+device that slept through the limit still finds a payment that is
+written. Only when that look did not end the wait, the wait ends as
+`notSeen`.
+
+**How a wait ends.** One line under the form, in the primary colour for
+the first and in red for the others, by the wait's outcome
+(`LicenseOutcome`). It stays until the next Refresh or the next press of
+Pay:
+
+    paid          written, and it added its months                                   "Paid. The license is paid until <moment>."
+    paidNothing   written, and it added no month                                     "The payment is written, but it added no month: the license was already paid 12 months ahead. The anos are in the fund."
+    notWritten    not written: a minute long in no waiting list, history or count    "The payment was not written, and nothing left the account. You can pay again."
+    notCounted    written, and a minute long not in the masterpod's count            "The payment is written. The license date has not followed yet: press Refresh in a moment."
+    notSeen       no end seen in nine minutes                                        "The wallet could not see what became of the payment. Look for it on the account's page before you pay again."
+
+At the end of a wait the balances are read again (quiet): the payment
+has left the account, or the anos it held are free again. And the status
+is read (`/check-anopod-status`, quiet), at once and not at the shell's
+next read, so that Home's line follows the payment without a wait.
+
+**A payment that waits already.** After the page has read (15.1), and
+when no wait runs, the service looks through the balances as they were
+just read: the first spending account of the pod whose waiting list
+holds a `paymentToFund` gets a wait for that payment (`resume`). That is
+a payment that another device of the pod sent, or one that was sent
+before this page was loaded again. So on a second device Pay finds the
+waiting payment before any box opens, and the page offers none. The
+payment whose wait ended last is not taken up again: the balances can
+still list it as waiting for a moment.
+
+What a wait costs: one read of one account at a validator every five
+seconds; and `/check-business-license` from the look on in which the
+payment has left the waiting list, every five seconds until the wait
+ends, which as a rule is one request.
+
+### 15.4 The menu's entry, Home's line, the history's words and a note's kind
+
+**The menu.** `navigation.service` puts one entry right after Wallet:
+"License", with the icon `card_membership`, to `/license`. It stands for
+a session whose setup is complete and whose status carries `active` in
+its `business`: a business pod, on a masterpod that knows the license. A
+personal anoPod has no such entry (decision 12), and neither has a
+business pod on a masterpod of before, which sends no such field. Home's
+tiles draw the same list (8.2), so a business pod's Home has a tile
+"License" too.
+(Since 2026-12-01, section 21.4: `navigation.service` puts one entry
+more right after License, "Payments", with the icon `payments`, to
+`/payments`, for the same sessions. So a business pod's Home has a tile
+"Payments" too.)
+
+**Home.** A business pod's first line under "Things to do"
+(`home.page.ts`), in front of the lines that 8.2 lists, with the same
+icon, to `/license` (reading 31):
+
+    the status's `active` is false                                "Pay your business license"
+    active, and fewer than 14 days are left until `paidUntil`     "Your business license ends in 13 days"
+    the same, with one whole day left                             "Your business license ends in 1 day"
+    the same, on the last day                                     "Your business license ends in less than a day"
+
+The days are whole days, counted down: what is left until `paidUntil`
+by the device's clock, cut to whole days. The 14 is `LICENSE_SOON_DAYS`.
+With 14 days or more left there is no line. The line is read from the
+status, which the shell reads every five seconds (8.2, Notifications),
+and Home makes no request for it. So the line goes away a few seconds after a
+payment is written, and at once where the wait that saw the payment
+reads the status itself (15.3). A business is told that its license ends
+by these pages alone, with no notification and no email (decision 13:
+"We can update and make this better in the future.").
+
+**The history** (`history-words.ts`). A `paymentToFund` in an account's
+history reads "Paid to the fund" (`historyWords.paidToFund`), with the
+icon `card_membership` and the amount with a minus, "−1 anos". In the
+row's details its kind reads "payment to the fund"
+(`historyWords.kinds.fundPayment`), and "To" names the fund's account.
+
+**A note** (8.2). On the row of a `paymentToFund` the note form opens
+with the kind "Other" (`NotesService.presetKind` answers `other`):
+nothing was sold, and the payment has no kind of its own (reading 32).
+
+### 15.5 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): the section
+`license`, in front of `common`, with 51 entries, 15 of them functions;
+and five single keys, `nav.license`, `home.payLicense`,
+`home.licenseEnds` (a function), `historyWords.paidToFund` and
+`historyWords.kinds.fundPayment`. (Since 2026-11-30, section 16.7, the
+section `license` has 52 entries: `whatActive` is new.)
+The page also uses sentences that were
+there: `common.notOnLedger`, `account.escrowOpen`, `common.noLatest`,
+`common.from`, `common.refresh`, `common.anos`, `common.notMyAccount`,
+`common.noKeyBlobKey`, the accounts' names of `accountKinds`, and of
+`passkeyCheck` the passkey line (`note`) and the sentences that the box
+shows when the passkey step fails. The English is the plan's
+section 4, letter for letter, and the user's to change. Where each
+stands is told in 15.1 to 15.4. The Thai is the build chat's (15.7).
+
+**A refusal** stands in red under the form. A validator hands the
+masterpod's reason on word for word, as `400 { "error": "<the reason>"
+}` (masterpod 40.3), and the wallet's own text of a refusal carries the
+status in front of it ("HTTP 400: …"). So the page looks for a known
+reason inside that text (`REFUSALS` and `refusal` in `license.page.ts`)
+and says it in a sentence of its own. The dictionary's keys are names
+and not the masterpod's words, so no translation can break the lookup:
+
+    the text holds                                    the dictionary's key              the page says
+    could not confirm                                 license.notConfirmed              "The payment could not be checked just now, and nothing left the account. Try again in a moment."
+    this would pay more than 12 months ahead          license.refusals.tooFarAhead      "This would pay more than 12 months ahead. Pick fewer months."
+    the amount is not the price of 1 to 12 months     license.refusals.wrongAmount      "The price has changed. Look at the new price and pay again."
+    there is no license price for this day            license.refusals.noPrice          "No price is set at the moment, so no license can be paid."
+    this account does not belong to a business pod    license.refusals.notABusinessPod  "Only an account of a business pod can pay a license."
+    this business pod is not approved                 license.refusals.notApproved      "This business pod is not approved yet."
+    none of these                                     license.refused                   "The payment was refused: " and the text as it came
+
+The first row is looked for first. It is the validator's own sentence,
+`the masterpod could not confirm this payment` (anossoftware spec 35.2),
+for a masterpod that gave it no answer. The five rows after it are five
+of the masterpod's nine reasons. Through the wallet's own page the first
+two of them can come about only when something changed while the box
+was open: another device of the pod paid, or a new price began in that
+minute. The three others cannot come about through the page. The
+masterpod's four other reasons (`this purpose is not known`, `the paying
+account cannot be read`, `the amount cannot be read`, `the payment date
+cannot be read`) are not met by a payment that this wallet built; one
+would show as it came, as a validator's own refusal does.
+
+### 15.6 Out of scope, not built
+
+- What an inactive business pod loses. In this plan it loses nothing: a
+  business pod that is not paid can log in, hold anos, chat, use Joy and
+  the marketplace, and pay. No guard and no matcher of the wallet reads
+  `active`, and the next-step rule (8.1) is as it was: a pod that is not
+  paid is not sent to the License page. What an inactive pod loses comes
+  with sites, posts and the Inbox, the next plan of the addition, which
+  also adds to the page's first sentences what an active business has.
+  (Since 2026-11-30, section 16.3: a business pod that is not paid keeps
+  its site, which says that the business is not active. It cannot post,
+  cannot change a post and cannot change its few lines, and it can still
+  delete a post. The License page has its sentence, 16.7. As before, no
+  guard and no matcher of the wallet reads `active`: a site's page reads
+  the site's own `active`, and the masterpod refuses the three writes.
+  The Inbox, the anoBox, is not built with the sites.)
+  (Since 2026-11-30, section 17: the anoBox is built. A business pod
+  that is not paid loses nothing of it: it has an anoBox as every pod
+  has, and the posts of its site stay in its followers' anoBoxes, 17.6.)
+  (Since 2026-12-01, section 20.1: a business pod that is not paid also
+  writes no comment and no reply on its own site, as it writes no post:
+  its page has a line in the comment box's place, and the masterpod
+  refuses the write itself, `403 license not paid`. It can still delete
+  a comment and like a post, and others can still like and comment
+  there.)
+- A reminder before a license ends: a notification or an email. The
+  wallet's own pages are what a business has (decision 13).
+- A wait that outlives the wallet. The masterpod runs no timer for the
+  license and looks at the chain only when the wallet asks. A person who
+  closes the wallet before the payment is written, or whose phone dies
+  right after the send, has paid: the payment is written all the same.
+  But the pod's date stays behind, and Home keeps saying "Pay your
+  business license", until the License page is next opened. A wait is
+  not kept over a load of the page either: the License page takes a
+  payment up again only while it is still in the account's waiting list
+  (15.3).
+- Two devices of one pod that both press Pay within the same few
+  seconds. Both payments can be written. Near the 12 months the masterpod
+  then counts the months that fit, the others are not counted, and
+  their anos stay in the fund (masterpod 40.9). The wallet keeps the
+  pod's date fresh, by the read before the box and by offering no
+  payment while one waits, and does no more.
+- A payment that a validator took and another validator then refused. It
+  waits five minutes on the validators and is dropped, and the paying
+  account can send nothing else meanwhile. The page does not name that
+  case: it waits, shows its grey line from the second minute on, and
+  says a minute after the payment is gone that it was not written.
+- A device whose clock is wrong, around the moment a new price begins.
+  A payment is dated by the device's clock (15.2), and the masterpod
+  counts it at the price in force at that date, while the page shows
+  the price in force at the masterpod's clock. A device that runs
+  behind, in the first minutes of a new price, sends a payment that is
+  counted at the price of before: it is refused when the amount is no
+  whole number of months at that price, and else buys the months that
+  the amount covers at it. A device that runs ahead, in the last minutes
+  before a new price, gets the box's red line early, while the page
+  still shows the price of before, and cannot pay until the masterpod's
+  clock has reached the new price. A validator takes a payment only when
+  its date lies within ten minutes of its own clock.
+- Anything that gives a license payment back, or takes one back.
+- A price, or a rule of the months, in the wallet: both are the
+  masterpod's alone. A later price is one line on a masterpod server
+  (masterpod 40.2), and from then on every License page shows it as the
+  next price.
+- A payments tab of a business pod, and other purposes of a payment to
+  the fund, such as paying for Joy: later plans. `buildPaymentToFund`
+  takes the purpose as a word, so a later page calls it with another.
+- A kind of its own for the note of a license payment, and a mark for it
+  on the page "Noted transactions".
+- Joy: no file of hers is touched. What she has to learn of the license
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about it from files that do not know it.
+
+### 15.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-29)
+
+Step 2 of `forclaude/business-pod-fee-plan-1.md`, built on main at
+c720811 with the working tree clean, against the masterpod of the plan's
+step 1 (masterpodsoftware 9e744ff, which the user committed while this
+step was built).
+
+- The code is the plan's, letter for letter: the 23 places of its
+  appendix B in 10 files and its 2 new files (`pages/license.page.ts`
+  and `services/license.service.ts`), put in by the plan's own tool from
+  the plan file, every Old exactly once. Ten of the 12 files are byte
+  for byte the files that the planning chat tried. The two others,
+  `services/anos-api.service.ts` and `app.routes.ts`, differ from them
+  by one comment each, which came in on the user's word (the point
+  "Places that the plan does not name" below). The planning chat's patch
+  fits c720811, and what it makes differs from this build in those two
+  comments and in `th.ts`, where the patch holds English marks.
+- `th.ts`: the 56 new entries of `en.ts`, the section `license` and the
+  five single keys, the same keys in the same places, written by the
+  build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word. "License" is ใบอนุญาต, the word the file has for
+  a business's own license; the page's first sentences say which one is
+  meant, as the English does. A license is paid as ชำระค่าใบอนุญาต, "pay
+  the license's fee", since Thai does not pay a license itself. "Pay" is
+  ชำระ, a bank's word for paying a fee, where the file's จ่ายเงิน is a
+  buyer who pays a seller. "Active" is เปิดใช้งานอยู่, "switched on", and
+  not ใช้งานอยู่, which the file has for "in use". "Paid until" is
+  ชำระไว้ถึง, and "ends" and "ran out" are หมดอายุ. "Written" is the
+  file's own เขียน, and "dropped" its own ลบทิ้ง. "business pod" stays in
+  Latin letters, as in the build before. No Thai reader has read it.
+- The papers. This section and 4.26. In this file 20 clauses that begin
+  "Since 2026-11-29", at the 23 places that the plan's list
+  (`business-pod-fee-plan-1-tools/documentation-places.md`) names here:
+  the 21 of its part 2.2; the paragraph "Five places use it" of 8.9,
+  which its part 20 names and the plan's section 3 answers ("becomes
+  six"); and the list of the services in 8.3, by its part "Changed after
+  the search". Places that stand side by side share a clause, and one
+  place, the first point of 14.6, is a dated sentence of the build
+  before: it keeps its words. Three more such clauses came in on the
+  user's word (the point "Places that the plan does not name" below),
+  so this build wrote 23. README: three texts changed in place, the line
+  of the pages, a line for the new service, and the line of the
+  confirmation box.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning; `main-BRSBGVGI.js`, 2.53 MB (422.46 kB as it travels),
+    and `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave 2.49 MB
+    and 416.88 kB. Built again after the eight comments of the user's
+    word were in: every file of the build is the same, byte for byte.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`): the masterpod of 9e744ff and this wallet as it lay, built
+    there to the same `main-BRSBGVGI.js`, in four editions, the business
+    edition at `http://business.localhost:46303`; five validators behind
+    their doormen, two signing servers, and six made-up people. Four
+    step files, one after the other, each with code 0, in 4 minutes and
+    50 seconds: the sign-up plan's own `business-1-create.mjs` and
+    `business-2-moderators.mjs`, which make a business pod and have two
+    moderators approve it, then this plan's `license-0-setup.mjs` and
+    `license-1-pay.mjs`. It ran twice, each time in a fresh copy with
+    people of its own: once with the first draft of the Thai, and again
+    with the code and the Thai as they are committed. The eight comments
+    of the user's word came in after it, and they change no byte of the
+    page that the walk ran. What the last step walks: the
+    menu with License right after Wallet, and Home's line; the page
+    with no account, with an empty account, and with 25 anos; a payment
+    by a person who leaves the page at once, which is on all five
+    chains fourteen seconds later with Home's line gone; a payment by a
+    person who stays, "Paid." 2.5 seconds after Pay in the box; a
+    payment whose answer Chrome threw away, which the page still saw as
+    paid; a payment that Chrome did not let out, told as not written
+    after about a minute; the price doubled behind the open page (no
+    box, "What can be paid has changed") and while the box was open (the
+    real validator's refusal with the real masterpod's reason, "The
+    price has changed."); the pod's date moved twelve months ahead while
+    the box was open ("This would pay more than 12 months ahead."); an
+    answer for which the masterpod reached no validator (no form); an
+    account with a made-up transfer waiting (its line, Pay off); a
+    made-up waiting payment taken up and told as not written; a second,
+    empty account; the nine months that were left, and the page with no
+    form at twelve months; the history's row "Paid to the fund"; and a
+    personal anoPod, which has no entry, no line and no page. Each print
+    is the planning chat's kept print line for line, but for ids, times
+    of day and seconds.
+    (Since 2026-12-01, section 21.4, of the menu that this walk read:
+    Payments stands right after License in a business pod's menu now.)
+- Two second readers, each with none of the build chat's conclusions.
+  One held the 56 Thai entries against their English and the glossary.
+  It found no wrong and no missing meaning; 49 stood, and 7 were mended:
+  four in which two sentences could be read as one, and three for the
+  file's own older wording. One held these papers against the code, the
+  plan, the masterpod's section 40 and the validator's section 35. It
+  found no quoted sentence that was off by a letter and no clause that
+  broke its sentence, and ten things, all mended: the point of 15.6 on a
+  device whose clock is wrong, which had followed a sentence of the plan
+  where the plan's own code does otherwise; a clause that said more than
+  the code does (4.3); a wrong part number; a count; and what 15.1, 15.5
+  and 4.26 left out. It counted the clauses, the places and the lines
+  for itself, and searched for what the build had not touched: the
+  places of the next point, of which it found each one.
+- Places that the plan does not name, brought in line on the user's
+  word. The business license made each say something untrue, or left a
+  list short, and neither the plan nor its list names it. The build left
+  them and asked: "Bring the eight places that the plan does not name in
+  line before the commit?" The user, 2026-11-29: "Yes, fix them". In the
+  code, comments alone, eight places in five files: the class comment of
+  `services/anos-api.service.ts` (it said "The nine submissions go
+  through `write`", and there are ten); the first comment of
+  `business.match.ts` (it said that a route with a matcher stands in
+  front of the personal route with the same path, and `/license` has no
+  personal route behind it); the comment of `routes` in `app.routes.ts`,
+  on the routes that carry a matcher; four sentences in the comments of
+  `components/confirm-dialog.component.ts` (which boxes give `passkey`,
+  twice which give `ready`, and where the box opens); and the comment of
+  `passkey-check.ts` on the boxes that run `askSigningPasskey`. In this
+  file, three clauses that begin "Since 2026-11-29": two in 8.9, at the
+  sentence that counts seven boxes that ask, fourteen buttons, and
+  twelve calls in ten files (with the Pay box: eight, fifteen, and
+  thirteen calls in eleven files), and at the sentence on the boxes in
+  which a read from a validator comes before the button can be pressed;
+  and one at the head of section 4, which pointed to 4.25 alone.
+- Not tried: a phone; the License page in Thai in a browser (the walk
+  reads the English); a payment on the network; two devices of one pod
+  at once; a real payment that waits when the page opens, and an
+  account that sells in an open escrow trade (the first was seen with a
+  made-up row, the second was read in the code); a payment that the
+  validators drop; this wallet against a masterpod of before; Safari and
+  Firefox; `ng serve`.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the fee and the sites go out as one update. In that update the
+  masterpod's part is done on all three servers first (its schema line,
+  then its code): the License page asks a route that a masterpod of
+  before does not have, and the menu's entry and Home's line need the
+  two new fields of the status. Before it, every validator runs version
+  4, with its doorman on the new code, and both signing servers sign the
+  new kind. Then the wallet, the user's two lines on wallet1 and then on
+  wallet2, the same pull and the same build as the sign-up's part
+  (14.7), with no `npm ci` (no package changed) and no new setting.
+  Then the last part of the walk on a phone: the menu's entry and Home's
+  line, a spending account with 1 anos, "Pay 1 anos", "Paid.", and the
+  history's row.
+  (Since 2026-11-30, section 17: the one update holds a fourth thing,
+  the anoBox, 17.7.)
+  (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
+  the personal sites. The fifth is the Home screen, of 2026-11-30,
+  18.7.)
+  (Since 2026-12-01, section 20.7: the one update holds a seventh thing,
+  the likes and comments: the masterpod's schema file first, then its
+  code, then the wallet.)
+
+## 16. Business sites
+
+Design settled 2026-11-30 (`forclaude/business-sites-plan-1.md`, final
+that day on the user's word; what it decided is cited below by its
+numbers: the user's decisions 1 to 19, the points 20 to 23 of the
+planning chat's first message, and the planner's readings 24 to 52). A
+business pod that has paid its license has a site:
+a page of its own that every anoPod can read and follow. Nothing has to
+be made. The user (decision 1): "We will also be adding a new tab,
+called sites. These are public sites that can be business or personal."
+And (decision 2): "A business site can get followers. And then you will
+receive updates from that business when they post updates." A site
+shows the business as two moderators approved it, says whether it is
+"pending anoCheck" or "anoChecked", and holds a few lines that the
+business writes about itself and its posts, the newest first. A post is
+a text and up to four pictures, and with the masterpod's picture check
+switched on each picture goes through it before it is stored. A button
+on a site,
+Report business, sends a person's words to the moderators, who find
+them on their page "Business pods". One moderator closes a report as
+upheld or dismissed; an upheld report starts the business's three months
+as "pending anoCheck" again. A moderator can take a single post down.
+While a business's license is not paid, its site stays up and says so,
+and the business can write nothing new on it. The masterpod's part of
+this specification is `masterpodsoftware/docs/schemas.md` section 41
+(what a site is, the five tables, the fourteen routes, the image
+scanner's second caller, the three months, the four kinds of
+notification). Part 4.27 above tells what the wallet sends and reads.
+This section is the app's part. The validators, the doormen, the signing
+servers and the keyholders are not changed, and neither are the redraw
+program and the AI server's program. One build, 16.9.
+(Since 2026-12-01, section 20: every anoPod with a finished setup can
+also like a post and write a comment under it. The business replies to a
+comment and can delete any comment on its site, and a moderator can take
+a single comment down as well as a single post. The masterpod's part of
+that is its spec's section 44.)
+
+What the wallet gets: two pages and one small file of plain functions
+behind them, one more entry in every menu, a second list on the
+moderators' page "Business pods" with the open reports in the number on
+its menu entry, a sixth filter on the Notifications page with four more
+kinds, one more sentence on the License page, and a second address of
+the proxy outside /api, for a post's picture. No new setting, no new npm
+package and no new service. Nothing on a site is signed with an
+account's key, so no page of this section asks for a passkey.
+
+The words. A sentence that a person reads says that a business is
+approved by two moderators, never vouched: the rule of section 14 holds
+here too. "pending anoCheck" and "anoChecked" stay as they are in every
+language. The person who sent a report reads that a moderator "agreed
+with" it or "did not agree with it"; "upheld" and "dismissed" are the
+moderators' words (reading 52). And no sentence names the anoBox, which
+the design calls the Inbox, where the new posts of followed sites will
+arrive: it is the plan after this one (decision 15), and until it is
+built a person opens a site to read its posts.
+(Since 2026-11-30, section 17, the anoBox is built, and a followed
+site's new posts arrive there. Three sentences of the sites' pages name
+it: the Sites page's first sentence, a site's line beside Unfollow, and
+the box before an unfollow, 17.4.)
+(Since 2026-12-01, section 19.6, five sentences of the sites' pages name
+it: also the line under "People who ask to follow" on the owner's page
+of a personal site, and the note of the box before an unfollow of a
+personal site.)
+
+The files, new or changed:
+
+    src/app/sites.ts          new, and no service: sitePictureSrc, the address of a post's picture; postPictureSentence, the
+                              sentence for a picture of a post that the masterpod refused; refusalOf, the masterpod's own
+                              words of a refusal
+    pages/sites.page.ts       new: the Sites page (16.1)
+    pages/site.page.ts        new: one site, for a reader, for its own business and for a moderator (16.2 to 16.4)
+    masterpod-api.service     thirteen methods, one for each signed route of 4.27: listSites (with the quiet flag), getSite
+                              and listSitePosts (each with it too), followSite, unfollowSite, reportBusiness, setSiteAbout,
+                              createSitePost, editSitePost, deleteSitePost, listBusinessReports (with the quiet flag),
+                              closeBusinessReport and takeDownSitePost; and the types SiteItem, SiteRow, SitesQuery,
+                              SitePostItem and BusinessReportItem
+    constants.ts              SITES_PAGE 50, SITE_POSTS_PAGE 20, POST_PICTURE_SIDE 720, POST_PICTURE_JPEG 0.85,
+                              POST_MAX_PICTURES 4, POST_MAX_CHARS 5000, SITE_ABOUT_MAX_CHARS 1000, REPORT_MAX_CHARS 2000
+    app.routes.ts             the two routes (16.1)
+    navigation.service        the entry Sites (16.1)
+    business-pods.page.ts     the reports under the requests (16.5)
+    work-badge.service        reportIds, businessReportId, seeReports and the read of /list-business-reports;
+                              businessCount counts the requests and the reports (16.5)
+    notifications.page.ts     the group Sites with its filter, and where the four kinds lead (16.6)
+                              (Since 2026-11-30, section 18.3: the group Sites stands in notifications.ts with the four others;
+                              its filter and where the four kinds lead stay in notifications.page.ts.)
+    license.page.ts           one line more, for license.whatActive (16.7)
+    session.service           a comment alone, on the three months of BusinessStatus
+    i18n/en.ts, i18n/th.ts    the sentences (16.7)
+    server/app.js             the proxy's second address outside /api (4.27); server/index.js, a comment on how many
+                              forwards the program has; proxy.conf.json, the same address for ng serve
+    chat.service              a comment alone, on who calls openPrivateChat; components/confirm-dialog.component, two
+                              comments alone, on where the box opens and which boxes are red; components/avatar.component,
+                              a comment alone, on where the avatar is drawn (all three on the user's word, 16.9)
+
+### 16.1 The Sites page
+
+    /sites                  the Sites page: what a site is, a business pod's own site, Find sites, Following
+    /sites/:anopodId        one site, by the id of its business pod (16.2 to 16.4)
+
+Two routes, in `app.routes.ts` in front of `joy`, each behind
+`sessionGuard` and the same in every edition. The browser tab's titles
+are "Sites" and "Site". The pages are `pages/sites.page.ts` (`SitesPage`)
+and `pages/site.page.ts` (`SitePage`).
+(Since 2026-12-01, section 19.1, the Sites page holds what a site is,
+the part "Your site" of a business pod or of a personal anoPod, and
+three tabs, "Businesses", "People" and "Following": no tab reads "Find
+sites". And a third route stands in front of the second of the two:
+/sites/personal/:anopodId, one personal site,
+`pages/personal-site.page.ts` (`PersonalSitePage`), behind
+`sessionGuard`, the same in every edition, with the tab's title "Site".)
+
+**The menu.** `navigation.service` puts one entry right after Chat and
+in front of Joy: "Sites", with the icon `web`, to `/sites`, with no
+number. It stands in all four editions once the setup is complete, as
+Chat does (reading 40). Home's tiles draw the same list (8.2), so Home
+has a tile "Sites" too. The address is behind the session's guard alone:
+a pod that has not finished its setup and opens it all the same reads
+the masterpod's refusal in red.
+(Since 2026-11-30, section 17.1, the entry right after Chat is "anoBox",
+with a number, and "Sites" stands after it, still in front of Joy and
+still with no number. Home has a tile "anoBox" too.)
+
+**The page** is one frame of at most 720 pixels, in the middle of its
+room. Top to bottom:
+
+- The title "Sites", and under it, always: "A site is the page of a
+  business in the anoSphere. Two moderators approved every business that
+  has one. Open a site to read its posts, and follow the sites you want
+  to find again."
+  (Since 2026-11-30, section 17.4, the sentence ends in other words: "A
+  site is the page of a business in the anoSphere. Two moderators
+  approved every business that has one. Open a site to read its posts.
+  When you follow a site, what it posts from then on arrives in your
+  anoBox.")
+  (Since 2026-12-01, section 19.1, the sentence has other words again,
+  and is shorter: "A site is the page of a business or of a person in
+  the anoSphere. When you follow a site, what it posts from then on
+  arrives in your anoBox." What it said of the two moderators stands
+  under the tab "Businesses" now.)
+- In a business pod's wallet alone, a part on a tinted ground: the
+  heading "Your site", and one of two things by the pod's status
+  (`SessionService.business`). When the status's `paidUntil` is set, so
+  the pod has paid a license at some time and has a site (reading 25):
+  "Your site is the page of
+  your business that every anoPod can read and follow. Write a few lines
+  about your business there, and post what is new.", and the button
+  "Open your site", to `/sites/<the pod's own id>`. When it is not:
+  "Your business has a site once its license has been paid for the first
+  time. Every anoPod can then read it and follow it.", and the button
+  "To the License page", to `/license` (15.1). Both come from the
+  status, which the shell reads every five seconds; no request is made
+  for them.
+  (Since 2026-12-01, section 19.1, a personal anoPod's wallet shows the
+  part "Your site" too: what a site of one's own is, with Create your
+  site, or, once the pod has made its site, one sentence and "Open your
+  site". The status tells nothing of it, and it has no new field: every
+  answer of `/list-sites` says `ownPersonalSite`, and the page reads at
+  least one of its lists whenever it opens. No request is made for it
+  either.)
+- Two tabs, "Find sites" and "Following".
+  (Since 2026-12-01, section 19.1: three tabs, "Businesses" (which read
+  "Find sites"), "People" and "Following".)
+
+**Find sites.** A search box, "Search by name or username", which takes
+100 characters, and under it the sites from `/list-sites` (4.27): the
+most followed first and then the newest business pod first, 50 at a time
+(`SITES_PAGE`). The list is read when the page opens, by Refresh, and
+quietly 400 milliseconds after the last key in the box
+(`ROOM_SEARCH_DEBOUNCE_MS`), as the chat's "Find public rooms" works
+(8.2, Chat). The box's word goes out without the blanks at its ends,
+and a box of blanks alone is no search. While the last read came back
+full, "Show more" stands under the list: it reads the next 50 for the
+search word on the screen and adds them under the sites shown, leaving
+out a site that is shown already, since the order goes by the number of
+followers, which can move between two reads. With no site: "No business
+has a site yet.", or, under a search word, "No site matches." A refused
+read stands in red in the tab, with its status and reason. The line for
+an empty list comes only once a read has come back, so a first read that
+is refused shows the red line alone; after a good read that came back
+empty, a later refused read shows both. An answer that a later read
+overtook is not taken.
+(Since 2026-12-01, section 19.1, the tab reads "Businesses", and one
+line stands first in it: "Two moderators approved every business that
+has a site. Everyone can read a business's site and follow it." Its
+list, its search and its two lines for an empty list are as told here.
+The new tab "People" has the personal sites and a search of its own.)
+
+**Following.** The sites this pod follows, the one followed last first:
+`/list-sites` with `followed` and a limit of 200, the masterpod's most
+for one read, so the tab shows the 200 sites a person followed last and
+has no Show more (reading 44). It is read each time the tab opens, and
+when the page opens on that tab: so a follow or an unfollow on a site's
+page shows on the way back. With none: "You follow no site yet. Open a
+site and press Follow." A refused read stands in red in this tab too.
+Refresh under the list.
+(Since 2026-12-01, section 19.1, the tab shows up to three lists, each
+under a heading of its own, as the one read brings them: "Businesses",
+"People" and "Waiting for an answer", the personal sites that this pod
+has asked to follow and that have not answered. The line for a pod that
+follows none and waits for none has other words: "You follow no site
+yet. Open the site of a business and press Follow, or open a personal
+site and press Ask to follow.")
+
+**A row** is the same in both tabs, and the whole row is a link to the
+site. The business's picture, round, 48 pixels (the avatar, 8.6: the
+business pod's own picture, which two moderators looked at). The
+business's name, on a line of its own. And under it one grey line:
+"pending anoCheck" or "anoChecked", the second in the primary colour;
+how many follow, "12 followers" or "1 follower"; and "not active" for a
+business whose license is not paid: "pending anoCheck · 12 followers ·
+not active". The two words are drawn by the page from what the masterpod
+says of the business (`anoCheck`), never from anything a site wrote. A
+row holds none of the few lines: a site in a list comes without them
+(reading 50).
+(Since 2026-12-01, section 19.1: so it is for a business's row, in the
+tabs "Businesses" and "Following". A person's row, in the tab "People"
+and in the two lists of people under "Following", shows the person's
+picture, 48 pixels, the person's name, and one grey line: the username
+and how many follow, such as "dao · 3 followers". It has neither word of
+the anoCheck and no "not active", and the whole row is a link to the
+personal site's page.)
+
+**What the page remembers.** The page is made anew each time a person
+comes back from a site. It keeps the tab that was open and the word in
+the search box, for the pod that left them, in the page's own memory
+(`remembered` in `sites.page.ts`): so a person who opens one result
+after the other does not search again each time (reading 49). A new load
+of the wallet starts with "Find sites" and an empty box, and another
+pod's log-in takes nothing up. Nothing of it is written to the device.
+(Since 2026-12-01, section 19.1, the tab's name is "Businesses", and the
+page remembers one thing more: the word in the People tab's search box.
+A new load of the wallet starts with "Businesses" and two empty boxes.)
+
+### 16.2 A site, as everybody reads it
+
+`/sites/<the business pod's id>`. The id comes from the address. The
+page reads two things together, `/get-site` and the first 20 posts of
+`/list-site-posts` (`SITE_POSTS_PAGE`; 4.27): when it opens, when the
+address names another site, by Refresh, by Retry after a first read that
+failed, after a new post was taken, and after a post whose answer the
+page did not see (16.3). Nothing is read
+on a timer (point 23). A read that was on its way while a button's
+answer came is made again, so it cannot put back what the button
+changed, and an answer for a site that the page has left is dropped.
+(Since 2026-12-01, section 19.1: when the id in the address is a
+personal anoPod's that has made its site, `/get-site` answers that site,
+and this page moves on to the site's own page, `/sites/personal/<the
+id>`, with the address replaced. For somebody who does not follow that
+site, the second of this page's two requests, `/list-site-posts`, is
+refused once on the way.)
+
+Until the first answer: "Loading the site…". When the masterpod has no
+site for the id (`404 site not found`), and when the address holds no id
+at all (`400 invalid anopodId`, as for `/sites/noodles`): "There is no
+such site. A business has a site once two moderators have approved it
+and it has paid its license for the first time.", with the button "Back
+to the sites". Any other failure of the first read stands in red with
+its status and reason, and Retry.
+(Since 2026-12-01, section 19.6, the sentence has one sentence more at
+its end: "A person has a site once they have created one." A personal
+site's page says the same for an id that no site has.)
+
+A site is one frame of at most 720 pixels. Top to bottom:
+
+- The link "Back to the sites", to `/sites`.
+- The business, from the masterpod's own facts, which no route changes:
+  its picture, round, 72 pixels (the avatar, 8.6); its name; its
+  username; and one line, "Registered business · Thailand" or "A person
+  who runs the business as themselves · Thailand", the country's name in
+  the app's language. The registration number and the person behind the
+  business are not shown: the masterpod does not hand them to a site's
+  readers.
+- The word and its sentence, drawn by the page from the answer's
+  `anoCheck`, `approvedAt` and `anoCheckedAt`. While the business is
+  pending: "**pending anoCheck** Two moderators approved this business
+  on Nov 30, 2026. It becomes anoChecked on Feb 28, 2027, unless a
+  moderator upholds a report about it before then." Once it is
+  anoChecked, the word in the primary colour: "**anoChecked** Two
+  moderators approved this business on Nov 30, 2026, and no moderator
+  has upheld a report about it in the last three months." The page gives
+  the day on which a business becomes anoChecked only while it is
+  pending: once it is anoChecked the masterpod does not hand that day
+  out (reading 46; 4.27). A day is shown in the time of the person's own
+  device, without the time of day.
+- While the license is not paid (`active` is false), a line on a red
+  ground: "This business is not active at the moment: its license is not
+  paid. It cannot post until the license is paid." The site's own
+  business reads another one there (16.3).
+- One row: how many follow the site, "12 followers" or "1 follower", and
+  beside it either the button "Follow", or "You follow this site." with
+  the button "Unfollow". Each is one tap, `/follow-site` or
+  `/unfollow-site`, with nobody asked and nobody told, and the answer's
+  two values go onto the row (decision 2, point 20). Nobody is shown
+  who follows a site, only how many. A site whose license is not paid
+  can be followed and unfollowed.
+  (Since 2026-11-30, section 17.4, the line beside Unfollow reads "You
+  follow this site. Its new posts arrive in your anoBox." And Unfollow
+  is no longer one tap: the page asks once in the confirmation box, with
+  the red button, and sends `/unfollow-site` at that button. Follow
+  stays one tap, and nobody is told, as before.)
+  (Since 2026-12-01, section 19.1: so it is on a business's site. A
+  personal site is not followed by one tap: a person presses Ask to
+  follow, the owner approves or declines in the owner's own wallet, and
+  each of the three steps writes a notification. And the owner of a
+  personal site is shown who follows it, and can remove a follower.)
+- The page's red line: a refusal of Follow, of Unfollow or of the
+  owner's Save of the few lines, or a read of the site that failed while
+  a site is on the screen.
+- "Report business" (16.4). It stands right under the Follow row, above
+  everything the site wrote, so that no site can push it out of reach
+  with long posts (reading 48).
+  (Since 2026-12-01, section 21.1: on a site that can be paid on, the
+  business's pay buttons stand between the Follow row and "Report
+  business", for everybody but the business itself, which has one line
+  there with a link to its Payments page. "Report business" stands under
+  them, still above everything the site wrote.)
+- "About" and the few lines the business wrote, as plain text with their
+  line breaks; nothing when it wrote none.
+- "Posts", the newest first, a line between two posts. A post is its
+  moment in small grey letters, "Nov 30, 2026, 12:49:57 AM", with " ·
+  edited" behind it once its text was changed; its text, as plain text
+  with its line breaks; and its pictures. With no post on the screen,
+  once a read has come back and no older posts are left: "No posts yet."
+  Under the posts, "Show older" while the last read came back full,
+  which reads the next 20 below the oldest post that was read and adds
+  them under the posts on the screen; and "Refresh". A failed read of
+  the posts stands in red above the two buttons.
+  (Since 2026-12-01, section 20.1: under every post that stands,
+  `components/post-feedback.component` draws the likes and the comments:
+  Like, a thumb with the number of likes, and a button with a speech
+  bubble and the number of comments, which opens the comments under the
+  post: the box for a new comment with the chat's stickers button, the
+  newest 20 comments with "Show older comments", Reply for the site's
+  own pod, and Delete for a comment's writer and for the site's own pod.
+  Nothing of it is read on a timer.)
+
+The few lines and the posts are drawn as text and never as a part of
+the page: a site cannot draw a word like "anoChecked" at its own top,
+because the top is the page's.
+
+**A picture** is a plain picture tag whose address is
+`/site-pictures/<post id>/<number>` (`sitePictureSrc` in
+`src/app/sites.ts`; 4.27). The browser fetches it by itself, with
+nothing signed, and keeps it for thirty days (reading 38): a second look
+at the site, on the same day or after a new log-in, fetches nothing. The
+list of posts gives each picture's width and height, which the tag
+carries, so a picture's place is kept before it has come; and a picture
+is fetched only when it comes near the screen (`loading="lazy"`). One
+picture of a post is drawn as wide as the post, two to four in two
+columns. A picture is never drawn higher than 720 pixels or seven tenths
+of the screen's height: a very tall one gets narrower, and no picture is
+cut (reading 43). Its name for a screen reader is "Picture 2". A picture
+that could not be fetched has a line in its place, "This picture could
+not be loaded. Press Refresh.", and a read of the site makes its tag
+anew.
+(Since 2026-12-01, section 19.3: so it is for a business's post. A
+picture of a personal site's post lies encrypted at that address and is
+nothing that a picture tag can draw.
+`components/locked-picture.component` fetches the bytes itself, opens
+them with the site's keys and hands a picture tag the opened picture.)
+
+In the moderator edition every post has one button more, Take down
+(16.4). Everything else is the same in every edition.
+(Since 2026-12-01, section 20.1, the moderator edition has a second
+button that the others have not: Take down on a comment under a post of
+a business's site, for a moderator who neither wrote the comment nor
+owns the site.)
+
+### 16.3 The site's own business: the few lines, a new post with its pictures, Edit and Delete, and what is gone while the license is not paid
+
+The page is the owner's when the site's id is the id of the session's
+own anoPod. Beside the number of followers the owner reads "This is your
+site. Every anoPod can read it." in the place of Follow, and the page
+has no Report business. While the license is paid, the owner has three
+things more.
+(Since 2026-12-01, section 20.1: and under its posts the owner has Reply
+on each comment that is no reply itself, which only the site's own pod
+has, and Delete on every comment on its site. Its comments and its
+replies need the paid license, as a post does; Delete does not. It can
+like its own post. And the sentence beside the number of followers has
+new words, `site.yours`: "This is your site. Every anoPod can read it,
+like your posts and comment on them. You can delete any comment and,
+while your business license is paid, reply to a comment.")
+
+**The few lines.** Under "About": "What your business sells or does,
+where it is, and when it is open. Everyone who opens your site reads
+this.", a text box, "A few lines about your business", which takes 1,000
+characters (`SITE_ABOUT_MAX_CHARS`), and Save. Save is off while the box
+holds what the site has. It sends `/set-site-about` with the box's text
+as it is; an empty box takes the lines away. After a good answer "Saved."
+stands beside the button, and only while the box still holds what was
+sent: a person may type on while the call runs. A read of the site
+leaves the box alone while it holds lines that were typed and not saved.
+
+**A new post.** Under "New post": a text box, "What is new?", which
+takes 5,000 characters (`POST_MAX_CHARS`); the pictures that were
+picked; "A post can have up to 4 pictures. Every picture is checked
+before the post is saved."; and the buttons "Add pictures" and "Post".
+
+- Add pictures opens the device's own picker, for pictures alone and for
+  more than one. Each picked file is drawn again by the wallet before
+  anything is sent (`redrawImage` in `src/app/images.ts`, as for a photo
+  of the recovery details, a case's evidence and a picture for Joy; a
+  selfie and a room's picture go through `redrawSquare`): decoded by the
+  browser, its longer side
+  scaled down to 720 pixels when it is longer (`POST_PICTURE_SIDE`), and
+  written as a fresh JPEG at the factor 0.85 (`POST_PICTURE_JPEG`). A
+  smaller picture keeps its size. So what goes out is pixels alone,
+  without the file's own bytes and without the place a photo was taken.
+  The masterpod takes a picture of at most 720 pixels wide and high and
+  600,000 bytes (decision 9, reading 26). The wallet holds no number for
+  the bytes: its redraw keeps a picture inside the 720 pixels, and a
+  picture that came out heavier than the masterpod takes is refused
+  there, with the masterpod's words as they came (16.7).
+  (Since 2026-12-01, section 19.3: for a personal site's post the
+  600,000 bytes count the stored bytes, the encrypted picture, which is
+  1,628 bytes heavier than the picture: the picture itself may weigh
+  598,372 bytes.)
+- The files are drawn again one after the other, in the order they were
+  picked. Meanwhile the page says "Getting the pictures ready…", and Add
+  pictures and Post are off: a post never goes out with a part of its
+  pictures, and two picks never run side by side.
+- A post holds 4 pictures at the most (`POST_MAX_PICTURES`). Add
+  pictures is off once the box holds four. When one pick brings more
+  files than still fit, the files beyond the fourth picture are not
+  taken, and the page says "A post has at most 4 pictures. The others
+  were left out." A file that the browser cannot
+  read as a picture is not taken either: "The browser cannot read this
+  file as a picture. Pick another photo." (`camera.unreadable`), and the
+  files after it are still drawn.
+- Each picked picture shows small, a square of 96 pixels, with its
+  number on it and a round button that takes it off again ("Take this
+  picture off", for a screen reader). The number is the picture's place
+  in the post, by which a refusal names it (16.7). The small pictures
+  are drawn from blob: addresses of the browser's own, which are handed
+  back when a picture is taken off, after a post was taken, and when the
+  page is left.
+- Post is off while nothing is written and nothing is picked. It sends
+  `/create-site-post` with the text as it was typed and the pictures as
+  base64, in one signed request. While it is on its way the page says
+  "Posting… The pictures are checked first. That takes a few seconds.",
+  or "Posting…" for a post of text alone, and the box and its buttons
+  are off. With its picture check on, the masterpod has every picture
+  drawn again and judged before it stores the post (4.27; 4.15), so the
+  answer can take seconds, and 28 at the very most.
+- A good answer empties the box, and the page reads the site and its
+  posts again. A refusal stands in red under the box, and the text and
+  the pictures stay in it. Which refusal has a sentence of its own is in
+  16.7.
+- When no answer came back, or one of a server on the way that is not
+  the masterpod's own (a 502, a 504, or a 503 that is not the picture
+  check's), the post may be stored all the same. The page then says "The
+  wallet could not see whether the post was saved. Look at the posts
+  below before you post again.", reads the posts again, and keeps the
+  box as it is. A second Post after it would write the post a second
+  time (16.8). One answer with no status is not taken so: the wallet's
+  own, for a tab that has no session, where nothing was sent. It shows
+  as it came, "HTTP 0: no session: unlock first".
+
+**Edit and Delete**, on each post of the owner's that stands.
+
+- Edit puts the post's text into a box in the text's place, with Save
+  and Cancel; the post's moment, its pictures and Delete stay. Save is
+  off while the text is unchanged, and while it is
+  empty or blanks alone on a post that has no picture. It sends
+  `/edit-site-post`; the post on the screen then has the new text and "·
+  edited" behind its moment. The pictures of a post cannot be changed.
+- Delete asks once, in the confirmation box (8.9): "Delete this post?",
+  one note, "Nobody can read the post any more, and its pictures are no
+  longer shown.", Cancel, and a red Delete. Then `/delete-site-post`,
+  and the post leaves the screen. It leaves the screen too when the
+  masterpod answers that no such post stands (`404`).
+- A refusal of one of these buttons is drawn in red inside that post,
+  where the person is looking, and not at the page's top.
+
+While the call of Follow, Unfollow, Send the report, the few lines'
+Save, a post's Save, Delete or Take down is on its way, those buttons,
+Edit and Post wait for it. Post has a flag of its own: while a post is
+on its way, the box and its own buttons are off and the page's other
+buttons are not. "Report business", "Add pictures", Refresh and Show
+older wait for neither.
+(Since 2026-12-01, section 20.2: the buttons of what stands under one
+post wait for each other and for nothing else. They do not wait for the
+page's buttons, and the page's buttons do not wait for them.)
+
+**A post that a moderator took down** is still in its owner's list, and
+in nobody else's (4.27). The owner reads it paler than the others, with
+a red line above its text, "A moderator took this post down. Nobody but
+you sees it.", without its pictures and with no button: it cannot be
+changed, deleted or brought back (reading 30).
+
+**While the license is not paid** (the site's `active` is false; decision
+16, reading 29). The site stays up, with its posts, its followers and
+its place in the list. The owner reads, on the red ground under the
+word: "Your business is not active: its license is not paid. Your site
+stays up. Until the license is paid you cannot post, change a post or
+change the lines about your business. You can still delete a post.",
+with the button "To the License page". The two boxes are gone: the few
+lines show as text, as a reader sees them, and no post can be written. A
+post keeps Delete alone, which takes something away and writes nothing
+new. The masterpod refuses the three writes itself (`403 license not
+paid`). So when the license runs out while the page is open, a press of
+Post, of the few lines' Save or of a changed post's Save is answered
+with "Your business license is not paid, so this was not saved. Pay it
+on the License page.": under the box for Post, in the page's red line
+for the few lines, and inside the post for a changed post. The next read
+of the site then shows the page without its boxes. The site's `active`
+and the masterpod's three refusals go by the date on the pod's row,
+which the pod's License page alone brings up to date
+(`/check-business-license`, 4.26). So a business whose payment was
+written while that page was closed, or was made from another device,
+stays "not active" until its License page is next opened (masterpod
+41.6): the sentence's "Pay it on the License page" leads to the page
+that also counts such a payment.
+(Since 2026-12-01, section 20.1: the owner also has no comment box and
+no Reply under its posts then. In the box's place stands "Your business
+license is not paid, so you cannot comment or reply on your site. You
+can still delete a comment." (`site.commentsNoLicense`); Like and Delete
+stay. The masterpod refuses such a comment itself, `403 license not
+paid`, which what stands under a post shows as this paragraph's sentence
+(`site.licenseNotPaid`). Everybody else likes and comments on the site
+as before.)
+
+A business pod that has never paid a license has no site: its own
+address reads "There is no such site.", and the Sites page tells it why
+(16.1).
+
+### 16.4 Report business, and a moderator's Take down
+
+**Report business** (decision 12: "On the business site we could have a
+report business button. This would fill out a report and send it to the
+moderators."). A text button on every site but one's own, right under
+the Follow row (16.2), in every edition. It opens a box in the page, in
+the button's place:
+
+- the heading "Report this business";
+- "Tell the moderators what is wrong with this business. A moderator
+  reads your report and may write to you in a chat. A moderator's
+  username starts with the word moderator, and a moderator never asks
+  for anos. The business is not told who sent the report.";
+- a text box, "What is wrong?", which takes 2,000 characters
+  (`REPORT_MAX_CHARS`);
+- "Send the report", which is off while the box holds nothing but
+  blanks, and Cancel, which closes the box.
+
+Send the report sends `/report-business` with the business's id and the
+words as they were typed (4.27). After a good answer the box closes, and
+a grey line stands in its place under the button: "Your report is with
+the moderators. You are told when one of them has closed it." While an
+earlier report of this pod about this business is still open (`409
+report already open`), the box closes too, and the line reads: "You
+already have a report about this business with the moderators. You can
+send another once they have closed it." One pod has one open report
+about one business at a time (reading 34). Any other refusal stands in
+red under the box, which stays open. An answer that comes after the
+address moved to another site is dropped. The line stays until the page
+is left or the box is opened again.
+
+Nobody is notified when a report is sent: a moderator's wallet finds it
+at its next read of the list, within 15 seconds when one is open (16.5).
+The business is never told who sent a report (reading 32). A business
+pod can report another business, as it can follow another site (reading
+41). A site whose license is not paid can be reported.
+(Since 2026-12-01, section 19.1: "every site" is every business's site.
+A personal site's page has no Report business: a report does not reach a
+personal site, and the masterpod answers `404 site not found` for one.)
+
+**Take down**, in the moderator edition (decision 17, reading 42). On a
+site's page every post that stands has one button more there, "Take
+down". It is left out only on the site of the session's own pod, which
+no moderator's wallet meets on the network: a moderator's personal
+anoPod has no site, and a business pod's passkey does not log in at the
+moderator address (4.25). On the site of a business that the moderator
+is the person behind, the button stands, and the masterpod takes it
+(masterpod 41.7): the rule against a moderator's own business is the
+reports' alone (16.5). It needs no report. It asks
+once, in the confirmation box (8.9): "Take this post down?", one note,
+"Nobody but Som's Noodles Co., Ltd. sees the post any more, and Som's
+Noodles Co., Ltd. is told that a moderator took it down. This cannot be
+taken back.", with the business's name, Cancel, and a red "Take down".
+Then `/take-down-site-post`, and the post leaves the screen; it leaves
+the screen too when the masterpod answers that no such post stands
+(`404`). Any other refusal is drawn in red inside the post. The
+masterpod notifies the business (16.6), and from then on hands the post
+to nobody but its owner, without its pictures (16.3). The button shows
+by the edition alone: the page does not ask whether the pod is a
+moderator, and to a pod that is none the masterpod answers `403 not a
+moderator`, which shows inside the post.
+(Since 2026-12-01, section 19.1: a moderator's personal anoPod can have
+a site now, a personal one, so "has no site" holds no more; on its own
+personal site a moderator is the owner, and that page has no Take down.
+And "every post that stands" is every post of a business's site: a
+personal site's page has no Take down in any edition, and the masterpod
+answers `404 post not found` for a take-down of a personal site's post.)
+(Since 2026-12-01, section 20.1: there is a second take-down. In the
+moderator edition a comment under a post of a business's site has Take
+down too, for a moderator who neither wrote it nor owns the site. It
+asks once in the confirmation box and sends `/take-down-site-comment`.
+The replies under the comment go with it, the comment keeps its row at
+the masterpod, marked, and nobody is notified, where the business is
+told of a post's take-down. Not on a personal site.)
+
+A moderator can take single posts down, and nothing else on a site: not
+the few lines, and not the site as a whole (16.8).
+(Since 2026-12-01, section 20.1: and single comments, on a business's
+site, each with the replies under it. The few lines and the site as a
+whole stay out of a moderator's reach.)
+
+### 16.5 The reports on the moderators' page, and the number on its menu entry
+
+The page "Business pods" of the moderator edition (`/business-pods`,
+`business-pods.page.ts`, 14.3) gets a second list under the requests
+(decision 11: "Here they'll receive their approval request and
+complaints. It can be simple."). Its title and its subtitle are as they
+were. Under the cards of the requests:
+
+- the heading "Reports";
+- "Reports that people sent about a business from its site. Read the
+  report and open the site. Write to the person who sent it, or to the
+  person behind the business, in a chat. Then close the report. Uphold
+  starts the business's three months as pending anoCheck again. Dismiss
+  changes nothing for the business. One moderator closes a report. You
+  can also take a single post down, on the site's own page.";
+- when more reports are open than the page holds: "The oldest 50 of 73
+  open reports are shown." (reading 45);
+- the open reports from `/list-business-reports` (4.27), the oldest
+  first, one card each, 50 at the most; "No open reports." without one.
+
+The two lists are read one after the other, the requests and then the
+reports: when the page opens, by Refresh, and quietly every 15 seconds
+while the page is open (`CASES_POLL_MS`). A read during which an answer
+of one of the page's four buttons came (Approve, Decline, Uphold,
+Dismiss) is made again: it may hold the lists of before that answer.
+When a read of the reports that is not quiet fails, its refusal stands
+in red under the heading's paragraph, `/list-business-reports:
+<reason>`; the sentence for a pod that is no moderator is not said a
+second time when the requests' read has said it.
+
+**A card.**
+
+- The business: its picture, round, 72 pixels, its name and its
+  username; "Registered business, number <number>" or "A person who runs
+  the business as themselves", and the country's name with its two
+  letters; one grey line with "pending anoCheck" or "anoChecked", and
+  for a business whose license is not paid " · Its license is not paid
+  at the moment."; and the button "Open the site", to that business's
+  site.
+- "The person behind it": the picture, the name and the username of the
+  personal anoPod behind the business, and the button "Chat with the
+  person behind the business". This part is drawn only when the
+  masterpod hands a person; it hands none when that anoPod's row is gone
+  or the pod's row was changed by hand (masterpod 41.7).
+- "Reported by": the picture, the name and the username of the anoPod
+  that sent the report, "sent Nov 30, 2026, 12:52:11 AM", and the button
+  "Chat with this person". A business pod that sent a report shows with
+  its business's name, as everywhere a first and a last name are printed
+  (4.25).
+- The report's words, on a tinted ground, as plain text with their line
+  breaks.
+- When reports about this business were closed before: "Reports about
+  this business that were closed before: 1 upheld, 2 dismissed."
+  (reading 35).
+- On a report that the masterpod marks as this moderator's own (`own`):
+  "You sent this report, or your own business pod did, so another
+  moderator has to close it."
+- The two buttons, "Uphold" and "Dismiss", and under them in red the
+  refusal of a button of this card.
+
+The pictures are read with `/get-anopod-profile`, once for each anoPod
+(the avatar, 8.6). Each chat button opens the wallet's ordinary private
+chat with that anoPod, the room the two already have or a new one
+(`ChatService.openPrivateChat`, 14.4), as "Chat with this person" on a
+request's card does (decision 13: "they can do that in the chat box we
+don't need special tooling for that."). A chat button is off where the
+person is the moderator's own anoPod. While a button's call of a card is
+on its way, that card's buttons are off, and the other cards' are not.
+
+**Uphold and Dismiss.** One moderator closes a report (decision 17).
+Each button asks once, in the confirmation box (8.9), and then sends
+`/close-business-report` with the report's id and the outcome.
+
+    Uphold    "Uphold this report?"    "Som's Noodles Co., Ltd. is pending anoCheck for three months from now, and is told so. The person who sent the report is told that a moderator agreed with it. This cannot be taken back."    Cancel, and a red "Uphold"
+    Dismiss   "Dismiss this report?"   "The person who sent the report is told that a moderator did not agree with it. Nothing changes for the business."                                                                Cancel, and "Dismiss"
+
+After a good answer the card goes, and the two lists are read again. The
+card goes too after a `404`: another moderator closed the report a
+moment before. Any other refusal stays on the card as it came. An upheld
+report starts the business's three months as "pending anoCheck" again,
+from that moment, a second one too (reading 36): the masterpod works the
+word out anew at every read (masterpod 41.8), and the wallet draws what
+it answers. Neither outcome can be taken back, and the box of Uphold
+says so.
+
+**A moderator's own.** Both buttons are off on a report that the list
+marks `own`: one that this moderator sent, or that a business pod of
+this moderator's sent. The masterpod would refuse it, and another
+moderator has to close it (reading 33). A report about a business that
+this moderator is the person behind never comes to this page: the
+masterpod leaves it out of the list and out of the count. So "The
+business is not told who sent the report" holds for a moderator's own
+business too.
+
+**The number on the menu entry "Business pods"** (14.3, 8.1) counts the
+open reports too: what this device has not seen yet of both lists
+together. `work-badge.service` keeps the reports' ids beside the
+requests' (`reportIds`), each id with the word `report:` in front of it
+(`businessReportId`), which keeps a report's id apart from a request's.
+`businessCount` counts both lists against the one list of seen ids of
+that page (`WorkSeen.business`, 14.4). A good read of the page hands the
+reports' ids over (`seeReports`) and marks them seen, so the number
+clears when the page is opened. On every other page of the moderator
+edition, a wallet whose anoPod has finished its setup reads
+`/list-business-reports` every 15 seconds, quietly, right after the
+requests' list, each in a try of its own: a read that fails leaves its
+part of the ids as it was and shows nothing. The masterpod hands out the
+50 oldest open reports, so the number counts those at the most.
+Moderators get no notification of a report.
+
+One thing changed with it in code that the three pages with a number
+share (`markSeen`; the Attesting and the Moderation page hand their ids
+over through it too). A hand-over that brings no id that is new to the
+device's seen list now changes nothing: nothing is set and nothing is
+written. Until this build the handed ids were put at the list's end as
+its newest each time, and the list was written when that changed it.
+The page "Business pods" hands its ids over in two parts, the requests'
+and the reports', into one seen list, and the two parts would have
+moved each other to the end in turn, so that every read of the open
+page wrote the list anew. A hand-over that does bring a new id still
+puts all its ids at the list's end. So for the Attesting and the
+Moderation page, which hand their ids over in one part, a thing that is
+still on the page is never among the ones the cut to 500 drops, as the
+note of 2026-11-12 in section 11 has it. For "Business pods" that holds
+within a part: a request that stays open while more than 500 new
+reports are seen, or a report while as many new requests are, comes
+under the cut and counts as not seen once more.
+
+### 16.6 The four kinds of notification, and the sixth filter
+
+Four kinds more, which the masterpod writes (4.27; masterpod 41.9) and
+the wallet draws in a group of their own, Sites (readings 32, 39 and
+40):
+
+    businessReportUpheld      to the pod that sent a report, when a moderator upheld it      "A moderator agreed with your report about a business."                                                                       leads to the site of that business
+    businessReportDismissed   to the pod that sent a report, when a moderator dismissed it   "A moderator closed your report about a business and did not agree with it."                                               leads to the site of that business
+    sitePostTakenDown         to the business pod, when a moderator took a post down         "A moderator took down one of the posts on your site."                                                                        leads to the pod's own site
+    anoCheckRestarted         to the business pod, when a report about it was upheld         "A moderator upheld a report about your business. Its three months as pending anoCheck have started again."                leads to the pod's own site
+
+The first two carry the id of the business pod that the report was about
+as their reference, and the row leads to `/sites/<that id>`. The last
+two lead to the site of the session's own pod: there its owner still
+sees a post that was taken down, marked, and the top of the site gives
+the new day on which the business becomes anoChecked. A dismissed report
+tells the business nothing, and no sentence names the person who sent a
+report or the business it was about.
+
+The Notifications page (8.2) has a sixth filter, "Sites" (`nav.sites`),
+at the end of its row, after Vouching, which reads Approval in a
+business pod's wallet (reading 40). Its rows have a grey disc with the
+menu's icon for Sites, `web`. With the four there are twenty-eight
+kinds, in five groups of 5, 6, 6, 7 and 4: Security, Chat, Cases,
+Vouching and Sites. All four are links, so twenty-two kinds are links
+and six are not. Which kinds make a group is the wallet's own list
+(`GROUPS` in `notifications.page.ts`): the masterpod knows no groups and
+is sent the kind names. None of the four goes out by email or to a
+phone.
+(Since 2026-11-30, section 18.3, the list is `NOTIFICATION_GROUPS` in
+`src/app/notifications.ts`, which the page takes as `GROUPS` and which
+Home's list of the newest notifications shares.)
+(Since 2026-12-01, section 19.1, the group Sites holds three kinds more,
+`siteFollowRequest`, `siteFollowApproved` and `siteFollowRejected`. With
+them there are thirty-one kinds, in five groups of 5, 6, 6, 7 and 7. All
+three are links, to a personal site's page, so twenty-five kinds are
+links and six are not.)
+(Since 2026-12-01, section 20.5, the group Sites holds two kinds more,
+`sitePostCommented` and `siteCommentAnswered`. With them there are
+thirty-three kinds, in five groups of 5, 6, 6, 7 and 9. Both are links,
+so twenty-seven kinds are links and six are not. Their sentences are "A
+post on your site has new comments." and "A site replied to your
+comment."; the first leads to the pod's own site and the second to the
+site that replied. Neither goes out by email or to a phone.)
+(Since 2026-12-01, section 21.5, the group Sites holds one kind more,
+`sitePaymentReceived`. With it there are thirty-four kinds, in five
+groups of 5, 6, 6, 7 and 10. It is a link, so twenty-eight kinds are
+links and six are not. Its sentence is "You received a payment on your
+site.", and it leads to the business pod's Payments page. It does not go
+out by email or to a phone.)
+
+### 16.7 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): two new
+sections between `buckets` and `license`, `sites` with 18 entries, one
+of them a function, and `site` with 58, 11 of them functions; 18 more
+entries at the end of the section `businessPods`, 4 of them functions;
+4 more in `notifications.labels`; and two single keys, `nav.sites` and
+`license.whatActive`. That is 100 entries, 16 of them functions. The
+pages also use sentences that were there: `common.refresh`,
+`common.cancel`, `common.save` and `common.retry`; `camera.unreadable`;
+on a report's card `businessPods.registered`, `businessPods.solo` and
+`businessPods.person`; `moderation.notModerator`; and `api.noSession`,
+by which a site's page knows an answer of the wallet's own (16.3). The
+English is the plan's section 4, letter for letter, and the user's to
+change. Where
+each stands is told in 16.1 to 16.6. The Thai is the build chat's
+(16.9).
+(Since 2026-11-30, section 17.5, two of these entries have new words,
+`sites.what` and `site.youFollow`: their English is the anoBox plan's
+section 4. And `site` has two entries more, `unfollowTitle` and
+`unfollowText`, the second a function: 60 entries, 12 of them functions.
+The Thai of all four is the build chat's of 17.7.)
+(Since 2026-12-01, section 19.6: `sites` has 31 entries, one of them a
+function, `site` has 83, 18 of them functions, and
+`notifications.labels` has 3 more. Four of the entries counted here have
+new words: `sites.what`, for the second time, `sites.tabFind`,
+`sites.noneFollowed` and `site.notFound`. Their English is the personal
+sites plan's section 4, and their Thai is the build chat's of 19.7.)
+(Since 2026-12-01, section 20.6: `site` has 115 entries, 22 of them
+functions, and `notifications.labels` has 2 more. Four entries of `site`
+have new words: `site.yours`, of this build, and three of the personal
+sites' (19.6). Their English is the likes and comments plan's section 4,
+and their Thai is the build chat's of 20.7.)
+
+**The License page** (15.1) has one sentence more, a paragraph of its
+own right under its first sentences, always (`license.whatActive`): "A
+business pod gets its site with its first paid license: the page of the
+business that every anoPod can read and follow. While the license is
+paid, the business can post there. When the license runs out, the site
+stays up and says that the business is not active, and nothing new can
+be posted."
+
+**Why a post was not saved** stands in red under the box for a new post;
+the text and the pictures stay in it. The page reads the masterpod's
+answer to `/create-site-post` (`post` in `site.page.ts`, with
+`postPictureSentence` and `refusalOf` in `src/app/sites.ts`) and says a
+known refusal in a sentence of its own. The dictionary's keys are names
+and not the masterpod's words, so no translation can break the lookup.
+A picture's number is the one drawn on its small picture in the box.
+
+    the masterpod's answer                               the dictionary's key            the page says
+    422 picture <n> stopped: sexual                      site.pictureStoppedSexual       "The picture check stopped picture 2: it seems to show nudity or sex. Take it off or pick another picture."
+    422 picture <n> stopped: violence                    site.pictureStoppedViolence     "The picture check stopped picture 2: it seems to show violence or a bad injury. Take it off or pick another picture."
+    422 picture <n> stopped: hate                        site.pictureStoppedHate         "The picture check stopped picture 2: it seems to show a hate sign. Take it off or pick another picture."
+    422 picture <n> stopped: <any other rule>            site.pictureStopped             "The picture check stopped picture 2. Take it off or pick another picture."
+    400 invalid picture <n>: image could not be read     site.pictureUnreadable          "Picture 2 could not be read as a picture. Take it off or pick another picture."
+    503 picture check unavailable                        site.pictureCheckUnavailable    "The picture check is not answering right now, so the post was not saved. Please try again in a few minutes."
+    license not paid                                     site.licenseNotPaid             "Your business license is not paid, so this was not saved. Pay it on the License page."
+    too many posts today                                 site.tooManyPosts               "This site has posted as often as a site can in one day. Try again tomorrow."
+    empty post                                           site.emptyPost                  "Write something, or add a picture."
+    no answer, a 502, a 504, any other 503               site.postNotSeen                "The wallet could not see whether the post was saved. Look at the posts below before you post again."
+    none of these                                        (no key)                        the status and the reason as they came, such as "HTTP 400: invalid picture 2: image must be at most 600000 bytes"
+
+The last row but one is looked for first, since the page then reads the
+posts again (16.3). Its "no answer" does not hold the wallet's own
+answer for a tab that has no session, for which nothing was sent: that
+one shows as it came, "HTTP 0: no session: unlock first". A stopped
+picture is named by its place in the post,
+1 to 4, and a rule's name is 2 to 20 small letters. The rules `sexual`,
+`violence` and `hate` have a sentence of their own; every other rule,
+`monarchy` among them, gets the general sentence, which names no reason,
+as for a room's picture (4.15). `503 picture check unavailable` names no
+picture: a server of the picture check gave no answer, or the post's
+pictures were not through in time, and nothing of the post was saved.
+The three rows without a status are known by the masterpod's words
+alone. The sentence for a license that is not paid also stands for the
+few lines' Save and for a changed post's Save (16.3).
+
+Two more answers have a sentence. `409 report already open`, to Send
+the report: "You already have a report about this business with the
+moderators. You can send another once they have closed it." (16.4). And
+`403 not a moderator`, to a read of the moderators' page: the sentence
+of the Moderation page (`moderation.notModerator`, 12.2). Every other
+refusal of the three pages, the Sites page, a site's page and the page
+"Business pods", shows as it came, with its status in front; a failed
+read of the page "Business pods" has its route in front of that
+(16.5).
+(Since 2026-12-01, section 20.2: under a post of a site's page, five
+refusals of the likes and comments have a sentence of the wallet's own,
+drawn where the button stands, and a Delete or a Take down of a comment
+that is gone shows no line; 20.2 has them. Every other one shows as it
+came.)
+
+### 16.8 Out of scope, not built
+
+- The anoBox, which the design calls the Inbox: where the new posts of
+  followed sites arrive. It is the plan after this one (decision 15),
+  and both go live in the one update. Until it is built, a followed
+  site's new posts arrive nowhere: a person opens the site to read them,
+  and finds it again under "Following".
+  (Since 2026-11-30, section 17: the anoBox is built. A followed site's
+  new posts arrive there, and a person no longer has to open the site to
+  read them.)
+- A sticker, a like or a comment on a post (reading 24): likes and
+  comments are a later plan, and the stickers go with them. And a Report
+  button on a single post: the button stands on a site.
+  (Since 2026-12-01, section 20: likes and comments are built, for a
+  business's site and for a personal site, and a comment can be a
+  sticker; a post itself has none. A Report button on a single post, or
+  on a single comment, is still not built.)
+- Personal sites, and paying on a business site: later plans. How a
+  picture of a personal site travels is settled (decision 18): by its
+  address too, where it lies locked.
+  (Since 2026-12-01, section 19: personal sites are built, and a picture
+  of a personal site's post travels as this point says. Paying on a
+  business site is still a later plan.)
+- A button that closes a whole site or takes an approval away (decision
+  17). A business that turns out to be a fake can have each post taken
+  down and its three months started again; it can post again until
+  somebody takes it out by hand, in the database.
+- A way for a moderator to take a site's few lines away. A business that
+  writes something bad there keeps it until somebody empties it by hand.
+- A way back from an upheld report or from a take-down. Both boxes say
+  so. A wrong Uphold costs a business three months as "pending
+  anoCheck".
+- A change of a post's pictures: Edit changes the text. And an earlier
+  text of a post: the masterpod keeps the last one.
+- A way to bring back a deleted post, or one that was taken down. A post
+  that a moderator took down stays in its owner's own list, marked, for
+  good.
+- A notification of a new follower, or of a report that was sent. And a
+  wait between two reports: a person whose report was dismissed can send
+  another at once, and an open report cannot be added to or taken back.
+  (Since 2026-12-01, section 19.1: so it stays for a business's site. On
+  a personal site nobody follows without the owner: a request to follow
+  writes a notification to the owner, and the owner's answer writes one
+  to the pod that asked.)
+- A guard against a post that is written twice. After an answer that
+  never came back, a second Post writes the post a second time; the page
+  says that it could not see the first and shows the posts, and the
+  business deletes the double.
+- A picture and a name of its own for a site. A site shows the business
+  pod's, which no route changes. The business's picture is read as every
+  face is, by a signed request for each anoPod, and not by its address.
+  (Since 2026-12-01, section 19.1: a personal site has none of its own
+  either. It shows the person's own name, username and picture, which no
+  route of the sites changes.)
+- A Show more under "Following": the tab shows the 200 sites a person
+  followed last.
+  (Since 2026-12-01, section 19.1: the tab shows up to three lists, each
+  up to the 200 of one read, and none has a Show more.)
+- Anything that takes a post's picture out of a browser. After a post is
+  deleted or taken down, a browser that fetched one of its pictures
+  before can show it for up to thirty days (4.27).
+- A limit on how often a picture's address is asked. It is as a
+  sticker's address is: the masterpod's doormen do not count the wallet
+  servers.
+- A change to the stickers' address of the proxy (section 2). The new
+  address refuses a request that brings a body; the stickers' beside it,
+  which is no part of this plan, hands such a body on as before
+  (reading 51).
+- A sign in the wallet that the masterpod's picture check is switched
+  off. With it off, a post's picture is stored as the wallet sent it,
+  unchecked, and the page says "Every picture is checked" all the same.
+  So the check has to be switched on with the one update (16.9).
+  (Since 2026-12-01, section 19.3: a picture of a personal site's post
+  is never stored as the wallet sent it: the masterpod stores it
+  encrypted. With the check off it is encrypted unjudged, and the
+  owner's page says "A program checks every picture" all the same.)
+- A guard or a matcher that reads `active` (15.6). A business pod that
+  is not paid is sent nowhere: its site's page draws what the site's
+  `active` says, and the masterpod refuses the writes.
+- A new sentence on a business pod's page of the approval (14.3). After
+  an upheld report that page reads "pending anoCheck" again, with the
+  later day, in the words it had.
+- Joy: no file of hers is touched. What she has to learn of the sites
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about a site from files that do not know
+  one.
+
+### 16.9 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 2 of `forclaude/business-sites-plan-1.md`, built on main at 31b04b5
+with the working tree clean, against the masterpod of the plan's step 1
+(masterpodsoftware a6ff384, which the user committed while this step
+was built: both walks ran that step's files as they lay before the
+commit, and they are that commit's files, byte for byte).
+
+- The code is the plan's, letter for letter: the 56 places of its
+  appendix B in 13 files and its 3 new files (`src/app/sites.ts`,
+  `pages/sites.page.ts` and `pages/site.page.ts`), put in by the plan's
+  own tool from the plan file, every Old exactly once. Put in so, the 16
+  files were byte for byte the files that the planning chat tried: its
+  patch fits 31b04b5, and what it makes differed from the code of this
+  build in `th.ts` alone, where the patch holds English marks. Then came
+  eleven comments that the user asked for on the same day (the point
+  "Places that the plan does not name", below): since then five of the
+  16 files, and three files that the plan does not touch, differ from
+  the tried ones, in comments alone.
+- `th.ts`: the 100 new entries of `en.ts`, the same keys in the same
+  places, written by the build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word.
+  "Site" is ไซต์, the word that Thai pages of other apps have for a site,
+  and not เว็บไซต์, which this file has for the wallet's own website; the
+  Sites page's first sentence says what one is. "Post", the thing and the
+  button, is โพสต์. "Follow", "Unfollow", "Following" and "followers" are
+  ติดตาม, เลิกติดตาม, กำลังติดตาม and ผู้ติดตาม, as Thai apps write them. A
+  "report" is รายงาน, and "Report business" รายงานธุรกิจ. "Uphold" is
+  ตัดสินว่ามีมูล, "rule that it is well-founded", with the file's own ตัดสิน
+  for a ruling, and "Dismiss" is the file's own ยกคำร้อง; what the person
+  who sent a report reads, "agreed with" and "did not agree with", is
+  เห็นด้วยกับ and ไม่เห็นด้วยกับ. The title of the Uphold box is the one
+  question of the file that is asked as คุณต้องการ … ใช่หรือไม่, "you want
+  to … , yes or no": behind ว่า the file's usual ending หรือไม่ reads as
+  "whether". "Take down" is นำออก, apart from the owner's ลบ, Delete.
+  "Not active" is the license's own ไม่ได้เปิดใช้งานอยู่, and "its license
+  is not paid" ไม่ได้ชำระค่าใบอนุญาตไว้. The picture check keeps its name
+  of the room's picture, การตรวจสอบรูป, and a post's picture is รูปภาพ.
+  "About" is เกี่ยวกับ, and "a few lines" สองสามบรรทัด. "This cannot be
+  taken back." is the file's sentence for what cannot be undone,
+  การกระทำนี้ไม่สามารถยกเลิกได้. "Back to the sites" is กลับไปที่รายการไซต์,
+  "back to the list of sites", since Thai has no plural. Where a
+  condition at a sentence's start could be read with the sentence before
+  it, it stands at the end (`site.notActiveOwn`, `license.whatActive`),
+  and the two sentences of `site.yours` are one. "pending anoCheck",
+  "anoChecked", "anoPod", "anos" and "anoSphere" stay as they are, and
+  "business pod" stays in Latin letters, as in the builds before.
+  No Thai reader has read it.
+- The papers. This section and 4.27. In this file 45 clauses that begin
+  "Since 2026-11-30" (two of them with a small s, one inside an older
+  bracket and one in a row of 14.2), each beside the old words, which
+  are unchanged; a new point in section 2 for the proxy's second address
+  outside /api; and two rows in that section's table of routes, each
+  with the date in front. 33 of the clauses, the point and the two
+  rows stand at the 37 places that the plan's list
+  (`business-sites-plan-1-tools/documentation-places.md`, its part 2.2)
+  names in this file: the three places of the Notifications page in 8.2
+  share one clause, and so do the two of the first point of 14.6. The
+  11 other clauses stand at places that the planning chat's answers to
+  the list's open points name: the proxy's development line; the
+  sentence of 4.18 on what a member writes and the masterpod reads; four
+  sentences that call the Vouching filter or its group the last one
+  (4.25, 14.3 and two of section 11); the places that use the
+  confirmation box (8.9); the places that draw the avatar (8.6); the
+  files of 8.3 that are no service; and the two counts of the
+  dictionary's sections (14.3 and 15.5). One more clause stands at a
+  place that neither names, on the user's word: the note of 2026-11-12
+  in section 11, on what a hand-over of ids does to the seen list (the
+  point "Places that the plan does not name", below). Thirteen old lines
+  were cut in two, or carry a clause inside them, where a clause stands
+  inside a running paragraph or a row; no old word changed. README:
+  eight texts changed in place, the six of the list's part 2.1 and the
+  lines of the confirmation box and of `proxy.conf.json`.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-BOOXAZKX.js`,
+    2,611,142 bytes (2.61 MB, 431.93 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave 2.53 MB and
+    422.46 kB.
+  - The proxy's new address, with the plan's own trial
+    (`business-sites-plan-1-tools/trials/wallet/door-trial.mjs`): this
+    program's `createApp` on 127.0.0.1 with a stand-in for the masterpod
+    that says what it was asked. 15 checks, "everything as expected",
+    and what it printed is the planning chat's kept print line for line,
+    the two ports of its second line aside: a picture with its type and
+    thirty days; the masterpod asked once, for the picture's own route,
+    with none of the caller's headers; a `200` that is no picture, a
+    `404` and a `500` not kept; a query or a slash behind the address, a
+    number 0, 5 or 12, an id of 63 characters, an id in capital letters,
+    an id that steps out of the folder, a POST, a HEAD, an OPTIONS and
+    the folder alone, each a `404` that is not kept and for which the
+    masterpod is not asked; a request that brings a body, written by
+    hand onto a socket, a `404`; and the stickers' address as it was.
+    Beside its print stood two warnings of Node's own, which the kept
+    print does not hold: more than ten listeners on one server, because
+    the trial calls `createApp` without `server/index.js`, which raises
+    that limit, and the proxy library's `util._extend`.
+  - Beyond the plan's checks, the deploy's look at a wallet server, by
+    the plan's own line (`curl -s -D - -o /dev/null
+    http://127.0.0.1:4300/site-pictures/<64 zeros>/1`, with the port of
+    the moment): this build's program answered `HTTP/1.1 404 Not Found`
+    and `cache-control: no-store`, and its stand-in for the masterpod
+    was asked for the picture's route; the program of the commit before
+    answered `HTTP/1.1 200 OK`, the wallet's page, and asked nothing.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`, then the plan's `rig-copy-business-edition.mjs`): the
+    masterpod of step 1 and this wallet as they lay, the page built
+    there to the same `main-BOOXAZKX.js` with no warning, in four
+    editions, the business edition at `http://business.localhost:46303`;
+    five validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own in the
+    background. Nine step files, one after the other, each with code 0,
+    in 8 minutes and 26 seconds: the sign-up plan's
+    `business-1-create.mjs` and `business-2-moderators.mjs`, the license
+    plan's `license-0-setup.mjs`, this plan's
+    `sites-0-before-the-license.mjs`, the license plan's
+    `license-1-pay.mjs`, and this plan's `sites-1-the-business.mjs`,
+    `sites-2-a-reader.mjs`, `sites-3-moderators.mjs` and
+    `sites-4-not-active.mjs`. It ran twice, each time in a fresh copy
+    with people of its own: once with the first draft of the Thai, and
+    again with the Thai as it is committed and the code as it stood
+    before the eleven comments of the point "Places that the plan does
+    not name", below, came in. With them the page's files are the same,
+    byte for byte, and `server/app.js` differs by one comment. What the
+    steps walk: a business pod that has never paid, which has the entry
+    Sites, the part "Your site" with the way to the License page, and no
+    site; the business on its own site after the license is paid (the
+    few lines and "Saved."; a post of text; a post with two pictures,
+    stored as the wallet drew them again, 720 by 540 and 405 by 720
+    pixels; five pictures picked and four taken; a file that is no
+    picture; Edit; Delete; and a post whose answer Chrome threw away,
+    after which the page said that it could not see whether the post was
+    saved, read the posts, and showed it once); a person who finds the
+    site by a search, reads it, follows, unfollows and reports, with
+    every picture fetched once and none after a new log-in; the two
+    moderators, with the number on "Business pods", the report's card, a
+    post taken down, Uphold with the day moved, a second report
+    dismissed, and a report of a moderator's own that the other closes;
+    and the site while the license is not paid, with the three refused
+    writes, the page without its boxes, and Delete alone. Three things
+    are done by hand in the copy's own database, each said by its step:
+    the approval set two months back, the license's date set to
+    yesterday, and that date set to nothing. Each of the nine prints is
+    the kept print of the plan's tools line for line, but for ids, times
+    of day and seconds, the step file's own path and which validator a
+    page picked, and, in the lines of what Chrome itself recorded, the
+    numbers of its notes, the order of the entries, and four addresses
+    of pictures that Chrome gave with the page's own address in front.
+    The rig's masterpod runs with the picture check off.
+    (Since 2026-12-01, section 20.1: a business pod whose license is not
+    paid is refused one thing more on its own site, a comment or a
+    reply. The walk of the likes and comments has it (20.7).)
+- Second readers, each with none of the build chat's conclusions.
+  One held the 100 Thai entries, row by row, against their English, the
+  glossary and the file's older entries. It found no changed meaning
+  and no missing number or warning; 73 rows stood, 21 it would leave
+  with a remark, and 7 were mended, with an eighth brought into the same
+  form: the title of the Uphold box, which could also be read as "decide
+  whether"; "a report" on a pending site, which read as "the report";
+  the take-down box, in which the business's name stood twice with "and"
+  between; the line of earlier reports, in which "closed before" could
+  be read of the business; and three for natural written Thai. It would
+  keep every term. It is a model reading Thai, not a Thai person. The
+  other held these papers against the code, the plan, the masterpod's
+  section 41 and the prints of the checks, in a copy of 04:37. It found
+  every body, answer, refusal and number of 4.27 right but for one
+  route, every quoted sentence but one letter for letter, and each
+  clause true and in its place but for one; and 31 things, of which 8
+  were wrong. All were mended but one that is no fault: two of the
+  README's eight texts changed an old word in place ("five filters" is
+  "six filters" now), as that file is kept. The wrong ones: the clause
+  in 4.16, which stood inside the stickers' block and cut it in two;
+  `/list-business-reports`, which was said to answer
+  `400 bad request shape` and reads nothing of its body; the example of
+  a row of the Sites page, which had the business's name in the grey
+  line; the sentence that a post's picture is drawn again "as for a
+  selfie and a room's picture", which the plan's own text has too, where
+  those two go through `redrawSquare`; and four in these notes (two
+  counts, and the door trial's print and what it asked). Mended with
+  them: what 4.27 and 16.1 to 16.7 left out (Uphold and Dismiss among
+  the requests; the masterpod's ETag; the wallet's own "no session";
+  Add pictures off at four; the date that a site's `active` goes by;
+  the card of a report without a person; which buttons wait for which),
+  the wording of Take down on a moderator's own site, three cited
+  numbers, and what was not tried. It counted the clauses, the cut
+  lines, the dictionary's entries and the methods for itself, and
+  searched for what the build had not touched: the places of the next
+  point. A third held the twelve texts of that point against the code
+  after they were in, the masterpod's code among it: it found all
+  twelve true. On its word one of them was made plainer (the comment of
+  the page's policy). It also found the four things that the user's
+  second word then brought in; no reader read those four after they
+  were written.
+- Places that the plan does not name, brought in line on the user's
+  word. This build made them untrue or left them short, and neither the
+  plan nor its list names them. The build left them, listed them and
+  asked; the user said on the same day to fix them. One sentence of this
+  file, in the note of 2026-11-12 in section 11 ("The ids handed over
+  join the seen list as its newest, an id seen before included"), got a
+  dated clause: since this build that happens only when a hand-over
+  brings an id that the list does not hold (16.5). And eleven comments
+  of the code in eight files were rewritten or lengthened, with no line
+  of code changed. Untrue until then: the comment of `markSeen` in
+  `services/work-badge.service.ts` ("nothing when the list would not
+  change"); the comment of `seeBusiness` in the same file (the ids it
+  hands over are the requests' alone now); the comment of
+  `CASES_POLL_MS` in `constants.ts` (the page "Business pods" reads two
+  lists); and the plan's own new comment of `SiteItem` in
+  `services/masterpod-api.service.ts`, which said that the three values
+  of the approval are null only for a row that was changed by hand,
+  where `anoCheckedAt` is null for every site that is anoChecked. Short
+  until then, each a list that lacked the new thing: the comment of
+  `ROOM_SEARCH_DEBOUNCE_MS` in `constants.ts`; of `openPrivateChat` in
+  `services/chat.service.ts`; the head of `pages/license.page.ts`; two
+  comments of `components/confirm-dialog.component.ts`, where the box
+  opens and which boxes are red; the head of
+  `components/avatar.component.ts`; and the comment of the page's policy
+  in `server/app.js`. On a second word of the user, the same day, four
+  things more went into four of the eleven, which a reader had found.
+  Three are of the sign-up's build (section 14), which those comments
+  lacked before this build: the Decline box of a request on the page
+  "Business pods", in both comments of
+  `components/confirm-dialog.component.ts`; and the requests' cards of
+  that page and the person behind a business on the three case pages,
+  in the head of `components/avatar.component.ts`. The fourth is a
+  wording of the plan's own in the comment of `SiteItem`: "which a
+  report that a moderator upheld moves three months on" could be read as
+  three months later than it was, and says now that the day is set to
+  three months after the moment the report was upheld. Three of the
+  eight files are changed by this build in these comments alone:
+  `services/chat.service.ts`, `components/confirm-dialog.component.ts`
+  and `components/avatar.component.ts`. With all of it in, every file of
+  the production build is the same, byte for byte, as before the
+  comments; the build, the proxy's trial and the look at the door were
+  run again on the code as it is committed, and the walk was not.
+- Behind before this build, and not this build's to put right: four
+  comments that count what they name only up to an earlier build
+  (`CONFIRM_ARM_MS` in `constants.ts`, `.danger` in `src/styles.css`,
+  `label` in `pages/notifications.page.ts`, `NavItem` in
+  `services/navigation.service.ts`); in this file, 8.6 and 8.9, which
+  have no word of the requests' cards and of the Decline box of the page
+  "Business pods", and section 1, which has no line for a sticker's
+  picture; and in README, the line of `npm start`, which names /api
+  alone, and the sentence on what the browser's storage keeps, which
+  names the Attesting and the Moderation page alone.
+- Not tried: a phone, and a phone's own picker handing a photo to the
+  box for a new post; the two pages in Thai in a browser (the walk reads
+  the English), and their width on a phone in Thai; the masterpod's
+  picture check with a post's picture (the rig has no redraw server and
+  no AI server, so in the walk a picture was stored as the wallet sent
+  it), and so the sentences for a stopped picture, for one that could
+  not be read and for a check that gives no answer in a page; a business
+  that is "anoChecked", with the word in the primary colour and its
+  sentence (the walk moved the day, and every page it read says "pending
+  anoCheck"); the hundred posts of a day and the empty post, with their
+  sentences; Take down by a pod that is no moderator; Retry and the red
+  line of a first read of a site that failed; a refused Follow or
+  Unfollow; a moderator who is the person behind a reported business;
+  more than 50
+  sites, more than 20 posts and more than 50 open reports in a page
+  (Show more, Show older and the line "The oldest 50 of 73"); the
+  Notifications page's row of six filters, measured on a phone; this
+  wallet against a masterpod of before; Safari and Firefox; `ng serve`;
+  a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites and the anoBox go out as one update. In
+  that update the masterpod's part is done on all three servers first
+  (its schema line, then its code): the two new pages ask routes that a
+  masterpod of before does not have, and the sixth filter asks with four
+  kind names that it refuses. Before it, every validator runs version 4,
+  and the picture check is switched on: the masterpod's settings on the
+  three servers hold the image scanner's two lines, and redraw1 and ai1
+  answer; with it off, a post's picture is stored unchecked. Then the
+  wallet, the user's two lines on wallet1 and then on wallet2, the same
+  pull and the same build as the sign-up's part (14.7) and the license's
+  (15.7), with no `npm ci` (no package changed), no new setting and no
+  change to nginx: its file hands every address to this program. Then
+  one look on each wallet server that its program has the new address:
+  `curl -s -D - -o /dev/null
+  http://127.0.0.1:4300/site-pictures/<64 zeros>/1` must answer `404`
+  with `cache-control: no-store`, where a program of before answers
+  `200` with the wallet's page. Then the last part of the walk on a
+  phone: the entry Sites and the part "Your site", a few lines and
+  "Saved.", a post with a photo, a personal wallet that finds the site,
+  follows it and reports it, and a moderator who takes the post down and
+  dismisses the report.
+  (Since 2026-11-30, section 17.7: the anoBox goes out in the same
+  update, in the same order: the masterpod's schema line, then its code
+  on all three servers, then the wallet. Its reason is one more: the
+  masterpod's new code on a database without the anoBox's part answers
+  `500` for the status of every pod whose setup is complete, which every
+  open wallet asks every five seconds. And the walk on a phone has a
+  last part for the anoBox.)
+  (Since 2026-12-01, section 19.7: the one update holds the personal
+  sites too. The sixth filter then asks with seven kind names. And the
+  wallet's own server program changes with it, by one type that it hands
+  on under /site-pictures and one sign in the line that reads a type.)
+  (Since 2026-12-01, section 20.7: the one update holds the likes and
+  comments too. The sixth filter then asks with nine kind names. They do
+  not change the wallet's own server program.)
+
+## 17. The anoBox
+
+Design settled 2026-11-30 (`forclaude/anobox-plan-1.md`, final that day
+on the user's word; what it decided is cited below by its numbers: the
+user's decisions 1 to 11 and 43, the points 12 to 16 of the planning
+chat's first message, and the planner's readings 17 to 42). Every wallet
+has an anoBox: a page that holds the posts of the business sites a pod
+follows, the newest first, each whole as on its site. The user (decision
+1): "So, we will also add another tab, called inbox. This is where a
+person received messages from personal sites and business sites that
+they follow." And (decision 2): "They'll view them here, similar to have
+facebook works. But instead of being random or pre sorted for you,
+they'll be in order you received, like email." And (decision 5): "1.
+That sounds good, I do want to add that I want to call the inbox the
+anoBox." A post arrives when a followed site writes it, so a pod gets
+what a site posts after the pod began to follow it. The menu's entry
+anoBox carries a number: how many posts arrived since the pod last
+opened its anoBox. A person can move a post into a folder of their own,
+move it back, or delete it from their anoBox, and can unfollow a site
+from one of its posts. A post that its business deletes, or that a
+moderator takes down, is gone from every anoBox and every folder. The
+masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 42 (what an anoBox is, the
+three tables, the number that says where a follow begins, the eight
+routes, the mark, the status's number). Part 4.28 above tells what the
+wallet sends and reads. This section is the app's part. The wallet's own
+server and nginx are not changed, and neither are the validators, the
+doormen, the signing servers, the keyholders, the redraw program and the
+AI server's program. One build, 17.7.
+(Since 2026-12-01, section 19.4: an anoBox also holds the posts of the
+personal sites a pod follows, from the owner's approval of its request
+on, and the page opens the text of such a post, which arrives encrypted.
+That the wallet's own server is not changed was said of the anoBox's
+build, of which it stays true: the personal sites change that program
+(19.5).)
+(Since 2026-12-01, section 20.1: a person can also like a post and
+comment under it in the anoBox. The likes and the comments are drawn
+there as on the post's own site, under each post that this pod can
+open.)
+
+What the wallet gets: one page, one more entry in every menu with a
+number, one more line on Home, and an Unfollow that asks once, on the
+new page and on a site's page. No new setting, no new npm package and no
+new service. Nothing of an anoBox is signed with an account's key, so no
+page of this section asks for a passkey.
+(Since 2026-11-30, section 18, Home has no line for the anoBox any more:
+it has a short list of the anoBox's newest posts, and the tile.)
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B, and none says "Inbox" (decision 5). "anoBox",
+"pending anoCheck" and "anoChecked" stay as they are in every language.
+No sentence of this section says "vouched": the rule of section 14 holds
+here too. The personal sites' posts are not in an anoBox: personal sites
+are a later plan (decision 8).
+(Since 2026-12-01, section 19.4: personal sites are built, and what a
+followed personal site posts after the approval arrives in the
+follower's anoBox.)
+
+The files, new or changed:
+
+    pages/anobox.page.ts      new: the anoBox page (17.2 to 17.4)
+    masterpod-api.service     eight methods, one for each route of 4.28: listAnoBox (with the quiet flag), markAnoBoxSeen (always
+                              quiet), moveAnoBoxPost, deleteAnoBoxPost, listAnoBoxFolders (with the quiet flag), createAnoBoxFolder,
+                              renameAnoBoxFolder and deleteAnoBoxFolder; the types AnoBoxPostItem and AnoBoxFolderItem; and one
+                              sentence more in the comment of unfollowSite, and one in the comment of followSite (the second on
+                              the user's word, 17.7)
+    constants.ts              ANOBOX_PAGE 20, ANOBOX_NEW_MAX 100, ANOBOX_FOLDER_NAME_MAX_CHARS 40, ANOBOX_MARK_RESENDS 3
+    app.routes.ts             the route (17.2)
+    navigation.service        the entry anoBox with its number; a NavItem's badge is a number or a text; anoBoxCount (17.1)
+    session.service           anoBoxNew in the status's type, the signal anoBoxNew, anoBoxMarks and putAnoBoxSeen (17.1); and
+                              the comment over StatusAnswer, which names the two later fields (on the user's word, 17.7)
+    app.ts                    the shell's 5-second read keeps the wallet's own number when a mark's answer came meanwhile (17.1)
+    pages/home.page.ts        the line under "Things to do" (17.1)
+                              (Since 2026-11-30, section 18: that line is gone; the file holds Home's anoBox list and its read
+                              of /list-anobox, 18.2.)
+    pages/site.page.ts        Unfollow asks once (17.4)
+    i18n/en.ts, i18n/th.ts    the sentences (17.5)
+    components/confirm-dialog.component, components/avatar.component and sites.ts
+                              comments alone: where the box is opened and which boxes are red, where the avatar is drawn, and
+                              that the anoBox page takes a post's picture and a refusal's words from sites.ts too
+    server/app.js             a comment alone, on where a post's id is handed out (on the user's word, 17.7)
+
+### 17.1 The menu's entry and its number, with Home's tile and line
+
+(Since 2026-11-30, section 18.1, the heading names a line of Home that
+is gone: the lines that only gave a number left "Things to do". Home's
+tile stays, and the number also stands in the heading of Home's anoBox
+list.)
+
+**The entry.** `navigation.service` puts one entry right after Chat and
+in front of Sites: "anoBox" (`nav.anobox`), with the icon `inbox`, to
+`/anobox`. It stands in all four editions once the setup is complete, as
+Chat does (reading 26). A business pod has an anoBox too, since a
+business pod can follow another business's site; its own posts never
+arrive in it.
+(Since 2026-12-01, section 19.1: a business pod can also ask to follow a
+personal site. What that site posts after its owner approved the request
+arrives in the business pod's anoBox too, 19.4.)
+
+**The number.** The entry's badge is `anoBoxCount(session.anoBoxNew())`:
+how many posts arrived in the pod's anoBox since the pod last opened it
+(decision 10). `anoBoxCount`, a plain function of
+`navigation.service.ts`, gives the number itself, and the text "99+"
+from 100 on (`ANOBOX_NEW_MAX`), where the masterpod stops counting
+(reading 19). So a `NavItem`'s `badge` is a number or a text since this
+build. A number of 0 is not drawn: the side panel and Home draw a badge
+only when it has one. The number is the masterpod's count for the pod,
+and one mark for each pod lives there (masterpod 42.4): a phone and a
+computer of one pod show the same number, and opening the anoBox on one
+clears it on the other. A post that the pod moved into a folder or
+deleted is not counted. No single post is read or unread: opening the
+anoBox clears the number, whether the person scrolled to every new post
+or not.
+
+**Where it comes from.** `SessionService.anoBoxNew`, a signal: the
+`anoBoxNew` of the status in memory, and 0 while there is no status and
+for a status without the field, which a masterpod of before sends. The
+status is the answer of `/check-anopod-status`, which the shell reads
+every five seconds (8.2, Notifications): the field is one more of the
+type `StatusAnswer`, optional. So the number reaches a follower's menu
+within about five seconds of a post, with no request of its own and no
+timer of its own. In the build's walk a follower's entry read "anoBox
+[2]" 3.6 seconds after the second of two new posts stood, with nothing
+pressed. The anoBox page reads the same signal for its line with Show
+(17.2).
+
+**How it goes.** The anoBox page sends the mark after it has read the
+list (17.2), and `SessionService.putAnoBoxSeen` puts the `anoBoxNew` of
+the mark's answer, 0 unless a post arrived meanwhile, into the status in
+memory at once. The menu's number is gone before the next status comes.
+The same call counts the answer in `anoBoxMarks`, a plain field of the
+service.
+
+**A status that was asked for before a mark's answer came** can still
+carry the number of before the mark. The shell (`app.ts`) notes
+`anoBoxMarks` before its three reads, and looks again when all three
+have come: when the count moved meanwhile, it puts the status in with
+the wallet's own number in the place of the answer's, and the next
+status's number is taken as it comes.
+
+**Home.** Home's tiles draw the menu's list (8.2), so Home has a tile
+"anoBox" after Chat, with the same number at its top right. And "Things
+to do" has one line more (reading 28), with the icon `inbox`, to
+`/anobox`, after the line of the unread chats and the line of the chat
+requests and in front of the lines of the votes: "3 new posts in your
+anoBox", "1 new post in your anoBox" for one, and "99+ new posts in your
+anoBox" from a hundred on (`home.newPosts`, with `anoBoxCount`). It
+shows while the number is above 0. It comes from the status alone: no
+request is made for it. A business pod's line of its license stays the
+first (15.4).
+(Since 2026-11-30, sections 18.1 and 18.2, that line of "Things to do"
+is gone, and so is the line of the unread chats; `home.newPosts` is
+taken out of the dictionary. The tile stays. And Home does make a
+request for the anoBox now: its anoBox list sends `/list-anobox` with
+`limit` 3 when Home opens, at each change of the number and after a read
+that failed.)
+
+**Nothing else rings** (decision 11): a new post of a followed site
+writes no row of the Notifications page and plays no sound. The number
+is the sign.
+
+Left as it is (reading 42): `services/license.service.ts` puts a status
+into the session without the shell's look, so for a business pod whose
+license payment ends in the very moment in which its anoBox page marks,
+the menu can show the number of before for up to five seconds.
+`pages/account-recovery.page.ts` puts a status in the same way after its
+own read, which the plan does not name. And after two visits to the page
+in a row, with a post written in between and the first visit's mark
+answered after the second's, the menu can show the older answer's number
+for up to five seconds.
+
+### 17.2 The anoBox page
+
+    /anobox                 the anoBox: what it is, the anoBox itself and the pod's folders as chips, the posts of the chip that is on
+
+One route, in `app.routes.ts` in front of `sites`, behind `sessionGuard`
+and the same in every edition. The browser tab's title is "anoBox". The
+page is `pages/anobox.page.ts` (`AnoBoxPage`). The address is behind the
+session's guard alone: by the code, a pod that has not finished its
+setup and opens it all the same reads the masterpod's refusal in red,
+and under the chips the line that its folders could not be read.
+
+**The page** is one frame of at most 720 pixels, in the middle of its
+room. Top to bottom:
+
+- The title "anoBox", and under it, always (`anobox.what`): "Your anoBox
+  is where the posts of the sites you follow arrive, the newest first. A
+  site's posts arrive from the moment you follow it. You can move a post
+  to a folder of your own, or delete it."
+- A row of chips, named "The anoBox and your folders" for a screen
+  reader. The first chip is "anoBox", the anoBox itself. Then one chip
+  for each folder of the pod's, in the masterpod's order, which is the
+  order of the names, capital and small letters alike (reading 30); a
+  folder that holds posts has their number behind its name, "Recipes ·
+  2", and a folder that holds none has its name alone. The row scrolls
+  sideways when the chips do not fit. A tap on a chip brings that list
+  onto the screen and reads it. A tap on the chip that is on changes
+  nothing.
+- When the last read of the folders failed, a red line: "Your folders
+  could not be read. Press Refresh." The chips then stay as they were.
+- The folders' buttons, or the name box in their place (17.3).
+- The page's red line, for Delete folder: the masterpod's refusal of it,
+  or that the folders could not be read for its box (17.3).
+- The reason of a list's read that failed, when it belongs under the
+  chips (below).
+- While posts have arrived and the page is open on the anoBox, the line
+  with Show (below).
+- The posts of the chip that is on, the newest first.
+- With no post on the screen, once a read has come back and no older
+  posts are left: in the anoBox itself, "Your anoBox is empty. When a
+  site that you follow posts something, it arrives here.", with the
+  button "To the Sites page", to `/sites`; in a folder, "This folder is
+  empty."
+- The reason of a list's read that failed, when it belongs at the foot
+  (below).
+- "Show older", while the last read came back full, and "Refresh".
+
+**A post** is drawn whole, as on its site (16.2), with the business
+above it (point 12):
+
+- The business, as a link to its site, `/sites/<the business pod's id>`:
+  its picture, round, 40 pixels (the avatar, 8.6); its name; and one
+  grey line, "pending anoCheck" or "anoChecked" as the masterpod says of
+  the business (reading 29; the second in the primary colour; neither
+  word for an `anoCheck` that is null), then the post's moment in the
+  time of the person's own device, and "edited" once its text was
+  changed: "pending anoCheck · Nov 30, 2026, 8:08:36 AM", or "anoChecked
+  · Nov 30, 2026, 8:08:36 AM · edited".
+- The text, as plain text with its line breaks; nothing for a post of
+  pictures alone.
+- The pictures, as a site's page draws them: each a plain picture tag at
+  `/site-pictures/<post id>/<number>` (`sitePictureSrc` of
+  `src/app/sites.ts`; 4.27), with the width and the height that the
+  answer gives, fetched when it comes near the screen; one picture as
+  wide as the post, two to four in two columns. A picture that could not
+  be fetched has a line in its place until the next read of the list:
+  "This picture could not be loaded. Press Refresh."
+  (`site.pictureFailed`).
+  (Since 2026-12-01, section 19.4: so it is for a business's post. Above
+  a post of a personal site stand the person's picture and name, as a
+  link to `/sites/personal/<the pod's id>`, and "Personal site" in the
+  place of the anoCheck word. Its text arrives encrypted and is opened
+  right after the list has come; a text that this wallet cannot open has
+  one grey line in its place. Its pictures are drawn by
+  `components/locked-picture.component`, which fetches and opens them. A
+  post in a folder whose personal site the pod no longer follows has one
+  grey line, and neither text nor pictures.)
+- In a folder, for a post that cannot go back to the anoBox, the grey
+  line that says so and why (17.3).
+- The box "Move this post to", while it is open (17.3).
+- In red, a refusal of one of the post's own buttons (17.3).
+- The post's buttons (17.3; Unfollow in 17.4). While the box "Move this
+  post to" is open they give way to it.
+
+(Since 2026-12-01, section 20.1: under the post's buttons stand Like and
+the comments button, with the comments under them once they are open,
+drawn by `components/post-feedback.component` with the three values that
+the list brings. A post that came locked has neither, and neither has a
+post of a personal site while this wallet does not hold that site's
+keys.)
+
+**The list** is `/list-anobox` (4.28), 20 posts at a time
+(`ANOBOX_PAGE`; reading 20). A list's first page is read when the page
+opens, when a chip is tapped, by Refresh and by Show (`load`), and the
+folders are read beside it each time, with `/list-anobox-folders`.
+Nothing is read on a timer (point 15). "Show older" (`loadOlder`) reads
+the next 20 below the oldest post that was read and adds them under the
+posts on the screen, leaving out a post that is shown already; the
+folders are not read with it.
+
+**"New" and "Earlier"**, in the anoBox's own list alone (point 12): the
+answer's `seenSeq` is the pod's mark, and the `seenSeq` of the page's
+first read of that list is the line between the two for as long as the
+page is open (`freshFrom`). The posts with a higher number stand under
+"New", the rest under "Earlier", with the two headings of the
+Notifications page (`notifications.fresh` and `notifications.earlier`).
+With no new post the list has no heading, and "Earlier" stands only when
+a new post stands above it. A folder's list has no heading.
+
+**The mark** (reading 21). After a read of the anoBox's own list whose
+newest post has a number above the answer's `seenSeq`, the page sends
+`/mark-anobox-seen` by itself, with that post's number (`mark`), and the
+menu's number becomes what the answer says (17.1). A read that brought
+nothing above the mark sends none: in the build's walk a Refresh sent
+the folders and the list and no second mark. A page that was left before
+its list came sends no mark: the person saw nothing of it. Only the
+latest mark's answer is taken, and it goes into the status only while
+the pod of the session is still the pod that sent it.
+
+**A mark that got no good answer.** Until a mark is answered, the page
+does not draw the line with Show (below): the status's number may then
+still count posts that stand on the screen. A mark that got no answer at
+all, or an error of a server, is sent again by the page after the shell
+has read the status, three times at the most (`ANOBOX_MARK_RESENDS`);
+the masterpod may have written it all the same, and then the shell's
+next status brings the number. A mark that the masterpod refused, with a
+status from 400 to 499, is not sent again. After that the next read of
+the anoBox's own list marks anew. The shell writes a status only after a
+good answer, so while the masterpod cannot be reached nothing is sent
+again. A move into a folder and a delete raise the mark too, at the
+masterpod, to the number of the post, when it stood above the mark
+(4.28). So after a mark that failed, with three new posts on the screen,
+a person who deletes the middle one sees the menu's number go from 3 to
+1 at the next status: the older post counts as seen with the deleted
+one. That is meant (reading 21). In a wallet whose mark was answered it
+changes nothing.
+
+**The line with Show** (reading 27). While the anoBox's own list is on
+the screen, a read of it has come back, no read and no mark is on its
+way, and the last mark, when one was sent, got a good answer, the page
+looks at the status's number, which the shell reads every five seconds.
+While it is above 0, a line on a tinted ground stands above the posts:
+"2 new posts have arrived.", "1 new post has arrived." for one, and "99+
+new posts have arrived." from a hundred on (`anobox.arrived`), with the
+button "Show", which reads the list again. The page reads nothing
+because a post arrived, and nothing on a timer, so a post never jumps in
+under a finger. In a folder the line does not show.
+
+**Where the reason of a failed read stands.** Above "Show older" and
+"Refresh" when one of those two was pressed. Under the chips for every
+other read: Show, a chip, the page's own first read, and a read that the
+page makes by itself after a button. It is the status and the
+masterpod's own words, as everywhere in the wallet, or the error's own
+message. The posts on the screen stay; a tap on a chip has emptied the
+list before its read, so there the reason stands alone.
+
+**A read that is made again** (reading 33). The page counts the answers
+of its buttons (`answers`). A read of a list that began before the
+latest of them may hold the list of before that answer, and is made
+again, as a site's page does it (16.2). So a slow Refresh cannot put a
+post back that the person has just moved or deleted. An answer for a
+list that the page has left is dropped, and of the reads of the folders
+only the latest one's answer is put onto the screen.
+
+**A button and the list on the screen** (reading 33). A button changes
+the list on the screen by itself only when that list is still the one it
+was pressed on: it takes a post out by its id, or changes it in place.
+When the person tapped a chip meanwhile, the list that is on the screen
+now is read again instead, since it may have been read before the
+masterpod did the button's work.
+
+**A chip's number is the masterpod's**, never the page's own sum
+(reading 31): the folders are read again after every button that changed
+a folder or a folder's posts (17.3). A read of the folders that failed
+leaves the chips as they were and shows the red line under them.
+
+**A folder that is gone.** When the masterpod has no such folder for the
+pod (`404 folder not found` to a read of its list), or a read of the
+folders comes back without the folder that is open, the anoBox itself
+comes onto the screen and is read.
+
+**A tap on the menu's entry while the page is open** (reading 32). The
+router skips a link to the address that is open already, and says so
+(`NavigationSkipped`, with `IgnoredSameUrlNavigation`). With a folder on
+the screen the page then shows the anoBox itself, where the new posts
+are, and reads it; the mark follows when a post is new. With the anoBox
+itself on the screen such a tap does nothing, and nothing is read.
+
+**What the page remembers** (reading 32). One thing: which list was open
+when the page was last left, and for which pod (`remembered` in
+`anobox.page.ts`, in the page's own memory; nothing of it is written to
+the device). It is taken up only when the browser itself brings the page
+back, at a step back or a step forward, and only by the pod that left
+it: so a step back from a post's site lands in the folder the person was
+reading, and the row of chips is moved so that this folder's chip is in
+sight. Every other opening is the anoBox itself: a tap on the menu's
+entry, on Home's tile or on Home's line. Not kept over a step back: the
+line between "New" and "Earlier" (a step back is a new opening, and by
+then the posts were seen), and the posts beyond the first twenty. A new
+load of the wallet starts with the anoBox itself.
+(Since 2026-11-30, section 18.1, Home has no such line. The openings
+from Home are its tile, the heading of its anoBox list and a line of
+that list, and each is the anoBox itself.)
+
+**When the page is left**, no read begins any more, an answer that comes
+afterwards changes nothing on it, and no mark is sent for it. The answer
+of a mark that was on its way already still goes into the status.
+
+Left as they are (reading 42). With more than twenty new posts, opening
+the anoBox clears the number for all of them, and the ones that Show
+older never brought onto the screen stand under "Earlier" at the next
+visit. A post can come to light under a pod's mark and is then never
+counted: two followed sites post within milliseconds of each other, and
+the pod's page is open in that same moment. After a step back onto a
+folder, when the read of the folders fails, the folder's posts stand
+under a row of chips that holds "anoBox" alone, with the line that the
+folders could not be read; Refresh brings the chips. And a second window
+of the same wallet is not kept in step: what it changed shows in the
+first window at its next read.
+
+### 17.3 A post's buttons, and the folders
+
+**Under a post** stand its buttons (point 13): "Move to a folder"; in a
+folder, for a post that can go back, "Back to the anoBox"; "Delete";
+and, while the pod follows the post's site, "Unfollow" (17.4). While one
+button's call is on its way, the buttons of every post and of the
+folders wait. The chips, Show, Show older and Refresh do not.
+(Since 2026-12-01, section 20.2: Like and the comments button stand
+under them. The buttons of what stands under one post wait for each
+other: while one call is on its way, Like, the send button, the
+stickers, Reply, Delete and Take down of that post are off. They do not
+wait for the page's buttons, and the page's buttons do not wait for
+them.)
+
+**Move to a folder** opens a box inside the post, in the place of the
+post's buttons. Its first line is "Move this post to:". Then a button
+for each of the pod's other folders, by its name: all but the folder
+that is open. With no such button to draw, one grey line stands in their
+place. When the last read of the folders failed: "Your folders could not
+be read. Press Refresh." Otherwise, once a read of the folders has come
+back: "You have no folder yet. Give your first folder a name, and the
+post goes into it." for a pod with no folder, and "You have no other
+folder. Give a new folder a name, and the post goes into it." in a
+folder that is the pod's only one. Then the name box, "Name of a new
+folder", which takes 40 characters (`ANOBOX_FOLDER_NAME_MAX_CHARS`;
+reading 20), with "Create and move", which is off while the box holds
+nothing but blanks, and "Cancel".
+
+- A folder's button sends `/move-anobox-post` with that folder (4.28).
+  After the good answer the post leaves the list on the screen, the box
+  closes, and the folders are read again for their numbers. A move asks
+  nothing: it can be taken back (reading 25).
+- "Create and move" (reading 30) puts the post into the folder with the
+  typed name (`createAndMove`). A folder of that name that the page
+  knows is taken as it is: the folder with exactly that name, the blanks
+  at the typed name's ends aside, or else the one folder that differs
+  from it only in capital and small letters. Otherwise
+  `/create-anobox-folder` makes the folder, and the post goes into it.
+  When the masterpod answers that the pod has a folder of that name
+  already, which this page did not know, the folders are read again and
+  the post goes into that one, by that read's own answer. Where the page
+  finds no such folder, or more than one, or the folder is the one that
+  is open, it does not guess: "You already have a folder with this
+  name." stands in red in the post, and the folders' buttons are there
+  to press. Any other refused name has its sentence (17.5), and the post
+  stays where it is. A folder that "Create and move" made stays when the
+  move is then refused: the folders are read again, and its chip stands.
+  With the name of a folder that another window of the pod deleted, the
+  post shows the masterpod's words, the folders are read and the folder
+  goes; a second press makes the folder anew (reading 42).
+- A move into a folder that is gone (`404 folder not found`: another
+  window of the same pod deleted it) shows the masterpod's words in the
+  post, and the folders are read again, so the folder's button goes.
+
+**Back to the anoBox** stands under a post in a folder whose `canGoBack`
+is true. It sends `/move-anobox-post` with `folderId: null`, and the
+post leaves the folder's list; in the anoBox it stands at its old place.
+
+**A post that cannot go back** (reading 22). A post in a folder cannot
+go back to the anoBox when the pod no longer follows its site, or began
+to follow it again after the post was written: the anoBox holds only
+what a followed site wrote after the follow. Such a post is kept in its
+folder alone, and a grey line in the post says so:
+
+- For a post of a site that the pod no longer follows (`site.following`
+  is false): "You no longer follow this site. This post is kept only in
+  this folder: it cannot go back to your anoBox." It has no Back to the
+  anoBox and no Unfollow.
+- For a post of a site that the pod follows anew since after the post
+  (`canGoBack` alone is false): "You began to follow this site again
+  after this post was written. This post is kept only in this folder: it
+  cannot go back to your anoBox." It has no Back to the anoBox.
+- For a post whose Back to the anoBox the masterpod refused (`409 post
+  cannot go back`): the page offers that button only while it believes
+  that the post can go back, so this is for a follow that ended in
+  another window meanwhile. The post keeps its place, the button goes,
+  and one line stands in the place of the two above until the next read
+  of the list: "This post cannot go back to your anoBox: you no longer
+  follow its site, or you began to follow it again after this post was
+  written. It is kept only in this folder." It names both reasons, since
+  the masterpod does not say which of the two holds. No red line stands
+  beside it.
+  (Since 2026-12-01, section 19.4: a post in a folder whose personal
+  site the pod no longer follows comes with `locked` and shows none of
+  these three lines: it shows the anoBox's own line for a locked post,
+  and of the buttons Move to a folder and Delete. And a follow of a
+  personal site can end without the pod's own doing: the site's owner
+  removes a follower, which writes no notification. So "another window"
+  is not the only way to the third line.)
+
+Such a post can still go into another folder, and it can be deleted.
+
+**Delete** asks once in the confirmation box (8.9; reading 25), with
+`askConfirm`: the title "Delete this post?", no rows, one note, "You
+will not see it in your anoBox or in a folder again. The post itself
+stays where Som's Noodles Co., Ltd. wrote it, on its site.", with the
+business's name in it, and the buttons Cancel and "Delete", the second
+red. Then `/delete-anobox-post`: the post leaves the screen and is in no
+list of the pod's any more, and when it was in a folder the folders are
+read again. Delete has no trash (reading 23): nothing brings the post
+back into an anoBox, and it stays on its site.
+(Since 2026-12-01, section 19.6, the note has other words, which fit a
+person's name too: "You will not see it in your anoBox or in a folder
+again. The post itself stays on the site of Dao Fourth." For a post of a
+personal site the name in it is the person's own, and for a business's
+post the business's. The sentence ends on the name now, so a name that
+itself ends with a full stop, such as Som's Noodles Co., Ltd., has a
+second full stop behind it.)
+
+**A refusal of a post's own button** stands in red inside that post: the
+status and the masterpod's own words, as everywhere in the wallet, or
+the error's own message. A post that the pod no longer holds when one of
+its buttons is pressed (`404 post not found`: its business deleted it, a
+moderator took it down, or the pod deleted it or stopped following its
+site in another window) leaves the screen, with no sentence (reading
+39).
+(Since 2026-12-01, section 19.4, one more way to that `404`: the owner
+of a personal site removed the pod from the followers. A removal does to
+the removed pod's anoBox what an unfollow does.)
+
+**The folders' buttons** stand under the chips (reading 30): "New
+folder" always, and "Rename" and "Delete folder" beside it while a
+folder is open. A person makes folders by name, and there is none at
+first (decision 9); a pod has at most 50, and a folder has no folders
+inside it.
+
+- "New folder" and "Rename" open the name box under the chips, in the
+  place of the buttons: "Name of the folder", empty or with the open
+  folder's name, which takes 40 characters; "Create" for a new folder or
+  "Save" for a new name, off while the box holds nothing but blanks; and
+  "Cancel". The page sends `/create-anobox-folder` or
+  `/rename-anobox-folder` with the name as it was typed; the masterpod
+  takes the blanks off its ends. After the good answer the answer's own
+  name goes onto the chip at once and the box closes; then the folders
+  are read again, so that the chips stand in the masterpod's order. A
+  new folder is not opened by itself. A refused name stands in red in
+  the box, with its sentence (17.5) or the masterpod's own words, and
+  the box stays open; the folders are read again after it too. But for
+  `404 folder not found` to Save, when another window deleted the
+  folder: the folders are read, the box closes and the anoBox itself
+  comes onto the screen, with no sentence.
+- "Delete folder" (`deleteFolder`) asks once, and reads the folders
+  first: the box says how many of the folder's posts cannot go back to
+  the anoBox, by that read's own answer, whatever other read of the
+  folders is on its way (reading 22). So the number is the masterpod's
+  count at the moment the button is pressed. When that read fails, no
+  box opens, and the line that the folders could not be read stands
+  under the chips. No box opens either when the person tapped a chip
+  meanwhile, or when the folder is gone. The box: the title "Delete this
+  folder?", no rows, one note (`anobox.deleteFolderText`, by the
+  folder's name, its `posts` and its `cannotGoBack`; the forms are in
+  17.5), and the buttons Cancel and "Delete folder", the second red.
+  Then `/delete-anobox-folder`. After its good answer, and after a
+  `404`, the folder's chip goes and the anoBox itself comes onto the
+  screen, read again with the folders: the folder's posts that can go
+  back are in it. When the person tapped a chip while the delete was on
+  its way, the list that is on the screen is read again instead. Any
+  other refusal stands in red under the chips.
+- The posts of a deleted folder go back into the anoBox (decision 9),
+  but for the posts that cannot go back: those are gone from the pod's
+  lists with the folder, and each stays on its site (reading 22). The
+  box says so before the person confirms, with the number.
+
+### 17.4 Unfollow, in the anoBox and on a site's page
+
+**The box.** An unfollow takes a site's posts out of the pod's anoBox,
+and a follow anew does not bring them back. So Unfollow asks once
+(decision 4; point 16; reading 24), in the anoBox and on a site's page
+alike, in the confirmation box (8.9), with `askConfirm`: the title
+"Unfollow this site?" (`site.unfollowTitle`), no rows, one note
+(`site.unfollowText`, with the business's name), "The posts of Som's
+Noodles Co., Ltd. leave your anoBox. The ones you moved to a folder stay
+there. If you follow the site again later, only what it posts from then
+on arrives.", and the buttons Cancel and "Unfollow" (`site.unfollow`),
+the second red. The title holds no name: a business's name can end with
+a full stop, which reads badly in front of a question mark (reading 40).
+The box asks for no passkey. Its red button sends `/unfollow-site`
+(4.27), which is as it was.
+(Since 2026-12-01, section 19.4: for a post of a personal site the box
+has a note of its own (`site.unfollowTextPersonal`, with the person's
+name): "You can no longer read the posts of Dao Fourth. They leave your
+anoBox. The ones you moved to a folder stay there, but you cannot read
+them until you follow this site again. To follow it again, you have to
+ask again." The title and the buttons are the same. A personal site's
+page opens the same box with the same note.)
+(Since 2026-12-01, section 20.6, that note has two sentences more: "Your
+likes and your comments stay on the site, and you cannot delete them
+while you do not follow. If you do not want your comments to stay,
+delete them first.")
+
+**In the anoBox**, "Unfollow" stands under every post whose site the pod
+follows. After the good answer, in the anoBox's own list every post of
+that site leaves the screen. In a folder the site's posts stay, and each
+loses its Back to the anoBox and its Unfollow and gets the line that the
+pod no longer follows the site (17.3). No chip's number changes with it.
+A folder's number of posts that cannot go back does, and the page does
+not read it here: Delete folder reads it for itself.
+(Since 2026-12-01, section 19.4: for a post of a personal site in a
+folder it is otherwise. After the answer each of that site's posts in
+the folder is locked on the screen at once: it loses its text and its
+pictures, as the masterpod hands it out from then on, and gets the line
+of a locked post in the place of the line that the pod no longer follows
+the site.)
+
+**On a site's page** (16.2), Unfollow was one tap until this build, and
+`site.page.ts` now opens the same box first. Follow stays one tap, the
+business is not asked, and after the answer the row is as before, with
+"Follow" and the site's number of followers.
+(Since 2026-12-01, section 19.1: so it is on a business's site, which
+`site.page.ts` draws. On a personal site Follow is a request, and the
+owner is asked.)
+
+**Two sentences of the sites' pages say where a followed site's posts
+arrive** (point 14), each reworded:
+
+    sites.what        the Sites page, under its title (16.1)
+                      until now:  "A site is the page of a business in the anoSphere. Two moderators approved every business that has
+                                  one. Open a site to read its posts, and follow the sites you want to find again."
+                      now:        "A site is the page of a business in the anoSphere. Two moderators approved every business that has
+                                  one. Open a site to read its posts. When you follow a site, what it posts from then on arrives in
+                                  your anoBox."
+    site.youFollow    a site, beside Unfollow (16.2)
+                      until now:  "You follow this site."
+                      now:        "You follow this site. Its new posts arrive in your anoBox."
+
+(Since 2026-12-01, section 19.6, `sites.what` has other words again: "A
+site is the page of a business or of a person in the anoSphere. When you
+follow a site, what it posts from then on arrives in your anoBox."
+`site.youFollow` is as it stands here, and a personal site's page says
+it to a follower too.)
+
+**Nobody is told** (reading 37): the business learns nothing of what a
+person does with a post, and not that somebody unfollowed. A site still
+shows how many follow it.
+(Since 2026-12-01, section 19.1: so it is for a business. The owner of a
+personal site reads the list of its followers, so a follower who left is
+missing from it; no notification says so. And for a personal site
+somebody is told of a follow: the three notifications of a request and
+its answer.)
+(Since 2026-12-01, section 20.5: of an unfollow, of a move and of a
+delete from an anoBox it stays so. A comment under a post tells the
+site: the notification `sitePostCommented` goes to the site's own pod,
+one for a post while it is unread. Of a like the site learns a number
+alone. And a comment shows who wrote it to everybody who is handed the
+post.)
+
+**What an unfollow cannot give back.** The site's posts leave the anoBox
+at once, and a follow anew starts at the site's newest post: nothing old
+comes back. The posts that the pod moved into a folder stay there. The
+box says these three things. It does not say that each of the kept posts
+is then kept in its folder alone (17.3), nor that all of the site's
+posts are still on the site.
+(Since 2026-12-01, section 19.4: the box before an unfollow of a
+personal site says other things: that the person can no longer read the
+site's posts, that they leave the anoBox, that the ones in a folder stay
+and cannot be read until the person follows the site again, and that
+following again takes a new request.)
+(Since 2026-12-01, section 20.6: an unfollow of a personal site leaves
+one thing more behind: the person's likes and comments stay on the site,
+and the person can no longer delete them; the owner can delete the
+comments. The box says so since this date, in the two sentences that its
+note got.)
+
+### 17.5 The sentences a person reads, with the refusals
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8): one new
+section, `anobox`, between `site` and `license`, with 32 entries, 4 of
+them functions; two more entries in `site`, right after `youFollow`:
+`unfollowTitle` and `unfollowText`, a function; and two single keys,
+`nav.anobox`, after `chat`, and `home.newPosts`, a function, after
+`chatRequests`. That is 36 entries, 6 of them functions. Two entries
+that were there have new words, `sites.what` and `site.youFollow`
+(17.4). With them each file holds 1,850 entries, where it held 1,814.
+The page also uses sentences that were there: `common.save`,
+`common.cancel` and `common.refresh`; `notifications.fresh` and
+`notifications.earlier`, the two headings; `sites.pending` and
+`sites.checked`; and of `site` the entries `edited`, `showOlder`,
+`picture`, `pictureFailed` and `unfollow`. The English is the plan's
+section 4, letter for letter, and the user's to change;
+`anobox.folders`, the name of the row of chips for a screen reader, is
+in the plan's appendix B alone. Where each sentence stands is told in
+17.1 to 17.4. The Thai is the build chat's (17.7).
+(Since 2026-11-30, section 18.5, `home.newPosts` is taken out again, so
+35 of the 36 entries stand, 5 of them functions. Each file still holds
+1,850 entries: with that one, two more entries of `home` went and three
+came.)
+(Since 2026-12-01, section 19.6, `anobox` has one entry more, `locked`,
+and `anobox.deleteText` has other words. Each file holds 1,890 entries:
+the personal sites bring 40, and none leaves.)
+(Since 2026-12-01, section 20.6, `anobox` is as it stands here. Each
+file holds 1,924 entries: the likes and comments bring 34, none of them
+in `anobox`, and none leaves.)
+
+**The note of the box before a folder is deleted**
+(`anobox.deleteFolderText`) is put together from the folder's name, how
+many posts it holds and how many of those cannot go back, as the
+masterpod counted them when the button was pressed. Its nine forms:
+
+    every post in it can go back      "The folder "Recipes" is deleted. The posts in it go back to your anoBox."
+    the same, with one post in it     "The folder "Recipes" is deleted. The post in it goes back to your anoBox."
+    some of its posts cannot go back  "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. The other posts go back to your anoBox. Every post stays on its site."
+    several cannot, and one can       "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. The other post goes back to your anoBox. Every post stays on its site."
+    one cannot, and several can       "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. The other posts go back to your anoBox. Every post stays on its site."
+    one cannot, and one can           "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. The other post goes back to your anoBox. Every post stays on its site."
+    none of its posts can go back     "The folder "Recipes" is deleted. 2 posts in it cannot go back to your anoBox and are gone with the
+                                      folder. Every post stays on its site."
+    its one post cannot go back       "The folder "Recipes" is deleted. 1 post in it cannot go back to your anoBox and is gone with the
+                                      folder. Every post stays on its site."
+    an empty folder                   "The folder "Recipes" is deleted."
+
+**The refusals.** Three answers to a folder's name have a sentence of
+their own, which the page finds by the status and the masterpod's own
+words (`folderSentence` in `anobox.page.ts`, with `refusalOf` of
+`src/app/sites.ts`). The dictionary's keys are names and not the
+masterpod's words, so no translation can break the lookup. Each stands
+in red in the name box under the chips, or inside the post for "Create
+and move":
+
+    the masterpod's answer         the dictionary's key     the page says
+    409 folder name taken          anobox.folderTaken       "You already have a folder with this name."
+    403 folder limit reached       anobox.folderLimit       "You have as many folders as an anoBox can hold. Delete one first."
+    400 invalid name               anobox.folderNameBad     "A folder's name has 1 to 40 characters. It cannot hold a line break or a tab, and it
+                                                            needs a character that shows."
+    409 post cannot go back        anobox.cannotGoBack      the grey line in the post, with both reasons (17.3), and no red one
+    404 post not found             (no key)                 nothing: the post leaves the screen (17.3)
+    404 folder not found           (no key)                 to a read of a folder's list, to Delete folder and to Save of a new name nothing: the
+                                                            anoBox itself comes onto the screen; to a move the words as they came, in the post
+    none of these                  (no key)                 the status and the reason as they came, such as "HTTP 403: setup not complete"
+
+The first sentence also stands where "Create and move" does not guess
+(17.3). The page's boxes take 40 characters, and a box of plain blanks
+alone sends nothing, so the third sentence is for what is left: a name
+that is made of format characters, such as zero-width ones, with or
+without blanks, and one that holds a control character, such as a tab.
+Other characters that show nothing are taken. A folder's name is shown
+to nobody but its owner (reading 35). Every other refusal of the page
+shows as it came, with its status in front.
+(Since 2026-12-01, section 20.2: under a post of the anoBox page, five
+refusals of the likes and comments have a sentence of the wallet's own,
+drawn where the button stands, and a Delete or a Take down of a comment
+that is gone shows no line; 20.2 has them. Every other one shows as it
+came.)
+
+### 17.6 Out of scope, not built
+
+- The Home screen's own change, where the balance card leaves Home and
+  three short lists come (decision 8): a plan of its own. Home gets only
+  the tile with its number and the one line.
+  (Since 2026-11-30, section 18: the Home screen's own change is built.
+  The balance card left Home and three short lists came; the one line is
+  gone again, and the tile with its number stays.)
+- Personal sites, and with them a personal site's posts in the anoBox: a
+  later plan. So are likes, comments and stickers on a post, paying on a
+  business site, and the move of pictures to the buckets. And a Report
+  button on a post in the anoBox: Report business stands on the site
+  (16.4).
+  (Since 2026-12-01, section 19.4: personal sites are built, and their
+  posts arrive in a follower's anoBox. The rest of the point stands.)
+  (Since 2026-12-01, section 20: likes and comments are built, under a
+  post in the anoBox too, and a comment can be a sticker. Paying on a
+  business site, the move of pictures to the buckets and a Report button
+  on a post stay not built.)
+- A notification or a sound for a new post (decision 11).
+- A read mark for each post (decision 10): no single post is read or
+  unread, and with more than twenty new posts the ones that were never
+  on the screen are seen all the same.
+- A copy of a post for a person. A post that its business deletes, or
+  that a moderator takes down, is gone from every anoBox and every
+  folder: it leaves the screen at the next read, or when one of its
+  buttons is pressed.
+- A trash. A post that was deleted from an anoBox cannot be brought
+  back, and neither can the posts that an unfollow took out of it. Both
+  boxes say so.
+- A site's earlier posts. A pod that starts to follow a site gets what
+  it writes from then on; the site's page has the rest.
+- A way to keep a post that cannot go back when its folder is deleted,
+  and a way to put such a post back into the anoBox (reading 22). The
+  masterpod could have refused to delete such a folder; it does not, and
+  the box says how many posts go.
+- Folders inside a folder, more than 50 folders, and a limit on how many
+  posts a pod keeps in folders. A folder's page reads all of that pod's
+  rows to find its twenty. And a limit on how many sites a pod follows,
+  as before this build.
+- A timer, and a read because a post arrived: a post that arrives while
+  the page is open comes onto the screen at Show or at Refresh.
+  (Since 2026-11-30, section 18.2: for Home's anoBox list a read because
+  a post arrived is built: Home reads its three lines again when the
+  status's number has changed. The anoBox page itself still waits for
+  Show or Refresh, and no timer was added.)
+- Over a step back in the browser: the line between "New" and "Earlier",
+  the place the person had scrolled to, and the posts beyond the first
+  twenty.
+- A second window of the same wallet that is kept in step (reading 42).
+  What it changed shows in the first window at its next read, or as the
+  masterpod's own words when a button meets a folder that is gone.
+- A refusal of the name "anoBox" for a folder: a person can name one so.
+- A word on a post of a site whose license ran out. Such a site keeps
+  its posts in the anoBoxes and writes no new one (reading 36). A site
+  that was taken away by hand in the database keeps them too, and a tap
+  on the business above such a post leads to "There is no such site."
+- Anything that a business pod loses of its own anoBox while its license
+  is not paid. By the masterpod's code the eight routes ask for a
+  finished setup and nothing of a license (15.6).
+- A word to the business. It is told nothing of what a person does with
+  a post, and not that somebody unfollowed (reading 37).
+  (Since 2026-12-01, section 19.1: so it stays for a business. The owner
+  of a personal site reads the list of its followers, so a follower who
+  left is missing from it; no notification says so.)
+  (Since 2026-12-01, section 20.5: one word now reaches a site's own
+  pod, of either kind of site: the notification of new comments under
+  one of its posts. Nobody is notified of a like.)
+- Joy: no file of hers is touched. What she has to learn of the anoBox
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about it from files that do not know it.
+
+### 17.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 2 of `forclaude/anobox-plan-1.md`, built on main at 2ed1833 with
+the working tree clean, against the masterpod of the plan's step 1
+(masterpodsoftware a75b0af, which the user committed on 2026-11-30 while
+this step was built: the first walk ran that step's fourteen files as
+they lay before the commit, on a6ff384, and they are that commit's
+files, byte for byte; the second walk ran the commit).
+
+- The code is the plan's, letter for letter: the 33 places of its
+  appendix B in 12 files and its one new file, `pages/anobox.page.ts`,
+  put in by the plan's own tool from the plan file, every Old exactly
+  once. Put in so, the 13 files were byte for byte the files that the
+  planning chat tried: its patch fits 2ed1833, and what it makes
+  differed from the code of this build in `th.ts` alone, where the patch
+  holds English marks. Then came four comments that the user asked for
+  on the same day (the point "Places that the plan does not name",
+  below): since then three of the 13 files, and `server/app.js`, which
+  the plan does not touch, differ from the tried ones, in comments
+  alone.
+- `th.ts`: the 36 new entries of `en.ts`, the same keys in the same
+  places, and the two reworded sentences written anew where each stands,
+  by the build chat from the glossary and the style of
+  `forclaude/wallet-languages-plan-1.md` 1.6. Readings where the
+  glossary has no word.
+  "anoBox" stays as it is, in Latin letters, in every sentence. A
+  "folder" is โฟลเดอร์, the word that Thai apps have for one. "Arrive"
+  is เข้ามา, the file's own word for a chat message that arrives
+  (`accountHome.soundLine`); straight after another verb it is read with
+  that verb, so in the anoBox's first sentence จะ stands between "the
+  sites you follow" and it. "Move" is ย้าย, as the file has it for money
+  that moves, and "Rename" the file's own เปลี่ยนชื่อ. "Back to the
+  anoBox", the button under a post in a folder, is ย้ายกลับไปที่ anoBox,
+  "move back to the anoBox": the file's กลับไปที่ … alone is a link that
+  leads somewhere ("Back to the sites"), and this button moves the post;
+  the two lines of a post that cannot go back end on the same words.
+  "Create and move" is สร้างและย้าย, with และ, as the file's other
+  button of two acts has it ("Check and finish"): a short label with
+  แล้ว reads as "done" in this file. "Is kept" is the file's ถูกเก็บไว้,
+  and "stay" its ยังคงอยู่. "New" and "Earlier" are the Notifications
+  page's own ใหม่ and ก่อนหน้านี้. A count of posts stands in front of
+  its noun, as Home's other lines have theirs: "3 โพสต์ใหม่ใน anoBox
+  ของคุณ". Thai has no plural, so one form serves "1 new post" and "3
+  new posts", and the note of the box before a folder is deleted has one
+  form where the English has two, at each of its three places. The three
+  questions of the boxes end in หรือไม่, as the file's do. Thai marks a
+  sentence's end by a space alone, so some sentences carry a word that
+  keeps them apart. Where a condition could be read with the sentence
+  before it, the sentence that it belongs to takes ก็ ("ก็จะ…":
+  `sites.what` and `anobox.none`, and `site.unfollowText`, where และ
+  also stands in front of the condition). In the box before a folder is
+  deleted, the sentence after "will be deleted" begins with ส่วน, "as
+  for", or with มี, "there are", so that "deleted" cannot be read with
+  the posts. "A new folder" is "your new folder" in
+  `anobox.noOtherFolder`, since the plain words also read "give the
+  folder a new name". And "the post" is "this post" in the two sentences
+  of the box "Move this post to", where โพสต์ alone could be read as the
+  verb. A tab in a folder's name is อักขระแท็บ, "a tab character", since
+  แท็บ alone is a browser's tab everywhere in the file; and "a character
+  that shows" is "at least one character that can be seen", with อักขระ,
+  the file's word for a character of any kind. "anoBox" and "anoSphere"
+  stay as they are, and no new sentence holds another of the system's
+  names, nor the word for "vouch".
+  No Thai reader has read it.
+- The papers. This section and 4.28. In this file 32 clauses that begin
+  "Since 2026-11-30" and name this section or 4.28, each beside the old
+  words: no old line of this file was changed. 30 of them stand at the
+  35 places that the plan's list
+  (`anobox-plan-1-tools/documentation-places.md`, its part 2.2) names in
+  this file: five times two places share a clause (the menu's entries
+  and the clause of Sites in 8.1; Home's lines and Home's tiles; the row
+  of `navigation.service` and its clause of Sites; the two of the first
+  point of 14.6; and the two of the first point of 15.6). The 31st
+  stands at a place that the planning chat's answer to one of the list's
+  open points names: the sentence of 4.27 on where a post's id is handed
+  out. The 32nd stands at a place that neither names, on the user's
+  word: the second point of 14.6 (the point "Places that the plan does
+  not name", below). Three clauses stand inside rows of 8.3, in that
+  block's own long lines. README: two lines changed in place, the two of
+  the list's part 2.1, as that file is kept.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-7RF2XFPB.js`,
+    2,651,607 bytes (2.65 MB, 437.75 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. The commit before gave
+    `main-BOOXAZKX.js`, 2,611,142 bytes (2.61 MB, 431.93 kB).
+  - Beyond the plan's checks, the deploy's look at the page that a
+    wallet server serves, by the plan's own line, with the port of the
+    moment in the place of 4300: this program's own server on 127.0.0.1,
+    twice. With this build's page the line printed `1`, and with the
+    page of the commit before `0`. The line holds no dollar sign.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> masterpod
+    wallet`, then the plan's `rig-copy-business-edition.mjs`): the
+    masterpod of step 1 and this wallet as they lay, the page built
+    there to the same `main-7RF2XFPB.js` with no warning, in four
+    editions, the business edition at `http://business.localhost:46303`;
+    five validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own with no window.
+    Ten step files, one after the other, each with code 0, in 9 minutes
+    and 18 seconds: the sign-up plan's `business-1-create.mjs` and
+    `business-2-moderators.mjs`, the license plan's
+    `license-0-setup.mjs` and `license-1-pay.mjs`, the sites plan's
+    `sites-1-the-business.mjs`, and this plan's `anobox-1-arrives.mjs`,
+    `anobox-2-folders.mjs`, `anobox-3-unfollow.mjs`, `anobox-4-many.mjs`
+    and `anobox-5-slow-answers.mjs`. It ran twice, each time in a fresh
+    copy with people of its own: once with the first draft of the Thai,
+    and again with the code and the Thai as they are committed, before
+    the four comments of the point "Places that the plan does not name",
+    below, came in. The papers went in after it. The page that the
+    second walk ran is the page of the build above, byte for byte, also
+    with those comments in, and `server/app.js` differs from what that
+    walk ran by one comment. The first five make the business pod
+    somnoodles, have two moderators approve it, pay its license for
+    twelve months and give its site three posts. What this plan's five
+    walk, as ploy, a person: the menu with anoBox after Chat and in
+    front of Sites, and an anoBox with nothing in it; a follow, after
+    which none of the site's three posts arrives; two new posts, the
+    number 2 on the menu within some seconds with nothing pressed and
+    nothing asked but what was asked before, Home's line and tile, and
+    the page with both posts under "New", the business above each, two
+    pictures fetched by their addresses, and the number gone; Refresh,
+    which sends no second mark; a third post while the page is open, the
+    line with Show, and still two posts until Show is pressed; the entry
+    in the menus of the business, the moderator and the attestor
+    edition, and a business pod's own anoBox, which is empty. Then "Move
+    to a folder" with no folder yet, "Create and move" with a name typed
+    with blanks around it, the chip "Recipes · 1", Back to the anoBox
+    with the post at its old place, a name that is taken in other
+    letters, a forty-first letter that cannot be typed, Rename with the
+    chips in the order of the names, a post from folder to folder,
+    Delete with Cancel and with Delete, and Delete folder with its two
+    posts back in the anoBox. Then Unfollow with Cancel and with
+    Unfollow, the post that stays in its folder with its line and
+    without two of its buttons, a follow anew that brings nothing old
+    back, Unfollow on the site's page, a post that its business deleted,
+    which leaves the screen when one of its buttons is pressed, and one
+    that a moderator took down, which is gone after Refresh, and Delete
+    folder on the folder with the post that cannot go back, whose box
+    says what goes. Then 120 posts at once: "anoBox [99+]", "99+ new
+    posts in your anoBox", twenty posts under "New", and Show older tap
+    after tap to 121 posts, each once and in the order of the numbers,
+    with nothing wider than a phone's screen. And, with requests of the
+    page held in Chrome itself or ended as a broken line ends them: a
+    Refresh whose held answer does not bring a moved post back; a move's
+    answer that comes after a tap on a chip; a step back in the browser
+    onto the folder that was open, and the menu's entry, which shows the
+    anoBox itself; a failed read of the folders with its line, and
+    Refresh; "Create and move" with the name of a folder that the page
+    did not know; Show older and Show with their requests ended, each
+    reason at its place; a page that was left before its list came,
+    which sends no mark; a mark that was ended and is sent again after
+    the shell's next status; a move back that the masterpod refuses,
+    with the grey line; and Delete folder with another read of the
+    folders on its way, whose box says the masterpod's number. Four
+    kinds of things are done by hand in the copy's own database, each
+    said by its step: the 120 posts, where a site can post a hundred in
+    a day through its page; two single posts in the fifth step, while
+    ploy's page is open; and a folder made and a follow taken away, as
+    another window of the same person would have done it. Each of the
+    ten prints is the kept print of the plan's tools line for line, but
+    for ids, times of day and seconds, the step file's own path and
+    which validator a page picked, and, in the lines of what Chrome
+    itself recorded, the numbers of its notes and the order of the
+    entries. The rig's masterpod runs with the picture check off.
+- Second readers, each with none of the build chat's conclusions.
+  One held the 47 rows of the new and the reworded Thai sentences, row
+  by row, against their English, the glossary and the file's older
+  entries, and had the Thai alone translated back by a reading that was
+  given no English. It found no changed meaning, no missing number or
+  warning, and every gap of the English in the Thai; 31 rows stood, 12
+  it would leave with a remark, and 4 needed a change, three lines: the
+  anoBox's first sentence, in which "follow" and "arrive" stood side by
+  side and read as one verb; the line for a person's only folder, which
+  also read "give the folder a new name"; and the box before a folder is
+  deleted, in which "deleted" stood right in front of "the posts in this
+  folder". All three were mended with the reader's own lines, and so was
+  every line of its remarks: the three lines of a post that cannot go
+  back, "Create and move", the box before an unfollow, the line of an
+  empty anoBox, the sentence for a pod with no folder yet, the box
+  before a post is deleted, the last sentence of the box before a folder
+  is deleted, and the sentence for a refused name. It would keep every
+  term but the one of "Create and move". It is a model reading Thai, not
+  a Thai person.
+  The other held these papers against the code, the plan, the plan's
+  list of places, the masterpod's section 42 with its code, and the
+  prints of the first run, in a copy of 14:49. It found right: every
+  body, answer, status and refusal word of 4.28 against the masterpod,
+  and what the page does after each; every quoted sentence against the
+  dictionary, letter for letter; every name of a function, a signal, a
+  constant, a type and a key but one; the cited numbers of the plan; the
+  counts of 17.5; 17.1 to 17.4 and 17.6 against the code, each claim
+  followed to its lines; each of the 31 clauses in its place, with no
+  old line of this file changed, and true but for one count; and the
+  figures of the build and of the walk against their prints. It found 43
+  things, of which 3 were wrong, all in these notes: they said that step
+  1 was not committed, which it was by then; they named a key of the
+  dictionary that does not exist; and they said that everything that was
+  behind stood as it stood. All were mended but one that is left on
+  purpose: the clause on the poll stands at the end of its paragraph in
+  8.2, some 25 lines under the poll's own sentences, since nearer to
+  them it would cut an old line in two. Mended with them: 4.28's account
+  of how often each request travels, which said less than the code (the
+  folders after a refused name and in three more cases, both lists when
+  the open folder is gone and at a tap on the menu's entry, a mark sent
+  again after a server's error) and more in one case; that a move and a
+  delete raise the mark, and who can read what, neither of which the two
+  parts had told; which buttons wait for which; the three forms of the
+  note before a folder is deleted that the table lacked; what "Create
+  and move" leaves behind after a refused move; the Save of a new name
+  for a folder that is gone; which names the masterpod still refuses;
+  the count of the confirmation box's places; and this section's
+  heading, which carried the build's date where the sections around it
+  carry none. It searched for what the build had not touched and found
+  three of the five places of the next point. What was mended after its
+  read was read by the build chat alone, and so were those five places
+  after they were brought in line.
+- Places that the plan does not name, brought in line on the user's
+  word. This build made one comment untrue and left one sentence of this
+  file and three comments short, and neither the plan nor its list names
+  them. The build left them, listed them and asked; the user said on the
+  same day: "Yes, fix them". Untrue until then: the comment over the
+  proxy's second address in `server/app.js`, "the address holds the
+  post's id, which only the signed list of a site's posts hands out",
+  where the list of a pod's anoBox hands a post's id out too; it now
+  says that the masterpod hands the id out only inside a signed request,
+  that 4.27 names where, and that the list of a pod's anoBox and of its
+  folders is one more place (4.28). Short until then: the second point
+  of 14.6 in this file, whose clause of 2026-11-30 names three places
+  that draw "pending anoCheck" and "anoChecked", and which got a clause
+  for the fourth, the anoBox page (17.2); the comment of `followSite` in
+  `services/masterpod-api.service.ts`, which now says that what the site
+  posts from then on arrives in the pod's anoBox, and none of its
+  earlier posts; and the comment over `StatusAnswer` in
+  `services/session.service.ts`, which now names `business` and
+  `anoBoxNew`. And one of the plan's own new sentences said more than
+  the code, in the head comment of `src/app/sites.ts`: "The anoBox's
+  page (wallet spec 17) draws the same posts and takes both from here
+  too", where "both" were the address of a post's picture and the words
+  for a picture that the masterpod refused; it now says that the page
+  takes the address and the masterpod's own words of a refusal
+  (`refusalOf`). No line of code changed with the four comments, and
+  `server/app.js` is changed by this build in that one comment alone.
+  With all of it in, every file of the production build is the same,
+  byte for byte, as before the comments; the checks were run again on
+  the files as they are committed, and the walk was not.
+- Where the plan's text and the code of its appendix differ, this
+  section and 4.28 follow the code.
+  The plan's reading 21 says that a mark that got no answer is sent
+  again; by the code a mark that a server answered with an error outside
+  400 to 499 is sent again too, and only a refusal from 400 to 499 ends
+  it (17.2). The plan's reading 31 and its part "How much travels" say
+  when the folders are read; the code reads them in four more cases
+  (4.28). The plan's section 4 has no row for `anobox.folders`, the name
+  of the row of chips for a screen reader, which its appendix has. The
+  plan's section 2 names two things of `masterpod-api.service.ts`, the
+  eight requests and the two types, where its appendix has a third place
+  there, the comment of `unfollowSite`. And the plan gives the most that
+  twenty posts can be as 100,000 bytes, which is their characters: a
+  Thai letter travels as three bytes.
+- Behind before this build, and not this build's to put right: what 16.9
+  lists as behind (four comments that count what they name only up to an
+  earlier build; 8.6 and 8.9 of this file; section 1; two lines of
+  README). What was behind in each is behind still. Three of the four
+  comments, section 1 and the two README lines stand as they stood, and
+  two of those comments, of `CONFIRM_ARM_MS` in `constants.ts` and of
+  `.danger` in `src/styles.css`, are three boxes with a red button
+  shorter now; the comment of `NavItem` got the anoBox by the plan's own
+  place, and 8.6 and 8.9 each got a clause for the anoBox. Besides:
+  README's line of `components/confirm-dialog.component.ts`, which has
+  no word of the Decline box of the page "Business pods"; the poll's
+  paragraph of 8.2, which names "the status (vouched, counts)" and has
+  no word of `role` and `business`; the Home paragraph of 8.2, which has
+  no word of the number on the tile "Business pods"; the point of 4.18
+  on Joy's entry, which says "in all three editions" where the wallet
+  has four; 8.8, whose running list of the dictionary's later sections
+  stops at 2026-11-25, so that 14.3, 15.5, 16.7 and now 17.5 tell their
+  own; and README's part Layout, which names neither
+  `navigation.service.ts` nor `pages/home.page.ts` nor
+  `components/avatar.component.ts`.
+- Not tried: a real phone, an iPhone simulator and an Android emulator
+  (the walk ran in Google Chrome with no window, at a phone's width of
+  390 points for its pictures); the page in Thai in a browser (the walk
+  reads the English), and its width on a phone in Thai; this wallet
+  against a masterpod of before, and a wallet of before against this
+  masterpod, in a browser (4.28 tells the first by the code); the
+  shell's keeping of the wallet's own number when a status was asked
+  before a mark's answer came (read in the code; the planning chat's
+  readers brought that order of answers about against a made-up
+  masterpod, and the walk did not); a second window of the same wallet
+  (the walk stood in for it by hand, in the copy's database); the
+  fifty-first folder with its sentence, a name that the masterpod calls
+  invalid with its sentence, and a row of fifty chips; a business that
+  is "anoChecked" above a post, and a post with " · edited"; a picture
+  that could not be fetched, with its line; a business pod whose license
+  is not paid in its own anoBox, and a pod without a finished setup at
+  /anobox (both read in the code); the planning chat's 95 named trials
+  and its walks of the page against a made-up masterpod, which this
+  build did not run again: the page's file is the tried one, byte for
+  byte; Safari and Firefox; `ng serve`; a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites and the anoBox go out as one update, and
+  this is the anoBox's part of it. Nothing new has to be true first:
+  every validator runs version 4 and the picture check is switched on,
+  as the plans before ask (15.7, 16.9). In that update the masterpod's
+  part is done on all three servers first, its schema line and then its
+  code: the masterpod's new code on a database without the anoBox's part
+  answers `500` for the status of every pod whose setup is complete,
+  which every open wallet asks every five seconds, and the new page asks
+  routes that a masterpod of before does not have. Then the wallet, the
+  user's two lines on wallet1 and then on wallet2, the same pull and the
+  same build as the sign-up's part (14.7), the license's (15.7) and the
+  sites' (16.9), with no `npm ci` (no package changed), no new setting,
+  no new name at deSEC and no change to nginx. Then one look on each
+  wallet server that the page it serves is the new one: `curl -s
+  http://127.0.0.1:4300/ | grep -o 'main-[A-Z0-9]*[.]js' | head -1 |
+  xargs -I NAME curl -s http://127.0.0.1:4300/NAME | grep -c
+  'list-anobox'` prints `1` or a higher number, where a wallet server
+  that still serves the page of before prints `0`. That line was tried
+  on this Mac against this program's own server, with this build's page
+  and with the page of the commit before. Then the last part of the walk
+  on a phone, with the business pod of the walks before and the personal
+  wallet that follows its site: the menu has anoBox after Chat, and the
+  page says what the anoBox is; the business posts, and within some
+  seconds the entry has the number 1 and Home the line "1 new post in
+  your anoBox"; the post stands under "New", with the business above it,
+  and the number is gone; Move to a folder with a typed name and "Create
+  and move", and the chip with "· 1"; Back to the anoBox, and "This
+  folder is empty."; and Unfollow, whose box asks once, after which the
+  page says "Your anoBox is empty." Taking it back: the wallet first,
+  since the new page needs the new masterpod.
+
+## 18. The Home screen
+
+Design settled 2026-11-30 (`forclaude/home-screen-plan-1.md`, final that
+day on the user's word; what it decided is cited below by its numbers:
+the user's decisions 1 to 10 and 37, the points 11 to 17 of the planning
+chat's first message, and the planner's readings 18 to 36). The wallet's
+Home no longer shows the balance card: the anos are on the Wallet page,
+where they already were. Home shows what is new instead. The user
+(decision 1): "Another thing to add to the proposal is a change of the
+homes screen. Right not the prominent feature is the anos, but I think
+that screen belongs in the wallet, where it currently already
+is.  Instead the home section should be about the inbox, chat
+notifications and the like." So three short lists stand between "Things
+to do" and the tiles: the newest posts in the pod's anoBox, the chats
+with unread messages, and the newest notifications. Each list has three
+lines at the most and a heading that leads to its own page and carries
+its number. What is new is bold with a dot. Three lines that only gave
+those numbers left "Things to do". And Home no longer reads the balances
+from the validators. It was planned and built right after the anoBox
+(section 17), which had left the Home screen's own change out (17.6).
+The wallet's code alone is changed. The masterpod is as the anoBox's
+build left it (`masterpodsoftware/docs/schemas.md` section 42): Home
+asks it for the anoBox's newest posts with a request that it has since
+then, `/list-anobox` (4.28). The wallet's own server and nginx are not
+changed, and neither are the validators, the doormen, the signing
+servers, the keyholders, the redraw program and the AI server's program.
+One build, 18.7.
+(Since 2026-12-01, section 19.5: that the wallet's own server is not
+changed was said of the Home screen's build, of which it stays true. The
+personal sites change that program.)
+
+What the wallet gets: another Home. The Wallet page, the anoBox page,
+the Chat page and the Notifications page look and work as before, but
+for one thing that a person can notice: the Wallet page's card says
+"Reading…" for a moment when the page is first opened after a login
+(18.4). Two pieces of code that were the Chat page's and the
+Notifications page's own are shared with Home now (18.3). No new
+setting, no new npm package, no new service and no new route; and no
+request that the wallet did not send before: Home sends one that the
+anoBox page sends (18.2), and right after a login two that the shell
+sends (18.3). Home is the same in all four editions, for a business pod
+too (point 16).
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B (section 17). No sentence of this section says
+"vouched": the rule of section 14 holds here too. The personal sites'
+posts are not on Home: personal sites are a later plan.
+(Since 2026-12-01, section 19.4: personal sites are built. The posts of
+a followed personal site stand in Home's anoBox list among the others,
+and Home opens the text of such a post for its line.)
+
+Where this section differs from the design
+(`forclaude/business-pods-proposal-1.md`, part 18, which is not
+changed): the name is anoBox; the three lists stand under "Things to
+do", not in the balance card's place above it (decision 7); three lines
+leave "Things to do", which the design left as it was (decision 8); Home
+stops reading the balances, of which the design says nothing (decision
+9); and the anoBox's lines come with a read of Home's own, where the
+design has them come "with the Inbox's own read" (decision 10).
+
+The files, new or changed:
+
+    pages/home.page.ts        Home's page: the balance card and both reads of the balances go; the three lists come, drawn
+                              together with the tiles; three lines leave "Things to do"; the read of the anoBox's lines; the
+                              first read of the chat list and of the notifications right after a login; the read of the balances
+                              only while a fund proposal is open; and the styles that let the greeting and a line of "Things to
+                              do" wrap (18.1 to 18.4); one sentence of the comment of its read of the anoBox's lines was
+                              reworded on the user's word (18.7)
+    notifications.ts          new, and no service: the groups of the notification kinds, each group's icon and the words for a
+                              row's time, which the Notifications page and Home share (18.3)
+    pages/notifications.page.ts
+                              takes those three things from the new file (18.3); and the comment of its own first read names
+                              Home's first read too (on the user's word, 18.7)
+    chat.service              preview and openPreviews, the one-line preview of a room's newest message, with the form
+                              RoomPreviews, NO_PREVIEWS and withPreviews, which the Chat page and Home share; and
+                              readFirstRooms, the first read of the chat list for Home (18.3)
+    pages/chat.page.ts        takes the preview's code from the service and keeps what it opened in one signal (18.3)
+    constants.ts              HOME_LIST_LINES 3, HOME_LISTS_WAIT_MS 1,500, HOME_LIST_RETRIES 3
+    i18n/en.ts, i18n/th.ts    three entries of `home` out and three in (18.5)
+    app.ts, components/balance-card.component, pages/wallet.page.ts, balances.service, session.service, navigation.service,
+    pages/anobox.page.ts, components/avatar.component and components/room-picture.component
+                              comments alone, seventeen in the nine files: each said that Home shows the balance card, reads the
+                              balances with the Wallet page or has a line for a number; or named the pages that read the clock's
+                              minute, the reader of the count of the anoBox's marks, or the places where a face and a room's
+                              mark are drawn, which Home is among now
+
+### 18.1 What Home shows, from the top
+
+`pages/home.page.ts` (`HomePage`), at `/home`, where a login lands once
+the setup is complete, the first entry of the menu; no outer card, the
+pieces sit on the page (8.2). Top to bottom (decision 7):
+
+1. **The greeting**, as before: the person's picture (the avatar, 8.6,
+   56 px) and "Hello, Somchai", with the first name, the username when
+   it is empty, and for a business pod the business's name (4.25).
+2. A red line when the list of the pod's anos accounts could not be
+   read, as before.
+3. **"Things to do"**, as before, the heading and the list hidden when
+   no line applies. Three lines are gone from it (below).
+4. **Three lists**, in this order: anoBox (18.2), Chat and Notifications
+   (18.3).
+5. **The tiles**, as before.
+
+The balance card is gone from Home (decisions 1 and 2). The Wallet page
+shows it as before (18.4).
+
+**A list** is a box with a heading and at most three lines
+(`HOME_LIST_LINES`; point 12).
+
+- The heading is one link to the list's own page (reading 22):
+  `/anobox`, `/chat` or `/notifications`. It holds the page's name as
+  the menu has it (`nav.anobox`, `nav.chat`, `nav.notifications`:
+  "anoBox", "Chat", "Notifications"); then the number that the menu's
+  entry and the tile carry, drawn as on a tile and left out when it is
+  0; and at its right end "See all" (`home.seeAll`). The three numbers
+  are read from the session, as the menu's are:
+  `anoBoxCount(session.anoBoxNew())`, which reads "99+" from 100 on
+  (17.1); `session.unreadRoomCount()`; and `session.unread()`, the
+  masterpod's count of all of the pod's unread notifications (4.22).
+- A line is a link too, to the place where its thing stands (point 13):
+  a post's line to the anoBox, a chat's line into that chat, a
+  notification's line to the Notifications page.
+- What is new or unread is bold, with a dot at the line's right.
+- A list with no line keeps its heading and says so in grey (point 14).
+
+**Side by side on a wide screen** (reading 21). The three boxes are the
+pieces of one row that wraps, each at least 280 pixels wide (`flex: 1 1
+280px`). Where the page is wide enough for three, they stand in one row.
+Where it is wide enough for two, the anoBox and Chat stand side by side
+and Notifications under them, as wide as both. On a phone they stand one
+under the other. In the build's walk nothing of Home was wider than its
+screen at 390, 1,024 and 1,280 points.
+
+**The lists and the tiles are drawn together** (reading 33). Right after
+a login the three lists do not have their lines yet, and each one that
+fills would push the tiles down under a finger: a reader of the plan
+measured the first tile moving from 454 points to 870. So until the
+lists have what they first draw, Home shows the greeting, the red line,
+"Things to do" and one grey word, "Loading" (`common.loading`). Then the
+three lists and the tiles are drawn in one go (`shown`). Home counts the
+lists as ready (`listsKnown`) when the wallet holds its chat list, it
+holds its notifications, and the first read of the anoBox's lines has
+answered or failed, or the lines of the last time stand (18.2). When
+that takes longer than 1.5 seconds (`HOME_LISTS_WAIT_MS`, the one timer
+of the page), the lists and the tiles are drawn anyway, and a list that
+has nothing yet says "Loading" by itself. Once they are drawn they stay
+for as long as Home is open: `shown` never goes back. At an opening of
+Home after the first one of a login, the wallet holds its two lists and
+the anoBox's lines of the last time stand, so the lists are ready at
+once and no "Loading" shows. In the build's walk, with the answers of
+Home's three first reads held back in Chrome for a moment, Home showed
+the greeting and the word "Loading" and no tile, and the three lists
+stood 0.3 seconds after the answers were let go. With the answers held
+back for longer than Home waits, the lists were drawn after 1.5 seconds,
+each saying "Loading", with the first tile 454 points from the page's
+top; when the answers came it stood at 602.
+
+**"Things to do"** (decision 8). The lines that stay, in their order,
+each only when it applies:
+
+1. For a business pod: "Pay your business license" while its license is
+   not paid, or "Your business license ends in 13 days" while fewer than
+   14 days are left (15.4).
+2. "Add a recovery selfie".
+3. "Add your recovery details".
+4. "Protect your passkey", on an Android phone while the recorded answer
+   is skipped.
+5. "Open your first anos account".
+6. "Finish creating your Spending account 2", one for each such account.
+7. "2 chat requests".
+8. "2 proposals open for your vote".
+9. "A fund proposal is open for your vote" (18.4).
+
+Gone are three lines that only gave a number: "3 unread chats", which
+stood in front of the chat requests; "3 new posts in your anoBox", which
+stood behind them and was built with the anoBox (17.1); and "4 unread
+notifications", which stood last. Each of the three numbers stands in
+the heading of its list and on its tile. The chat requests keep their
+line: a request waits for an answer, and it is no unread chat.
+
+**Two older flaws of Home, mended in passing** (reading 35; decision
+37). A first name or a business's name in one long word pushed the whole
+page sideways on a phone 360 points wide, by 123 points for a word of 34
+letters: the greeting now wraps inside a word (`overflow-wrap:
+anywhere`, with `min-width: 0`). And a long line of "Things to do" was
+cut with "…", so that "Your business license ends in 8 days" lost its
+end, and in Thai the number of days itself: such a line now stands whole
+on two lines, as the Account page's lines do (a row is as high as its
+words need and at least 48 pixels, and its title wraps).
+
+**The tiles**, as before: one square for each entry of the menu except
+Home itself and Log, with the entry's icon and label, drawn from the
+same list as the side panel (`navigation.service`, 8.3). A tile carries
+its entry's number at its top right: Chat the rooms with unread
+messages, anoBox the new posts (17.1), Notifications the unread
+notifications, and in the staff's editions Moderation, Business pods and
+Attesting the things on their pages that this device has not seen yet
+(8.1; 14.4, 16.5). A number of 0 is not drawn. Nothing of the tiles is
+changed by this build but the moment at which they are first drawn.
+
+**A pod whose setup is not complete** has no Home in its menu (8.1).
+When such a pod opens `/home` by its address, it sees the greeting, the
+red line, "Things to do" and its tiles at once, as before, and no list
+(reading 25): no request is made for one, since the masterpod refuses
+the anoBox and the chats to such a pod. A pod whose setup becomes
+complete while it stands on `/home`, which no link leads to, gets its
+lists then. The anoBox's lines come by a read of Home's own, since the
+effect that reads them goes by the setup too (18.2). The Notifications
+list is drawn from the list in memory, which the shell keeps before the
+setup is complete as well. The Chat list comes with the shell's next
+read: Home makes its two first reads (18.3) only when it opens.
+
+**Home marks nothing** (point 15). A post stays new until the person
+opens the anoBox, a chat stays unread until the person opens it, and a
+notification stays unread until the person opens the Notifications page:
+the three pages mark as they did.
+
+### 18.2 The anoBox list
+
+The newest posts of the pod's anoBox, the newest first, three at the
+most. A line:
+
+    at the left         the picture of the business whose site the post is on, round, 40 pixels (the avatar, 8.6), as the anoBox
+                        page has it above a post
+    the first line      the business's name, on one line, cut with "…" when it is long
+    the second line     the start of the post's text, with every line end and every run of blanks as one blank, on one line, cut
+                        with "…"; for a post of pictures alone "1 picture" or "3 pictures" (`home.postPictures`)
+    at the right        the post's time, as the chat list words a time (`chat.service`'s `shortWhen`): today the time, then
+                        "Yesterday", the weekday, the date
+    bold, with a dot    a post that arrived since the pod last opened its anoBox
+    a tap               opens the anoBox page, `/anobox`
+
+The page gets the first 200 characters of a post's text at the most
+(`POST_LINE_CHARS` and `startOf` in `home.page.ts`; reading 23), and one
+fewer when the cut would fall inside a character that takes two places
+in a string, as an emoji does. The screen shows one line of them;
+without the cut a screen reader would read out a post of 5,000
+characters as the name of one link. A line shows no picture of the post.
+(Since 2026-12-01, section 19.4: a line can be a post of a personal
+site. At its left then stands the picture of the person whose site it
+is, and its first line is that person's name. The start of such a post's
+text is not in the answer as text: it arrives as `sealed`, Home has it
+opened right after the answer came, and the cut to 200 characters is
+made of the opened text. A text that this wallet cannot open reads
+"(cannot read)".)
+
+With nothing in the anoBox, once a read has come back, the list says
+"Your anoBox is empty. When a site that you follow posts something, it
+arrives here." (`anobox.none`) and has the button "To the Sites page"
+(`anobox.toSites`), to `/sites`: the anoBox page's own sentence and
+button (17.2). A list that has neither a line nor an answer yet says
+"Loading". When a read failed, a red line says why, above the lines that
+stand (below).
+
+**The read.** Home did not send this request before:
+
+    POST /list-anobox        signed by the pod's session, at the level setup; quiet
+    body                     { "limit": 3 }
+    answer                   200 { posts: [ post ], seenSeq }
+
+The request and its answer are told in 4.28 (masterpod 42.3), and
+`masterpod-api.service`'s `listAnoBox(query, quiet)` sends it, with
+`limit` `HOME_LIST_LINES` and nothing else. Home uses of a post:
+`postId`, `seq`, `body`, `pictures` (only how many), `createdAt`, and of
+`site` the pod's id, its `username` and its `name`. `seenSeq` is the
+pod's mark as it stands: a post with a higher `seq` arrived since the
+pod last opened its anoBox. The read marks nothing, and Home sends no
+`/list-anobox-folders` with it and no `/mark-anobox-seen` after it.
+Nothing changes in who can read what: the request carries the pod's
+session and names no other pod, so the lines are the person's own.
+(Since 2026-12-01, section 19.4: the answer is `{ posts, seenSeq,
+siteKeys }`. For a post of a personal site Home also uses `sealed`, in
+the place of `body`, the wrapped copy of its site in `siteKeys`, and
+`unreadable`, which the wallet sets itself.)
+
+**When it is sent** (decision 10 and reading 32; `readPosts`, called
+from one effect of the page):
+
+1. When Home opens, once.
+2. Each time the number of new posts has changed while Home is on the
+   screen. That number is `session.anoBoxNew`, the `anoBoxNew` of the
+   status, which the shell reads every five seconds anyway (17.1). Home
+   reads the lines again when the number is another one than the last
+   one it saw (`newSeen`): a higher one, since a post arrived, or a
+   lower one, since the anoBox was opened on another device or a new
+   post is gone from it.
+3. After a read that got no answer at all, or an error of a server
+   (`owed`): again when a status is next put into the session, which the
+   shell does every five seconds, and so three times in a row at the
+   most (`HOME_LIST_RETRIES`, counted in `resends`). The shell puts a
+   status in only when the masterpod answered, so nothing is asked
+   again, and no try is used up, while the masterpod is away altogether:
+   the first good status then brings one read. A good answer sets the
+   count back. A read that the masterpod refused, with a status from 400
+   to 499, is not made again by itself.
+4. After an answer that had to be dropped because the wallet's own mark
+   of the anoBox overtook it (below): once.
+
+And never otherwise: no timer, and no request while nothing changes and
+nothing failed. The user had agreed to a read "once for each time the
+number goes up" (decision 10), and then said yes to what the code does
+more (reading 32, decision 37): a read at a fall of the number too, and
+the three tries. With a rise alone, when a business deleted one of three
+new posts, the deleted post stayed on Home, bold, and the third one,
+which was still new, lost its bold, until Home was opened again. A
+number also falls when the person opens the anoBox on another device,
+when the moderators take a new post down, and when the person unfollows
+a site on another device. And without the tries a read that failed right
+after a login left the list as one red line for as long as Home stayed
+open.
+(Since 2026-12-01, section 19.4, a number also falls when the owner of a
+personal site removes the person from its followers.)
+
+**Which lines are bold** (reading 20; `freshPosts`). The new posts are
+the newest ones, so the bold lines are always the first ones of the
+list, and their count is a number: the posts of the answer whose `seq`
+is above the answer's `seenSeq` (`freshAtRead`), and no more than the
+status says are new at this moment (`session.anoBoxNew()`); the smaller
+one counts. The second half is what takes the bold away when the person
+opens the anoBox on another device: the status's number falls to 0
+within five seconds, and the dots go with it, before the read that the
+fall starts has answered. A number that fell also lowers the first half
+for good: when it rises again, no line is bold that was not, until the
+answer of the new read has come.
+
+**The lines of the last time** (reading 19; `kept` in `home.page.ts`).
+Home is made anew each time it is opened. It keeps the lines of its last
+read, with how many of them were new and for which pod, in the page's
+own memory; nothing of it is written to the device. When Home opens
+again it draws them at once, and the answer of its read then takes their
+place. So the two lists and the tiles under the anoBox list do not jump
+down a moment after Home opened. With the lines, Home keeps how many
+answers of a mark of the anoBox the wallet had counted when that read
+was asked (`session.anoBoxMarks`, 17.1). When one came since, the anoBox
+page was opened in between, and the kept lines are drawn with none of
+them bold. The page's memory is emptied when the wallet's page is loaded
+again, which Lock does (8.1), and another pod in the same tab does not
+take the lines up. What is kept are posts of business sites, which every
+anoPod with a finished setup can read.
+(Since 2026-12-01, section 19.4: the kept lines can be posts of personal
+sites, which only the site's owner and its followers can read, and which
+the masterpod itself cannot read. Home keeps such a line as it was
+opened, in the page's memory, where the keys that open it lie too. Both
+are dropped together when the session ends or another pod unlocks in the
+tab, with or without a new load of the page.)
+
+**Answers out of order.** Two reads can be on their way at once, when
+the number changes twice within a moment. The reads are counted
+(`reads`), and an answer is taken unless the answer of a later read was
+taken already (`taken`). So an earlier read's good answer still shows
+when the later read failed. An answer that comes after the person left
+Home (`left`), or for another pod than the one that asked, changes
+nothing.
+
+One answer more is dropped: one that was asked for before the wallet's
+own mark of the anoBox was answered, and comes after it
+(`session.anoBoxMarks` is another number than when the read was asked).
+That happens when the person steps back from the anoBox page to Home
+within the moment of the mark. The masterpod may have worked such an
+answer out before the mark, and it would then count posts as new that
+the person has just seen. Home drops it and, when it was the newest
+read, reads the lines again. For the same reason the shell, in the same
+case, keeps the wallet's own number in the status that it puts in
+(17.1).
+
+**A read that fails** (reading 24) shows its reason in red in the list,
+in the wallet's own words for it (`reasonOf` of `log.service`), such as
+"HTTP 0: could not reach the wallet proxy (network error)", as the
+anoBox page shows a failed read, and leaves the lines that stand. The
+red line stands while the newest read is a failed one. After the three
+more tries of point 3, or after a refusal, nothing asks again by itself:
+the next change of the number or the next opening of Home reads anew.
+
+**Against a masterpod of before the anoBox**, which has no
+`/list-anobox`. By the code the list then shows its heading with no
+number and the refusal's reason in red, and the read is not made again
+by itself, as after every refusal with a status from 400 to 499. That
+was not tried against such a masterpod; a reader of the plan ran a `404`
+and a `403` from a made-up server, with one red line each. So on the
+network the wallet of this build goes out after the masterpod of the
+anoBox's build (18.7).
+
+**How much travels, and how often.** A signed request to the masterpod
+carries about 9,600 bytes of signatures up, whatever it asks. Every five
+seconds Home sends nothing new, and less than before: no timer of Home's
+sends a request, and its 5-second read of the waiting accounts' balances
+is gone (18.4). When Home opens it sends one request more to the
+masterpod, `/list-anobox` with `limit` 3, and a second one within five
+seconds when a post arrived in the seconds before and the status had not
+told it yet. In the build's walk the request had 9,633 bytes, and its
+answer 24 bytes for an empty anoBox, 419 for one post and 1,210 for
+three; a post's text has at most 5,000 characters, so three posts are
+some 15,000 characters at the very most. When the number of new posts
+changes while Home is on the screen, the same request travels once more,
+within the five seconds of the status: at most one request in five
+seconds, and only while the number keeps changing. When a business
+posts, the wallet of every follower whose Home is on the screen at that
+moment sends this one request within five seconds; that is at most a
+third on top of the three requests that every open wallet sends in those
+five seconds anyway, and they come through the wallet servers, which the
+masterpod's doormen do not count. After a read that failed: up to three
+more, five seconds apart, then none. The chats and the notifications
+cost nothing but their first read after a login (18.3), and the pictures
+at the left of a line are read as every face and every room's mark is
+(18.3).
+(Since 2026-12-01, section 19.4: the same request travels when a person
+posts on a personal site, from the wallet of every follower whose Home
+is on the screen. An answer that holds such a post carries `siteKeys`
+too, 3,450 characters for each personal site among its three posts: in
+the planning chat's walk an answer of three posts with one personal site
+among them weighed 4.0 kB, and with three it is some 11 kB. The 15,000
+characters above hold for three business posts: the `sealed` of three
+personal posts is 80,112 characters at the very most.)
+(Since 2026-12-01, section 20.1: each post in the answer of
+`/list-anobox` carries three values more, `likes`, `comments` and
+`liked`, some 39 bytes, which Home does not draw: Home shows no likes
+and no comments. The figures above are of answers without them.)
+
+### 18.3 The Chat list and the Notifications list
+
+Both are drawn from two lists that the wallet holds in memory,
+`session.chatRooms` (4.17) and `session.notifications` (4.22), which the
+shell's read of every five seconds keeps. Home asks nothing for them,
+with one exception, the first read after a login (below). A message or a
+notification that arrives shows in Home's list with the shell's own
+read.
+
+**The Chat list** (`unreadChats`). The chats with unread messages, the
+newest first, three at the most: `session.unreadRooms()`, the rooms
+whose newest message is somebody else's and above what this device has
+seen, in the chat list's order (`chat.service`'s `sorted`). A line is
+the Chat page's row (8.2, Chat): at the left the other person's picture
+for a chat with one other person (the avatar, 40 pixels), else the
+room's round mark (`<app-room-picture>`, 8.6, 40 pixels); the chat's
+name (`title`); the newest message on one line (`preview`, below); and
+at the right the time (`shortWhen` of `activityAt`). Every line of this
+list is unread, so every line is bold with a dot, as an unread row of
+the Chat page is. A tap opens that chat, `/chat/<the room's id>`. With
+no unread chat the list says "No unread chats." (`home.noUnreadChats`),
+and "Loading" while the wallet has no chat list yet. The heading's
+number is how many chats are unread, which can be more than the three
+lines.
+
+**The Notifications list** (`newestNotifications`). The newest
+notifications of the list in memory, read or not, three at the most. A
+line is the Notifications page's row (8.2, Notifications): the round
+disc of 40 pixels with the icon of the row's group, on the error colours
+for the group Security; the kind's sentence whole, on as many lines as
+it needs (`notifications.labels`; a kind the wallet does not know shows
+as it is); and under it the time ("Just now", "5 min ago", "3 h ago",
+then the day as the chat list words it). A tap opens the Notifications
+page, for every kind of notification. For the twenty-two kinds that lead
+somewhere, the row there is the link to the thing the notification is
+about (8.2). With no notification the list says "No notifications yet."
+(`notifications.none`), and "Loading" while the wallet has no list yet.
+(Since 2026-12-01, section 19.1: twenty-five kinds lead somewhere. The
+three new kinds lead to a personal site's page.)
+(Since 2026-12-01, section 20.5: twenty-seven kinds lead somewhere. New
+comments lead to the pod's own site, and a site's reply to the site that
+replied.)
+
+**Which notification is bold** (reading 36; `unreadRow`). A row is bold
+with a dot only when it is unread as the wallet holds it and it is one
+of the list's first rows, as many as `session.unread()` says are unread.
+This is a guard in Home against an older fault, and no mend of it. The
+fault: a row that was marked read on another device is not sent again,
+so it stays "unread" in this wallet's memory until nothing is unread
+(4.22); the number is the masterpod's and is right. A reader of the plan
+showed three bold rows under a heading that said 1. The unread
+notifications are the newest ones, since a mark takes everything up to a
+number, so the first rows are the right ones; that does not hold to the
+letter for a pod whose rows an older wallet marked one by one. The
+direct way would set the rows right in the list in memory itself, which
+the Notifications page and the shell share; it was not taken, since it
+changes that page's list for a case this plan did not come for.
+
+**The first read after a login** (reading 18; decision 37). The shell
+keeps both lists: every five seconds it asks the masterpod for what is
+new in each, `/list-chat-rooms` and `/list-notifications` with `since`,
+and its first read of each after a login brings the whole chat list and
+the newest 30 notifications (4.17, 4.22). Right after a login the wallet
+has neither list yet, the shell's next read can be up to five seconds
+away, and Home is where a login lands: two of Home's three lists would
+say "Loading" for that long. So when Home opens while the wallet has no
+chat list and the pod's setup is complete, Home makes that first read
+itself: `chat.service`'s `readFirstRooms()`, new, `/list-chat-rooms`
+with no `since`, quiet. And the same for the notifications, while the
+wallet has no such list: `readFirstNotifications` in `home.page.ts`,
+`/list-notifications` with `limit` 30 (`NOTIFICATIONS_PAGE`), quiet,
+which is the Notifications page's own first read (4.22). Each answer is
+put in only while the wallet still has no such list and the pod is still
+the one that asked. A read that fails changes nothing and shows nothing,
+and the shell's next read brings the list. The Chat page and the
+Notifications page make such a first read when they are the first page
+after a login. `readFirstRooms()` is a method of its own: it calls
+neither `refreshRooms()` nor `refreshNews()` (4.17).
+
+The shell's next read then asks only for what is new: in the build's
+walk the two reads of the chat list after a login had the bodies `{}`
+and `{"since":0}`, and those of the notifications `{"limit":30}` and
+`{"since":15}`. So it is no request more: the one first read of a login
+is made a few seconds earlier. The planning chat's first message had
+said "no request" of the two lists; the user said yes to this one
+(decision 37).
+
+When both are on their way at once, Home's read and the shell's: Home's
+answer is put in only while the wallet still has no list, so it never
+takes the place of the shell's. The shell's answer for the notifications
+is dropped when Home's came first (4.22, "Answers in another order").
+Its answer for the chat list is then put in as a whole list a second
+time, as it is when the Chat page is opened in that same moment. The
+wallet's sound is not touched: only the shell's read rings, and its
+first look after a login rings for nothing, as before (8.1).
+
+**What the two pages share with Home** (reading 27), so that Home draws
+the same words as they do. Both pages look and work as before.
+
+- The one-line preview of a room's newest message moved from the Chat
+  page into `chat.service`: `preview(room, opened)`, the line of a row,
+  and `openPreviews(rooms, opened)`, which decrypts the newest message
+  of each of the rooms that is not opened yet and gives what it opened.
+  What a page has opened stays the page's own: one signal of the form
+  `RoomPreviews`, the texts and, for a trader's room, what the pinned
+  card posted, each by the message's id and the position of its newest
+  edit (`previewKey`). It begins as `NO_PREVIEWS`, grows by
+  `withPreviews`, and is gone with the page, as the Chat page's two maps
+  were. The page hands it to both methods. So Home opens the newest
+  message of the chats on its list alone, at most three at a time: when
+  it is opened, and each time that list changes while it is open. The
+  previews are decrypted in the browser, as on the Chat page.
+- The groups of the notification kinds, each group's icon and the words
+  for a row's time moved from the Notifications page into a new file
+  that is no service, `src/app/notifications.ts`: `NotificationGroup`
+  and `NOTIFICATION_GROUPS`, the five groups of the twenty-eight kinds
+  (4.22, 14.4, 16.6); `NOTIFICATION_ICONS`; `notificationGroupOf(kind)`
+  and `notificationIconOf(kind)`; and `notificationWhen(iso, words,
+  day)`, with the form `NotificationTimeWords`. The Notifications page
+  takes all of it from there; its `GROUPS` is `NOTIFICATION_GROUPS`. A
+  plan that adds a kind of notification adds it in that file.
+  (Since 2026-12-01, section 19.1: the five groups hold thirty-one
+  kinds, the three new ones in the group Sites, added in that file.)
+  (Since 2026-12-01, section 20.5: the five groups hold thirty-three
+  kinds, the two new ones in the group Sites, added in that file.)
+  (Since 2026-12-01, section 21.5: the five groups hold thirty-four
+  kinds, the one new one in the group Sites, added in that file.)
+
+**The words that depend on the clock.** The rows of Home's Chat list and
+of its anoBox list read `chat.service`'s `today` (4.17), so a time that
+is worded by today's date is drawn again when the day changes. The rows
+of Home's Notifications list read `session.minute` (4.22), so "5 min
+ago" is drawn again each minute and at midnight.
+
+**The faces and the rooms' marks** (reading 34). The pictures at the
+left of a line are read as every face and every room's mark is (8.6):
+once for each load of the wallet's page, about 15,000 bytes for a face.
+Home draws up to seven faces where it drew one: the person's own beside
+the greeting, at most three businesses and the other person of at most
+three chats. The cache of the faces is as it was. A face whose read
+fails is asked for again at its very next draw, for as long as the read
+fails: that is the after-production item "faces: a failed read is asked
+again at once, over and over" (8.3), for which the user chose the list
+on 2026-11-22. So while the masterpod fails that read, an open Home has
+up to five such requests on their way at a time, as the chat list has. A
+reader of the plan ran it against a made-up server that answers `500` at
+once: 19,894 requests in 2.3 seconds from the new Home, 8,777 from the
+Home of before. The room pictures' pause of 30 seconds (8.3) was tried
+for the faces and taken out again: with that pause alone a face that
+failed once keeps its letter for as long as it stays on the screen, also
+after the masterpod is well again, where today's loop brings every face
+back within seconds.
+(Since 2026-12-01, section 19.4: the three faces of the anoBox list are
+those of the sites that the posts are on: a business's or, for a post of
+a personal site, a person's.)
+
+### 18.4 The balances
+
+**What Home no longer reads** (decision 9). Until this build Home read
+every anos account of the pod from a validator when it opened
+(`balances.service`'s `refresh`): `/get-account`, `/list-transactions`
+and `/list-escrows` for each account, and for an assisted, a guarded or
+a vault account one request more. And every five seconds, while an
+account was not on the ledger yet or anos were held or pending, it read
+those accounts again (`poll`, 8.3). All of it was for the balance card.
+Home shows no anos now and reads no balance, with one exception.
+
+**The fund proposal's line.** "A fund proposal is open for your vote"
+shows while a fund proposal is open and one of the pod's accounts has
+guardian votes and has neither proposed it nor voted on it (8.2). The
+guardian votes of an account are part of its balance entry
+(`guardianVotes`, 8.3). So:
+
+1. Home asks a validator for the open fund proposal when it opens,
+   `/list-fund-proposals` with `status: 'open'`, quietly, as before.
+2. Only when the answer holds an open proposal, the pod has an account
+   and Home was not left meanwhile, Home reads the balances once
+   (`balances.refresh(true)`, quietly). The line shows when that read
+   has come.
+3. Nothing is read again while Home stays open. The next opening of Home
+   asks again.
+
+**What Home still asks when it opens**, as before: the pod's accounts
+(`/list-anos-accounts`, quiet, into the session, a refusal in red), for
+the lines "Open your first anos account" and "Finish creating your
+Spending account 2"; the open DAO proposals (`/list-dao-proposals` with
+`status: 'open'` and `limit` 100, quiet), for "2 proposals open for your
+vote"; the open fund proposal (above); and the wallet's settings
+(`settings.service`'s `load`, quiet, 8.3), for "Protect your passkey",
+which the paragraph on Home in 8.2 never named. New are `/list-anobox`
+(18.2) and, right after a login, the two first reads (18.3).
+
+**What the Wallet page shows first** (reading 30). The Wallet page reads
+the balances itself when it opens, as it always did, and again every
+five seconds while something waits (8.2). Until this build Home had
+usually read them first, so the card on the Wallet page was filled when
+the page came. Now the card says "Reading…" (`common.reading`) until the
+Wallet page's own read has come, at the first opening of the Wallet page
+after a login. Not so while a fund proposal is open and the pod has an
+account: Home has then read the balances (above), and the card is filled
+when the page comes. In the build's walk the card said "Reading…" 16
+thousandths of a second after the tap and "100 anos" at 57, on this Mac;
+the page asked a validator three things for the one account, 9,625 to
+9,640 bytes each. Nothing of the Wallet page is changed but one comment.
+
+No other page rests on Home's read. The License page reads the balances
+itself, an account's page reads its own, and the lists of accounts that
+a page offers go by the accounts and by which of their keys open, with
+no read of the ledger.
+
+**What it saves.** At each opening of Home a validator gets three or
+four requests fewer for each of the pod's accounts, each about 9,600
+bytes up, and none every five seconds from Home. While a fund proposal
+is open the balances are read once at each opening of Home, as Home read
+them at every opening until now.
+
+### 18.5 The sentences a person reads
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Three entries
+of the section `home` are new, at its end, after `licenseEnds`:
+
+    home.seeAll               at the right end of each list's heading       "See all"              "ดูทั้งหมด"
+    home.noUnreadChats        the Chat list with no unread chat             "No unread chats."     "ไม่มีแชทที่ยังไม่ได้อ่าน"
+    home.postPictures         a post of one picture and no text             "1 picture"            "รูปภาพ 1 รูป"
+                              the same, for three                           "3 pictures"           "รูปภาพ 3 รูป"
+
+`home.postPictures` is a function of the number of pictures. The English
+has two forms and the Thai one, since Thai has no plural. And three
+entries are gone from both files, with the three lines of "Things to do"
+that drew them (decision 8; reading 28):
+
+    home.unreadChats          "3 unread chats"                  "3 แชทที่ยังไม่ได้อ่าน"
+    home.newPosts             "3 new posts in your anoBox"      "3 โพสต์ใหม่ใน anoBox ของคุณ"
+    home.unreadNotifications  "4 unread notifications"          "4 การแจ้งเตือนที่ยังไม่ได้อ่าน"
+
+So `home` holds 15 entries as before, 6 of them functions where 8 were,
+and each file holds 1,850 entries, as before this build.
+(Since 2026-12-01, section 19.6, each file holds 1,890 entries. `home`
+is as it stands here.)
+(Since 2026-12-01, section 20.6, each file holds 1,924 entries. `home`
+is as it stands here.)
+
+Used again, as the pages that have them write them, and not changed:
+
+    the three headings        "anoBox", "Chat" and "Notifications": the menu's `nav.anobox`, `nav.chat` and `nav.notifications`
+    the empty anoBox list     "Your anoBox is empty. When a site that you follow posts something, it arrives here." and the
+                              button "To the Sites page": the anoBox page's `anobox.none` and `anobox.toSites`
+    "Loading"                 `common.loading`: in the place of the lists and the tiles until they are drawn together, and in a
+                              list that has nothing yet when they are drawn after 1.5 seconds
+    the empty Notifications list
+                              "No notifications yet.": the Notifications page's `notifications.none`
+    a chat's second line      the Chat page's own, as far as a chat with an unread message can show them: the message,
+                              "Sticker", "Message deleted", "(cannot read)", and for the two traders of a marketplace chat the
+                              two lines of the pinned card's messages that the other trader's message gives. A line of Home's
+                              list never begins "You: " and never reads "No messages yet": the newest message of an unread chat
+                              is somebody else's
+    a notification's line     the Notifications page's own: the kind's sentence, such as "You were invited to a chat room", and
+                              the time, such as "5 min ago"
+    a failed read, in red     the wallet's own words for the reason (`reasonOf`), such as "HTTP 0: could not reach the wallet
+                              proxy (network error)", as the anoBox page shows a failed read
+
+The English and the Thai are the plan's, letter for letter (its section
+3 and its appendix A; reading 26), and the user's to change. "anoBox"
+stays in Latin letters. No sentence of this build says "vouched". A
+second reader that is a model held the three Thai sentences against the
+wallet's own Thai for the planning chat and found them right as they
+stand. No Thai reader has read them.
+
+### 18.6 Out of scope, not built
+
+- Anos on Home. The Wallet tile and the menu's entry lead to them.
+- A mark by Home (point 15). The numbers go when the person opens the
+  anoBox, the chat or the Notifications page.
+- A notification's line that leads to the thing the notification is
+  about. It leads to the Notifications page, where the row is the link
+  for the kinds that have one.
+- A picture of a post in its line, and more than one line of its text.
+- Anything new that rings. A message rings as before, and a post rings
+  nothing, as the anoBox's build decided (17.6).
+- Lists that grow. Each shows three lines at the most; the heading leads
+  to the page that has the rest.
+- Lines that are never behind the number. When a post arrives, the
+  heading's number rises with the status, and the new line comes with
+  the answer of the read that the rise starts. A post that was removed
+  on its site leaves Home's list in the same way, with the read that the
+  fallen number starts.
+- A read for what leaves the number as it was. The lines go by the
+  number alone, so these do not make Home read: a post whose text is
+  changed; an older post that is deleted or taken down, and a site
+  unfollowed on another device, when the number stays as it was; a post
+  that is deleted and written again, or the anoBox seen on another
+  device and a new post arriving, within one read of the status; and
+  every post from the hundredth new one on, where the masterpod counts
+  no further. The lines are right again at the next change of the number
+  or the next opening of Home.
+- Kept lines that are always right. The lines of the last time can show
+  for a moment a post that is gone, until the read's answer comes. And
+  in one rare case a line of them is bold that is not new, until that
+  answer comes: the person saw the anoBox on another device, and a new
+  post arrived, both while Home was not on the screen.
+- A wait for "Things to do". A line of it that comes after the lists are
+  drawn pushes the lists and the tiles down, as it pushed the tiles
+  until now: by 112 points on a phone for "Open your first anos
+  account", in a run of a reader of the plan. Its lines come from four
+  other reads, which Home does not wait for.
+- Tiles that never move on a slow line. When the lists are not ready 1.5
+  seconds after Home opened, the tiles are drawn under three lists that
+  say "Loading", and move down when the lines come: by 148 points on a
+  phone in the build's walk, for a person with an empty anoBox, and by
+  some 400 points when all three lists fill.
+- A limit on how often the lines are read while the number keeps
+  changing, but the status: one read in five seconds at the most.
+- A read that is made again without end. A read that the masterpod
+  refused is not made again by itself, and a read that got no answer is
+  given up after three more tries, also when the masterpod is well
+  again: the red line then stays until the number changes or Home is
+  opened anew.
+- A mend of the notifications' list in memory. A row that was marked
+  read on another device is not set right there; Home only does not draw
+  it bold (18.3).
+- A mend of the faces' cache (18.3).
+- A first read of the chat list by Home for a pod whose setup becomes
+  complete while it stands on `/home`: that list comes with the shell's
+  next read (18.1).
+- A timer on Home, but the one wait of 1.5 seconds at its opening.
+- A new look for the Wallet page, the anoBox page, the Chat page or the
+  Notifications page: all four are as they were.
+- A card of the Wallet page that shows something when the page's own
+  read of the accounts fails. It says "Reading…" and stays so, where it
+  showed what Home had read; the card's refresh button reads.
+- A look at whether the pod is still the one that asked, when Home
+  writes the list of the accounts into the session. That is older than
+  this build, and the Wallet page does the same.
+- A word in Home's chat lines on why a tab with no chat keys shows
+  "(cannot read)". The Chat page has its own red line for it.
+- Words for a screen reader for the number in a list's heading. The
+  number on a menu's entry has none either.
+- One sentence for the empty anoBox list. It has two sentences and a
+  button, where the two other lists have one sentence.
+- Personal sites, and with them a personal site's posts on Home: a later
+  plan. So are likes, comments and stickers on a post, paying on a
+  business site, and the move of pictures to the buckets. Home's anoBox
+  list draws what `/list-anobox` hands out, as text in the clear; when a
+  personal site's posts, which are encrypted, come into the anoBox, that
+  plan says how Home's line gets its text and what Home then keeps in
+  the page's memory.
+  (Since 2026-12-01, section 19.4: personal sites are built, their posts
+  come into the anoBox, and Home's line gets its text opened and keeps
+  it as told there. The rest of the point stands.)
+  (Since 2026-12-01, section 20: likes and comments are built, and Home
+  shows none of them. Paying on a business site and the move of pictures
+  to the buckets stay not built.)
+- Joy: no file of hers is touched. What she has to learn of this build
+  stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
+  then she answers a question about Home from files that tell the Home
+  of before.
+
+### 18.7 Build notes
+
+Filled in by the build chat.
+
+#### The wallet's build (2026-11-30)
+
+Step 1 of `forclaude/home-screen-plan-1.md`, built on main at 328fa06
+with the working tree clean, against the masterpod as the anoBox's build
+left it (masterpodsoftware a75b0af), which this plan does not change.
+
+- The code is the plan's, letter for letter: the 70 places of its
+  appendix A in 16 files and its one new file,
+  `src/app/notifications.ts`, put in by the plan's own tool from the
+  plan file, every Old exactly once. Put in so, the 17 files were byte
+  for byte the files that the planning chat tried: its patch fits
+  328fa06, and what it makes was this build's code, with no file
+  differing. Then came two comments that the user asked for on the same
+  day (the point "Places that the plan does not name", below): since
+  then two of the 17 files, `pages/home.page.ts` and
+  `pages/notifications.page.ts`, differ from the tried ones, in one
+  comment each and nothing else.
+- `th.ts`: the Thai of the three new sentences is the plan's, in the
+  places of its appendix (reading 26); the build wrote none. The two
+  dictionaries hold the same 1,850 keys in the same order, each of the
+  same kind. No Thai reader has read the three.
+  (Since 2026-12-01, section 19.6: 1,890 keys in each.)
+  (Since 2026-12-01, section 20.6: 1,924 keys in each.)
+- The papers. This section, and in this file 43 clauses that begin
+  "Since 2026-11-30" and name this section, each beside the old words:
+  no old line of this file was changed. They stand at the 54 places that
+  the plan's list (`home-screen-plan-1-tools/documentation-places.md`,
+  its part 1.2) names in this file. A clause stands behind the
+  paragraph, the point or the row that holds its place; nearer to the
+  words it is about, it would cut an old line in two. So a clause can
+  stand many lines under those words: up to 114 lines in the paragraph
+  on the Wallet page in 8.2 and up to 56 in the one on Home, and between
+  25 and 43 lines in four more places (4.28's paragraph on how often the
+  requests travel, the row of `chat.service` in 8.3, the point of the
+  pinned card in 8.7, and the paragraph on the balance sheet in 8.2).
+  Each of those clauses names what it is about. Places that stand in one
+  paragraph and are about one thing share a clause, which tells each:
+  the eleven places of the paragraph on Home in 8.2 have three clauses
+  (what stands on Home; the lines of "Things to do"; what Home asks),
+  and two places share one clause in 4.28's paragraph on how often the
+  requests travel, in the paragraph on the Wallet page in 8.2 and in
+  17.1's paragraph on Home. Nine clauses stand inside rows of the file's
+  tables, in those blocks' own long lines, and one stands under a
+  heading, 17.1's, which names a line of Home that is gone. The row of
+  `balances.service` in 8.3 begins "what Home and the Wallet page
+  share", which the list does not name; the row's clause tells it with
+  the row's other place. README: one new row, for `notifications.ts`,
+  and the row of `chat.service.ts` lengthened in place, as that file is
+  kept: the two places of the list's part 1.1; and, on the user's word,
+  the row of `components/room-picture.component.ts` lengthened in place
+  too. The 34 lines of dated notes that the list names stand as they
+  stood.
+- Checked, each from a scratch copy of the working folder:
+  - The production build, with `node_modules` as a clone: no error and
+    no warning in its whole output of 12 lines; `main-4DD4RNO4.js`,
+    2,661,795 bytes (2.66 MB, 439.21 kB as it travels), and
+    `styles-HGVKDO6M.css`, 8.56 kB. That is the name that the planning
+    chat's tried copy gave: the name follows from the script's bytes.
+    The commit before gave `main-7RF2XFPB.js`, 2,651,607 bytes (2.65 MB,
+    437.75 kB).
+  - Beyond the plan's checks, the deploy's look at the page that a
+    wallet server serves, by the plan's own line and its own trial
+    (`trials/deploy/server-line-trial.sh`), with the port of the moment
+    in the place of 4300: each built page was served for a moment on
+    127.0.0.1. With this build's page the line printed `1`, and with the
+    page of the commit before `0`. The line holds no dollar sign.
+  - The walk, in a throwaway copy of the rig
+    (`/Users/codex/Desktop/Z-local`, `./rig copy <folder> wallet`, then
+    the plan's `rig-copy-business-edition.mjs`): this wallet as it lay
+    and every other program at its last commit, the page built there to
+    the same `main-4DD4RNO4.js` with no warning, in four editions, the
+    business edition at `http://business.localhost:46303`; five
+    validators behind their doormen, two signing servers, and six
+    made-up people, each in a Google Chrome of their own with no window.
+    Eight step files, one after the other, each with code 0, in 8
+    minutes and 56 seconds: the sign-up plan's `business-1-create.mjs`
+    and `business-2-moderators.mjs`, the license plan's
+    `license-0-setup.mjs` and `license-1-pay.mjs`, the sites plan's
+    `sites-1-the-business.mjs`, and this plan's `home-1-a-person.mjs`,
+    `home-2-editions.mjs` and `home-3-fund-proposal.mjs`. The papers
+    went in after it, and so did the two comments of the point "Places
+    that the plan does not name", below: every file of the page that the
+    folder builds with them is the file of the page that this walk ran,
+    byte for byte. The first five make the business pod somnoodles, have
+    two moderators approve it, pay its license for twelve months and
+    give its site three posts; they run on the new Home as they are.
+    What this plan's three walk, as ploy, a person: Home right after a
+    login, with the answers of its three first reads held back in
+    Chrome, first for a moment and then for longer than Home waits
+    (18.1); a new person's Home, with the greeting, the three lists and
+    the tiles and no balance card, the empty anoBox list with its
+    sentence and its button, "No unread chats." and the two rows of the
+    vouching, bold with a dot, under the number 2; what the page asked
+    from the login on, by Chrome's record: `/list-anobox` once,
+    `/list-chat-rooms` and `/list-notifications` once each by Home and
+    then the shell's with `since`, the accounts, the DAO proposals, the
+    settings and a validator's `/list-fund-proposals`, and no balance; a
+    post that arrives while Home is on the screen and nothing is
+    pressed, whose line stood first, bold with a dot, 3.7 seconds later,
+    with the number 1 in the heading and on the tile and one more
+    `/list-anobox`; a post of one picture, which reads "1 picture";
+    sixteen seconds with nothing arriving, in which the page sent the
+    shell's three requests alone, three times each; a tap on the line,
+    which opens the anoBox with the posts under "New", and back on Home
+    the lines of the last time at once, none of them bold, with no
+    number; the anoBox seen on another device, after which the number
+    and the bold were gone 4.9 seconds later, with one `/list-anobox`
+    and no request to mark; a post that its business deletes again,
+    whose line came and was gone 4.1 seconds after the delete, with one
+    read; a read that fails, with one red line above the three lines
+    that stand, gone 2.8 seconds later after one more request; every
+    read failing, with four requests in all, the first and three more
+    about five seconds apart, and then none in eight seconds; a chat
+    request, which shows as "1 chat request" under "Things to do", above
+    the lists; a message, which shows in the Chat list with the shell's
+    own read, bold with a dot, with nothing asked for it, and whose line
+    opens that chat; a notification's line, which opens the
+    Notifications page, and back on Home no row bold and no number; a
+    heading, which opens its list's page; and the Wallet page, opened
+    for the first time since the login, with its three requests to a
+    validator (18.4), and after it six seconds on Home that asked a
+    validator for the open fund proposal alone. Then the three other
+    editions: the business pod in the business edition, a moderator and
+    an attestor have the same Home, with no balance card, and a person
+    who is made and not vouched has, at `/home`, the greeting, a red
+    line, "Things to do" and four tiles, no list and no request for one.
+    A first name in one word of 34 letters on a screen 360 points wide
+    stands on three lines, and the page stays 360 wide. In a Chrome that
+    asks for Thai, Home reads "ดูทั้งหมด", "ไม่มีแชทที่ยังไม่ได้อ่าน"
+    and "รูปภาพ 1 รูป". And the fund proposal: with none open, eleven
+    seconds on Home ask a validator for the open fund proposal alone;
+    with an open one, Home reads the balances once at each opening, the
+    line "A fund proposal is open for your vote" stands, whole on a
+    screen 360 points wide, and twelve seconds more ask nothing; with
+    the true answers again the line is gone. Three kinds of things in
+    these steps are done as no person and no server did them, each said
+    by its step: the person's mark of the anoBox is raised by hand in
+    the copy's own database, as the anoBox page of another device would
+    have raised it; requests of Home are held in Chrome, or ended as a
+    broken line ends them; and the open fund proposal with its one
+    guardian vote is made up in Chrome, where two answers are changed on
+    their way to the page, since the rig has no guardian. Each of the
+    eight prints is the planning chat's kept print line for line, but
+    for ids, times of day, seconds and thousandths of a second.
+  - The anoBox plan's own walk on this wallet (the plan's
+    `trials/anobox-walk.sh`, as it is), from a fresh world of the same
+    copy: ten step files, each with code 0, in 9 minutes and 17 seconds:
+    the five of the plans before, and the anoBox plan's five. Two of
+    those five ran as that plan keeps them, `anobox-2-folders.mjs` and
+    `anobox-3-unfollow.mjs`. Three ran from the mended copies of this
+    plan's tools (`trials/anobox-steps-on-this-wallet/`), since Home is
+    another page now: `anobox-1-arrives.mjs` taps the first line of
+    Home's anoBox list where it tapped Home's line under "Things to do",
+    and prints Home's reads of its lines where it said that no request
+    was sent; `anobox-4-many.mjs` reads the heading of Home's anoBox
+    list, which says "99+" after 120 posts; and in part 8 of
+    `anobox-5-slow-answers.mjs` the person stands on the Account page,
+    not on Home, while a post is written. Seven of the ten prints are
+    the planning chat's kept prints of that walk line for line, but for
+    ids, times of day, seconds and thousandths of a second, and, in the
+    lines of what Chrome itself recorded, the numbers of its notes and
+    the order of the entries. Three differ from theirs in one line each,
+    `sites-1-the-business`, `anobox-1-arrives` and `anobox-3-unfollow`:
+    the line of what Chrome itself raised, and there one count alone.
+    The business pod's page got a validator's `401` three times for each
+    of its three reads of an account (`/get-account`,
+    `/list-transactions` and `/list-escrows`) where the kept run, and
+    this build's own first walk, have two. By the code a validator
+    answers so for an account that is not on the ledger yet, so that is
+    one round more of reads before the business pod's new account
+    landed. It goes by how soon that account lands, in the steps of the
+    plans before, and not by Home. So the anoBox works on this build's
+    wallet as it was built.
+- A second reader, with none of the build chat's conclusions, held this
+  section, the 43 clauses and README's two places against the code, the
+  plan and the plan's list of places: first in a draft, then in the
+  working folder as the papers stood there before these notes had this
+  point. It found right: what the section tells of the main mechanism
+  (when the anoBox's lines are read, which lines are bold, the first
+  reads of a login, the balances); every name of the code that the
+  section and the clauses hold, among 184 names in backticks; every
+  quoted sentence against the two dictionaries, letter for letter, and
+  the counts of 18.5; every cited number of the plan; each of the 43
+  clauses behind its place and true by the code, with no old line of
+  this file changed; and every cross reference. It found fourteen
+  things. Five were wrong, each a sentence that said a little more than
+  the code or that this section itself contradicted: that no read of
+  Home's own is made for a pod whose setup becomes complete while it
+  stands on `/home`; "You: " and "No messages yet" among the words of a
+  chat's line on Home; that the row of the Notifications page is a link
+  for every kind; three sentences of this section's head and of 18.2, of
+  which each said more than the parts after it; and the day among what
+  the nine files' comments name. Three were true and not whole: what
+  else puts a status into the session, the Wallet page's card while a
+  fund proposal is open, and how many messages Home opens. Five were of
+  wording. And one named the two places of the point "Places that the
+  plan does not name", below. All were mended in this section and in the
+  clauses; those two places were left then and are told in that point.
+  It did not check what takes a run, how the page looks, or what the
+  Thai means. What was mended after its read was read by the build chat
+  alone.
+- Where the plan's text and the code of its appendix differ, this
+  section follows the code. The plan's section 1 names "two lines of the
+  styles each" for the greeting and for a line of "Things to do"; the
+  appendix has two properties on the greeting's one line and two lines
+  for the rows. The plan says that a failed read is made again "when the
+  shell has next read the status"; by the code it is made again when a
+  status is next put into the session, which the shell does every five
+  seconds, and which the answer of a mark of the anoBox, the end of the
+  wait for a license payment and the Account recovery page's own read do
+  too (17.1): each of them can use up one of the three tries. The plan,
+  with the comment of `readPosts` in its appendix, says that the shell
+  drops a status that a mark of the anoBox overtook; by the code of
+  `app.ts` the shell puts that status in, with the wallet's own number
+  in the place of the answer's (17.1); the comment was brought in line
+  on the user's word (the next point). The plan calls `/list-anobox` the
+  one request that Home did not send before, where right after a login
+  Home also sends the two first reads, which the plan itself tells. It
+  says that a pod whose setup becomes complete while it stands on
+  `/home` gets its Chat list and its Notifications list with the shell's
+  next read, and by no read of Home's own; by the code Home then reads
+  the anoBox's lines, and the notifications are in memory already
+  (18.1). Its section 3 has "You: " and "No messages yet" among the
+  words of a chat's line on Home, which a chat with an unread message
+  cannot show (18.5). It says that the row of the Notifications page is
+  a link to the thing a notification is about, which holds for
+  twenty-two of the twenty-eight kinds (8.2). It says that the Wallet
+  page's card says "Reading…" at the page's first opening after a login,
+  which does not hold while a fund proposal is open (18.4); and that
+  Home opens the newest message of at most three chats each time it is
+  opened, where it is three at a time (18.3). And its reading 29 names
+  the pages that read the day among what the seventeen comments of the
+  nine files say; that comment is in `chat.service.ts`, which is none of
+  the nine.
+  (Since 2026-12-01, section 19.1: twenty-five of the thirty-one kinds.)
+  (Since 2026-12-01, section 20.5: twenty-seven of the thirty-three
+  kinds.)
+  (Since 2026-12-01, section 21.5: twenty-eight of the thirty-four
+  kinds.)
+- Places that the plan does not name, brought in line on the user's
+  word. The build searched the code and the two papers for a comment or
+  a sentence that it makes untrue or leaves short and that neither the
+  plan nor its list names, and a second reader searched again. None was
+  found that the build makes untrue. Two were found that it left short:
+  the comment of `readFirst` in `pages/notifications.page.ts`, which
+  named the shell's poll alone as what can bring the list before the
+  page's own first read, where Home's first read can bring it too (4.22
+  has two clauses for exactly that); and README's row of
+  `components/room-picture.component.ts`, "a room's round mark on the
+  chat pages", where Home's Chat list draws the mark as well. And one
+  sentence of the plan's own new comment, of `readPosts` in
+  `pages/home.page.ts`, said more than the code: that the shell drops a
+  status that a mark of the anoBox overtook. The build left the three,
+  listed them and asked; the user said on the same day: "Yes, fix them".
+  The comment of `readFirst` now says that Home's own first read can
+  have made the list too, and that an answer that comes after the
+  shell's or after Home's is dropped. README's row names the rows of
+  Home's Chat list, with its date inside the row. And the comment of
+  `readPosts` says that the shell keeps the wallet's own number in a
+  status that a mark of the anoBox overtook. No line of code changed
+  with the two comments: every file of the production build is the same,
+  byte for byte, as before them. The checks were run again on the files
+  as they are committed, and the walks were not. What was written after
+  the user's word was read by the build chat alone. A fourth place, in
+  this file, is told by a clause: the first words of the row of
+  `balances.service` in 8.3 (above).
+- Behind before this build, and not this build's to put right: what 17.7
+  lists as behind stands as it stood, but for one thing: the paragraph
+  on Home in 8.2 had no word of the read of the wallet's settings and
+  none of the number on the tile "Business pods", and 18.1 and 18.4 now
+  name both. Besides: the count "nineteen calls of `refreshRooms()`" in
+  4.17 and in a note of section 11, where the code has other numbers;
+  this build adds no call. README's part Layout still has no row for
+  `pages/home.page.ts`, `navigation.service.ts`, `balances.service.ts`,
+  `profile-cache.service.ts`, `components/balance-card.component.ts` and
+  `components/avatar.component.ts`, and its row of `constants.ts` names
+  no page size. And the head comment of `src/app/short-id.ts` names
+  Home's to-do lines among the users of the short form of an id, which
+  Home's lines do not use.
+- Not tried: a real phone, an iPhone simulator and an Android emulator
+  (the walk ran in Google Chrome with no window, at 360 and 390 points
+  for a phone's width); Safari and Firefox; a Thai reader for the three
+  sentences; a slow line that is a real one, where the walk held answers
+  back in Chrome; a real open fund proposal and a real guardian vote;
+  another device of the same person; this wallet against a masterpod of
+  before the anoBox (18.2); a screen reader; the planning chat's own
+  trials against a made-up masterpod and its readers' trials, which this
+  build did not run again: the 17 files are the tried ones, byte for
+  byte; `ng serve`; a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites, the anoBox and the Home screen go out as
+  one update, with three plans that are not built yet (personal sites,
+  likes and comments, paying on a business site), and this is the Home
+  screen's part of it. It is the wallet's step alone: no schema line, no
+  restart of a masterpod server, no new setting, no new package (so no
+  `npm ci`), no new name at deSEC and no change to nginx or to the
+  wallet's own server. One thing has to be true first beside what the
+  plans before ask (15.7, 16.9, 17.7): the masterpod of the anoBox's
+  build runs on prod1, prod2 and prod3, with its schema, since the new
+  Home asks for `/list-anobox`; that plan's own order already puts the
+  masterpod in front of the wallet. Then the wallet, the user's two
+  lines on wallet1 and then on wallet2, the same pull and the same build
+  as the parts before. Then one look on each wallet server that the page
+  it serves is the new one: `curl -s http://127.0.0.1:4300/ | grep -o
+  'main-[A-Z0-9]*[.]js' | head -1 | xargs -I NAME curl -s
+  http://127.0.0.1:4300/NAME | grep -c 'No unread chats'` prints `1` or
+  a higher number, where a wallet server that still serves the page of
+  before prints `0`. While one of the two serves the new page and the
+  other the page of before, nothing differs for anybody but Home itself.
+  Then the last part of the walk on a phone, with the business pod of
+  the walks before and the personal wallet that follows its site. It
+  takes the place, for Home, of the walk that 17.7 gives, which expects
+  Home's line "1 new post in your anoBox": log in to the personal
+  wallet, and Home shows the greeting and then three boxes, anoBox, Chat
+  and Notifications, and under them the tiles, with no balance (for a
+  moment the one word "Loading" can stand in their place); the business
+  posts, and within some seconds, with nothing pressed, the box anoBox
+  shows the post as its first line, bold and with a dot, and its heading
+  and the tile anoBox have the number 1; a tap on that line opens the
+  anoBox, with the post under "New"; back on Home the line is there, no
+  longer bold, and the number is gone from the heading and from the
+  tile; and the tile Wallet opens the Wallet page, with the balance card
+  on top, as before. Taking it back: the wallet's commit of this build
+  can be taken back alone, since the page of before asks nothing that
+  this build added and nothing else was changed.
+  (Since 2026-12-01, section 19.7: personal sites are built, so two
+  plans of that update are not built yet. And the update does change the
+  wallet's own server: the personal sites' part of it changes
+  `server/app.js`, and the install script's restart on each wallet
+  server brings that into force.)
+  (Since 2026-12-01, section 20.7: likes and comments are built, so one
+  plan of that update is not built yet: paying on a business site.)
+
+## 19. Personal sites (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/personal-sites-plan-1.md`, final
+that day on the user's word; what it decided is cited below by its
+numbers: the user's decisions 1 to 12, the things 13 to 18 that the
+planning chat's first message told and that were not objected to, and
+the planner's readings 1 to 30; the plan numbers the things 13 to 18 as
+decisions too, and they are cited so below, though they are the planning
+chat's words and not the user's own. A fourth list of the plan, "Found
+by the second readers, and left as it is", has thirteen points of its
+own, which are cited by that name). A person can make a site of their
+own, with one button, which asks once first, for nothing. Everybody in
+the anoSphere can find it, under a new tab "People" on the Sites page,
+and sees whose it is, how many follow it, and a few lines that its owner
+wrote. Its posts, words and up to four pictures, are for its followers
+alone. Nobody follows with one tap: a person asks, and the owner
+approves or declines, as a chat room takes a new member. The owner can
+remove a follower again. A follower reads the posts on the site, and
+gets the new ones in the anoBox and on Home, among the posts of the
+businesses they follow. The user (decision 1): "Public means that every
+logged-in anoPod can read it.  For business sites, yes, for personal,
+no." And: "Then only those approved can see the posts, this basically is
+how it works with chats." And (decision 2): "Public sites can be
+encrypted however our disks does ,but personal will be like the chats
+encrypt." And (decision 3): "Personal sites are free." The words of a
+post are encrypted in the owner's wallet and opened in a follower's; the
+masterpod stores them and cannot read them. A picture is checked by the
+masterpod as a business's picture is, and then encrypted by it so that
+only the owner's and the followers' wallets open it. The masterpod's
+part of this specification is `masterpodsoftware/docs/schemas.md`
+section 43 (what a personal site is, the three tables and the one
+column, the site's key, the seven new routes, the routes of the business
+sites that now serve both kinds, the anoBox's lists). This section is
+the wallet's part, both sides of it: what the wallet sends to the
+masterpod and reads from it, and the app. Section 4 has no new part for
+it; its parts have a clause at each place that the personal sites touch.
+The wallet's own server changes by one type that it hands on and by one
+sign in the line that reads a type (19.5). nginx is not changed, and
+neither are the validators, the doormen, the signing servers, the
+keyholders, the redraw program and the AI server's program. One build,
+19.7.
+(Since 2026-12-01, section 20: the owner and every follower can also
+like a post and comment under it, and the owner replies to a comment and
+can delete any comment. A comment's words are encrypted in the WRITER'S
+wallet, so a follower's wallet encrypts too, under the site's text key;
+the masterpod stores the comment and cannot read it. Who likes which
+post, and who wrote a comment under which post and when, it keeps in the
+clear. A follower who writes a comment is seen by the other followers,
+with name and picture.)
+
+Said first, what a personal site cannot do (decisions 13 to 18). Nobody
+can check what a personal site posts: it has no report and no
+moderator's take-down, and only its pictures pass a check. A person who
+is approved can read everything that was posted before. The person's
+name, username and picture, the few lines and the number of followers
+are open to everybody whose setup is complete. The masterpod sees who
+follows whom and who asked. Removing a follower does not change the
+site's key: the masterpod stops handing that person the posts, and they
+keep what they have read. A site cannot be deleted once it is made.
+(Since 2026-12-01, section 20.1: the masterpod also sees who likes which
+post and who wrote a comment under which post, when, and how many bytes
+it has. A follower who was removed, or who unfollowed, leaves their
+likes and comments behind and can no longer delete them; the owner can
+delete the comments. Such a pod still knows the ids of the posts that it
+was handed, and each of the new requests answers it `403 not a
+follower`. No moderator takes a comment down on a personal site, and no
+comment has a Report button.)
+
+What the wallet gets: one page, a personal site's, at an address of its
+own; a third tab and, for a personal anoPod, the part "Your site" on the
+Sites page; one service, which holds the opened keys of sites, and one
+component, which opens and shows an encrypted picture; the anoBox page
+and Home made to open a personal site's post; and three more kinds of
+notification, in the group Sites. No new setting and no new npm package.
+Nothing of a personal site is signed with an account's key, so no page
+of this section asks for a passkey.
+
+The words. Every sentence that a person reads says anoBox, with a small
+a and a capital B. No sentence of this section says "vouched": the one
+that speaks of a business's approval says that two moderators approved
+it (the rule of section 14). A no to a request is "decline", as
+everywhere in the wallet (reading 23): the owner's button reads Decline,
+and the route and the kind of notification keep the user's word,
+`/reject-site-follow` and `siteFollowRejected`. None of the 45 new and
+reworded sentences says "encrypt" or "key"; the pages of this section
+also show an older sentence that does, "No chat keys in this tab: unlock
+again." "anoBox", "anoSphere", "anoPod" and "anos" stay as they are in
+every language.
+
+Where this section differs from the design
+(`forclaude/business-pods-proposal-1.md`, parts 9 to 12, which is not
+changed): a picture is encrypted in one step, to the site's public
+halves, where the design has a random key for the picture and that key
+encrypted to the public halves (reading 1); a personal site has a page
+and an address of its own (reading 4); the Sites page's first tab is
+renamed (reading 5); and the owner's button reads Decline, where the
+user's word was "approve, reject the request" (reading 23). The user
+said yes to the last two, and to the picture check of decision 6
+(reading 30), with the draft of the plan: "Yes to all four, and the plan
+is final." The fourth of the four is the masterpod's: one line of the
+business sites' code of before, turned around (reading 22; masterpod
+43.7).
+
+### 19.1 The pages, and what each shows to whom
+
+    /sites                      the Sites page (16.1): what a site is, "Your site", and the tabs Businesses, People, Following
+    /sites/personal/:anopodId   one personal site, by the id of its personal anoPod
+    /sites/:anopodId            one site of a business pod (16.2 to 16.4)
+
+One route is new, `sites/personal/:anopodId` in `app.routes.ts`, in
+front of `sites/:anopodId`, behind `sessionGuard` and the same in every
+edition; the browser tab's title is "Site". The page is
+`pages/personal-site.page.ts` (`PersonalSitePage`). A personal site has
+a page and an address of its own (reading 4): a business's page reads
+the site and its posts side by side, and for a stranger on a personal
+site the second of the two would be refused at every opening. `siteLink`
+in `src/app/sites.ts` gives the address of a site's own page by its
+kind, and the Sites page, the anoBox page and a business's page take it
+from there. Each of the two pages leads on to the other when its address
+names the other kind of site, with the address replaced, so a link of
+either form works: a personal site's page reads `/get-site` alone first
+and moves on at once; a business's page reads `/get-site` and
+`/list-site-posts` together, so for somebody who does not follow the
+personal site the second of the two is refused once on the way.
+
+**The Sites page** (`pages/sites.page.ts`; 16.1 tells what was there).
+Top to bottom:
+
+- The title "Sites", and under it, always (`sites.what`, reworded and
+  shorter): "A site is the page of a business or of a person in the
+  anoSphere. When you follow a site, what it posts from then on arrives
+  in your anoBox."
+- The part "Your site", on a tinted ground. In a business pod's wallet
+  it is as 16.1 tells it, from the pod's status. In a personal anoPod's
+  wallet it is new, and it stands only once the page knows whether the
+  pod has made its site: every answer of `/list-sites` says
+  `ownPersonalSite` (reading 7), each of the page's three reads hands
+  that word on (`ownSiteSaid`), and the page reads at least one of its
+  lists whenever it opens. So no request is made for it, and the status
+  has no new field. For a pod that has made none: "You can have a site
+  of your own. It is free. Everyone in the anoSphere can then find you
+  under People and see your name, your picture, how many follow you and
+  a few lines that you write about yourself. Only the followers that you
+  approve can read your posts. A site cannot be deleted once it is
+  created." (`sites.createSiteWhat`), and the button "Create your site"
+  (below). For a pod that has made its site: "People ask to follow your
+  site, and only the followers that you approve can read your posts."
+  (`sites.yourPersonalSiteWhat`), and "Open your site", a link to
+  `/sites/personal/<the pod's own id>`. An answer with no such word, a
+  masterpod of before, shows no part.
+- Three tabs (reading 5): "Businesses" (`sites.tabFind`, which read
+  "Find sites"), "People" (`sites.tabPeople`) and "Following". Measured
+  by the planning chat on the page itself, the three stand side by side
+  at a phone's 390 and 360 points; at 320 points Material's two arrows
+  show.
+
+**Create your site** asks once first (reading 24), in the confirmation
+box (8.9), with `askConfirm`: the title "Create your site?", no rows,
+one note, "Your name and your picture will stand under People for
+everyone in the anoSphere. A site cannot be deleted once it is
+created.", and the buttons Cancel and "Create your site", the second in
+the theme's colour and not red, since it makes something. Cancel makes
+nothing. After a yes the button reads "Creating your site…" and waits.
+The wallet then makes the site's keys and wraps the secret for the pod
+itself (`newSite` of `site-keys.service`, 19.2), sends
+`/create-personal-site { publicKey: { x25519, mlkem }, siteKey }`, all
+three as hex, and after a `201` keeps the keys in its memory and opens
+the new site's page. A `409 site already made`, a site that was made in
+another window, opens the site's page too. Any other refusal stands in
+red under the button, with its status and the masterpod's words: `403
+not a personal anopod` and `400 invalid publicKey` or `400 invalid
+siteKey`, none of which the page brings about. In a tab that holds no
+chat keys the button is off and the part says "No chat keys in this tab:
+unlock again." (`common.noChatKeysUnlock`): a secret can only be wrapped
+to a chat key.
+
+**The tab "Businesses"** is the tab "Find sites" of 16.1 under its new
+name, with one line first (`sites.businessesWhat`): "Two moderators
+approved every business that has a site. Everyone can read a business's
+site and follow it."
+
+**The tab "People"**, new. First one line (`sites.peopleWhat`): "A
+personal site is a person's own page. Everyone can see whose it is. Only
+the followers that its owner approved can read its posts: open a site
+and ask to follow. Moderators do not check a personal site, and it
+cannot be reported." Then a search box of its own, "Search by name or
+username", which takes 100 characters, and under it the personal sites
+from `/list-sites` with `personal: true` (`listPersonalSites`): the most
+followed first and then the newest, 50 at a time (`SITES_PAGE`), with
+"Show more" under them while the last read came back full, and Refresh.
+The list is read when the tab first opens, or when the page opens on
+that tab, and again 400 milliseconds after the last key in the box
+(`ROOM_SEARCH_DEBOUNCE_MS`), quietly. A search keeps the sites whose
+owner's first name and last name, or username, hold the word anywhere,
+capital and small letters alike (reading 20). With no personal site at
+all: "Nobody has created a personal site yet." (`sites.nonePersonal`);
+for a search that finds none, the businesses' own "No site matches." A
+refused read stands in red in the tab, and an answer that a later read
+overtook is not taken.
+
+**The tab "Following"** is one read as before, `/list-sites` with
+`followed: true` and a limit of 200 (`listFollowedSites`), each time the
+tab opens, and its answer now holds three lists (reading 6), each drawn
+under a heading of its own, and a heading only when its list holds a
+site: "Businesses", the business sites this pod follows; "People", the
+personal sites it follows; and "Waiting for an answer"
+(`sites.waiting`), the personal sites it has asked to follow and that
+have not answered, with one line under the heading: "You asked to follow
+these sites. Their owners have not answered yet." (`sites.waitingWhat`).
+The third list is how a person finds a request again. With all three
+empty (`sites.noneFollowed`, reworded): "You follow no site yet. Open
+the site of a business and press Follow, or open a personal site and
+press Ask to follow." The limit holds for each list by itself, and no
+list has a Show more.
+
+**A person's row**, in the tab "People" and in the two lists of people
+under "Following": the person's picture, round, 48 pixels (the avatar,
+8.6), the person's name, and one grey line, the username and how many
+follow, such as "dao · 3 followers". The whole row is a link to the
+personal site's page.
+
+**What the page remembers** (16.1) is one thing more: the tab, now one
+of three, the word in each of the two search boxes, and for which pod,
+in the page's memory alone.
+
+**A personal site's page.** One frame of at most 720 pixels. At its top
+"Back to the sites"; the person's picture, 72 pixels, the person's name
+as the heading, the username, and "Personal site" (`sites.personal`).
+Then one sentence: for everybody but the owner "This is the personal
+site of Dao Fourth." (`site.personalWhat`, with the person's name); for
+the owner "This is your site. Everyone can see your name, your picture
+and the few lines about you. Only the followers that you approve can
+read your posts. A site cannot be deleted. You can delete every post and
+remove every follower." (`site.yoursPersonal`). Then the Follow row: how
+many follow ("3 followers"), and by who looks:
+
+- **Somebody who does not follow**: the button "Ask to follow"
+  (`site.askToFollow`). It sends `/request-site-follow { anopodId }`,
+  which carries no key, and the row then reads "You asked to follow this
+  site. Dao Fourth has not answered yet. You are told when there is an
+  answer. You cannot take the request back." (`site.asked`). A request
+  cannot be taken back, and open requests have no limit (reading 13). A
+  `409`, a request that is open already or a follow that is there
+  already, shows no refusal: the site is read again and says which.
+  Under the row: the heading "About" and the few lines, when the owner
+  wrote some; and under "Posts" one line, "Only followers can read the
+  posts on this site." (`site.postsLocked`). The page asks the masterpod
+  for no post.
+- **A follower**: "You follow this site. Its new posts arrive in your
+  anoBox." (`site.youFollow`, a business site's own words) and
+  "Unfollow". Unfollow asks once in the confirmation box, with the
+  business sites' title and red button and a note of its own (19.4),
+  then sends `/unfollow-site`; the posts leave the screen and the row
+  shows "Ask to follow" again. Under the row the few lines, and the
+  posts, the newest first, twenty at a time (`SITE_POSTS_PAGE`), with
+  "Show older" and Refresh. A follower reads every post, the ones of
+  before the approval too (decision 14).
+  (Since 2026-12-01, section 20.1: under every post stand Like and the
+  comments button, while this wallet holds the site's keys. The follower
+  likes the post, opens its comments and writes one, which the
+  follower's own wallet encrypts under the site's text key (20.3), and
+  deletes a comment of their own.)
+- **The owner** has no Follow row beyond the number, and has more, in
+  this order (reading 25):
+  1. Only while somebody asks: the heading "People who ask to follow"
+     (`site.requestsTitle`) and one line, "A person you approve can read
+     every post on your site, the earlier ones too, and gets your new
+     posts in their anoBox. A person you decline is told, and can ask
+     again. You can remove a follower later." (`site.requestsWhat`).
+     Then the open requests, the oldest first, each a row with the
+     asker's picture (40 pixels), name and username and the two buttons
+     "Approve" and "Decline" (the wallet's own words, `common.approve`
+     and `common.decline`). Under the name and the username of a
+     business pod that asks stands "Business" (`site.business`, reading
+     27). The masterpod hands out a hundred requests at the most and
+     says how many are open in all; when more are open than the list
+     shows: "12 more people ask. They show here once you have answered
+     the ones above." (`site.requestsMore`; "1 more person asks. …" for
+     one), and when the ones on the screen are all answered and more
+     wait, the next ones are read.
+  2. "New post": the box "What is new?", "Add pictures" and "Post", as
+     on a business's own site (16.3), with a line of its own under the
+     picked pictures (`site.picturesHintPersonal`): "A post can have up
+     to 4 pictures. A program checks every picture before the post is
+     saved, and stops nudity, violence and hate signs. Only your
+     followers can read your posts." It stands above the followers
+     because posting is what an owner comes for, and the list of
+     followers grows; the requests stand above it only while somebody
+     asks.
+  3. "About": one line, "Everyone in the anoSphere who opens your site
+     can read this, also people who do not follow you."
+     (`site.aboutHintPersonal`), the box "A few lines about you"
+     (`site.aboutLabelPersonal`), which takes 1,000 characters, Save,
+     and "Saved." while the box holds what was sent. Save sends
+     `/set-site-about`, the business sites' own request.
+  4. "Your followers" (`site.followersTitle`): the followers, the one
+     approved last first, 50 at a time (`SITE_FOLLOWERS_PAGE`), each a
+     row like a request's with one button, "Remove"
+     (`site.removeFollower`), and "Show more" while the last read came
+     back full. With none: "Nobody follows your site yet."
+     (`site.noFollowers`).
+  5. "Posts": the owner's posts, each with "Edit" and "Delete" (19.3).
+     (Since 2026-12-01, section 20.1: under each of its posts the owner
+     has Like and the comments too, with two things that only the site's
+     own pod has: Reply on each comment that is no reply itself, and
+     Delete on every comment on its site. And the owner's sentence at
+     the top of the page, `site.yoursPersonal`, has two sentences more,
+     behind the one on the followers: "They can like your posts and
+     comment on them, and each of them sees what the others comment. You
+     can reply to a comment and delete any comment.")
+
+**Approve** wraps the site's secret to the asker's chat key in this
+wallet and sends it (19.2): two requests, `/get-chat-public-keys` and
+then `/approve-site-follow { requestId, siteKey }`. The request leaves
+the list, the person stands first among the followers, and the number of
+followers is the answer's. From that moment the asker follows. One
+refusal more can come at Approve, `409 already following`: the asker
+follows already and has a request left over (the plan's "Found by the
+second readers", point 10). It shows under the Follow row as it came,
+the request stays in the list, and Decline takes it off. **Decline**
+sends `/reject-site-follow { requestId }` and asks nothing first: the
+request leaves the list, and the person is notified and can ask again. A
+request that the masterpod no longer has (`404 request not found`: it
+was answered in another window) leaves the list with no word, and the
+two lists are read again. A request waits until the owner opens their
+wallet: only that wallet can wrap the secret.
+
+**Remove** asks once in the confirmation box: the title "Remove this
+follower?", one note, "Lek Third can no longer read your posts, also not
+the ones kept in a folder. Lek Third gets no message about it, but will
+see that your posts are gone. Lek Third can ask to follow your site
+again." (`site.removeText`, with the follower's name), Cancel and a red
+"Remove". Then `/remove-site-follower { anopodId }`: the row leaves the
+list and the number of followers is the answer's. A pod that no longer
+follows (`404 not a follower`) leaves the list too. Nobody is notified
+(decision 18). The site's key does not change (decision 17): the
+masterpod hands that pod no post any more, and that is what keeps it
+out.
+(Since 2026-12-01, section 20.1: the masterpod also answers the removed
+pod `403 not a follower` to each of the new requests about the site's
+posts, though the pod still knows the posts' ids. The likes and the
+comments that the pod left stay, and it can no longer delete them; the
+owner can delete the comments. The box before a removal says so: its
+note, `site.removeText`, ends with one sentence more, "The comments of
+Ploy Sixth stay under your posts until you delete them.")
+
+**The page's reads.** `/get-site` when the page opens, when its address
+names another site, at Refresh and after a new post. It is read first
+and alone, since its answer says whether this pod is handed the posts at
+all, and it carries this pod's wrapped copy of the site's secret, which
+is opened before the posts are (19.2). Then, for the owner and for a
+follower alone, `/list-site-posts` with a limit of 20, and at Show older
+with `before`. For the owner, once the site and its posts have come,
+`/list-site-follow-requests` and `/list-site-followers` with a limit of
+50, the two side by side, and at Show more `/list-site-followers` with
+`offset`, how many followers the screen holds; the read after a new post
+leaves the two lists of people as they stand. Nothing is read on a
+timer. A read that was on its way while a button's answer came is made
+again, and an answer for a site that the page has left is dropped. When
+the posts are refused with `403 not a follower` although the site just
+said that this pod follows, the owner took the pod out between the two
+answers: the site is read again, three rounds at the most, and then says
+how things stand; the same refusal at Show older reads the site again,
+with no raw line. An id that no site has (`404 site not found`, and
+`400` for an address that holds no id) shows the sentence of 16.2, which
+has one sentence more at its end, and "Back to the sites". While the
+first read is on its way the page says "Loading the site…", and a first
+read that fails stands in red with its status and reason, and Retry.
+Under "Posts" the owner and a follower read "No posts yet." while the
+site has none, and Refresh stands under the posts for everybody, a
+stranger too.
+(Since 2026-12-01, section 20.2: the page's reads lack the comments of a
+post, which are read when a person opens them, the newest 20, and at
+"Show older comments", and `/list-stickers`, at the first opening of
+comments after a login. And `403 not a follower` can come at a like, at
+a comment, at a delete and at a read of comments as well, when the owner
+took the pod out after the posts were read: what stands under the post
+then says so in red where its button stands, and the page does not read
+the site again for it. Nothing is read on a timer still.)
+
+**A refusal is drawn where its button stands** (reading 25): of a post's
+own button, Save or Delete, in red inside that post; of Remove and of
+Show more under the followers; of Save under the few lines; of Post
+under the box of the new post; and of Ask to follow, Unfollow, Approve
+and Decline under the Follow row. Each but Post's is the status and the
+masterpod's own words, as everywhere in the wallet, or the error's own
+message; a refusal of Post has a sentence of its own, as 19.3 tells.
+While one button's call is on its way the page's other buttons wait, but
+for three: Refresh, Show older and Add pictures. A post that is on its
+way holds the box of the new post alone, and the other buttons do not
+wait for it.
+(Since 2026-12-01, section 20.2: the buttons of what stands under a post
+are not among the page's. They wait for each other, post by post, and
+not for the page's buttons, and the page's buttons do not wait for
+them.)
+
+**When this wallet cannot read the site.** For the owner and for a
+follower, once the posts have come and this wallet does not hold the
+site's keys, one red line stands under the Follow row. In a tab that
+holds no chat keys: "No chat keys in this tab: unlock again." For a
+follower whose wrapped copy does not open: "This wallet cannot read the
+posts of this site. Unfollow the site and ask to follow it again: a new
+approval lets you read them again." (`site.noSiteKey`). For the owner:
+"This wallet cannot read the posts of your site, so you cannot post,
+change a post or approve anyone." (`site.noSiteKeyOwn`); Post, Approve
+and Edit are then off, and Delete, Decline, Remove and Save of the few
+lines still work. A follower has a way out, which the planning chat's
+walk tried: Unfollow and a new request. The owner has none ("Found by
+the second readers", point 7); 19.2 tells what keeps it from happening.
+(Since 2026-12-01, section 20.1: nothing of the likes and comments is
+drawn under the posts then, for the owner or for a follower: this wallet
+could neither encrypt a comment nor open one.)
+
+**In every edition.** The personal, the moderator, the attestor and the
+business edition all have the tab "People" and a personal site's page. A
+moderator sees a personal site as everybody does: Ask to follow and
+Refresh, and no other button. The page has no Report business and no
+Take down in any edition (decision 13). A business pod sees no "Create
+your site", since a business pod has no personal site, and can ask to
+follow a person's site; in the owner's two lists it is marked
+"Business", with the business's name.
+
+**The three kinds of notification** (decision 11, reading 14), in the
+group Sites of `src/app/notifications.ts`, each with the id of the
+personal anoPod whose site it is as its reference:
+
+    siteFollowRequest     to the owner, when a pod asks to follow
+                          "Someone asked to follow your site."
+    siteFollowApproved    to the pod that asked, after Approve
+                          "Your request to follow a site was approved."
+    siteFollowRejected    to the pod that asked, after Decline
+                          "Your request to follow a site was declined. You can ask again."
+
+With them there are thirty-one kinds, in five groups of 5, 6, 6, 7 and
+7: Security, Chat, Cases, Vouching and Sites. All three are links
+(`linkOf` in `pages/notifications.page.ts`), to `/sites/personal/<the
+reference>`: for a request the owner's own site, where the request
+stands with Approve and Decline, and for an answer the site that was
+asked. So twenty-five kinds are links and six are not. The filter Sites
+of the Notifications page asks with seven kind names. A removal writes
+no notification, and neither does a new post, as in the anoBox's build:
+the number on the menu's entry anoBox tells. None of the three goes out
+by email or to a phone.
+(Since 2026-12-01, section 20.5: two kinds more in the group Sites. So
+there are thirty-three kinds, in five groups of 5, 6, 6, 7 and 9;
+twenty-seven kinds are links and six are not; and the filter Sites asks
+with nine kind names. A removal still writes no notification, and
+neither does a new post. A comment under a post and a site's reply to a
+comment each write one, once while it is unread.)
+(Since 2026-12-01, section 21.5: one kind more in the group Sites, a
+payment that a business received on its site. So there are thirty-four
+kinds, in five groups of 5, 6, 6, 7 and 10; twenty-eight kinds are links
+and six are not; and the filter Sites asks with ten kind names. A
+removal still writes no notification, and neither does a new post.)
+
+**The requests, as the wallet sends them.** All are signed requests of a
+pod whose setup is complete, through `/api/masterpod`, and the proxy
+forwards them with no list of paths (section 2). The masterpod's spec,
+section 43, has every body, every check in its order and every answer.
+The wallet's eleven new methods of `masterpod-api.service`:
+
+    createPersonalSite        /create-personal-site { publicKey: { x25519, mlkem }, siteKey }
+                              201 { anopodId }
+    requestSiteFollow         /request-site-follow { anopodId }
+                              201 { requestId }
+    listSiteFollowRequests    /list-site-follow-requests { }
+                              200 { open, requests: [ { requestId, createdAt, from } ] }
+    approveSiteFollow         /approve-site-follow { requestId, siteKey }
+                              200 { anopodId, followers }
+    rejectSiteFollow          /reject-site-follow { requestId }
+                              200 { anopodId }
+    listSiteFollowers         /list-site-followers { limit, offset }
+                              200 { followers: [ follower ] }
+    removeSiteFollower        /remove-site-follower { anopodId }
+                              200 { anopodId, removed, followers }
+    listPersonalSites         /list-sites { personal: true, search, limit, offset }
+                              200 { sites: [ personal site ], ownPersonalSite }
+    listFollowedSites         /list-sites { followed: true, limit }
+                              200 { sites, personal, requested, ownPersonalSite }
+    createPersonalPost        /create-site-post { sealed, pictures }
+                              201 { postId, seq, createdAt }
+    editPersonalPost          /edit-site-post { postId, sealed }
+                              200 { postId, editedAt }
+
+The first seven send the seven new routes. The last four send a route
+that was there, in the form that a personal site takes, so `/list-sites`
+has three methods and `/create-site-post` and `/edit-site-post` two
+each. The forms: a personal site is `{ anopodId, username, name, kind:
+"personal", createdAt, about, followers, following, requested, siteKey
+}` (`PersonalSiteItem`; a row of a list comes without `about` and
+`siteKey`, `PersonalSiteRow`); `from` of a request and a follower are `{
+anopodId, username, firstName, lastName, business }`, a follower with
+`since`, the moment of the approval (`SiteFollowRequestItem`,
+`SiteFollowerItem`); for a business pod `business` is true, `firstName`
+is the business's name and `lastName` is empty. A wrapped copy travels
+as hex, 3,450 characters for its 1,725 bytes, and the two public halves
+as hex too; `sealed` and a picture's bytes travel as base64. Five
+methods that were there serve a personal site as they are: `getSite`,
+whose answer is now a business's site or a personal site;
+`listSitePosts`; `setSiteAbout`; `deleteSitePost`; and `unfollowSite`.
+`followSite` is not sent for a personal site.
+(Since 2026-12-01, section 20.2: six methods more send the six new
+routes, for a post of either kind of site: `likeSitePost`,
+`unlikeSitePost`, `listSiteComments`, `createSiteComment`,
+`deleteSiteComment` and `takeDownSiteComment`. For a post of a personal
+site a comment travels as `sealed`, the ciphertext that the writer's
+wallet made, as base64 (the masterpod takes 29 to 4,028 bytes of
+ciphertext), where a comment on a business's site travels as its text,
+`body`. And `deleteSitePost`, one of the five, now also has the comments
+under a personal site's post deleted at the masterpod.)
+
+**How much travels.** Nothing new is asked on a timer, and the status
+poll is as it was. What is heavy is a key: `/create-personal-site`
+carries about 6.7 kB of keys beside what every signed request carries,
+once in a pod's life; an approval about 3.5 kB, once for each follower;
+and `/get-site` of a personal site answers about 4 kB to its owner and
+to a follower, of which 3,450 characters are the wrapped copy, and some
+0.3 kB and the few lines to anybody else (the plan's "How much travels,
+and how often"). A list of posts weighs what a business's does, with a
+third more on each text, since a ciphertext travels as base64, and 28
+bytes.
+
+**Against a masterpod of before** ("Found by the second readers", point
+9). An answer of `/list-sites` then has no `ownPersonalSite`, so a
+personal anoPod sees no part "Your site"; the tab "People" lists the
+businesses, since that masterpod does not know `personal`; the tab
+"Following" shows the businesses alone, the two other lists being taken
+as empty; and the filter Sites of the Notifications page is refused,
+since it asks with three kind names that such a masterpod does not know.
+The order of the deploy rules it out: the masterpod's part goes out
+first (19.7).
+(Since 2026-12-01, section 20.2: with the two kinds of the comments the
+filter asks a masterpod of before the personal sites for five names that
+it does not know, and a masterpod that has the personal sites and not
+the likes and comments for two. That one refuses the filter too, and
+sends its posts without the three values, so that nothing is drawn under
+a post. The order of the deploy rules it out (20.7).)
+
+### 19.2 The site's keys in this wallet, and `site-keys.service`
+
+**What a site's key is** (readings 1 and 8; masterpod 43.2; section 7
+has the row). When a person presses Create your site, their wallet makes
+a key pair of X25519 with ML-KEM-1024, the pair a dispute case has
+(`generateHybridKeys` in `crypto.service`). Three things come of it:
+
+- **The public halves**, 32 and 1,568 bytes (`hybridPublicKeyOf`). They
+  go to the masterpod, which encrypts each checked picture to them.
+- **The secret**, 96 bytes: the X25519 secret and the ML-KEM seed
+  (`siteSecretOf`; `hybridKeysFromSecret` makes the pair again from
+  them). It never leaves a wallet unwrapped. Whoever holds it opens
+  every picture of the site, and works out the key of the site's texts
+  from it: HKDF-SHA-256 of the 96 bytes with the label
+  `masterpod/site-text/v1`, 32 bytes (`siteTextKey`).
+- **Wrapped copies of the secret**, 1,725 bytes each: the secret
+  encrypted to one pod's chat public keys, in the form a dispute case's
+  secret is wrapped for a member of the case (`wrapSiteSecret` and
+  `unwrapSiteSecret`, which are `wrapCaseSecret` and
+  `unwrapCaseSecret`). The owner's wallet makes one for the owner when
+  it makes the site, and one for each pod it approves. The masterpod
+  stores them, the owner's with the site and a follower's with that
+  pod's follow, and cannot open one. It takes a copy of exactly 1,725
+  bytes and no other (reading 26).
+
+A pod's chat keys are made once, at Setup, and every device of the pod
+gets them at login. So a wrapped copy stays good for the pod's life, and
+a second device needs nothing new.
+
+**`site-keys.service`** (`SiteKeysService`, new) is the one place that
+holds opened secrets: in the page's memory alone, by the site's id, for
+the pod that is logged in. Nothing of it is written to the browser's
+storage. What it holds for a site is the 96 secret bytes, the pair made
+from them and the text key. Its parts:
+
+    has(siteId)             whether this wallet holds the keys of that site.
+    take(siteId, siteKey)   takes a wrapped copy, as hex: opens it with the tab's chat keys and keeps the site's keys, unless
+                            they are held already. True when the keys are held afterwards; false for no copy, for a tab with no
+                            chat keys and for bytes that were not wrapped for this pod. A copy that did not open is remembered
+                            by its bytes, so the same bytes are not tried again at every read.
+    openPosts(posts, siteOf, siteKeys)
+                            the posts of a list with their texts opened (19.3): takes the wrapped copies that came with the list
+                            first, then hands back, for each post that came with `sealed`, a copy with the text in `body`, or
+                            with `unreadable` set. A post with no `sealed`, a business site's, is handed back as it is.
+    openText(siteId, sealed)
+                            one text, or null when the keys are not held or the ciphertext does not open.
+    seal(siteId, text)      a text as ciphertext in base64, under the site's text key: what the owner's wallet sends for a new
+                            post and for a changed one. It throws when the keys are not held.
+                            (Since 2026-12-01, section 20.3: and what the wallet of whoever writes a comment under a post of the
+                            site sends, the owner's or a follower's. openText(siteId, sealed) opens a comment that comes, as it
+                            opens a post's text.)
+    openPicture(siteId, postId, number, locked)
+                            one picture, from the bytes that the picture's address hands out (19.3), or null.
+    newSite()               the keys of a new site: the public halves, the owner's wrapped copy, as hex, and `keep`, which puts
+                            the keys into this wallet's memory and which the Sites page runs after the masterpod has taken the
+                            site. It throws in a tab with no chat keys.
+    wrapFor(siteId, anopodId)
+                            the site's secret wrapped to another pod's chat keys, as hex: what goes with the owner's approval.
+    whenDropped(dropIt)     registers a function that drops what a page keeps of opened posts outside this service. Home hands
+                            it its kept lines (19.4).
+
+**Where a wrapped copy comes from.** For a site's page, with the answer
+of `/get-site` (`siteKey`), for the owner and for a follower. For the
+anoBox page and for Home, with the list itself (`siteKeys` of
+`/list-anobox`, reading 16): this pod's copy once for each personal site
+among the answer's posts, so those two pages open a post with no second
+request. A copy is opened once; the site's keys are then held until the
+session ends, and a later copy of the same site is not opened again.
+
+**The owner's own copy is opened once before it is sent** (reading 26).
+`newSite` wraps the fresh secret to this pod's own chat key and opens
+that wrap again with the tab's chat keys before it hands anything out.
+The masterpod writes the owner's copy once, with the site, and a site
+cannot be made a second time: a copy that does not open would leave a
+site that nobody can ever post on. If the copy ever did not open again,
+Create your site would stop with "the wrapped copy of the site key did
+not open again", a sentence that stands in the code and in no
+dictionary: it says that the wallet's own code is at fault, and no
+person is meant to meet it ("Found by the second readers", point 12).
+
+**An approval.** `wrapFor` asks the masterpod for the asker's two public
+chat keys (`/get-chat-public-keys`, the chat's own request, on the
+masterpod's word as a room's creator takes a joiner's), wraps the secret
+to them and hands back the hex. It looks at the held keys once more
+after the masterpod's answer: when the session ended meanwhile the keys
+are zeroed, and zeros are not wrapped and sent. The code has a line for
+an asker with no chat keys, "That anoPod has no chat keys (setup not
+complete)" (`common.podHasNoChatKeys`), which no owner meets: a pod that
+can ask has finished its setup, and its chat keys are written with the
+setup.
+
+**When the keys go** (reading 28). When the session ends, by Lock, by a
+logout, or because another pod unlocks in the same tab, every held
+secret, pair and text key is overwritten with zeros and forgotten, with
+or without a new load of the page: the wallet's first page can be
+reached with a step back, and a Lock without a connection loads nothing
+anew. The service goes by the pod's id and not by whether a session is
+open, so a change from one pod straight to another is seen too: an
+effect watches `session.anopodId()`, and every call looks at it again
+before it touches a key. When the keys go, the functions that
+`whenDropped` registered are run, and they stay registered: so Home's
+kept lines are dropped at the same moment. An opened picture is in the
+page's memory only while it is on the page (19.3).
+
+**What the keys do not do.** A follower's wallet holds what it takes to
+write a text, since the text key comes from the secret; what stops a
+follower from posting is the masterpod, which takes a post only from the
+site's own pod. Removing a follower does not change the key (decision
+17). A text is not bound to its post, as a chat's message is not ("Found
+by the second readers", point 6); a picture is (19.3).
+(Since 2026-12-01, section 20.3: a follower's wallet now does write
+texts under that key, its comments. The masterpod takes a post, and a
+reply to a comment, from the site's own pod alone. A pod that was
+removed still holds the key and the posts' ids, and the masterpod
+answers it `403 not a follower`. A comment's ciphertext is not bound to
+its post or to its writer either.)
+
+### 19.3 A post's text and a post's picture, and `locked-picture.component`
+
+**A new post** (masterpod 43.5). The owner types a text and picks up to
+four pictures, in the box of a business's own site (16.3): the box takes
+5,000 characters (`POST_MAX_CHARS`), and each picked picture is drawn
+again by the wallet to at most 720 pixels on its longer side, as a fresh
+JPEG at the factor 0.85, and shown small until the post is sent. "Post"
+is off while a picture is being drawn, while this wallet does not hold
+the site's keys, and for a box of blanks with no picture. Then:
+
+1. The wallet encrypts the text under the site's text key (`seal` of
+   `site-keys.service`, which is `encryptText` of `crypto.service`, a
+   chat message's own form): AES-256-GCM, 12 bytes of nonce, the
+   ciphertext and 16 bytes of tag, as base64. A post of pictures alone
+   has the ciphertext of an empty text, 28 bytes. The text is sent as it
+   was typed, with its blanks.
+2. It sends `/create-site-post { sealed, pictures }`
+   (`createPersonalPost`): the ciphertext, and the pictures in the
+   clear, each `{ contentType: "image/jpeg", image }` with the bytes as
+   base64, as a business sends them. The list is always sent, empty for
+   a post of text alone.
+3. The masterpod checks each picture and, with its image scanner on, has
+   it drawn again and judged, one after the other; one picture that is
+   stopped refuses the whole post. Then it encrypts each picture to the
+   site's public halves and stores the post, its ciphertext and the
+   encrypted pictures. It answers `201 { postId, seq, createdAt }`.
+4. A good answer empties the box, and the page reads the site and its
+   posts again, without the two lists of people.
+
+The masterpod cannot count the characters of a ciphertext (reading 9):
+it takes 28 to 20,028 bytes, which is 5,000 characters of four bytes
+each and the 28 bytes that the encryption adds; the wallet's box holds
+the 5,000 characters. The pictures are checked though they are private
+(decision 6, reading 30): the masterpod has each one in the clear for
+the seconds of the check, and it is the masterpod that encrypts it, not
+the person's own device. The line under the box says what a person needs
+of it: "A program checks every picture before the post is saved, and
+stops nudity, violence and hate signs. Only your followers can read your
+posts."
+
+**The refusals of a post** have the sentences of a business's post
+(16.7), found the same way (`postPictureSentence` and `refusalOf` of
+`src/app/sites.ts`): a picture that the picture check stopped, by its
+rule and its number; a picture that could not be read; a check that is
+not answering (`503 picture check unavailable`); `429 too many posts
+today`, "This site has posted as often as a site can in one day. Try
+again tomorrow."; and `400 empty post`, "Write something, or add a
+picture." Each stands in red under the box. When no answer came back (a
+status of 0 that is not the wallet's own "no session", a `502`, a `504`,
+or a `503` that is not the picture check's), the post may be stored all
+the same: the page says "The wallet could not see whether the post was
+saved. Look at the posts below before you post again."
+(`site.postNotSeen`) and reads the posts again. A personal anoPod's own
+refusals, `403 no personal site`, `400 invalid sealed` and `400 bad
+request shape`, are none that this page brings about. A picture may
+weigh 598,372 bytes at the most, 1,628 fewer than a business's, since
+the stored, encrypted picture has to fit the 600,000 bytes of the
+pictures' table (reading 2); the heaviest picture that the redraw server
+can write for 720 by 720 pixels weighed 369,725 in the planning chat's
+trial. With the picture check switched off a picture is checked by the
+masterpod itself, as a room's picture is, and is encrypted all the same.
+
+**Edit and Delete**, on each of the owner's posts. Edit puts the post's
+opened text into a box in the post's place; Save encrypts the new text
+and sends `/edit-site-post { postId, sealed }` (`editPersonalPost`), and
+the post on the screen gets the text and the mark "edited". The pictures
+stay. Save is off while the box holds the text as it was, and for an
+empty text on a post with no picture. Delete asks once in the
+confirmation box, with the business sites' title, note and red button
+("Delete this post?"; "Nobody can read the post any more, and its
+pictures are no longer shown."), then sends `/delete-site-post { postId
+}`, and the post leaves the screen; it leaves the screen too when the
+masterpod answers that it is gone (`404`). The masterpod then deletes
+the ciphertext with the pictures (reading 11). A post whose text this
+wallet could not open has no Edit, and says "The text of this post
+cannot be read. You can delete the post." (`site.cannotReadOwn`). Edit
+is off while this wallet does not hold the site's keys.
+(Since 2026-12-01, section 20.1: the masterpod then deletes the comments
+under the post too, each row with its ciphertext. On a business's site
+it is otherwise: a comment that is deleted or taken down keeps its row,
+marked, and the comments under a deleted post stay in their table, not
+marked. The post's likes stay in their table, and nothing hands them
+out. The box's note has no word of the comments.)
+
+**A text, opened.** A post of a personal site comes with an empty `body`
+and with `sealed`. Right after a list of posts has come, of a site, of
+the anoBox or of Home's three lines, the page hands it to `openPosts` of
+`site-keys.service` and works with what that hands back: for each such
+post a copy with the opened text in `body`, or a copy marked
+`unreadable` when this wallet does not hold the site's keys or the
+ciphertext does not open. So everything a page does with a post's text,
+a business's or a person's, it does with opened text, and the checks of
+an answer that the two plans before built hold as they are. The posts
+that came are left as they came, on purpose (reading 29): the wallet's
+own Log page keeps the newest answers of the masterpod as they arrived
+and shows them, and an opened text does not belong there. A text that
+this wallet cannot read has one grey line in the post's place, "The text
+of this post cannot be read." (`site.cannotRead`), shown on a site's
+page only while the keys are held: without them the one red line of 19.1
+says why.
+
+**A picture, drawn** (`components/locked-picture.component.ts`,
+`LockedPictureComponent`, new; `<app-locked-picture>`). The word locked
+has two meanings in the code. A locked picture, as in this component's
+name and in the parameter `locked` of `openPicture`, is a picture
+encrypted to the site's key, which the owner's and a follower's wallet
+open. A locked post, `locked: true` (19.4), is a post that the masterpod
+hands out with no text and no pictures, which no wallet opens. A
+business site's picture is a plain picture tag, and the browser fetches
+its address and shows it. A personal site's picture has the same form of
+address, `/site-pictures/<post id>/<number>` (`sitePictureSrc`), but
+what the masterpod hands out there is the encrypted picture, under the
+type `application/octet-stream`, which no picture tag can draw. So the
+component does it, for each picture of a personal site's post, on the
+site's page and on the anoBox page:
+
+1. It keeps the picture's place, by the width and the height that the
+   list of posts names, so the page does not jump.
+2. It watches the place with an `IntersectionObserver` and fetches the
+   bytes when the place comes near the screen: within 800 pixels of the
+   box that the wallet's pages scroll in. The wallet's pages scroll
+   inside the shell's own box (`mat-sidenav-content`) and not in the
+   window, and a margin around the window does not reach through such a
+   box, so the box is named as the observer's root. The observer is made
+   at the component's effect's first run and not in its constructor:
+   while the constructor runs, Angular has not put the element into the
+   page yet, and the box could not be found from it.
+3. Without the site's keys it fetches nothing. With them it fetches the
+   address with the page's own `fetch` (`connect-src 'self'` of the
+   page's policy lets it, section 2), and has `openPicture` open the
+   bytes with the site's pair (`openSitePicture` of `crypto.service`,
+   which is `decryptFromHybrid`, the opening half of the form in which
+   the keyholders are sent a secret).
+4. A picture opens only as the picture it is (reading 10): its
+   authenticated data is the label `masterpod/site-picture/v1`, the
+   post's id, 32 bytes, and the picture's number, one byte
+   (`sitePictureAad`), and the masterpod encrypted it with the same
+   bytes. Bytes that are handed out under another post's address, or
+   under another number, do not open.
+5. Nobody names the opened picture's type, so the wallet reads it off
+   the picture's own first bytes (`pictureTypeOf` in
+   `src/app/images.ts`): `FF D8 FF` for a JPEG, the eight signature
+   bytes for a PNG, and "RIFF", four bytes of length and "WEBP" for a
+   WebP; anything else is no picture.
+6. It hands a picture tag the opened picture as an address of the
+   browser's own (a `blob:` address, which the page's policy allows for
+   pictures), and gives the address back to the browser when the picture
+   leaves the page or stands for another picture.
+
+The browser keeps the fetched bytes for thirty days, as it keeps a
+business's picture (19.5), so a second look fetches nothing: what it
+keeps is the encrypted bytes. The opened picture is in the page's memory
+alone, while the picture is on the page. After a new login the pictures
+are opened again from the browser's kept bytes.
+
+A picture has two lines of words. When its bytes did not come, an answer
+whose status is no good one or a connection that broke: "This picture
+could not be loaded. Press Refresh." (`site.pictureFailed`, a business's
+own words); the page counts its reads and hands the count to the
+component (`again`), so the next read of the list asks for the picture
+once more. When this wallet cannot open it, because it does not hold the
+site's keys, because the bytes are not that picture, or because what
+opened is none of the three picture types: "This picture cannot be
+shown." (`site.pictureCannotOpen`). It is tried again at the page's next
+read too, and the picture then shows only when the site's keys have come
+meanwhile, as after a new approval.
+
+**Who can read a picture.** Whoever has a picture's address gets the
+encrypted bytes, with no login, as for a business's picture (4.27); only
+a wallet that holds the site's secret opens them. The address is the
+post's id and a number, and only the lists that the site's owner and its
+followers are handed name the id. A person who was removed keeps what
+their wallet has shown them, and the address of a picture they saw still
+hands out its encrypted bytes (decision 17).
+(Since 2026-12-01, section 20.5: one thing more names a post's id, and
+it is no list: the reference of the notification `sitePostCommented`,
+which goes to the site's owner. So nobody but the owner and the
+followers is handed an id by it. A post's id is no secret after a
+removal or an unfollow: the pod keeps the ids that it was handed, and
+each of the new requests asks whether the caller is the owner or follows
+at that moment.)
+
+### 19.4 The anoBox and Home
+
+A personal site's posts and follows lie in the tables of the business
+sites, and a personal post takes its running number from the one counter
+of all posts (masterpod 43.5 and 43.6). So a personal post arrives in a
+follower's anoBox the way a business's does, among the businesses' posts
+and in the one order: what the site posts after the owner approved the
+pod's request (decision 14), counted by the same number on the menu's
+entry anoBox, which the status carries (17.1). Nothing of that number,
+of the mark, of the folders or of the status is changed. What is new is
+in the lists: `/list-anobox` now answers `{ posts, seenSeq, siteKeys }`
+(4.28 has the form, with its clauses), and a post of a personal site in
+it has `site.kind`, the one word `personal`, an empty `body` and
+`sealed`.
+
+**The text is opened first** (the plan's "The anoBox and Home"). The
+anoBox page and Home's anoBox list hand each answer of `/list-anobox` to
+`openPosts` of `site-keys.service` right after it has come, with the
+answer's `siteKeys`, before the page looks at the answer any further:
+the wrapped copies are opened with the tab's chat keys, a site at a
+time, and then each post's text (19.2, 19.3). Both pages work with what
+comes back: copies of the posts, with the opened text in `body`. So the
+checks that the two builds before made of an answer, whether it is still
+wanted, which posts are new, which line is bold, hold as they are. The
+anoBox page does so for the first page of a list and for Show older,
+Home for its three lines.
+
+**The anoBox page** (`pages/anobox.page.ts`; 17.2 and 17.3 tell what was
+there). For a post of a personal site:
+
+- Above it stand the person's picture, 40 pixels, and the person's name,
+  as a link to the personal site's page (`siteLink`), and under the name
+  "Personal site" in the place of a business's anoCheck word, then the
+  time: "Personal site · Nov 30, 2026, 11:46:29 PM", with " · edited"
+  for a changed text.
+- The text, opened. A text that this wallet could not open has one grey
+  line in its place, "The text of this post cannot be read."
+  (`site.cannotRead`). When such a post is on the screen and the tab
+  holds no chat keys, one red line stands above the list: "No chat keys
+  in this tab: unlock again." (`common.noChatKeysUnlock`; the page's
+  computed value `noChatKeys` says when): then that is why.
+- The pictures, each drawn by `locked-picture.component` (19.3) in the
+  place of a plain picture tag, with the page's count of its reads of a
+  list's first page as `again`.
+- The buttons are a post's own of 17.3: Move to a folder, Back to the
+  anoBox in a folder, Delete and Unfollow. The mark and the count of an
+  anoBox go by what arrived: a personal post counts as seen also when
+  this wallet could not read it ("Found by the second readers", point
+  8).
+
+(Since 2026-12-01, section 20.1: under a post of a personal site on the
+anoBox page stand Like and the comments button too, while this wallet
+holds that site's keys. A follower likes and comments there, and the
+comment is encrypted in this wallet under the site's text key (20.3).
+What is done there shows on the site's own page, and what is done on the
+site's page shows there.)
+
+**A locked post** (reading 15). A person who unfollows a personal site,
+or whom its owner removed, keeps the posts they moved into a folder, as
+the anoBox's build keeps a moved post after an unfollow. For such a post
+the masterpod hands out no ciphertext and no picture: in a folder's list
+it comes with `locked: true`, without `sealed` and with an empty list of
+pictures. The page shows the person, "Personal site" and the time, and
+one grey line: "You no longer follow this site, so you cannot read this
+post. To read it again, open the site and ask to follow it again."
+(`anobox.locked`). It shows none of the three lines of 17.3 for a post
+that cannot go back, and of the buttons Move to a folder and Delete.
+When the person follows the site again, the post opens again. A locked
+post still carries its times, and it leaves the folder when its owner
+deletes it ("Found by the second readers", point 3).
+(Since 2026-12-01, section 20.1: a locked post also comes without
+`likes`, `comments` and `liked`, and the page draws nothing of the likes
+and comments under it. To a pod that no longer follows the site, each of
+the new requests answers `403 not a follower`.)
+
+**Unfollow on a post of a personal site** opens the anoBox's own box
+(17.4) with a note of its own (`site.unfollowTextPersonal`, with the
+person's name): "You can no longer read the posts of Dao Fourth. They
+leave your anoBox. The ones you moved to a folder stay there, but you
+cannot read them until you follow this site again. To follow it again,
+you have to ask again." The title "Unfollow this site?" and the red
+"Unfollow" are a business site's. After the answer, in the anoBox's own
+list every post of that site leaves the screen; in a folder the site's
+posts stay and are locked on the screen at once, their text and their
+pictures gone, as the masterpod hands them out from then on. A personal
+site's page opens the same box with the same note (19.1).
+(Since 2026-12-01, section 20.6, the note has two sentences more: "Your
+likes and your comments stay on the site, and you cannot delete them
+while you do not follow. If you do not want your comments to stay,
+delete them first.")
+
+**Delete** of a post from the anoBox has a reworded note
+(`anobox.deleteText`), so that it fits a person's name as well as a
+business's: "You will not see it in your anoBox or in a folder again.
+The post itself stays on the site of Dao Fourth." Until this build it
+read "… The post itself stays where Som's Noodles Co., Ltd. wrote it, on
+its site." The sentence ends on the name now, so a name that itself ends
+with a full stop, such as that business's, has a second full stop behind
+it on the page. That is the plan's sentence, and it is left as the plan
+has it (19.7).
+
+**A removal** does to the removed pod's anoBox what an unfollow does:
+the site's posts leave it, the number of new posts falls with them, and
+the ones in a folder stay, locked. The removed person gets no message
+(decision 18). A post that the pod no longer holds when one of its
+buttons is pressed leaves the screen as 17.3 tells it; the owner's
+removal is one more way to that `404`.
+(Since 2026-12-01, section 20.1: and the removed pod's likes and
+comments stay on the site, where that pod can no longer delete them; the
+owner can delete the comments.)
+
+**Home** (`pages/home.page.ts`; 18.2 tells the list). A line of Home's
+anoBox list can be a post of a personal site: the person's picture at
+its left, the person's name as its first line, and the start of the
+opened text as its second, cut as 18.2 tells it. A post of pictures
+alone reads "1 picture" or "3 pictures" as before, and a text that this
+wallet could not open reads "(cannot read)" (`chat.cannotRead`, the
+chat's own words). The line is a link to the anoBox, as every line is.
+Home's read is `/list-anobox` with a limit of 3, as before, and its
+answer's `siteKeys` are taken the same way.
+
+**What Home keeps** (reading 17). Home keeps the lines of its last read
+while a person is on another page (18.2). Since this build it keeps the
+posts as Home drew them, a personal post with its opened text. They lie
+in the page's memory, where the keys that open them lie too. Home
+registers a function with `site-keys.service` (`whenDropped`), which
+runs when the keys are dropped: when the session ends, by Lock, by a
+logout, or when another pod unlocks in the same tab, with or without a
+new load of the page, the kept lines are gone with the keys (reading
+28). Nothing of either is written to the browser's storage.
+
+**How much travels** (the plan's "How much travels, and how often"; 4.28
+has the clause). The wrapped copies are the weight: 1,725 bytes each,
+3,450 characters as hex, once for each personal site among an answer's
+posts. In the planning chat's made-up database an answer of twenty posts
+weighed 7,885 bytes with business posts alone, and 44,354 with ten of
+the twenty from ten different personal sites, of which the ten copies
+are 34.5 kB. Home's read of three posts weighed 4.0 kB in the planning
+chat's walk, with one personal site among them, and is some 11 kB with
+three. The copies travel again with every such answer, though a wallet
+that has opened a site's copy needs it no more until its page is loaded
+anew. That is tens of kilobytes when a page opens, and a few kilobytes
+at Home for each new post while Home is open; it is no list of every few
+seconds. The plan leaves it so, as the first sketch that works with one
+request (reading 16), with a line for the list of things to do after
+production. Nothing new is asked on a timer.
+(Since 2026-12-01, section 20.1: each post of an answer carries three
+values more, two numbers and a yes or no, some 39 bytes; the figures
+above are of answers without them. Nothing new is asked on a timer by
+the likes and comments either.)
+
+### 19.5 The wallet's own server, and the picture's type
+
+`server/app.js`, the program on wallet1 and wallet2, changes by one type
+and one sign (reading 19). It is the first change of that program since
+the business sites' build, which gave it the address
+`/site-pictures/<post id>/<number>` (section 2; 4.27). The address, what
+is taken as one, and what is asked of the masterpod are as they were:
+`GET /site-post-picture/<post id>/<number>`, a read with no login, for
+either kind of site.
+
+**One type more is handed on.** The program hands a picture's answer on
+only when it is a `200` under a type of its own list,
+`SITE_PICTURE_TYPES`. The list had the three picture types,
+`image/jpeg`, `image/png` and `image/webp`, and has a fourth now:
+`application/octet-stream`. Under that type the masterpod answers a
+picture of a personal site's post, as it stores it: encrypted to the
+site's key (masterpod 43.5). Such an answer goes to the browser as a
+picture's does: under that type, with its length and "Cache-Control:
+public, max-age=2592000, immutable" (`SITE_PICTURE_KEEP`), and with no
+other header of the masterpod's. So the browser keeps the encrypted
+bytes for thirty days and hands them to the page's `fetch` from its own
+store; what it keeps is the encrypted bytes. Every other answer goes on
+marked "no-store", as before.
+
+**The line that reads the type takes a hyphen.** `ownSitePictureHeaders`
+reads the name of the masterpod's type with a pattern whose second half
+took letters alone, `[a-z]+`. `application/octet-stream` has a hyphen,
+so the planning chat's first form of the code handed an encrypted
+picture on as plain text with "no-store". The page opened the picture
+all the same, so no build and no trial of the masterpod showed it: the
+browser kept nothing, and every look fetched the picture again. The
+planning chat's walk showed it. The second half is `[a-z-]+` now.
+
+**The page's policy is as it was** (section 2). The page's code fetches
+an encrypted picture from the wallet's own address, which `connect-src
+'self'` covers, and draws the opened picture from a `blob:` address,
+which `img-src` allows as it does for a picked picture.
+`proxy.conf.json`, which `ng serve` reads, already forwards
+`/site-pictures`. nginx on the wallet servers is not changed: it hands
+the address on to this program as before.
+
+**On a wallet server** the changed file comes into force when the
+program is started anew. The user's own second line of an update builds
+the page and runs the install script, which restarts the wallet's units
+(19.7). One thing rests on a browser's own behaviour and was tried in
+Google Chrome alone: that it keeps an answer of the type
+`application/octet-stream` for the thirty days and hands it to the
+page's `fetch` from its store. If another browser did not, a picture
+would be fetched again at each look and would still show.
+
+### 19.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Forty entries
+are new and five that were there have new words (the plan's section 4
+has each with where it stands, and 19.1, 19.3 and 19.4 tell them in
+their places). With them each file holds 1,890 entries, where it held
+1,850, and 346 of them are functions, where 340 were.
+(Since 2026-12-01, section 20.6: with the 34 entries of the likes and
+comments each file holds 1,924 entries, and 350 of them are functions.)
+
+The new entries, by their section:
+
+    notifications.labels, 3   `siteFollowRequest`, `siteFollowApproved` and `siteFollowRejected`, at the section's end:
+                              thirty-one labels.
+    sites, 13                 `businessesWhat` and `tabPeople`, around `tabFind` (`tabPeople` is the second tab's word and the
+                              second heading under Following); `nonePersonal`, `peopleWhat`, `personal`, `waiting` and
+                              `waitingWhat`, after `noneFollowed`; and at the section's end `createSiteWhat`, `createSite`,
+                              `creatingSite`, `createSiteTitle`, `createSiteText` and `yourPersonalSiteWhat`. The section has 31
+                              entries, one of them a function.
+    site, 23                  at the section's end: `personalWhat`, `yoursPersonal`, `askToFollow`, `asked`,
+                              `unfollowTextPersonal`, `requestsTitle`, `requestsWhat`, `requestsMore`, `business`,
+                              `followersTitle`, `noFollowers`, `removeFollower`, `removeTitle`, `removeText`,
+                              `aboutLabelPersonal`, `aboutHintPersonal`, `picturesHintPersonal`, `postsLocked`, `cannotRead`,
+                              `cannotReadOwn`, `noSiteKey`, `noSiteKeyOwn` and `pictureCannotOpen`. Six are functions:
+                              `personalWhat`, `asked`, `unfollowTextPersonal` and `removeText` take a name, `requestsMore` a
+                              number of people, and `picturesHintPersonal` the most pictures of a post. The section has 83
+                              entries, 18 of them functions.
+    anobox, 1                 `locked`, at the section's end. The section has 33 entries, 4 of them functions.
+
+(Since 2026-12-01, section 20.6, of the rows above:
+`notifications.labels` has two entries more at its end,
+`sitePostCommented` and `siteCommentAnswered`, which makes thirty-three
+labels. `site` has 32 more at its end, from `like` to
+`replySentNotShown`, four of them functions, and so has 115 entries, 22
+of them functions; and three entries of this build have other words,
+`yoursPersonal`, `unfollowTextPersonal` and `removeText`.)
+(Since 2026-12-01, section 21.6, of the rows above:
+`notifications.labels` has one entry more at its end,
+`sitePaymentReceived`, which makes thirty-four labels. `site` has 6 more
+at its end, from `pay` to `toPayments`, one of them a function, and so
+has 121 entries, 23 of them functions.)
+
+The five sentences with new words:
+
+    sites.what            the Sites page, under its title (19.1)
+                          until now:  "A site is the page of a business in the anoSphere. Two moderators approved every
+                                      business that has one. Open a site to read its posts. When you follow a site, what
+                                      it posts from then on arrives in your anoBox."
+                          now:        "A site is the page of a business or of a person in the anoSphere. When you follow a
+                                      site, what it posts from then on arrives in your anoBox."
+    sites.tabFind         the Sites page's first tab, and the first heading under Following
+                          until now:  "Find sites"
+                          now:        "Businesses"
+    sites.noneFollowed    the tab Following, with nothing in it
+                          until now:  "You follow no site yet. Open a site and press Follow."
+                          now:        "You follow no site yet. Open the site of a business and press Follow, or open a
+                                      personal site and press Ask to follow."
+    site.notFound         a site's page and a personal site's page, for an id that no site has
+                          until now:  "There is no such site. A business has a site once two moderators have approved it
+                                      and it has paid its license for the first time."
+                          now:        "There is no such site. A business has a site once two moderators have approved it
+                                      and it has paid its license for the first time. A person has a site once they have
+                                      created one."
+    anobox.deleteText     the box before a post is deleted from the anoBox (19.4)
+                          until now:  "You will not see it in your anoBox or in a folder again. The post itself stays
+                                      where Som's Noodles Co., Ltd. wrote it, on its site."
+                          now:        "You will not see it in your anoBox or in a folder again. The post itself stays on
+                                      the site of Dao Fourth."
+
+The key `sites.tabFind` keeps its name though the tab reads
+"Businesses": the plan changes the words and not the key. The pages of
+this section also use sentences that were there: `common.approve`,
+`common.decline`, `common.save`, `common.cancel`, `common.refresh`,
+`common.retry`, `common.noChatKeysUnlock`, `common.noChatKeys` and
+`common.podHasNoChatKeys`; `camera.unreadable`; `chat.cannotRead`, on
+Home's line; `api.noSession`; of `sites` the entries `title`, `search`,
+`noneMatch`, `showMore`, `followers`, `yourSite` and `openYourSite`; and
+of `site` the entries `loading`, `backToSites`, `youFollow`, `unfollow`,
+`unfollowTitle`, `about`, `saved`, `newPost`, `postLabel`,
+`addPictures`, `tooManyPictures`, `preparing`, `removePicture`,
+`picture`, `post`, `posting`, `postingPictures`, `postNotSeen`,
+`pictureFailed`, `posts`, `noPosts`, `showOlder`, `edited`, `edit`,
+`delete`, `deleteTitle`, `deleteText`, `tooManyPosts`, `emptyPost` and
+the six sentences for a picture that was stopped or could not be
+checked. The English is the plan's section 4 and its appendix B, letter
+for letter, and the user's to change.
+
+**The refusals that have a sentence or a way of their own** on the pages
+of this section. Every other refusal shows as it came, with its status
+in front, where its button stands (19.1):
+
+    409 site already made                         to Create your site: the page opens the site's page, with no word
+    409 request already open, 409 already following
+                                                  to Ask to follow: the page reads the site again, which says which, with no
+                                                  word
+    409 already following                         to Approve: the status and the words as they came, under the Follow row; the
+                                                  request stays, and Decline takes it off
+    404 request not found                         to Approve and to Decline: the page takes the request off the list and reads
+                                                  the two lists again, with no word
+    404 not a follower                            to Remove: the page takes the row off the list, with no word
+    403 not a follower                            to the read of the posts: the page reads the site again, three rounds at the
+                                                  most; to Show older the same
+    404 site not found, and 400                   to the read of the site: "There is no such site. …", and "Back to the sites"
+    404 post not found                            to Delete of a post: the page takes the post off the screen, with no word
+    429 too many posts today                      to Post: "This site has posted as often as a site can in one day. Try again
+                                                  tomorrow."
+    400 empty post                                to Post: "Write something, or add a picture."
+    422 picture <n> stopped: <rule>, 400 invalid picture <n>: image could not be read, 503 picture check unavailable
+                                                  to Post: the sentences of a business's post for a picture (16.7)
+    no answer, 502, 504, another 503              to Post: "The wallet could not see whether the post was saved. Look at the
+                                                  posts below before you post again.", and the posts are read again
+
+(Since 2026-12-01, section 20.2: `403 not a follower` is also what each
+of the five new requests at the level setup answers for a post of a
+personal site, to a pod that is neither its owner nor a follower at that
+moment. Under a post, five refusals of the likes and comments have a
+sentence of the wallet's own, drawn where the button stands: that one, a
+post that is gone, a reply to a comment that is gone, the 200 comments
+of 24 hours, and the license that is not paid. A Delete or a Take down
+of a comment that is gone shows no line: the comment leaves the screen.
+20.2 has the table.)
+
+**The Thai** is the build chat's (19.7), from the glossary and style of
+`forclaude/wallet-languages-plan-1.md`, its part 1.6: the same 40 keys
+in the same places as the English, each of the same kind, and the five
+reworded sentences written anew where each stands. "anoBox",
+"anoSphere", "anoPod" and "anos" stay in Latin letters. Thai has no
+plural, so `site.requestsMore` has one sentence for one person and for
+several, where the English has two.
+
+### 19.7 The files, what is left as it is, and notes from the build
+
+The files, new or changed:
+
+    services/site-keys.service.ts
+                              new: the opened keys of personal sites, in the page's memory, for the pod that is logged in (19.2)
+    components/locked-picture.component.ts
+                              new: one picture of a personal site's post, fetched, opened and shown (19.3)
+    pages/personal-site.page.ts
+                              new: a personal site's page, for a stranger, a follower and the owner (19.1, 19.3)
+    crypto.service            the HKDF label `siteText`, the constant SITE_PICTURE_LABEL, and six functions on top of what was
+                              there for a dispute case and for the keyholders: siteSecretOf, wrapSiteSecret, unwrapSiteSecret,
+                              siteTextKey, sitePictureAad and openSitePicture (19.2, 19.3; section 7)
+    masterpod-api.service     the types PersonalSiteItem, PersonalSiteRow, SiteFollowRequestItem, SiteFollowerItem and
+                              SiteKeyItem; `sealed` and `unreadable` on SitePostItem; `site.kind`, `sealed`, `locked` and
+                              `unreadable` on AnoBoxPostItem; the eleven new methods (19.1); `ownPersonalSite` in the answers of
+                              /list-sites, and `siteKeys` in the answer of /list-anobox
+    pages/sites.page.ts       three tabs, the first two each with a line of its own; the part "Your site" of a personal anoPod,
+                              with Create your site and its confirmation box; the tab People; the three lists of Following
+                              (19.1)
+    pages/site.page.ts        an address that names a personal site leads on to that site's own page (19.1)
+    pages/anobox.page.ts      the texts opened right after a list came; a personal post's head, its pictures, the locked line,
+                              the line for a tab with no chat keys, and Unfollow's own note (19.4)
+    pages/home.page.ts        the texts opened right after the answer came; the line of a post that cannot be read; and the kept
+                              lines handed to site-keys.service, to be dropped with the keys (19.4)
+    pages/notifications.page.ts
+                              where a row of the three new kinds leads (19.1)
+    notifications.ts          the three kinds in the group Sites (19.1)
+    app.routes.ts             the new route, in front of a business's site (19.1)
+    sites.ts                  siteLink, and what the picture's address hands out for a personal site (19.1, 19.3)
+    images.ts                 pictureTypeOf, a picture's type read off its own first bytes (19.3)
+    constants.ts              SITE_FOLLOWERS_PAGE 50
+    i18n/en.ts, i18n/th.ts    the sentences (19.6)
+    components/confirm-dialog.component
+                              comments alone: the one that lists every use of the confirmation box has the four new ones, and
+                              the comment of `danger`, which lists the boxes with a red button, has the three new red ones (the
+                              second on the user's word, below)
+    server/app.js             the wallet's own server: `application/octet-stream` in the list of types that it hands on under
+                              /site-pictures, a hyphen in the line that reads a type, and four comments of the plan's, with four
+                              places of comments more on the user's word, below (19.5)
+    components/avatar.component
+                              a comment alone, on the user's word (below): the head comment's list of the places that draw a
+                              face has the personal sites' places
+    navigation.service        a comment alone, on the user's word (below): the comment of the menu's entries names the personal
+                              sites under Sites
+
+The last two rows, and comments in nine files of the rows above them,
+are there on the user's word of 2026-12-01, after the build's report: 22
+places of comments in eleven files, and no line of code (the note on the
+places that the plan does not name, below).
+
+No new setting and no new npm package. `proxy.conf.json` and nginx are
+not touched, and no file under `joy/` is.
+
+Notes from the build:
+
+- The build. Step 2 of the plan, built on 2026-12-01 on top of
+  `b9470d1`, after step 1, the masterpod's part (masterpod spec 43.7),
+  which was built the same day and stood in its working folder, not
+  committed, when this was written. The code is the plan's appendix B,
+  put in by the plan's own tool from the plan file: 108 places in 15
+  files and 3 new files, every old text found exactly once. The eighteen
+  files were, byte for byte, the files of the planning chat's tried copy
+  (`personal-sites-plan-1-tools/tried-copy/web_app.patch` applied to the
+  last commit) when the build reported; since the user's word of the
+  same day (below) nine of them have other comments than the tried copy,
+  and the other nine are still its bytes. `i18n/th.ts`, the nineteenth,
+  is the build's own. Nothing of the build's tools is kept in this
+  repository.
+- The checks of the plan's 2.1, and what each printed. Every check ran
+  again on the final files, after the comments of the user's word were
+  in (below), and what stands here is what it printed then. `npx tsc
+  --noEmit -p tsconfig.app.json`: no line, code 0. The two dictionaries:
+  the same 1,890 keys in the same order, each of the same kind. `node
+  --check server/app.js`: no line, code 0. The comparison with the tried
+  copy: `git apply --check` takes the planning chat's patch on the last
+  commit, what the patch makes differs from the plan's own result in
+  `i18n/th.ts` alone, and of the plan's eighteen other files in the
+  working folder nine are the tried copy's, byte for byte (`cmp`), and
+  nine differ from it by the comments of the user's word alone (below).
+  That no line of code changed with those comments: each of the eleven
+  files that got one was run through esbuild's own transform, with no
+  comment kept, in its form of before the comments and in its form of
+  now, and the two results are the same characters. The production
+  build, `ng build` in a scratch copy of the working folder with
+  `node_modules` as a clone and a bare environment, its whole output
+  read, 12 lines: code 0, no warning and no error, `main-WTOGDF3Z.js`,
+  2,725,465 bytes (2.73 MB, 446.69 kB as it travels), and
+  `styles-HGVKDO6M.css`, 8.56 kB; every file of the page is, byte for
+  byte, the build's of before those comments. The planning chat's build,
+  with the English in the place of the Thai, gave 2,709,805 bytes, and
+  the commit before gives `main-4DD4RNO4.js`, 2,661,795 bytes, built
+  here too. No build stopped on Google's fonts. Beyond 2.1, and kept
+  nowhere in this repository: the two looks of the deploy, by the plan's
+  own lines, against this program's own server on 127.0.0.1 with this
+  build's page and with the page of the commit before, which printed `1`
+  and `0`, and on this build's `server/app.js` and the last commit's,
+  which printed `2` and `0`; and the sites plan's own trial of the
+  proxy's door on this build's program, 15 checks, everything as
+  expected.
+  (Since 2026-12-01, section 20.6: 1,924 keys in each since the likes
+  and comments.)
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1 as it lay
+  in its working folder, not committed, and this wallet; one check
+  number over each folder's changed files was the same before and after;
+  in the last round that holds for the masterpod's files and for each
+  file of the wallet's code, while the wallet's two papers were being
+  written. All four walks ran four times: on the first draft of the
+  Thai; on the code and the Thai as the build reported them; after the
+  user's word (below), with the comments of that word as they were first
+  put in (06:10 to 06:36); and last on the files as they are committed,
+  after eight of those comments had got the words that their second
+  reader's findings led to. In the last three rounds the page was
+  `main-WTOGDF3Z.js`, the production build's, file for file. In the last
+  round: `personal`, the five steps of the plans before and `personal-1`
+  to `personal-4` (06:37 to 06:51); `sites`, nine steps (06:51 to
+  07:04); `anobox`, ten steps (06:37 to 06:50); `home`, eight steps
+  (06:50 to 07:03). Every step ended with code 0, in each of the four
+  rounds. What a step printed was held against the kept print of the
+  plan's tools, line for line, with these things made the same first,
+  since they differ from run to run: ids, times of day, seconds, the
+  ports of a copy, how many minutes ago a notification came, the first
+  three bytes of an encrypted picture, how often and in which order
+  Chrome itself raised a note, and the shell's own five-second poll in
+  the list of what one page asked. Every print of the last two rounds is
+  the kept print. In the round of the build's report, 03:58 to 04:32,
+  every print was the kept print but for one line of `home-1-a-person`
+  in the run of `home`. That step waits for the number in the heading of
+  Home's anoBox list, which the status brings, and then reads the list's
+  lines; in that run it read them 1.4 seconds after a post, before
+  Home's own read of the list had come back, and so printed the number 2
+  over the one older line. The page had sent its read, as the step's
+  next line prints, and every later line of the step shows the post. So
+  `home` ran once more then, on the same code (04:33 to 04:46): eight
+  steps with code 0, and every print the kept print. The rig's own
+  folder was neither started nor changed, and both copies are stopped.
+- The Thai. It is the build chat's: eight places of `i18n/th.ts`, the
+  same 40 keys in the same places as the English and the five reworded
+  sentences written anew, put in by the plan's tool from a list of the
+  build's own. Where the glossary has no word, the older file's own
+  words were taken: a personal site is "ไซต์ส่วนตัว", with the word of a
+  personal anoPod; the tab People is "บุคคล", the word of the Sites
+  page's first sentence; Ask to follow is "ขอติดตาม", in the shape of
+  the file's ask to join; Remove on a follower is "ลบ", the glossary's
+  word, which is also Delete on a post; and "your picture" is
+  "รูปถ่ายของคุณ", the file's word for a person's own photo, since
+  "รูปภาพ" is its word for the pictures of a post. Two second readers,
+  each a helper of the build chat that was given none of its reasons:
+  one held every sentence against its English, and one was given the
+  Thai alone and translated it back. Neither is a Thai person. The first
+  found seven sentences that needed a change and gave a clearer wording
+  for five more, and all twelve stand as that reader's lines, letter for
+  letter. What was wrong: in `sites.peopleWhat` the last clause had no
+  subject of its own, so that it said of the moderators that they cannot
+  report a personal site; in `site.yoursPersonal` the clause that the
+  site cannot be deleted read on from the followers; `site.requestsMore`
+  held a plural word, which was wrong for one person; in
+  `site.noSiteKeyOwn` and `site.picturesHintPersonal` a list had its
+  word for cannot, or its word for pass, only at its end, so that a
+  piece between two spaces said the opposite of what is meant; and three
+  sentences said "your picture" with the word for a post's pictures. The
+  five clearer wordings: `sites.yourPersonalSiteWhat`, `site.asked`,
+  `site.unfollowTextPersonal`, `site.removeText` and `site.noSiteKey`.
+  Left as they were, each with the reader's remark: `site.notFound`,
+  whose first two sentences are the last commit's, and
+  `site.removeTitle`, which counts a follower with the word that the
+  file counts followers with, also when the follower is a business. One
+  reading of the second helper was weighed and not followed: the two tab
+  words "ธุรกิจ" and "บุคคล" side by side are also a bank's words for
+  its two kinds of customer; the first reader judged them right under
+  the page's first sentence, which says "of a business or of a person".
+  No Thai reader has read the 45 sentences.
+- The papers. This section, and in this file 110 clauses that begin
+  "(Since 2026-12-01, section 19": one or more for each of the 99
+  entries that `personal-sites-plan-1-tools/documentation-places.md`
+  lists for this file in its part 2.2, at the places that the planning
+  chat's answers to that part's open points name, and at three places
+  more on the user's word (below). Each stands behind the sentence, the
+  point or the row of its entry, but for one: the entry on the number of
+  kinds in the note of 2026-11-25 in section 11 names a sentence in the
+  middle of a line, and it shares the clause of that note's other entry,
+  at the end of the same point, so that no old line is cut in two. No
+  old line of this file is changed. `README.md` has nine places: five
+  rows or sentences that the list names, three rows that the answers
+  name (`sites.ts`, the four API services, and the confirmation box),
+  and one sentence on the user's word (below). Section 4 has no new
+  part: the plan's section 2 names this section 19 alone, and each part
+  of section 4 that the personal sites touch has its clause. A second
+  reader, a helper of the build chat that was given the code, the plan,
+  the list and the masterpod's part, and none of the build's
+  conclusions, read the papers as they stood before the last walks. It
+  found the counts right and the quoted sentences the dictionary's, and
+  51 things, each of which is mended in the papers or, where it is a
+  comment of the code, named among the places that the plan does not
+  name, below. Wrong, seven: the clause of 14.5 said that no trigger
+  comes with the schema's block, where two of the new tables have one;
+  the clause on `connect-src` called the picture's fetch the one call
+  outside /api; the reworded note before a delete from the anoBox was
+  quoted with a business's name that ends with a full stop, where the
+  page then shows two; these notes named 17.1 for a clause that stands
+  in the head of section 16, and said that it stands, where five
+  sentences name the anoBox now; the table above gave the tab Following
+  a line of its own; the papers said "at each place" where two entries
+  had no clause of their own; and 19.1 gave a refusal of Post as the
+  masterpod's own words. Thirteen places said more or less than the
+  code, the weightiest of them who has held a site's key, and where a
+  picture is in the clear for the seconds of the check. Ten things were
+  left out, among them the clause of 17.4 on a folder's posts after an
+  unfollow of a personal site, `409 already following` at Approve, and
+  seven comments of the code. Twelve sentences were unclear and nine
+  things small. What was mended after its read was read by the build
+  chat alone. The comments and the clauses of the user's word had a
+  second reader of their own, a helper that was given the two diffs, the
+  code and the two specs, and none of the build's conclusions. Of 67
+  sentences and rows it found 52 to stand. One thing was wrong: the
+  avatar's new sentence put a face above a post on Home, where it stands
+  at the left of the post's line. Five places said more or less than the
+  code: the same sentence named the tab People and not the two lists of
+  people under Following; the comment over the route in `server/app.js`
+  still said, of every picture, that whoever has its address can open
+  it; the heading over the sites' methods did not cover the list of the
+  personal sites; the walk's note still told the rounds of before the
+  comments; and README's sentence has a twin in the install script's own
+  head comment. Four sentences were unclear and five things small. Each
+  is mended, in the comment or in these notes, but for the script's head
+  comment, which is listed below as left; and the walks ran once more
+  after the mending. The reader could not hold the user's three words
+  against anything, since it was not given the chat. What was mended
+  after this read, too, was read by the build chat alone.
+- What the list's open points led to, where it was no clause of the
+  usual kind. Three places quote the first words of `site.notFound`
+  (4.27, 16.4 and 17.6): the reworded sentence still begins "There is no
+  such site.", so they stand as they are. The clause in the head of
+  section 16 on the three sentences of the sites' pages that name the
+  anoBox got a clause of its own: `sites.what` still names it, and two
+  new sentences name it too. And the note of 16.9 on the trial of the
+  proxy's door, "a `200` that is no picture, a `404` and a `500` not
+  kept", stands: that trial's `200` carried `text/html`
+  (`business-sites-plan-1-tools/trials/wallet/door-trial.mjs`), which
+  this program still does not hand on.
+- Where the plan's text and its code differ. This section follows the
+  code. Thirteen places; the build found the first, and the papers'
+  second reader the others. (1) The plan's own new comment in
+  `pages/notifications.page.ts`, over the line that says where a row of
+  the three new kinds leads, says that the people who ask stand "with
+  Approve and Reject", where the owner's button reads Decline (reading
+  23); the comment has Decline since the user's word, below. (2) The
+  plan's reading 14 words the first notification "Someone asks to follow
+  your site."; its section 4 and its code have "Someone asked to follow
+  your site." (3) The plan's "What a person sees" and its section 2 give
+  each of the three tabs a line of its own; the tab Following has none.
+  (4) Its section 2 says that `components/confirm-dialog.component.ts`
+  changes by "its comment alone, which lists every use"; the file has
+  two comments that list uses, and the plan's code lengthens one. (5)
+  Its "The requests" gives `/approve-site-follow` one refusal, `404
+  request not found`; the masterpod also answers `409 already
+  following`, which the plan's own comment in `masterpod-api.service`
+  names. (6) The same part gives `/remove-site-follower` the refusal
+  `404 not a follower` alone; the masterpod also answers `403 no
+  personal site`. (7) By the plan a locked post comes without pictures;
+  the masterpod hands out an empty list of pictures, which the page
+  needs. (8) By the plan Refresh asks again for a picture whose bytes
+  did not come; the component tries again at every read of the page, for
+  either of its two lines. (9) By the plan a moderator sees Ask to
+  follow and no other button; the page has Refresh too, as the plan's
+  own walk prints. (10) By the plan's section 4 "Business" stands under
+  the name; it stands under the username. (11) The plan's head has a
+  site made "with one button"; by its reading 24 and its code the button
+  asks first. (12) The plan's head has the wallet's own server change by
+  one type; by its reading 19 and its code it is one type and one sign.
+  (13) By the plan a picture is fetched once it lies within 800 pixels
+  of the screen's edge; the code measures from the box that the wallet's
+  pages scroll in.
+- Places that the plan does not name, brought in line on the user's
+  word. Each was untrue or short since this build. The build's own
+  search found the first group of six, and the papers' second reader the
+  rest. The build left each as it was, listed them in its report and
+  asked in one line. The user, 2026-12-01: "Yes, fix them". So, before
+  the commit, each was brought in line: one sentence more, or a few
+  other words, at 22 places of comments in eleven files, with no line of
+  code changed; three dated clauses in this file; and a few words more
+  in one sentence of `README.md`. Two of the eleven are files that the
+  plan does not touch, `components/avatar.component.ts` and
+  `services/navigation.service.ts`: they are in the commit for their
+  comment alone. A second reader then read the new comments and clauses
+  against the code, and eight of the 22 places have the words that its
+  findings led to (the note on the papers, above). With its comments
+  taken out, each of the eleven is the program that it was, and the page
+  built from them is the page of before, byte for byte (the checks,
+  above). The comments, by file, with what each says now:
+
+    pages/sites.page.ts       the comments of three fields of the first tab, `found`, `loading` and `findError`, called that tab
+                              "Find sites"; each names the tab Businesses now, and the first says what the tab read until this
+                              build
+    pages/notifications.page.ts
+                              the plan's own new comment had "with Approve and Reject"; it has Approve and Decline now, and
+                              names the masterpod's route and the kind, which keep the word reject
+    masterpod-api.service     the comment of `followSite` had no word that a personal site is refused; it names `403 follow by
+                              request` now, and `requestSiteFollow`, which the wallet sends for a personal site
+    components/avatar.component
+                              the head comment's list of the places that draw a face lacked the rows of people on the Sites
+                              page, the top of a personal site and the owner's two lists, and says of the anoBox page "the
+                              business whose site the post is on"; a sentence more names those places, and says that for a post
+                              of a personal site the face is the person's, above the post on the anoBox page and at the left of
+                              its line on Home
+    server/app.js             the comment on the page's policy said "Every call goes to /api on this address"; it now names the
+                              two calls that do not, the update check's read of the page and the page's own fetch under
+                              /site-pictures, and its list of what is drawn from a blob: address has a personal site's opened
+                              picture; the comment over the route in `createApp` named "the posts on business pods' sites"
+                              alone, and its sentence on what is marked "no-store" spoke of what is no picture; it names the
+                              encrypted pictures of personal sites now, says that whoever has the address of one gets its
+                              encrypted bytes, which only a wallet that holds the site's key opens, and says that what is no 200
+                              under one of the four types is so marked
+    constants.ts              the comment over `POST_MAX_PICTURES` said "the few lines about a business" alone, and names a
+                              person's few lines too now; the comment of `ROOM_SEARCH_DEBOUNCE_MS` named one search box of the
+                              Sites page, and names the one of the tab People too
+    components/confirm-dialog.component
+                              the comment of `danger`, which lists every box with a red button, lacked the three new ones of a
+                              personal site's page, and has them now
+    masterpod-api.service, once more
+                              the comment of `SiteItem` said that `/get-site` hands that form out, and says now that it is a
+                              business pod's site and that a personal site has a form of its own; the comment of `SitesQuery`
+                              named `followed`, and says now through which methods the Sites page asks with `followed` and with
+                              `personal`; and the heading comment over the sites' methods said "the sites of business pods", and
+                              names the list of the personal sites and what both kinds of site share too
+    navigation.service        the comment of the menu's entries said of Sites "the sites of business pods, wallet spec 16", and
+                              names the personal sites too now
+    crypto.service            the comment of `decryptFromHybrid` named what opens with it, and not a site's pair, which it names
+                              now; `generateHybridKeys` was "A fresh recovery hybrid pair" and `encryptText` "A message: UTF-8
+                              text under the room key", and each has a sentence more: a personal site's pair is made with
+                              `generateHybridKeys` too, and the text of a personal site's post goes the way of a message, under
+                              the site's text key
+    sites.ts                  the comment on the sentences for a refused picture named the Site page alone, and names a personal
+                              site's page too now
+    images.ts                 the comment of `imageObjectUrl` speaks of "the type the masterpod named"; a sentence in brackets
+                              says now that nobody names the type of a personal site's picture, and that the caller reads it off
+                              the bytes
+
+  And three sentences of the papers that the plan's list names only by
+  the way, each short since this build; the first stands at two places,
+  so three clauses and one changed sentence answer them. Under the
+  deploy notes of 14.7 and 15.7 a clause of the anoBox's build says that
+  "the one update holds a fourth thing": a clause behind each now names
+  the sixth, the personal sites, and the fifth, the Home screen. The
+  sentence of 17.1 that a business pod has an anoBox "since a business
+  pod can follow another business's site" has a clause now, which says
+  that a business pod can also ask to follow a person's. And README's
+  sentence that the install script runs "again after any pull that
+  touched `deploy/`" names `server/` too now: this build's pull touches
+  `server/app.js`, and it is that script's restart which brings the file
+  into force. The second reader of these changes found one place more,
+  which is left as it is: the head comment of
+  `scripts/install-system-files.sh` says of the script what README's
+  sentence said, and still names `deploy/` alone. The build's second
+  report names it to the user.
+- Found by the plan's second readers in this code, and left by the plan
+  ("Found by the second readers", points 5, 7, 8, 12 and 13). Show more
+  under the followers reads from where the list on the screen ends: when
+  a follower leaves between two reads, the next one is passed over until
+  Refresh. Two rare orders of taps leave the owner's two lists of people
+  out of date until Refresh: Refresh pressed while a post with pictures
+  is on its way, when the post's answer comes before the Refresh has
+  read the site; and, with more than a hundred followers on the screen,
+  Refresh pressed while Show more is on its way. An owner whose own
+  wrapped copy does not open has no way out (19.1, 19.2). The anoBox
+  counts a personal post as seen also when this wallet could not read it
+  (19.4). And one sentence, which no person is meant to meet, is English
+  in both languages (19.2).
+- What is not built (the plan's "What it does not do", and its section
+  3). Likes, comments and stickers on a post, for both kinds of site:
+  the next plan. Paying on a business site, and the move of pictures to
+  the buckets: later plans. A site cannot be deleted or hidden, and
+  nothing of it can be reported or taken down. A request cannot be taken
+  back, and open requests have no limit. A removed follower is not told,
+  and the site's key does not change with a removal. A new post writes
+  no notification and rings nothing. A text is not bound to its post.
+  The wrapped copies travel with every list of the anoBox that holds a
+  personal post. Joy: no file of hers is touched; what she has to learn
+  of the personal sites stands in
+  `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`, and until her files
+  are brought up to date she answers from files that know no personal
+  site. The plan's section 3 has eleven lines for the list of things to
+  do after production, which is the user's to write.
+  (Since 2026-12-01, section 20: likes and comments are built for both
+  kinds of site, and a comment can be a sticker. The rest of the point
+  stays: nothing of a personal site can be reported or taken down, its
+  comments neither, and a new post writes no notification, though a
+  comment under a post writes one.)
+- Behind before this build, and not this build's to put right: what
+  16.9, 17.7 and 18.7 list; the diagram of section 1, which has no line
+  for `/stickers` or `/site-pictures`; the part `connect-src` of the
+  page's policy in section 2, which has said "every call goes to /api"
+  since before the update check's `fetch('/')` of 2026-11-22; the rows
+  of README's part Layout, which do not name every page, component and
+  service; the head comment of `src/app/i18n/th.ts`, which says that the
+  words are "checked by Thai readers"; and the comment of
+  `decryptFromHybrid` in `crypto.service`, whose list of what opens with
+  it has lacked a dispute case's pair since before this build
+  (`pages/attesting-dispute-case.page.ts` opens a file's key with it).
+- What was not tried. A real phone, an iPhone simulator and an Android
+  emulator: every page was walked in Google Chrome with no window, at a
+  phone's width. Safari and Firefox, and with them whether another
+  browser keeps an answer of the type `application/octet-stream` for the
+  thirty days (19.5). The pages in Thai in a browser, and their widths
+  in Thai: the walk reads the English. Many followers and many requests:
+  the paging of the two lists stands on the masterpod's `limit` and
+  `offset`, and no walk had more than three followers. A tab with no
+  chat keys, and a session that ends with no new load of the page: both
+  read in the code, no walk reached either. This wallet against a
+  masterpod of before in a browser. The real redraw program and the real
+  AI server with a personal site's picture. The masterpod's own trials
+  of the plan, which are its step's (masterpod spec 43.7). `ng serve`,
+  and a server of any kind.
+- For the deploy. Nothing of this plan goes live alone: the business
+  pods, the license, the sites, the anoBox, the Home screen and the
+  personal sites go out as one update, with two plans that are not built
+  yet (likes and comments, paying on a business site), and this is the
+  wallet's part of the personal sites. What has to be true first: the
+  masterpod's part of the personal sites on prod1, prod2 and prod3, all
+  three, by the list of the masterpod's step: the schema line on the
+  leader, which makes 61 tables where the anoBox's file makes 58, gives
+  `site_follows` a fifth column and widens the check of the
+  notifications' kinds to 31, and then the pull and the restart of each
+  server. The pages of this build ask routes that a masterpod of before
+  does not have. Then, on wallet1 and after it on wallet2, the user's
+  own two lines, with no `npm ci`: the second builds the page and runs
+  the install script, whose restart of the wallet's units brings the
+  changed `server/app.js` into force. It has no new setting, no new
+  package, no new name at deSEC and no change to nginx. Two looks on
+  each wallet server afterwards, from the plan's section 5: that the
+  page's script names the new request, `curl -s http://127.0.0.1:4300/ |
+  grep -o 'main-[A-Z0-9]*[.]js' | head -1 | xargs -I NAME curl -s
+  http://127.0.0.1:4300/NAME | grep -c 'create-personal-site'`, which
+  prints `1` or a higher number when right and `0` on a server that
+  still serves the page of before; and that the program's file holds the
+  new type, `grep -c 'application/octet-stream'
+  /opt/wallet/web_app/server/app.js`, which prints `2` when right and
+  `0` for the file of before. Then the user's walk on a phone, with two
+  personal wallets, as the plan's section 5 lists it in ten parts.
+  Taking it back: the wallet first, in the user's own way, since the new
+  pages need the new masterpod.
+  (Since 2026-12-01, section 20.7: likes and comments are built, so one
+  plan of that update is not built yet, paying on a business site. With
+  them the masterpod's schema file makes 64 tables, three more,
+  `site_post_likes`, `site_post_comments` and `site_post_counts`, and
+  one more counter, `site_comment_seq`, and widens the check of the
+  notifications' kinds to 33. Their part of the update: the masterpod's
+  schema file first, then its code, then the wallet, with no new
+  setting, no new npm package and no change to nginx or to the wallet's
+  own server.)
+
+## 20. Likes and comments (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/likes-and-comments-plan-1.md`,
+final that day on the user's word, "Yes to all four"; what it decided is
+cited below by its numbers: the user's decisions 1 to 8 and 18, the
+things 9 to 17 that the planning chat's first message told and that were
+not objected to, and the planner's readings 1 to 35; the plan numbers
+the things 9 to 17 as decisions too, and they are cited so below, though
+they are the planning chat's words and not the user's own. A fourth list
+of the plan, "Found by the second readers, and left as it is", has
+sixteen points of its own, which are cited by that name). Under every
+post stands a Like button, a thumb with the number of likes, and a
+button with the number of comments. One tap on the thumb likes the post,
+a second takes the like back. A tap on the comments button opens the
+comments under the post: a box to write one, the chat's stickers button,
+and the comments, the newest first. A comment is a text of up to 1,000
+characters or a sticker. Its writer can delete it. The site's own pod, a
+business or a person, can delete every comment on its site and reply to
+each; a reply stands under its comment. A moderator can take a comment
+down on a business's site. It is the same on a business's site, on a
+personal site and on the anoBox page. The user (decision 1): "Sites post
+will also need to be able to receive feedback, comments, likes, add
+stickers, like in the chats." And (decision 2): "The business pod should
+be able to delete comments and reply to comments." On a business's site
+everybody whose setup is complete can like and comment. On a personal
+site the owner and the followers can, and a comment's words are
+encrypted in the writer's wallet, as a post's are: the masterpod stores
+them and cannot read them. The site's pod is told once that a post has
+new comments, and a writer is told once that the site replied. The
+masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 44 (who reaches a post, the
+three tables and the counter, the six routes, a post's three values in
+the lists, the two kinds of notification). This section is the wallet's
+part, both sides of it: what the wallet sends to the masterpod and reads
+from it, and the app. Section 4 has no new part for it; its parts have a
+clause at each place that the likes and comments touch. The wallet's own
+server, `proxy.conf.json` and nginx are not changed: the six requests go
+the way of every signed request of a wallet. Neither are the validators,
+the doormen, the signing servers, the keyholders, the redraw program and
+the AI server's program: a like and a comment are rows of the masterpod
+and nothing else, they are free, and a comment has no picture. No new
+setting and no new npm package. One build, 20.7.
+
+What it costs, as the plan says first. On a personal site the masterpod
+sees who liked which post, and who commented on which post and when; it
+cannot read the words. A comment on a business's site is public, with
+the writer's name, username and picture, and nothing checks its words
+before it stands. On a business's site the masterpod keeps a comment
+that was deleted or taken down, with its words (reading 1). A comment on
+a personal site can be read by every follower, also by one who is
+approved later; it stays when its writer unfollows or is removed, and
+then only the owner can delete it. A follower who comments is seen by
+the other followers, where the owner alone saw who follows (reading 25).
+And a comment whose answer is lost on its way can, in two rare orders,
+still be sent a second time ("Found by the second readers", point 13;
+20.2).
+
+What is left out (decisions 5, 8 and 14): a change of a comment; a like
+or a picture on a comment; a reply by anybody but the site's own pod; a
+list of who liked a post; a report of a single post or comment; and
+anything on Home.
+
+### 20.1 What stands under a post, on which page, and who is shown which button
+
+**One component draws it on all three pages** (reading 20):
+`components/post-feedback.component` (20.2). Each of the three pages
+hands it the post. It draws the same in the personal, the moderator, the
+attestor and the business edition, but for the one button Take down,
+which the moderator edition has. A business pod likes and comments on
+other sites as a person does, and its comment carries the business's
+name.
+
+**The three values.** Every list of posts brings, with each post,
+`likes`, how many like it, `comments`, how many comments stand under it,
+replies among them, and `liked`, whether this pod likes it:
+`/list-site-posts`, `/list-anobox` and a folder's list (masterpod 44.4).
+The wallet's types `SitePostItem` and `AnoBoxPostItem` take the three as
+optional. A post that has no `likes` gets nothing drawn under it: so it
+is with a masterpod of before (reading 23) and with a post that came
+`locked` (reading 13). No comment travels with a list of posts.
+
+**On which page.**
+
+    a business's site, `pages/site.page`
+                                  under every post that stands and has the three values; not under a post that a moderator took
+                                  down, which its owner alone still sees. The page says whether the site is this pod's own
+                                  (`owner`) and whether this pod may write there (`writes`): everybody may, but the site's own
+                                  business while its license is not paid.
+    a personal site, `pages/personal-site.page`
+                                  under every post that has the three values, for the owner and the followers, who are the ones
+                                  that are handed the posts, while this wallet holds the site's keys (`keysHeld`). The page says
+                                  that the post is a personal site's (`personal`) and whether the site is this pod's own.
+    the anoBox page, `pages/anobox.page`
+                                  under the buttons of every post that this pod can open (`feedbackFor`): not under a locked
+                                  post, and for a post of a personal site only while this wallet holds that site's keys. The
+                                  page says whether the post's site is a personal one. It never says that the site is this pod's
+                                  own, so Reply stands on a site's own page alone.
+
+Home shows no likes and no comments (decision 14): `pages/home.page` is
+not changed, and the three values that its read of the anoBox brings are
+not drawn.
+
+**The two buttons under a post.** Like: a thumb (the icon `thumb_up`)
+with the number of likes beside it. One tap likes the post, a second
+takes the like back. The thumb and the number are grey; while this pod
+likes the post they have the wallet's main colour, a bold number and a
+tinted ground, as a button that is on (reading 21): a Material text
+button has the main colour by itself, so a thumb that looked pressed for
+everybody would say nothing, and the wallet's icon font is loaded
+without its filled forms. For a screen reader the button has a name that
+says how many like the post (`site.like`, `site.unlike`; 20.6), and says
+whether it is pressed. Beside it the comments button: a speech bubble
+(the icon `mode_comment`) and "3 comments" (`site.comments`). The bubble
+is there because "0 comments" alone read as a count and not as the way
+to the comment box. Nobody is shown who likes a post, the site's owner
+neither.
+
+**The comments, open.** A tap on the comments button opens the comments
+under the post, and a second tap closes them; a later opening reads them
+afresh. From the top:
+
+- The box "Write a comment" (`site.commentLabel`), which grows from one
+  line to five and takes 1,000 characters (`COMMENT_MAX_CHARS`; 20.3
+  says how the box counts them), with a round send button at its right
+  and, at its left, the chat's stickers button when the masterpod has
+  stickers (20.4). The box stands above the comments (reading 10): the
+  newest comment stands first, so a comment that a person sends appears
+  right under the box.
+- One line under the box, which says who can read a comment here and
+  that it cannot be changed. On a business's site: "Everyone in the
+  anoSphere can read your comment, with your name and your picture."
+  (`site.commentPublic`). On a personal site, for a follower: "Only the
+  owner and the followers of this site can read your comment. They see
+  your name and your picture." (`site.commentFollowers`); for the owner:
+  "Only you and your followers can read your comment."
+  (`site.commentFollowersOwner`). Each is followed by "You cannot change
+  a comment after it is sent, only delete it." (`site.commentNoChange`).
+- Where this pod may write none, a business on its own site while its
+  license is not paid, the box and its line are not there, and one line
+  stands in their place: "Your business license is not paid, so you
+  cannot comment or reply on your site. You can still delete a comment."
+  (`site.commentsNoLicense`; reading 11).
+- The comments, the newest first, twenty at a time
+  (`SITE_COMMENTS_PAGE`). A comment has its writer's picture, 32 pixels,
+  the writer's name, which is the business's name for a business pod,
+  the moment it was written, and its text as plain text with its line
+  breaks, or its sticker (20.4). A reply stands under its comment, moved
+  in by 40 pixels; the replies of one comment stand the oldest first. A
+  comment that this wallet cannot open reads "This comment cannot be
+  read." (`site.commentCannotRead`; reading 17).
+- With no comment: "No comments yet." (`site.noComments`). Before the
+  first read has come back: "Loading the comments…"
+  (`site.commentsLoading`).
+- "Show older comments" (`site.commentsOlder`), while older ones stand
+  (20.2). It is off while a read of the comments is on its way, and it
+  is not drawn while the Retry of a read that failed stands under the
+  comments.
+
+**The buttons of a comment.**
+
+    Delete (`site.delete`)        for the comment's writer, and for the site's own pod on every comment on its site. It asks
+                                  once in the confirmation box, then sends `/delete-site-comment`. The replies under a comment
+                                  go with it.
+    Reply (`site.reply`)          for the site's own pod alone, on each comment that is no reply itself, and only where that pod
+                                  may write. It opens a box under that comment, "Your reply to Ploy Sixth" (`site.replyLabel`,
+                                  with the writer's name), with the buttons Reply and Cancel. One reply box is open at a time.
+                                  Nobody else replies: everybody else writes a new comment (decision 5).
+    Take down (`site.takeDown`)   in the moderator edition alone, on a comment under a post of a business's site, for a
+                                  moderator who neither wrote the comment nor owns the site; where one of the two holds, that
+                                  moderator has Delete. It asks once, then sends `/take-down-site-comment`. The replies under a
+                                  comment go with it. Never on a personal site (decision 8).
+
+The site's own pod is the pod whose id is the site's id: a business pod
+on a business's site, a personal anoPod on a personal site. The owner of
+a personal site deletes and replies as a business does (decision 13).
+
+**The two boxes** (8.9), each opened with `askConfirm`, with a title,
+notes, no lines, the red second button and no passkey. Before a delete:
+"Delete this comment?" with "Nobody can read the comment any more. The
+replies under it go with it."; for a reply, "Delete this reply?" with
+"Nobody can read the reply any more."; and, when the comment is somebody
+else's, one note more, "Its writer is not told." The second button reads
+Delete. Before a moderator's take-down: "Take this comment down?" or
+"Take this reply down?", the same first note, and "Nobody is told. This
+cannot be taken back." The second button reads Take down. A moderator's
+take-down of a comment tells nobody (reading 7), where the take-down of
+a post tells the business.
+
+**A business whose license is not paid** (decision 16, reading 11). On
+its own site it has no comment box and no Reply, and the line of above
+stands in the box's place; it still has Like and Delete. Everybody else
+likes and comments on that site as before, and on other sites such a
+business likes and comments as every pod. The masterpod refuses the
+write itself, `403 license not paid`.
+
+**On a personal site** all of it is for the owner and the followers. No
+moderator has a button there. A person who unfollowed, or whom the owner
+removed, is handed no post any more, so nothing is drawn for them. When
+it happens while their page is open, their next tap is answered in red
+(20.2). Their likes and comments stay on the site, and they can no
+longer delete them; the owner can delete the comments. Two boxes say so
+before it happens: the box before an unfollow of a personal site, and
+the box before the owner removes a follower (20.6).
+
+**What the masterpod keeps, and what it deletes** (masterpod 44.1 to
+44.4). On a business's site a comment that is deleted or taken down
+keeps its row, with its text, marked with the moment and with the pod
+that removed it; no route hands it out again (reading 1). On a personal
+site the row is deleted, with its ciphertext (reading 2). When a post
+goes away, the likes and the comments under it stay in their tables, but
+for the comments of a personal site's post, which the owner's delete of
+the post deletes with it (reading 15). Nothing hands out what is under a
+post that does not stand: every one of the new routes answers `404` for
+it.
+
+**Who can read what.** Everybody whose setup is complete: how many like
+a business's post, how many comments stand under it, and the comments,
+each with its writer's name, username and picture. The owner and the
+followers of a personal site: the same of its posts, so a follower who
+writes a comment is seen by the other followers (reading 25). Nobody:
+who likes a post. The masterpod, in the clear: who likes which post, of
+both kinds of site; who wrote a comment under which post, when, and how
+many bytes it has; and the text of a comment on a business's site.
+
+### 20.2 `post-feedback.component`: what it is handed, what it reads and when, and what a late or a lost answer does
+
+`src/app/components/post-feedback.component.ts`, new, with the tag
+`app-post-feedback`. It is no page and no service: one of it stands
+under each post, and it keeps nothing once its page is left.
+
+**What it is handed** by the page, and the one thing it hands back:
+
+    `postId`, `siteId`                  the post, and the site it is on: the id of the site's pod.
+    `personal`                          true for a post of a personal site: its comments are encrypted under the site's text key
+                                        (20.3), and no moderator takes one down.
+    `owner`                             true when the site is this pod's own: it deletes every comment and replies.
+    `writes`                            false when this pod may write no comment here. The comment box and Reply are then away;
+                                        Like and Delete stay.
+    `likesAt`, `commentsAt`, `likedAt`  the post's three values as the page's list of posts brought them. They go onto the
+                                        screen whenever the page has drawn a read of its list, and stand there until an answer
+                                        of the component brings a newer one.
+    `listed`                            how many reads of its list of posts the page has drawn.
+    `answered`                          handed back: an answer of one of the component's buttons has come, or a read of the
+                                        comments.
+
+**The six requests, as the wallet sends and reads them**
+(`masterpod-api.service`; the masterpod's 44.3 has every check in its
+order). All are signed `POST`s through the proxy, as every request of a
+logged-in wallet. The first five are at the level setup, the sixth at
+the level moderator.
+
+    `likeSitePost(postId)`, `unlikeSitePost(postId)`
+                                        `/like-site-post` and `/unlike-site-post`, body `{ postId }`. `200 { postId, liked,
+                                        likes }`, the same for a second like and for a taking back with no like. The component
+                                        puts `liked` and `likes` onto the screen.
+    `listSiteComments(postId, { before, limit }, quiet)`
+                                        `/list-site-comments`, body `{ postId, before, limit }`. `200 { comments, total }`: the
+                                        newest comments that answer none, the newest first, each followed by all the replies
+                                        under it, the oldest first; the replies do not count toward `limit`. `before` is a
+                                        comment's running number, for the comments older than it. `total` is how many comments
+                                        stand under the post, replies among them. A comment is `{ commentId, seq, replyTo, body,
+                                        createdAt, from: { anopodId, username, firstName, lastName, business } }` (the type
+                                        `SiteCommentItem`), with `sealed`, as base64, in the place of `body` on a personal site;
+                                        for a business pod `firstName` is the business's name and `lastName` is empty. It is the
+                                        one signed call to the masterpod that passes a time limit.
+    `createSiteComment(postId, text, replyTo)`
+                                        `/create-site-comment`, with `{ postId, body }` for a post of a business's site and `{
+                                        postId, sealed }` for a post of a personal site, and with `replyTo` only in a reply.
+                                        `201 { commentId, seq, createdAt, comments }`.
+    `deleteSiteComment(commentId)`      `/delete-site-comment`, body `{ commentId }`. `200 { commentId, deleted: true, comments
+                                        }`.
+    `takeDownSiteComment(commentId)`    `/take-down-site-comment`, body `{ commentId }`. `200 { commentId, takenDown: true,
+                                        comments }`; `404 comment not found` for a comment on a personal site.
+
+`comments` in the last three answers is how many comments stand under
+the post then; the component puts it beside the comments button.
+
+**What it reads, and when** (decision 17, reading 22). Never on a timer,
+and no comment travels before a tap:
+
+- At a tap on the comments button: the newest comments, and the
+  stickers' list when this login has none yet (20.4).
+- At "Show older comments": the next twenty below the oldest comment on
+  the screen.
+- After a comment of this pod's own: the newest comments again, so the
+  new one stands first with whatever others wrote meanwhile.
+- After a reply of this pod's own: that one comment with its replies
+  (`before` is its running number plus one, `limit` is 1), wherever in
+  the list it stands. When another comment comes back, the comment is
+  gone, and it leaves the screen with its reply box.
+- After a Delete or a Take down, only where the screen needs it: when
+  the masterpod gave no number, when a read is on its way, and when no
+  comment is left on the screen though some stand.
+- When the page has drawn a new read of its list of posts while the
+  comments are open (`listed`): the page's Refresh is theirs too.
+- At a tap on Reply on a comment whose reply got no answer: that comment
+  with its replies, before anything is sent again.
+- At a tap on Retry: the read that failed at that place, once more.
+- After a reply that found its comment gone: the number alone (`limit`
+  is 1, and the read is quiet), with nothing on the screen changed.
+
+So a comment that somebody else writes meanwhile shows at the person's
+next tap or comment, not by itself.
+
+**Twenty-one are asked for, twenty are drawn** (reading 30). A read of
+the newest comments and Show older comments ask for one comment more
+than a page holds. When the twenty-first comes, comments stand below the
+page, and Show older comments stands; it is off while a read is on its
+way, and not drawn while the Retry of a failed read stands under the
+comments. The button does not go by the masterpod's number of comments,
+which comments that others deleted on the screen would make too low.
+
+**The reads take turns, and each has a time limit** (reading 30). The
+reads of comments of one post run one after the other, in the order in
+which they were asked for, so none is lost and a later one is never
+overtaken by an earlier one. A read that has no answer after 15 seconds
+(`SITE_COMMENTS_READ_TIMEOUT_MS`) counts as failed: `listSiteComments`
+passes the limit, the service's two private calls hand it on, and
+`LogService.post` answers like a network error past it, with the words
+"no answer in 15 s" (`api.noAnswer`), as it does for a validator and a
+signing server. Without the limit one read on a stalled connection could
+hold the reads behind it for the proxy's two minutes. While a read is on
+its way or waits, the send button, the stickers and a reply box's button
+wait, so that a comment which went through and does not show yet is not
+sent a second time. The comment box itself is never off, and no line
+says why the buttons wait ("Found by the second readers", point 15).
+
+**The newest comments are joined to older ones on the screen only when
+the two parts touch** (reading 30). At an opening the read's page takes
+the place of everything that stood there. After a comment of this pod's
+own, after a delete and at a read of the page, it takes the place of the
+newest comments on the screen, and older ones on the screen stay under
+it only when comments stand below the page and one of the page's
+comments stood on the screen already. Otherwise a comment between the
+two parts could be passed over, or a deleted one could stay: the older
+ones leave, and Show older comments brings them again.
+
+**What it keeps.** In the page's memory alone, for as long as the page
+stands: the three values as they stand on the screen, the comments it
+has read, each as its own row with its text opened (20.3), the text of
+the two boxes, and the comments that this pod deleted or took down, so
+that a read which began before does not bring one back. Nothing of it is
+written to the browser's storage but a sticker that was sent, among the
+stickers sent lately (20.4).
+
+**The buttons wait for each other.** While one call of the component is
+on its way, Like, the send button, the stickers, Reply, Delete and Take
+down of that post are off. They do not wait for the page's buttons, and
+the page's buttons do not wait for them.
+
+**A refusal is drawn where its button stands, and each place has a line
+of its own** (reading 32): under the two buttons for Like; under the
+comment box for a comment; in a reply box for that reply; inside a
+comment for its own buttons; and under the comments for a read. A read
+that failed has the button Retry (`common.retry`) at its line, each
+place its own, and a later read that brings the same comments takes the
+line away with its Retry. A read that is refused for good, for a pod
+that no longer follows or for a post that is gone, has no Retry.
+
+**The refusals that have a sentence of their own.** Every other refusal
+shows as it came, with its status in front:
+
+    403 not a follower                    "You no longer follow this site, so this was not done. Press Refresh."
+                                          (`site.commentNotFollower`): a person who unfollowed a personal site, or was removed,
+                                          at each of the five requests
+    404 post not found                    "This post is no longer there. Press Refresh." (`site.commentPostGone`): the post was
+                                          deleted or taken down meanwhile
+    404 comment not found                 at a Delete or a Take down: the comment leaves the screen at once, with the replies
+                                          under it. The line "This comment is no longer there." (`site.commentGone`) is written
+                                          inside that comment and leaves with it, so nobody reads it. At a reply: the reply box
+                                          closes, and "This comment is no longer there, so your reply was not sent."
+                                          (`site.commentGoneReply`) stands in the place of the comment's buttons until the
+                                          newest comments are read; the number beside the comments button is asked for anew
+    429 too many comments today           "You have written as many comments as one anoPod can in 24 hours. Try again later."
+                                          (`site.commentTooMany`): the 200 of 24 hours, over all sites (decision 15)
+    403 license not paid                  "Your business license is not paid, so this was not saved. Pay it on the License
+                                          page." (`site.licenseNotPaid`, the wallet's sentence of before): a business on its own
+                                          site
+    no answer, 502, 503, 504, to a comment
+                                          "The wallet could not see whether your comment was sent. Look at the comments before
+                                          you send it again." (`site.commentNotSeen`), under the box
+    no answer, 502, 503, 504, to a reply  "The wallet could not see whether your reply was sent. Look under the comment before
+                                          you send it again." (`site.replyNotSeen`), in the reply box
+    no answer in 15 seconds, to a read    "HTTP 0: no answer in 15 s", the wallet's own words of before, with Retry; after the
+                                          person's own comment or reply, that read's own sentence in their place (below), with
+                                          Retry
+
+**A comment whose answer did not come is not sent twice by mistake**
+(reading 31). When no answer comes, or the wallet's own server or the
+masterpod gave up meanwhile (502, 503, 504), the comment may stand all
+the same. The line under the box says so, the words stay in the box, the
+send button waits, and the comments are read. Only a read that was asked
+for after the answer was lost settles it. When that read brings a
+comment of this pod with the same words and a higher running number than
+the screen held when the comment was sent, the comment went through: the
+line goes and the box is emptied. When it brings none, the line goes,
+the words stay and the send button is on again. When the read fails too,
+the line stays, with Retry, and the send button keeps waiting until a
+read of the newest comments has come back. When a comment went through
+and the read after it failed, the line says "Your comment was sent. It
+does not show yet, because the comments could not be read just now. Do
+not send it again: press Retry." (`site.commentSentNotShown`). A reply
+has the same, in its own box and in its own words (`site.replyNotSeen`;
+and, inside the answered comment, `site.replySentNotShown`). Cancel
+closes a reply's box and keeps the wait, and Reply on that comment then
+reads its replies before anything is sent again. Two orders are left
+("Found by the second readers", point 13): a comment that the masterpod
+writes only after the wallet's next read, and one that more than twenty
+newer comments pushed off the page that this read brings, are taken for
+not sent and can be sent again; the writer can delete one of the two.
+
+**The page and what stands under a post keep each other right** (reading
+33). A page's read of its list that was on its way when a like's answer
+came would put the older number back. So the component tells its page of
+every answer and of every read of comments (`answered`), and the page
+counts it among the answers of its own buttons (`feedbackAnswered`), for
+which it already makes such a read again. And the page hands down a
+count of the reads of its list that it has drawn (`listed`), so a read
+that brings the same three values as the read before still goes onto the
+screen, and comments that are open are read again with it. Each of the
+three pages has that one signal, counted up where a read of its list is
+drawn, and that one method, and the anoBox page also `feedbackFor`
+(20.1); nothing else of the three changed but the tag under a post, the
+import and a paragraph of the head comment.
+
+**Against a masterpod of before** (reading 23; "Found by the second
+readers", point 9). The posts come without the three values, so nothing
+is drawn under a post and no page asks a new route. The filter Sites of
+the Notifications page is refused, since it asks for two kinds that such
+a masterpod does not know (20.5). The order of the deploy rules it out
+(20.7).
+
+**How much travels, and how often.** Nothing new is asked on a timer,
+and the status has no new field. The three values are some 39 bytes for
+each post, 780 on a list of twenty. A like's answer has about 110 bytes.
+A read of twenty comments with their replies weighed 8.9 kB for 24 short
+comments in the planning chat's trial, and is about 30 kB when twenty
+are of 1,000 Latin letters and have no reply; the replies of a comment
+all come with it, with no bound ("Found by the second readers", point
+3). A commenter's face is the chat's own read of a profile, one for a
+pod and a tab (8.6), so the first opening of a busy post's comments can
+ask for twenty faces and more (reading 19).
+
+### 20.3 A comment on a personal site: encrypted before it is sent, opened into copies
+
+On a business's site a comment goes to the masterpod as it was typed,
+with the blanks at its two ends taken off, as `body`, and the masterpod
+stores it in the clear, as it stores the post's text. On a personal site
+the WRITER'S wallet encrypts it first (decision 17, reading 16), with
+`seal(siteId, text)` of `site-keys.service`, the function that the
+owner's wallet seals a post's text with (19.2). It goes under the site's
+text key: HKDF-SHA-256 of the site's 96 secret bytes with the label
+`masterpod/site-text/v1`; AES-256-GCM; 12 bytes of nonce, the ciphertext
+and 16 bytes of tag, as base64 (section 7). It travels as `sealed`, the
+ciphertext as base64, a third longer than its bytes. The masterpod takes
+29 to 4,028 bytes of ciphertext: a text of 1 to 1,000 characters, of up
+to four bytes each. The comment box counts in another way than the
+masterpod: its limit is a text box's own (`maxlength`), which by the
+HTML standard counts UTF-16 units, so a character outside the basic
+plane, such as most emoji, counts as two in the box, where the masterpod
+counts it as one. So a text from this wallet's box makes at most 3,028
+bytes of ciphertext, and a comment of more than 500 such characters
+cannot be typed there. That is read in the code and in the standard and
+was not tried; the wallet's other text boxes, a post's among them, count
+the same way. The masterpod stores bytes that it cannot read and says
+who wrote them: it knows that from the session that signed the request,
+as for a post.
+
+Every follower's wallet holds the site's secret, since it reads the
+posts with it (19.2). So every follower's wallet can write a comment and
+read one; until this build a follower's wallet only opened. What keeps a
+pod that no longer follows from writing is the masterpod, which asks at
+every request whether the caller is the owner or a follower at that
+moment (masterpod 44.1): such a pod still holds the key and the posts'
+ids.
+
+**The comments that come are opened into copies.** For each comment of
+an answer the component makes a row of its own: `openText(siteId,
+sealed)` of the same service opens a comment that came as ciphertext,
+and a comment of a business's site keeps its `body`. The answer itself
+stays as it came, since the wallet's Log page keeps it: the log holds
+ciphertext, never an opened comment. A comment that could not be opened
+has no text and reads "This comment cannot be read." (reading 17); the
+other comments are shown, and the owner can still delete it. The
+planning chat's walk changed one bit of a comment's ciphertext in its
+copy's database to see it, and so did the build's.
+
+**The masterpod cannot look.** A text in which a reader would see
+nothing, blanks, line ends and format characters alone, is `400 empty
+comment` on a business's site (reading 28). On a personal site the
+masterpod sees ciphertext, and answers so only for the ciphertext of an
+empty text, 28 bytes. The wallet sends no comment whose text is empty
+once the blanks are off its two ends.
+
+**Not bound to its post.** A comment's ciphertext is made as a post's
+text is, and has no tie to its post or to its writer (reading 16): a
+masterpod that hands out what is not so could hand a follower one
+comment's ciphertext under another post of the same site.
+
+**Without the site's keys** nothing of the likes and comments is drawn:
+a personal site's page draws them only while this wallet holds the
+site's keys, and the anoBox page does the same for the posts of a
+personal site (20.1). No walk reached that state; it is read in the
+code.
+
+### 20.4 A sticker as a comment, and the chat's panel
+
+A sticker is a whole comment, and a post itself has none (decision 12),
+as a sticker is a whole message in a chat (4.16; 8.2, Chat). A comment
+whose whole text is a sticker's code, `[sticker:<set>/<number>]`, is a
+sticker. The masterpod cannot tell it from a text and does not try; on a
+personal site the code is encrypted like every text. A reader's wallet
+draws the picture from the code alone (`stickerNamed` and `stickerSrc`
+of `src/app/stickers.ts`): 111 by 96 pixels under a post, three quarters
+of a chat's 148 by 128. Where the picture does not come, the word
+"Sticker" (`chatRoom.sticker`) stands in its place, as in a chat.
+
+**The stickers in a comment are the chat's** (reading 18): the same
+button, the smiling face (the icon `mood`), the same list, asked for
+once after each login, and the same panel.
+
+- The list. `load()` of `stickers.service` is called each time the
+  comments of a post are opened, as the conversation page calls it each
+  time it opens a room. It asks `/list-stickers`, signed and quiet, only
+  while this login has no list. So the list is asked for once after each
+  login, by whichever of the two comes first, and never on a timer. A
+  read that is refused or not answered keeps nothing, and the next
+  conversation or the next comments that are opened ask again.
+- The button stands in front of the comment box only while the list
+  holds a set: while the masterpod has no stickers, the comment box has
+  no stickers button, as a chat has none.
+- The panel opens under the box, 220 pixels high: the row of sets, each
+  by its first sticker, and under it the stickers of the set that was
+  tapped. Once this phone has sent a sticker, a clock stands first in
+  the row, with the stickers sent lately, as the phone keeps them (the
+  browser's own storage, `anopod-wallet.stickers-sent`, for the phone
+  and not for one pod). The first opening shows the clock's stickers
+  when there are some and the first set when there are none. A tap into
+  the comment box closes the panel, and so do a second tap on the button
+  and the closing of the comments.
+- One tap on a sticker sends it as a comment at once: the sticker's code
+  goes out as the comment's text, the box keeps what it holds, and a
+  sticker that went through joins the stickers sent lately. Nothing says
+  before the tap that it sends at once ("Found by the second readers",
+  point 11). A chat sends a sticker the same way; on a business's site
+  the sticker is then public, under the person's name, until the person
+  deletes it.
+- The comment box has no suggestions while a person types: those are the
+  chat's alone.
+
+The names for a screen reader are the chat's four entries (8.8):
+`chatRoom.stickers` for the smiling face, `chatRoom.stickersSentLately`
+for the clock, `chatRoom.stickerSet` for a set's button and
+`chatRoom.sticker` for a sticker's.
+
+Two files changed by their comments alone for it (reading 34):
+`src/app/stickers.ts` and `services/stickers.service.ts`, which said
+that stickers are the chat's and that only a conversation asks for the
+list.
+
+### 20.5 The two notifications, and where each leads
+
+Two kinds more, thirty-three in all (masterpod 44.5; decision 7). Both
+are in the group Sites of `src/app/notifications.ts`, which holds nine
+kinds now; the five groups hold 5, 6, 6, 7 and 9.
+(Since 2026-12-01, section 21.5: one kind more, thirty-four in all,
+`sitePaymentReceived`, in the group Sites, which holds ten kinds now;
+the five groups hold 5, 6, 6, 7 and 10.)
+
+    `sitePostCommented`     "A post on your site has new comments." To a site's own pod, a business or a person, when somebody
+                            else writes a comment under one of its posts. Its reference is the post's id, which the link does
+                            not use. A tap leads to the pod's own site: `/sites/<its id>` for a business pod,
+                            `/sites/personal/<its id>` for a person.
+    `siteCommentAnswered`   "A site replied to your comment." To a comment's writer, when the site replies to it. Its reference
+                            is the id of the site's pod. A tap leads to `/sites/<that id>`, a business's page, which leads on to
+                            a personal site's own page when the id names one.
+
+Each is written once while it is unread (reading 8): one row for a
+post's new comments until the owner has read it, and one row for a
+site's replies until the writer has read it, also when the site answers
+three of the writer's comments. The wallet marks a pod's notifications
+as read when the pod opens its Notifications page (4.22), and the next
+comment then writes a row again. A comment of the site's own pod under
+its own post tells nobody. On a personal site a writer who no longer
+follows the site is not told of a reply (reading 26). A like, a delete
+and a take-down write none. Neither kind goes out by email or to a
+phone.
+
+**Where a row leads** (reading 9). To the site, not to the post: the
+page is not moved to the post, and the comments are not opened. The post
+shows its number of comments. So the owner has to find the post with the
+new comments, and a writer the reply ("Found by the second readers",
+point 10). With the two, twenty-seven kinds are links and six are not.
+Home's list of the newest notifications draws the two as it draws every
+kind, and a tap there opens the Notifications page (18.3).
+
+**The filter Sites** asks the masterpod with nine kind names. A
+masterpod of before the likes and comments refuses a list that holds one
+of the two new names, `400 invalid kinds`, so the filter is refused
+there; the deploy's order rules it out (20.7).
+
+**While wallet1 serves this build's page and wallet2 the page of
+before**, a person whose page came from wallet2 can be told of a new
+comment or of a reply. That page shows the kind as the masterpod names
+it, `sitePostCommented` or `siteCommentAnswered`, with no link, until
+the person's page is this build's. That is read in the code of the page
+of before, and was not tried.
+
+A row's time, its icon and its place among the rows are those of every
+notification (8.2).
+
+### 20.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Thirty-four
+entries are new and four that were there have new words (the plan's
+section 4 has each with where it stands, and 20.1, 20.2 and 20.5 tell
+them in their places). With them each file holds 1,924 entries, where it
+held 1,890, and 350 of them are functions, where 346 were. No sentence
+says "encrypt" or "key".
+
+The new entries, by their section:
+
+    notifications.labels, 2   `sitePostCommented` and `siteCommentAnswered`, at the section's end: thirty-three labels.
+    site, 32                  at the section's end, in this order: `like`, `unlike`, `comments`, `commentLabel`,
+                              `commentPublic`, `commentFollowers`, `commentFollowersOwner`, `commentNoChange`,
+                              `commentsNoLicense`, `commentsLoading`, `noComments`, `commentsOlder`, `commentCannotRead`,
+                              `reply`, `replyLabel`, `commentDeleteTitle`, `commentDeleteText`, `commentDeleteNotTold`,
+                              `replyDeleteTitle`, `replyDeleteText`, `commentTakeDownTitle`, `replyTakeDownTitle`,
+                              `commentTakeDownText`, `commentNotFollower`, `commentPostGone`, `commentGone`, `commentGoneReply`,
+                              `commentTooMany`, `commentNotSeen`, `commentSentNotShown`, `replyNotSeen` and `replySentNotShown`.
+                              Four are functions: `like`, `unlike` and `comments` take a number, and `replyLabel` takes a name.
+                              One of the 32, `commentGone`, is written and taken away in the same moment, so no page shows it
+                              (20.2). The section has 115 entries, 22 of them functions.
+
+(Since 2026-12-01, section 21.6, of the rows above:
+`notifications.labels` has one entry more at its end,
+`sitePaymentReceived`, which makes thirty-four labels. `site` has 6 more
+at its end, and so has 121 entries, 23 of them functions.)
+
+**The numbers in three of them.** `comments`: "0 comments", "1 comment",
+"3 comments". `like`, the Like button's name for a screen reader while
+this pod does not like the post: "Like this post. Nobody likes it yet.",
+"Like this post. 1 person likes it.", "Like this post. 3 people like
+it." `unlike`, the same while it does, where the number counts this pod
+too: "You like this post. Nobody else does yet. Tap to take your like
+back.", "You and 1 other person like this post. Tap to take your like
+back.", "You and 2 other people like this post. Tap to take your like
+back." An earlier form counted the listener twice; the reader of the
+plan's pages found it.
+
+**Four sentences of before, said anew** (reading 35). Each stands where
+it stood; what is new in each is the part on comments.
+
+    `site.yours`              the top of a business's own site. It read "This is your site. Every anoPod can read it." and reads
+                              "This is your site. Every anoPod can read it, like your posts and comment on them. You can delete
+                              any comment and, while your business license is paid, reply to a comment."
+    `site.yoursPersonal`      the top of a person's own site. Two sentences more, behind the one on the followers: "They can
+                              like your posts and comment on them, and each of them sees what the others comment. You can reply
+                              to a comment and delete any comment."
+    `site.unfollowTextPersonal`
+                              the note of the box before a follower unfollows a personal site, on the site's page and on the
+                              anoBox page. Two sentences more at its end: "Your likes and your comments stay on the site, and
+                              you cannot delete them while you do not follow. If you do not want your comments to stay, delete
+                              them first."
+    `site.removeText`         the note of the box before the owner removes a follower. One sentence more at its end, with the
+                              follower's name: "The comments of Ploy Sixth stay under your posts until you delete them."
+
+**Words that are the wallet's own of before** and are not counted here:
+the chat's four entries for the stickers (20.4); `common.send`,
+`common.cancel` and `common.retry`; `site.delete` and `site.takeDown`,
+the words of a post's two buttons; `site.licenseNotPaid`; and
+`api.noAnswer`, the words of a call that got no answer.
+
+**The Thai** is the build chat's (reading 24): the same 34 keys in the
+same places as the English, and the four sentences anew where each
+stood, written from the glossary and style of
+`forclaude/wallet-languages-plan-1.md`, its section 1.6. "anoBox",
+"anoSphere" and "anoPod" stay in Latin letters. Three words are new to
+the file: a comment, a like and a reply. 20.7 says what the Thai's
+second reader found. No Thai reader has read the 38.
+
+### 20.7 The files, what is left as it is, and notes from the build
+
+**The files.** Sixteen: the plan's thirteen of the code (its appendix B:
+one new file and the places of twelve), `i18n/th.ts`, and the two
+papers.
+
+    `components/post-feedback.component.ts`
+                                            new: what stands under one post (20.2)
+    `services/masterpod-api.service.ts`     the type of a comment; `likes`, `comments` and `liked` on a post of a site's list
+                                            and of the anoBox's; the six new calls; and the time limit that the two private
+                                            calls carry to the log service
+    `constants.ts`                          `COMMENT_MAX_CHARS`, `SITE_COMMENTS_PAGE` and `SITE_COMMENTS_READ_TIMEOUT_MS`
+    `pages/site.page.ts`, `pages/personal-site.page.ts`, `pages/anobox.page.ts`
+                                            the component under each post that has the three values; the signal `listed` and the
+                                            method `feedbackAnswered`; on the anoBox page also `feedbackFor`
+    `notifications.ts`, `pages/notifications.page.ts`
+                                            the two kinds, in the group Sites, and where a tap leads
+    `components/confirm-dialog.component.ts`
+                                            two comments alone, which list the uses of the confirmation box
+    `stickers.ts`, `services/stickers.service.ts`
+                                            comments alone (20.4)
+    `services/log.service.ts`               its head comment alone, which names the calls that carry a time limit
+    `i18n/en.ts`, `i18n/th.ts`              the sentences (20.6)
+    `README.md`, `docs/schemas.md`          the papers (below)
+
+All but the two papers are under `src/app/`. Not touched: `server/`,
+`proxy.conf.json`, `deploy/`, `joy/`, `pages/home.page.ts` and the
+chat's own pages.
+
+**Notes of the build** (2026-12-01, one build chat, on top of the commit
+`d28aeae`).
+
+- The code. The plan's appendix B gives every place as a pair of blocks,
+  Old and New, and the one new file whole. They were put in by the
+  plan's own tool (`edits.py`), which writes nothing unless every Old
+  stands exactly once in its file: 48 places in 12 files and one new
+  file, first into a scratch copy and then into the working folder. The
+  plan's places are, letter for letter, the planning chat's kept list.
+  No line of code is the build's own.
+- The Thai. It is the build chat's: six places of `i18n/th.ts`, the same
+  34 keys in the same places as the English and the four sentences anew,
+  put in by the plan's tool from a list of the build's own, whose old
+  lines a script takes from the last commit's file. Where the glossary
+  has no word, the word that Thai readers know from other apps was
+  taken: a comment is "ความคิดเห็น" and to comment "แสดงความคิดเห็น"; to
+  like is "ถูกใจ", the tap "กดถูกใจ" and taking it back "เลิกถูกใจ"; to
+  reply is "ตอบกลับ" and a reply "การตอบกลับ". The comments button
+  counts as the file counts followers, with noun, number and counting
+  word: "ความคิดเห็น 3 รายการ". A second reader, a helper of the build
+  chat, was first given the Thai alone and wrote down what it says, and
+  was then given the English, the glossary and the file's older entries,
+  and none of the build's reasons. It held each of the 38 entries
+  against its English and found no changed meaning, no missing number or
+  warning and no typing fault: 30 stand, 7 stand with a remark, and 1
+  needed a change. That one is `site.commentsOlder`, whose first three
+  words were, letter for letter, the file's own phrase for the verb
+  comment, so that the button first read as that verb; it has the
+  reader's line now, with the file's verb for a look. Three of the
+  remarks are about one word in the three sentences for a post or a
+  comment that is no longer there, which could also be cut so that it
+  reads as not there anyway; they have the reader's lines too, with the
+  file's own word for no longer. Four remarks were left as written, each
+  on the reader's own word that it would leave the sentence. That reader
+  is a language model, as its report says first, and no Thai reader has
+  read the 38. One remark was about width: the Thai of the comments
+  button is about twice as long as the English. The build measured it on
+  the page itself, in a throwaway copy of the rig, in Thai and in
+  English, on screens of 320, 360, 375, 390 and 412 points, with the
+  dictionaries' own words for 0 to 9,999 comments beside 0, 99 and 9,999
+  likes. On a screen of 320 points the Thai words break onto a second
+  line inside the button from 10 comments on, and for every number
+  beside 9,999 likes; the two lines are 36 points high in a button
+  of 40. From 360 points on they stand on one line for every number that
+  was tried. The English words stand on one line at every one of those
+  widths. In none of the cases does a button reach past its post's edge,
+  and the page is never wider than the screen. The words were left as
+  they are, which is the build's choice: the shorter form, the number in
+  front and no counting word, is not how the file counts.
+- The checks. `git status` first: the commit `d28aeae` and a clean
+  working tree. `npx tsc --noEmit -p tsconfig.app.json`: no line,
+  code 0. The two dictionaries: the same 1,924 keys in the same order,
+  each of the same kind. The comparison with the tried copy: `git apply
+  --check` takes the planning chat's patch on the last commit, and of
+  the thirteen files that the patch changes beside `i18n/th.ts`, in
+  which it holds the English, all thirteen are the tried copy's in the
+  working folder, byte for byte (`cmp`); no other file of the working
+  folder differs from the tried copy but the Thai and the two papers.
+  The production build, `ng build` in a scratch copy of the working
+  folder with `node_modules` as a clone and a bare environment, its
+  whole output read, 12 lines: code 0, no warning and no error,
+  `main-GUAQWTFQ.js`, 2,770,099 bytes (2.77 MB, 452.47 kB as it
+  travels), and `styles-HGVKDO6M.css`, 8.56 kB. The last commit's page,
+  built here the same way, is `main-WTOGDF3Z.js`, 2,725,465 bytes. Each
+  copy of the rig built a script of that same name for each of its
+  walks, and the page that each copy built last is this build's, every
+  file byte for byte. The build was made once more with the two papers
+  in the working folder, and gave the same script. No build stopped on
+  Google's fonts. Beyond the plan's checks, and kept nowhere in this
+  repository: the look of the deploy, by the plan's own line, against
+  this program's own server on 127.0.0.1 with this build's page and with
+  the page of the last commit, which printed `1` and `0`.
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1 as it lay
+  in its working folder, not committed, and this wallet; one check
+  number over the masterpod's fourteen changed files, and one over the
+  wallet's fourteen files of code, were the same before the first of
+  these walks and after the last. The round was run in two parts, with a
+  pause between them. The plan's own walk, `feedback`: the six steps of
+  the plans before, which make the six people, the business pod with its
+  license and its site, and a person's site with one follower, and then
+  `feedback-1` to `feedback-3`; all nine with code 0, from 15:05:54 to
+  15:19:23. Then the walks of the four plans before on this wallet:
+  `sites`, nine steps, from 15:08:26 to 15:20:44; `anobox`, ten, from
+  15:33:53 to 15:47:30; `home`, eight, from 15:47:30 to 16:00:24;
+  `personal`, nine, from 15:33:53 to 15:48:41; every step with code 0.
+  Every print is the kept print of the plan's tools line for line, but
+  for what differs from run to run and the comparison makes the same
+  first: ids, times of day, seconds, the ports of a copy, how many
+  minutes ago a notification came, the first three bytes of an encrypted
+  picture, the order in which the answers for a post's two pictures
+  came, which a page fetches at the same moment, and, in the lines of
+  what Chrome itself recorded, how often and in which order it raised a
+  note; and but for the first, cut word of two lines of the sites' walk:
+  those two print the last characters of a report's card, which holds a
+  time of day, and an hour of one digit moves that cut by one character
+  against the kept print, which was made at 12:54. All five walks had
+  gone through once before, on the first draft of the Thai, with the
+  same prints. The rig's masterpod runs with the picture check off, and
+  its world has no stickers: the walk's first step writes two made-up
+  ones into its copy's database. Three things of the third step are done
+  by hand in the copy's own database, each said by the step: the
+  license's date set to yesterday, one bit of a comment's ciphertext
+  changed, and the stickers taken out.
+- The component's own class, run in Node. `trials/wallet-node/` of the
+  plan's tools, copied into a scratch folder. `build.mjs` bundled
+  `post-feedback.component.ts` of the working folder as it stands, with
+  Angular and the wallet's services replaced by the plan's stand-ins.
+  `after-the-third-reading.mjs` ended with "everything as expected: 42
+  checks", each of its lines the kept print's. `fuzz3.mjs 500 50 1`,
+  five hundred random orders of taps and answers, ended with "nothing
+  found": 24,346 taps and answers and 4,607 reads of comments, the
+  numbers of the kept run. This run does not cover the template, nor the
+  time limit itself, which the wallet's request code keeps: the walk has
+  those.
+- The papers. This section, and in this file 104 clauses that begin
+  "(Since 2026-12-01, section 20" and name the part of this section that
+  tells more, each beside the old words: no old line of this file was
+  changed. They stand at the 93 places that the plan's list
+  (`likes-and-comments-plan-1-tools/documentation-places.md`, its part
+  2.2) names in this file, with 92 clauses, since two entries of one
+  paragraph of 4.28 share a clause; and at twelve places more, which the
+  list names in its head, in the answers to its open points or as the
+  twin of an entry: the faces of 8.6, the stickers' four words in 8.8,
+  the paragraphs on which buttons wait in 16.3 and 19.1, the sentences
+  on every other refusal in 16.7 and 17.5, the paragraph on a wallet
+  that does not hold a site's keys in 19.1, the two routes and the
+  masterpod of before in 4.28, the box before an unfollow in 17.4 and
+  19.4, and a removal in 19.4. A clause stands behind the paragraph, the
+  point or the row that holds its place; nearer to the words it is
+  about, it would cut an old line in two. Where an entry of the list and
+  the plan differ, the plan holds: the list was made before the plan's
+  second readers, and counts 22 new entries of the dictionary where
+  there are 34. Wherever this file quoted one of the four sentences that
+  are said anew, a clause gives the new words. Section 4 has no new
+  part: the plan's section 2 names section 20 alone. `README.md` has
+  eight places: one sentence lengthened under the proxy's addresses, one
+  new row, for `components/post-feedback.component.ts`, and six rows
+  lengthened in place, those of `constants.ts`, `stickers.ts`,
+  `sites.ts`, the confirmation box, `pages/` and `stickers.service.ts`;
+  seven of the eight answer the seven entries of the list's part 2.1,
+  and the row of `sites.ts` answers the list's answer on the words of a
+  refusal. Every piece in double quotes of what the two papers got was
+  held against its source by a script: the dictionary, the plan, the
+  code and the last commit's papers.
+- The papers' second reader. A second reader, a helper of the build chat
+  that was given the two diffs, the code, the plan, the list of places
+  and the masterpod's section 44, and none of the build's conclusions,
+  read the papers as they stood before the last walks, with these notes
+  of the build not yet written. It counted the dictionaries, the kinds
+  and the links anew and found the papers' counts right, every quoted
+  sentence the dictionary's, letter for letter and under its right
+  entry, every cross-reference leading to a part that tells that thing,
+  and no clause that does not fit its place. It found sixteen things:
+  two wrong, eight where the papers said more or less than the code, one
+  unclear, four small, and one doubt. Wrong: the papers gave "This
+  comment is no longer there." as what a person reads at a Delete of a
+  comment that is gone, where the code takes that line away with the
+  comment in the same moment; and 20.2 said that each of the three pages
+  changed by one signal and one method, where the anoBox page has a
+  second method. More or less, the weightiest: that the comment box
+  counts UTF-16 units where the masterpod counts characters; the second
+  order in which a comment can be sent twice; the read at Reply after a
+  reply that got no answer; which routes were asked of a masterpod on a
+  database without the block; and that the component also reads the
+  stickers sent lately. Fifteen are mended in the sources. The doubt was
+  left: README's sentence on what the browser's storage keeps names the
+  stickers sent lately from this phone, and stays true as it is worded.
+  What was mended after its read was read by the build alone.
+
+**Where the plan's text and its code differ.** The build follows the
+code. Four places; the build found the first and the last, and the
+papers' second reader the two others. (1) The plan's section 2 says that
+`components/confirm-dialog.component.ts` changes by its comment alone,
+which lists every use of the confirmation box. The file has two comments
+that list uses, the comment of `danger` and the head comment, and the
+plan's code lengthens both. (2) The plan's section 4 gives "This comment
+is no longer there." as what a person reads when a comment was deleted
+meanwhile, at a Delete or a Take down. By the code the comment leaves
+the screen in the same moment and takes that line with it, so nobody
+reads it; the entry `site.commentGone` stands in both dictionaries all
+the same. After a reply to such a comment the other sentence shows, as
+the plan says. (3) The plan gives a comment 1,000 characters (decision
+15), and the masterpod counts characters. The wallet's comment box
+counts as a text box does, in UTF-16 units by the HTML standard, so a
+character outside the basic plane counts as two there (20.3). That is
+read in the code and was not tried. (4) The plan's part "What was
+tried", in its point 7, quotes what a removed person's next tap is
+answered with as "You no longer follow this site, so you cannot like or
+comment here." That is an earlier form of the sentence. The plan's
+section 4 and its code have "You no longer follow this site, so this was
+not done. Press Refresh.", and so has the walk's kept print.
+
+**Left as they stand.** By the user's word of 2026-12-01 (the plan's
+decision 18), a comment of the code or a sentence of the papers that
+this build makes untrue or short and that the plan does not name is not
+asked about: it is listed and left, for the one job on the papers after
+the deploy. The build searched the code and the two papers for such
+lines, and found these.
+
+Comments of the code:
+
+    `components/avatar.component.ts`      the head comment's list of the places that draw a face lacks the comments under a
+                                          post, where a comment's writer has a face of 32 pixels
+    `services/session.service.ts`         the comment of `stickerSets` calls them the stickers of the wallet's chat and says
+                                          that `stickers.service` asks for the list "when a conversation is first opened"; the
+                                          comments under a post ask for it too
+    `pages/chat-room.page.ts`             the head comment says that the list of the sets is asked of the masterpod "once after
+                                          each login, when a conversation is first opened"
+    `services/masterpod-api.service.ts`   the comment of `listStickers` begins "The stickers of the wallet's chat"; and the
+                                          heading over the moderator's methods of the sites names "a post's take-down" alone,
+                                          where `takeDownSiteComment` now stands under it
+    `sites.ts`                            the head comment names the pages that take the words of a refusal from the file
+                                          (`refusalOf`); what stands under a post takes them too
+    `services/site-keys.service.ts`       the head comment says that the service seals a new text "for a site's owner", and the
+                                          comment of `seal` that its result is "what the owner's wallet sends for a new post and
+                                          for a changed one"; a follower's wallet seals a comment with it too, and `openText`
+                                          opens a comment as well as a post's text
+    `services/crypto.service.ts`          the comment of `encryptText` says that "The text of a personal site's post goes the
+                                          same way", and the comment of `siteTextKey` calls it "The key that the texts of a
+                                          site's posts are under"; a comment's text goes under that key too
+    `pages/notifications.page.ts`         the head comment counts the kinds whose row is a link up to the business sites' four
+                                          and says "the other six kinds are no link"; it lacks the two of the comments, and
+                                          lacked the personal sites' three before this build
+    `server/app.js`                       two comments that the plan's list names and that its answers leave as they are: the
+                                          head comment's "the picture of a sticker of the wallet's chat", and the comment over
+                                          `/site-pictures`, whose places where the masterpod hands a post's id out lack the
+                                          reference of the notification `sitePostCommented`
+
+Sentences of the dictionary that say less than what happens now. The
+plan says four sentences anew (reading 35) and no others, so these read
+as before; they are the user's to change:
+
+    `site.notActiveOwn`                   "Until the license is paid you cannot post, change a post or change the lines about
+                                          your business. You can still delete a post.": such a business can also write no
+                                          comment and no reply on its site, and can still delete a comment
+    `site.deleteText`                     "Nobody can read the post any more, and its pictures are no longer shown.": on a
+                                          personal site the comments under the post are deleted with it
+    `site.requestsWhat`                   "A person you approve can read every post on your site, the earlier ones too, and gets
+                                          your new posts in their anoBox.": such a person can also like the posts and comment
+                                          under them
+    `sites.yourSiteWhat`, `sites.businessesWhat`, `license.whatActive`
+                                          "Your site is the page of your business that every anoPod can read and follow.",
+                                          "Everyone can read a business's site and follow it." and "the page of the business
+                                          that every anoPod can read and follow": no word of a like or a comment; and
+                                          `license.whatActive` says that "nothing new can be posted" while the license is not
+                                          paid, where others can still comment on such a site
+    `businessPods.reportsWhat`            "You can also take a single post down, on the site's own page.": a moderator can take
+                                          a single comment down there too
+
+And in this file: the note of the business sites' build on its Thai
+(16.9) says that the two sentences of `site.yours` are one, and that
+sentence has new words in both languages now; the note of the personal
+sites' build on its Thai (19.7) says that twelve entries stand as its
+reader's lines, letter for letter, and three of them,
+`site.yoursPersonal`, `site.unfollowTextPersonal` and `site.removeText`,
+have sentences more now, with that reader's words unchanged among them;
+the head of this file names four levels of the masterpod and has had no
+word of a moderator's level, of which this build sends one more route;
+and 16.9, 17.7, 18.7 and 19.7 list what was behind before their builds,
+which this build does not put right either. The parts of this file that
+the plan's list did not read whole (it names them) were searched with
+the list's words and not read whole by this build either.
+
+**What the plan's readers found and left**, as far as it is the wallet's
+("Found by the second readers, and left as it is"). Point 7: a comment
+can be a thousand lines tall, or one letter that draws nothing. Point 9:
+this wallet against a masterpod of before (20.2). Point 10: a
+notification leads to the top of the site, where no post is marked
+(20.5). Point 11: nothing says before the tap that a tap on a sticker
+sends it at once (20.4). Point 13: a comment whose answer did not come
+can still be sent twice, when the masterpod writes it only after the
+wallet's next read, or when more than twenty newer comments came in
+between (20.2). Point 14: comments that others deleted stay on a screen
+until the comments are read again, and Show older comments can stand
+when every older comment was deleted meanwhile: a tap then brings
+nothing and takes the button away. Point 15: while the comments are
+being read, the send button, the stickers and a reply box's button are
+off, and no line says why. Point 16: a line or a Retry can outlast what
+it was for, where nothing draws it.
+
+**What is not built.** A change of a comment; a like or a picture on a
+comment; a reply by anybody but the site's own pod; a list of who liked
+a post; a report of a single post or comment; anything on Home; a page
+of one post, to which a notification could lead. Paying on a business
+site is the next plan, and the move of pictures to the buckets comes
+after the deploy. Joy: no file of hers is touched. What she has to learn
+of the likes and comments stands in
+`/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until her files are
+brought up to date she answers from files that know no like and no
+comment. The papers outside this program wait for one job after the
+deploy (decision 18). The plan's section 3 has fifteen lines for the
+list of things to do after production, which is the user's to write.
+
+**What was not tried.** A real phone, an iPhone simulator and an Android
+emulator: every page was walked in Google Chrome with no window, at a
+phone's width for its pictures. Safari and Firefox. The pages in Thai in
+a browser, but for the build's own look at the two buttons under a post:
+the walk reads the English. The chat's real stickers: the rig's world
+has none, and the walk makes two small pictures of its own; the word
+"Sticker" in the place of a picture that does not come was not reached.
+A reply whose answer does not come, in a browser: the walk has the
+comment's case, and the component's run in Node has both. A moderator on
+a personal site, and a wallet that does not hold a site's keys: both are
+read in the code. This wallet against a masterpod of before, in a
+browser. Two wallet servers and three masterpod servers: one of each ran
+here. Most orders of taps and answers in a browser: they ran on the
+component's own class in Node, with stand-ins for Angular and for the
+wallet's services, so a fault of the template in one of those orders
+would not have shown. `ng serve`, and a server of any kind. The
+masterpod's own trials of the plan are step 1's. GitHub was not asked.
+
+**For the deploy.** Nothing of this build is deployed alone: it goes out
+with the one update of the series, after the plan that follows it,
+paying on a business site, is built. The likes and comments' part of
+that update, in its order (the plan's section 5). First the masterpod's
+schema file on the leader, which makes 64 tables and widens the check of
+the notifications' kinds to 33; then the masterpod's code on prod1,
+prod2 and prod3; then, with all three on the new code, this wallet, by
+the user's own two lines on wallet1 and then on wallet2. The wallet's
+part needs no `npm ci`, no new setting, no change to nginx and none to
+the wallet's own server. The look on each wallet server is the line of
+the plan's section 5, step 3: it reads the name of the page's script off
+the page that the server hands out, fetches that script, and counts the
+lines of it that hold the words `like-site-post`. It prints `1` or a
+higher number when right, and `0` for the page of before. The same line,
+with the port of the moment in the place of 4300, printed `1` against
+this program's own server on 127.0.0.1 with this build's page, `0` with
+the page of the last commit, and `1` against the wallet of a throwaway
+copy of the rig. Then the user's walk on a phone, with two personal
+wallets and a business wallet, as the plan's section 5 lists it in ten
+parts. Taking it back: the wallet first, in the user's own way, since
+the new page asks routes that the masterpod of before does not have.
+
+## 21. Paying on a business site (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/site-payments-plan-1.md`, final
+that day on the user's word, "Mark it final."; what it decided is cited
+below by its numbers: the user's decisions 1 to 16, the things 17 to 31
+that the planning chat's four messages told and that were not objected
+to, and the planner's readings 1 to 28; the plan numbers the things 17
+to 31 as decisions too, and they are cited so below, though they are the
+planning chat's words and not the user's own. A fourth list of the plan,
+"Found by the second readers, and left as it is", has fifteen points of
+its own, which are cited by that name). A business pod has a new page,
+Payments. There it picks the account in which payments arrive, and makes
+pay buttons: each has a few words that say what it is for, and an amount
+in anos. The buttons stand on the business's site, under the Follow row,
+with one more button for an amount of the payer's own. A tap opens the
+payment screen, a page of its own: the business, "You pay as" with the
+payer's own picture, name and username, what the payment is for, how
+many, the amount, and the spending account to pay from. Pay opens the
+confirmation box with the passkey, as every send does. The wallet then
+tells the masterpod of the payment, and the masterpod writes it down as
+processing, with the payer, where the business sees it. Only on the
+masterpod's answer "ready" does the wallet send the transfer to a
+validator. The masterpod marks the payment complete when three
+validators say that the transfer is written: the payer's wallet asks it
+to look a few seconds after the send, and the masterpod also looks by
+itself, once a minute. The business is told by one notification. The
+user (decision 14): "1.  John pays.  2.  the seller gets a row that
+john's payment in processing.  3.  the validators process it.  4. the
+seller gets a row that the payment is complete." The masterpod's part of
+this specification is `masterpodsoftware/docs/schemas.md` section 45
+(who can pay and who reads what, the three tables and the counter, the
+seven routes and the two values of `/get-site`, the ask of three
+validators, the payment clock, the kind of notification). This section
+is the wallet's part, both sides of it: what the wallet sends to the
+masterpod and reads from it, and the app. Section 4 has no new part for
+it; the parts of this file have a clause at each place that paying on a
+business site touches. The wallet's own server, `proxy.conf.json` and
+nginx are not changed: the seven requests go the way of every signed
+request of a wallet. Neither are the validators, the doormen, the
+signing servers, the keyholders, the redraw program and the AI server's
+program: a payment is an ordinary transfer, signed and sent as every
+send, and it has no picture. No new setting and no new npm package. One
+build, 21.7.
+
+What it costs, as the plan says first. For these payments the masterpod
+holds in the clear who paid which business, how much, when and what for;
+until now it saw no plain transfer at all (decision 17). Nobody pays by
+a pay button without a name: the business sees the payer's name,
+username and picture, and the payment screen says so before the payment
+(decision 18). A payment cannot be taken back, and the business has no
+refund button (decision 20). The id of the account that receives is
+handed to every reader of the site, so a plain send to it from the
+Wallet page still arrives with no name and no row (decision 19). A line
+stands on the business's page before any anos have moved; everybody
+whose setup is complete can make such lines without paying, up to twenty
+in an hour, and a business that hands something over on Processing may
+never be paid (decisions 21 and 28). A pay button's words are public and
+nothing checks them, as nothing checks a post's words (decision 22).
+"Complete" rests on the word of three validators that agree (masterpod
+45.4). And the payer's screen forgets a payment that is on its way when
+the wallet's page is loaded anew; the masterpod records the payment all
+the same (21.3).
+
+What is left out (decisions 3, 26 and 27): a list of a payer's own
+payments; a refund; sums on the Payments page; a note with a payment
+beyond the few words; a basket of several buttons; a picture on a
+button; an order of the buttons that the business sets; a moderator's
+take-down of a single button; and a way to pay in the anoBox, under a
+post or on a personal site.
+
+### 21.1 What stands on a business's site, for whom, and the business's own line
+
+**The two values.** `/get-site` (4.27; masterpod 45.3) hands a
+business's site out with two values more: `payTo`, the id of the anos
+account that the business picked to be paid into, and `payButtons`, its
+pay buttons, each `{ buttonId, what, amount }`, in the order they were
+made. `what` is what a payment by the button is for, in the business's
+words, and `amount` is what one of it costs, millionths of an anos as a
+decimal string. While nobody can pay on the site, because the business
+has picked no account or its license is not paid at that moment, `payTo`
+is null and `payButtons` is empty, so a wallet cannot build a payment at
+all (reading 17). A personal site has neither value, and `/list-sites`
+hands out neither. The wallet's type `SiteItem` takes both as optional,
+and has the type `SitePayButton` for a button: a masterpod of before
+sends neither value, and the page then draws nothing of this part. The
+two values come with the read that a site's page makes anyway, when it
+opens and by its Refresh. Nothing new travels on a timer (decision 30).
+
+**For everybody but the business itself**, while the site hands out an
+account: a block right under the Follow row of `pages/site.page`, above
+the page's red line and "Report business" (16.2). It holds one outlined
+button for each pay button, with its words and what one costs, "Noodle
+soup · 3 anos" (`site.payButton`, with the amount as `common.anos` words
+it). Behind them stands one filled button for an amount of the payer's
+own (decision 11): "Pay another amount" (`site.payOther`) beside pay
+buttons, and "Pay" (`site.pay`) when the business has none. Each is a
+link and no box over the site (reading 23): a pay button leads to
+`/sites/<the business pod's id>/pay/<the pay button's id>`, and the
+filled button to `/sites/<the business pod's id>/pay`. So the browser's
+Back leads from the payment screen to the site. The block is drawn in
+every edition, for a personal anoPod and for a business pod alike: a
+business pod pays another business as a person does (decision 24).
+
+A pay button's words are the business's own, up to a hundred characters.
+In the block they wrap inside their button, which grows with them, and
+never run out of the page. The block's buttons have the corners of a
+card, 12 pixels, and not of a pill, so that no line of a long button
+crosses the outline (the class `paybutton`).
+
+**A site that cannot be paid on** has no such block: a business that has
+picked no account, a business whose license is not paid, and every site
+that a masterpod of before hands out.
+
+**The business on its own site** has no pay button. While its license is
+paid and the masterpod sends the value, it has one grey line in the
+block's place: "People can pay you on this site. Your pay buttons and
+the payments you received are on the Payments page." (`site.ownPay`)
+while it has picked an account, and "Nobody can pay on your site yet:
+pick the account that receives payments." (`site.ownNoPay`) while it has
+picked none. Behind either stands the link "To the Payments page"
+(`site.toPayments`), to `/payments` (21.4). A business whose license is
+not paid has no such line on its site, where the line of 16.3 says that
+its business is not active; its Payments page says that nobody can pay
+on its site at the moment (21.4).
+
+**The page's own change.** `pages/site.page` is changed at five places:
+the import of `millionthsToAnos`, its head comment, the block, the two
+styles `pay` and `paybutton`, and one method, `anos(millionths)`, which
+words a button's amount. A personal site's page and the anoBox page have
+no pay button (decision 3), and Home shows none.
+
+**Who can read what.** A site's reader: the account that receives, and
+the pay buttons. The business: its payments (21.4). The payer: their own
+payment while it is on its way, and its end (21.3). Nobody else reads a
+payment.
+
+### 21.2 The payment screen: what it reads, what it shows, when Pay is off, the confirmation box, and the order in which a payment is sent
+
+`src/app/pages/site-pay.page.ts`, new: the component `SitePayPage`, with
+the tag `app-site-pay-page`. Two routes of `app.routes.ts` lead to it,
+both behind the session guard, in every edition, with the title "Pay":
+`sites/:anopodId/pay`, the open Pay, where the person types the amount
+and, if they want, what it is for; and `sites/:anopodId/pay/:buttonId`,
+one of the business's pay buttons, whose words and amount are the
+business's and cannot be changed here. It is a page of its own and no
+box over the site (reading 23; the user, decision 1: "a payment screen
+that opens").
+
+**What it reads.** When it opens, at Refresh, at Retry, when its address
+names another site or another button, at every press of Pay, after a
+start that the masterpod refused or did not answer, and at "Make another
+payment": first the pod's accounts, `/list-anos-accounts`, quiet, into
+the session; then, side by side, `/get-site` of the business and the
+balances. A read of the balances that is already running is waited for
+first, for five seconds at the most, since the balances' own refresh
+returns at once while one runs, and the page wants a read that began
+after its own start. The page reads nothing on a timer. The reads are
+counted, and an answer for an address that the page has left is dropped.
+
+- A site whose `kind` is not `personal` is the business's site, and the
+  page shows it.
+- An answer for a personal site, a `404` and a `400` all mean that no
+  business has a site under this id: no pod at all, a business that
+  never paid a license, or a person's site, which nobody pays on. The
+  page reads "There is no business with a site here that can be paid."
+  (`pay.notFound`).
+- Any other failure of that read shows its reason in red and leaves what
+  the page had: alone on the page with Retry while no site is on the
+  screen, and as "The site could not be read just now: (the reason).
+  Nothing was sent." (`pay.notRead`) under the buttons while one is.
+- A failed read of the accounts shows as `/list-anos-accounts:` with its
+  reason, in red at the bottom. While it stands, a pod with no spending
+  account in the session is not told that it has none, and its screen
+  has neither Pay nor Refresh: to read again, the person leaves the
+  screen and opens it anew.
+
+**What it shows, from the top.** "Back to the site" (`pay.back`), a link
+to `/sites/<the business pod's id>`. The title "Pay this business"
+(`pay.title`). The business, from the masterpod's own facts: its
+picture, 56 pixels (the avatar, 8.6), its name, its username and its
+anoCheck word (`sites.pending` or `sites.checked`). A moving bar while
+the page reads, while a payment is being sent and while one is on its
+way. Then the sentence of a send that came to nothing, in red, and the
+end of a payment to another business, in green or in red as its kind is,
+when there is one (below and 21.3). Then one of five things: the lines
+of a payment that is on its way; the line of a payment that is being
+sent; the end of the last wait, when it was a payment to this business
+(21.3 has these three); a sentence why nobody can pay here; or the form.
+Last, in red, a failed read's line and the page's own line of why Pay
+did not open its box.
+
+**A sentence in the place of the form**, with Refresh under it, when
+nobody can pay here with the page as it stands. In this order: "This is
+your own site. Nobody pays their own business here." (`pay.ownSite`),
+for the business itself; "This business is not active at the moment: its
+license is not paid. Nobody can pay it here until the license is paid
+again." (`pay.notActive`), while the site's `active` is false; "This
+business does not take payments on its site at the moment."
+(`pay.noAccount`), while the site hands out no account; and "The
+business has taken this pay button away. Go back to the site and pick
+another." (`pay.buttonGone`), when the address names a pay button that
+the site does not have.
+
+**The form.**
+
+- "You pay this business with anos, from one of your spending accounts.
+  The business is told who paid: it sees your name and your picture
+  beside the payment." (`pay.what`).
+- For a pay button: "For" (`pay.forLabel`) with the button's words, "One
+  costs" (`pay.each`) with its amount, and a number box "How many"
+  (`pay.quantity`), which begins at 1. A quantity that is no whole
+  number from 1 to 99 (`PAY_QUANTITY_MAX`) has "How many is a whole
+  number from 1 to 99." under the box (`pay.quantityRule`). The amount
+  of the payment is the button's amount times the quantity.
+- For the open Pay: a box "What is it for?" (`pay.whatLabel`), which
+  takes 100 characters (`PAY_WHAT_MAX_CHARS`), with "You can leave this
+  empty." under it (`pay.whatHint`), and a box "Amount in anos"
+  (`pay.amountLabel`). An amount that is typed and is none has "An
+  amount is a number above zero with up to six decimals, written with a
+  point, like 1.5." under it (`pay.amountRule`). An amount above what
+  one transfer carries, 9,223,372,036,854,775,807 millionths of an anos,
+  is none either. The open Pay has no quantity (decision 11), and the
+  blanks at both ends of its words are taken off.
+- "You pay as" (`pay.payAs`), with the payer's own picture, 40 pixels,
+  the payer's first and last name and username, as the session has them,
+  and under them "The business sees your name, your username and your
+  picture with this payment." (`pay.seen`; decision 18).
+- "Pay from" (`license.payFrom`, the License page's words): the pod's
+  spending accounts whose keys open, each with its name and what it can
+  spend, as the License page's list words them. Only a spending account
+  sends a plain transfer (decision 24). Until the person picks one or
+  presses Pay, the page takes the first account that can pay the amount,
+  and else the first; a press of Pay makes the account of that moment
+  the picked one. A pod with no such account reads "You have no spending
+  account to pay from yet. Open one on the Wallet page and send anos to
+  it." (`pay.noSpending`), with the link "To the Wallet page"
+  (`license.toWallet`), and has neither Pay nor Refresh.
+- The button "Pay 6 anos" (`license.pay`, the words of the License
+  page's button; "Pay", `license.payWord`, while the form holds no
+  amount), and Refresh beside it.
+
+**When Pay is off.** While the page reads; while the form holds no
+payment that can be sent; and while the picked account cannot pay. For
+the last, a red line under the list says why, in the License page's own
+words but for the fifth: the account is not on the ledger yet
+(`common.notOnLedger`); its balance could not be read
+(`license.accountNotRead`); a transfer of it is waiting
+(`license.accountWaiting`); it sells in an open escrow trade
+(`account.escrowOpen`); or "This account holds less than 6 anos."
+(`pay.notEnough`). The line is drawn only while the form holds an amount
+and the page is not reading. Refresh reads the site and the balances
+again: an account that could not pay a moment ago, because a transfer of
+it was waiting or its balance could not be read, can pay after it.
+
+**Pay**, in this order. A press does nothing while a box is open, a
+payment is being sent or one waits.
+
+1. Everything is read once more, as told above, so that the box shows
+   what holds at that moment. When that read fails, its line shows and
+   no box opens.
+2. No box opens either when the fresh site cannot be paid on, whose
+   sentence then stands in the place of the form; when a pay button no
+   longer has the words and the amount that the form showed, "The
+   business has changed this pay button. Nothing was sent. Look at it
+   again and press Pay once more." (`pay.buttonChanged`); when the form
+   no longer holds what it held at the press, because the person typed
+   on while the read ran, "What you typed changed while the wallet read
+   the site. Press Pay again." (`pay.pressAgain`); or when the picked
+   account can no longer pay, whose line then shows. When the account is
+   no longer among the pod's spending accounts at all, the list falls to
+   another one, and the press ends with no box and no line. The two
+   sentences stand in red under the buttons.
+3. The confirmation box (8.9), opened with `askConfirm`. Its title is
+   "Pay 6 anos?" (`pay.confirmTitle`), with the amount. The business is
+   a line of the box and not a part of its title: a business's name has
+   up to 100 characters, and in the title it pushed the box's two
+   buttons below a small screen (reading 25). Its lines: "To"
+   (`common.to`) with the business's name; "For" with "2 × Noodle soup"
+   for a pay button (`pay.times`) or with the payer's own words for the
+   open Pay, and no such line when there are no words; "From"
+   (`common.from`) with the account's name and its short id; and "You
+   pay as" with the payer's first and last name, or the username when
+   the session has no name. Its notes: the sentence of `pay.seen`; "A
+   payment cannot be taken back. Only the business can send the anos
+   back to you." (`pay.confirmNote`; decision 20); and the passkey line
+   (`passkeyCheck.note`). It keeps Cancel, and its second button reads
+   "Pay". It gives `passkey`, `ready` and `approve`. `ready` is the read
+   of pair one of the paying account and of that account's latest
+   transaction id, started when the box opens. `approve`, the second
+   button's step, builds the payment's transfer: a plain transfer
+   (`anosTransfer`) of the amount, from the paying account to the
+   account that the fresh read named, on that latest transaction id,
+   dated now and signed with pair one (`buildAnosTransferTransaction`);
+   and it asks the device for the passkey that opened the session, for
+   exactly that transfer (`askSigningPasskey`). Nothing is sent until
+   then.
+4. After the box, with the service's `sending` set (21.3): a signing
+   server adds the wallet pair's signature (`signing.sign`), as for
+   every send.
+5. The wallet tells the masterpod, `/start-site-payment`
+   (`startSitePayment`): `anopodIdTo`, the business; `transactionId`,
+   the id of the transfer, which the wallet knows before anything is
+   sent, since it is the SHA-256 of the transfer's payload; `accountId`,
+   the account that pays; `accountIdTo`, the account that receives; and
+   `amount`. For a pay button also `buttonId`, `quantity` and `what`,
+   the button's words as the box showed them: the masterpod refuses a
+   button whose words the business changed meanwhile (reading 15). For
+   the open Pay `what` alone, and only when the payer typed words. The
+   call has a time limit of the wallet's own, 30 seconds
+   (`SITE_PAYMENT_START_TIMEOUT_MS`; reading 20).
+6. ONLY on the answer `{ ready: true }` does the wallet send the
+   transfer to a validator, `/anos-transfer` (decision 1; masterpod
+   45.3). The masterpod has written the payment down by then, as
+   processing, with the caller as the payer, and the business's Payments
+   page lists it from that moment.
+7. What the validator answers. Yes: the wait begins (21.3), with the
+   transfer known as taken. No answer, or a status of 500 or above: the
+   wait begins with the transfer not known as taken, since a validator
+   may have taken it all the same. A refusal is not believed at once: a
+   browser can send one request a second time when its connection
+   breaks, and a validator refuses the second copy of a transfer that it
+   took with the first. So the paying account's waiting list and its
+   newest twenty transactions are read once (`find`, 21.3). The transfer
+   is there: the wait begins. That read fails: the wait begins, with the
+   transfer not known as taken. It is in neither list: the sentence "The
+   payment was refused, and nothing left your account: (the validator's
+   reason)" (`pay.refused`).
+
+When a wait has begun, the form is emptied.
+
+**A start that the masterpod refuses, or does not answer.** Nothing is
+sent to a validator. The site and the balances are read again. When that
+fresh read says why nobody can pay here now, the sentence is that reason
+with "Nothing was sent." behind it (`pay.nothingSent`), and the reason
+stands once: the page's own line of it, in the place of the form, is
+left out while the sentence stands at the top (reading 21). So a pick
+that the business took away, a pay button that it deleted, a license
+that ran out and the person's own site are told by the sentence of the
+place of the form with "Nothing was sent." behind it, whatever the
+masterpod's refusal was. Otherwise, when the fresh read does not say why
+or fails, the sentence is the refusal in the wallet's own words, read
+from the masterpod's with `refusalOf` of `src/app/sites.ts`:
+
+    no answer, also after the 30 seconds  "The wallet got no answer, so nothing was sent to a validator, and nothing left your
+                                          account. The business may see this payment as Processing for some minutes. You can pay
+                                          again." (`pay.startUnanswered`). It does not say that the payment was not started: the
+                                          masterpod may have written it down all the same.
+    `403 business not active`             the sentence of `pay.notActive`
+    `409 pay account changed`             "The business has changed the account it is paid into. Nothing was sent. Press Pay
+                                          once more." (`pay.accountChanged`): the business picked another account after the
+                                          page's read. This sentence comes from the masterpod's refusal alone: an account that
+                                          Pay's own read finds changed is taken into the box and the transfer with no word.
+    `409 pay button changed`              the sentence of `pay.buttonChanged`: the button's words or its amount are others now
+    `429 too many payments this hour`     "You have started as many payments as one anoPod can in an hour. Nothing was sent. Try
+                                          again later." (`pay.tooMany`): twenty in sixty minutes, over all sites (decision 28)
+    `400 your own site`                   the sentence of `pay.ownSite`
+    `404 site not found`                  the sentence of `pay.notFound`
+    every other refusal                   "The payment was not started, and nothing was sent: (the masterpod's reason)"
+                                          (`pay.notStarted`): `403 not your account`, `403 not a spending account`, `409 payment
+                                          already started` and the masterpod's `400` answers, none of which this page brings
+                                          about by itself
+
+**Where a send's sentence stands** (reading 21). A send that did not
+turn into a wait, because the masterpod or a validator refused it or
+something failed on the way, leaves its sentence with the service and
+not with the page (`tell`, 21.3): so a person who left the screen during
+the send and came back reads it. It is drawn in red at the top of the
+screen, above the form, since the screen stands at its top when the line
+"The payment is being sent." goes. On the screen of the business that
+was to be paid it is the sentence itself. Another business's screen,
+when that is the one that is open, says only "Your payment to Som's
+Noodles did not go through, and nothing left your account."
+(`pay.failedElsewhere`), and one such screen alone says it: the sentence
+itself may say what to press, and Pay on that screen pays that business.
+The sentence with its reason waits for the screen of its own business
+("Found by the second readers", point 14). A sentence that its own
+business's screen has drawn is gone the next time a payment screen opens
+or its address changes, at the next press of Pay on that screen, and
+after "Make another payment". An error that is thrown on the way, the
+signing server's for one, is told the same way, in its own words.
+
+**Who can pay** (decision 24). Every anoPod whose setup is complete, a
+business pod too, from a spending account. Nobody pays on their own
+site. The masterpod checks all of it again (masterpod 45.3): the payer
+is the caller of `/start-site-payment` and never a value of its body, so
+nobody pays under another pod's name.
+
+### 21.3 `site-payments.service`: the wait, its looks, its four ends, and what it keeps
+
+`src/app/services/site-payments.service.ts`, new: `SitePaymentsService`,
+one for the whole app. It is built as the License page's service is
+(`license.service`, 15.3), which this build does not change. The payment
+screen sends the payment (21.2). What follows lives here and not in the
+page, so that it goes on while the person is on another page of the
+wallet.
+
+**What it holds**, four signals:
+
+    `sending`       true while the payment screen sends a payment: from Pay in the confirmation box until the wait has begun or
+                    the send has come to nothing. It lives here, so that a payment screen that is left and opened again in that
+                    moment offers no second payment (reading 22).
+    `waiting`       the payment that is waited for, or null: the id of its transfer, the account it leaves, the business's id
+                    and name, the amount, when the wait began by this device's clock, `taken`, which is false while the wallet
+                    does not know that a validator took the transfer, and `written`, which is true once the paying account's
+                    history lists the transfer.
+    `outcome`       how the last wait ended, `complete`, `notWritten`, `notConfirmed` or `notSeen`, with the business, the
+                    amount, and `shown`: whether a payment screen has drawn this end yet.
+    `refusal`       the sentence of the last send that did not turn into a wait, with the id of the transfer that was built for
+                    it, the business it was for, `shown`, whether the screen of that business has drawn it, and `elsewhere`,
+                    whether another business's screen has said its one short line (21.2).
+
+One payment is waited for at a time (reading 22): while one is being
+sent or is on its way, the payment screen of every business says so and
+offers no second one.
+
+**The looks.** `begin(payment, taken)` starts the wait and takes the end
+and the sentence before it away. A first look comes two seconds after
+the send, and one every five seconds counted from the wait's start
+(`ACCOUNT_POLL_MS`): at 2, 5, 10, 15 seconds and so on, only while a
+payment waits. Two looks never run at the same moment. A look reads the
+paying account's waiting list and its newest twenty transactions from a
+validator (`listTransactions`, with pair one of the account, quiet).
+
+- The transfer is in the waiting list: nothing more is asked, and a wait
+  that did not know whether a validator took the transfer knows it now.
+- The account's history lists the transfer: the wait is `written` from
+  then on, and the wallet tells the masterpod that it paid,
+  `/confirm-site-payment` (`confirmSitePayment`, quiet), at this look
+  and at every look after it. The masterpod asks three validators,
+  picked by chance, and answers `{ state: "complete", completedAt }`
+  when all three say that the transfer is written (masterpod 45.4): that
+  ends the wait as complete. Every other answer, and none, is counted,
+  and twelve such looks in a row, one minute, end the wait as written
+  and not confirmed; an answer `written: "before"`, the masterpod's word
+  for a row that it has marked as no payment (masterpod 45.3), is
+  counted like the others.
+- The transfer is in neither list: the look is counted too. After twelve
+  such looks in a row the wallet does not say by itself that the
+  transfer was not written, since an account's history shows its newest
+  twenty transactions and a transfer can stand below them (reading 20).
+  It asks the masterpod, at that look and at each look after it.
+  `complete` ends the wait as complete. `{ state: "processing", checked:
+  true, written: "none" }`, three validators of which not one has the
+  transfer, ends it as not written; and so does `404 payment not found`,
+  a payment that the masterpod no longer has. A `404` with other words,
+  as a masterpod without the route answers, is no such answer. Every
+  other answer, and none, ends nothing, and the next look asks again,
+  until the wait's limit: `written: "some"` is validators that do not
+  agree, as for a moment after every write, when some have the transfer
+  and some have not; `written: "before"` is a row that the masterpod has
+  marked as no payment; `checked: false` is a masterpod that asked no
+  validator, or that fewer than three answered, and it comes with no
+  `written` at all. So a payment that is never sent is asked about at
+  every look from the twelfth on, some hundred times until the wait's
+  limit, where a payment that goes through is asked about once, in most
+  cases.
+- A read of the two lists that fails leaves the wait as it is, and so
+  does a look that finds the account's keys no longer in memory.
+
+The question has a time limit of the wallet's own, 15 seconds
+(`SITE_PAYMENT_CONFIRM_TIMEOUT_MS`): the masterpod asks three validators
+within eight seconds. Past it the question counts as unanswered, and the
+next look asks again. The masterpod takes one payment for a payer's ask
+once in three seconds at the most, and in the payment's first ten
+minutes alone; outside of that it answers from its row, `checked: false`
+(masterpod 45.3; reading 8). The wallet asks every five seconds.
+
+**The limit.** A wait lasts nine minutes at the most. The validators
+drop a transfer that is not approved after five minutes, by a sweep that
+runs once a minute, and a minute of looks follows; so after nine minutes
+the wait has either seen the payment's end or cannot see it. A look that
+finds the wait older than that ends it, after its own reads: as written
+and not confirmed when the account's history has listed the transfer,
+and else as not seen. The look's reads come first, so that a device that
+slept through the limit still finds a payment that is complete.
+
+**The four ends**, each with its line on the payment screen, in green
+for the first two and in red for the others. At an end the balances are
+read again.
+
+    `complete`      "Paid. Som's Noodles sees your payment of 6 anos as complete." (`pay.paid`)
+    `notConfirmed`  "Your payment is written, and the anos have arrived at the business. Its page shows the payment as complete
+                    as soon as that is confirmed. You need to do nothing." (`pay.notConfirmed`): the account's history lists the
+                    transfer, and the masterpod has not said complete within a minute, or within the wait's limit. The
+                    masterpod's own clock completes such a payment.
+    `notWritten`    "The payment was not written, and nothing left your account. You can pay again." (`pay.notWritten`): said
+                    only on the masterpod's word, as told above.
+    `notSeen`       "The wallet could not see what became of the payment. Look for it on the account's page before you pay
+                    again." (`pay.notSeen`): nine minutes without an end.
+
+**What the payment screen draws of it.**
+
+- While a payment is being sent: "The payment is being sent."
+  (`pay.sending`).
+- While one is on its way, on the screen of the business that is paid,
+  one of three lines: "The payment is on its way. This page says so once
+  it is complete. That takes a few seconds." (`pay.waitingSent`); "The
+  wallet got no answer when it sent the payment. It is looking whether a
+  validator took it. That can take a minute." (`pay.waitingUnsure`),
+  while the wait does not know that a validator took the transfer; and
+  "The payment is written. The business is being told."
+  (`pay.waitingWritten`), once the account's history lists it. Under
+  each stands "6 anos to Som's Noodles." (`pay.waitingFor`).
+- While one is on its way, on another business's screen: "Your payment
+  of 6 anos to Som's Noodles is on its way. You can pay here once it has
+  ended." (`pay.waitingElsewhere`), in the place of that business's
+  form.
+- An end (reading 21). On the screen of the business that was paid it
+  stands in the place of the form, so that the person sees the end first
+  and no filled-in form under it, with two buttons: "Back to the site",
+  and "Make another payment" (`pay.another`), which takes the end away
+  and shows the empty form on a fresh read of the site. With the form
+  back under a green line, a person saw a filled-in form with Pay on and
+  "Paid." below the screen's edge: the way to pay twice. On another
+  business's screen the end is one line above that business's form, with
+  the name of the business that was paid in front: "Your payment to
+  Som's Noodles: (the end's sentence)" (`pay.elsewhere`); the sentence
+  of a complete payment names the business itself and stands alone. An
+  end is told on whichever payment screen is open when it comes, or
+  opens next. The business is told apart by the site's own id, as the
+  masterpod answers it, and not by the address's text.
+- An end that a screen has drawn, with its site on the screen and no
+  payment waiting or being sent, is marked as `shown`, and is gone the
+  next time a payment screen opens or its address names another site or
+  another button.
+
+**What it keeps, and for how long.** Nothing beyond the session and the
+page's own memory. Another pod's login, a log-out and Lock clear the
+four signals and stop the looks, and a reload of the wallet's page
+starts the service empty ("Found by the second readers", point 7). After
+a reload the payment screen shows its form again for a payment that is
+still on its way: with Pay off and the line of a waiting transfer while
+the transfer stands in the paying account's waiting list, and with Pay
+on once the transfer is written, or with another account picked. The
+masterpod's clock records the payment all the same, and the paying
+account's history shows the transfer.
+
+**The wait is the fast way and not the only one** (decisions 14 and 29).
+Whatever becomes of this page, this wallet or this phone, the
+masterpod's own clock runs once a minute and asks three validators about
+a payment that is processing and began more than 30 seconds ago: at
+every run in the payment's first ten minutes, once more right after
+them, and then once an hour. It marks the payment complete when its
+transfer is written, and gives the row up after seven days and ten
+minutes, at an ask in which three validators answer and not one has the
+transfer (masterpod 45.5). The business's Refresh reads its list and
+decides nothing.
+
+### 21.4 The Payments page: its one read, its three parts, and what a business sees whose license is not paid
+
+`src/app/pages/payments.page.ts`, new: the component `PaymentsPage`,
+with the tag `app-payments-page`, at `/payments`, with the title
+"Payments". Its route carries the matcher of `/license`
+(`businessPodMatch`, 14.2) and the session guard: it is a business pod's
+page, and for a personal anoPod the path is no page. It is reached from
+the menu, from the business's own site (21.1) and from the notification
+of a payment (21.5).
+
+**The menu's entry.** `navigation.service` puts one entry right after
+License: "Payments" (`nav.payments`), with the icon `payments`, to
+`/payments`. It stands for the sessions that have License (15.4): a
+setup that is complete, and a status that carries `active` in its
+`business`. Home's tiles draw the same list, so a business pod's Home
+has a tile "Payments" too. The entry has no number, and the page does
+not fill by itself: the business presses Refresh, or taps the
+notification.
+
+**Its one read** (reading 24). When the page opens and by Refresh, never
+on a timer: first the pod's accounts, `/list-anos-accounts`, quiet, into
+the session; then, side by side, `/list-site-payments`
+(`listSitePayments`) with `limit` 20 (`SITE_PAYMENTS_PAGE`), and the
+balances, so that the picker knows which accounts are on the ledger. The
+masterpod's one answer, `{ payTo, buttons, payments }`, fills the three
+parts. That read asks no validator and changes nothing (masterpod 45.3).
+At the page's top stand "People pay your business on your site, with
+anos. Here you pick the account that receives, make pay buttons for your
+site, and see who paid, what for and how much." (`payments.what`),
+Refresh, the moving bar while a read or a button's call is on its way,
+and in red a read that failed: a refusal or a lost answer of the
+masterpod as `/list-site-payments:` with its reason, and an error that
+is thrown on the way in its own words. A failed read leaves what the
+page had. A failed read of the accounts shows nothing on this page,
+where the payment screen shows it: the picker then lists the accounts
+that the session had. The three parts are drawn once a first answer has
+come. While a read or a call is on its way, the page's buttons wait.
+
+**The account that receives** (`payments.accountTitle`; decision 6).
+Under the heading: "Every payment on your site arrives in this account
+of your business pod. Until you pick one, nobody can pay on your site."
+(`payments.accountWhat`). Then a list, "Payments arrive in"
+(`payments.arriveIn`): first "No account: nobody can pay on your site"
+(`payments.noAccount`), then the business's own accounts that are on the
+ledger, of any type, by their names (reading 16): a vault or a guarded
+account can receive. An account that is picked and is not among them,
+because its balance could not be read just now, stands in the list too,
+by its name or its short id, so the picker shows what is picked. A
+choice sends `/set-site-pay-account` (`setSitePayAccount`) with the
+account's id, or with null for "No account", which takes the pick away.
+The picker shows the choice while it is on its way, and afterwards what
+the masterpod holds: a pick that was refused, or that got no answer,
+goes back to the one before, with the reason in red under the list. `404
+account not found` reads "This account is not one of your business pod's
+accounts." (`payments.accountGone`). While none is picked, "No account
+is picked, so nobody can pay on your site." stands under the list
+(`payments.noAccountYet`).
+
+**Pay buttons** (`payments.buttonsTitle`; decisions 9 and 26). Under the
+heading: "A pay button stands on your site with what it is for and what
+one costs, for example "Noodle soup" for 3 anos. A person taps it, picks
+how many, and pays. Everyone who opens your site can read your buttons."
+(`payments.buttonsWhat`). Then the buttons, each a row, in the order
+they were made: its words, its amount, and Edit and Delete (`site.edit`,
+`site.delete`). With none: "No pay button yet. Without one, people can
+still pay you an amount that they type themselves."
+(`payments.noButtons`).
+
+- **A new button.** Under the rows, two boxes: "What it is for"
+  (`payments.whatLabel`), which takes 100 characters, and "What one
+  costs, in anos" (`payments.amountLabel`); and "Add the button"
+  (`payments.addButton`), which sends `/create-site-pay-button`
+  (`createSitePayButton`) with the words, the blanks at both ends taken
+  off, and the amount in millionths of an anos. The button is on while
+  the words are not blank and the amount is one that a pay button can
+  cost: above zero, and at most 93,165,374,109,644,200 millionths of an
+  anos, of which 99 still fit one transfer (reading 14). An amount that
+  is typed and is none of that has the payment screen's line under it
+  (`pay.amountRule`), also when it is only too large ("Found by the
+  second readers", point 8). A good answer empties the form.
+- **Edit** puts the button's words and its amount into two boxes in the
+  row's place, with Save and Cancel (`common.save`, `common.cancel`).
+  Save is on as Add is, the same line stands under an amount that is
+  none, and Save sends `/edit-site-pay-button` (`editSitePayButton`)
+  with the words, the blanks at both ends taken off, and the amount. A
+  payment that was made by the button before keeps the words and the
+  amount it was made with.
+- **Delete** asks once in the confirmation box (8.9): the title "Delete
+  this pay button?" (`payments.deleteTitle`), one note, ""Noodle soup"
+  leaves your site. The payments that were made with it stay in your
+  list." (`payments.deleteText`), no lines, the red second button
+  Delete, and no passkey. Then `/delete-site-pay-button`
+  (`deleteSitePayButton`).
+- Each of the three is answered with the business's buttons as they then
+  stand (`buttons`), and the page draws that list.
+- **Twenty.** A business has 20 pay buttons at the most
+  (`PAY_BUTTONS_MAX`). At twenty the form of a new one gives way to "A
+  site has 20 pay buttons at the most. Delete one to make another."
+  (`payments.buttonsFull`).
+
+**A refusal stands where its button was pressed** (reading 24): the
+picker's under the picker, a pay button's in that button's row, and the
+new button's under its form. Four are in the wallet's own words: `403
+license not paid`, the sentence of `payments.buttonsNotActive`; `403 pay
+button limit reached`, that of `payments.buttonsFull`; `404 pay button
+not found`, "This pay button is no longer there."
+(`payments.buttonGone`); and `404 account not found`, that of
+`payments.accountGone`. Every other shows as it came.
+
+**A pay button that is gone behind the page's back.** A Save that is
+answered `404` keeps the button's row, struck through and with no
+buttons, with "This pay button is no longer there." in it, where the
+person pressed, until the masterpod's list of the buttons comes anew: at
+the page's next read, or with the answer of an Add, a Save or a Delete.
+Such a row does not count among the twenty. A Delete that is answered
+`404` takes the row away and shows no line: the button is gone, which is
+what was asked.
+
+**Payments received** (`payments.listTitle`; decisions 2 and 13). Under
+the heading: "A payment shows here as soon as somebody starts it, as
+Processing: it is on its way and NOT paid yet, so hand nothing over for
+it. It reads Complete once the validators have written it. A payment
+that is not complete after ten minutes leaves this list. Press Refresh,
+at the top of this page, to read the list again." (`payments.listWhat`;
+decision 21). Then the payments, the newest first, each a row:
+
+- The payer's picture, 40 pixels, name and username: `from`, which the
+  masterpod reads from the payer's own rows at each read (reading 19).
+  For a business pod that pays, the name is the business's. A tap on the
+  payer opens nothing: the wallet has no page for a person's profile
+  (decision 23).
+- What the payment is for: "2 × Noodle soup" for a payment by a pay
+  button (`pay.times`), and the payer's own words for the open Pay. No
+  such line while `what` is null: a payer who typed nothing, and a
+  payment by the open Pay that is still processing, whose words the
+  masterpod hands out only once it is complete (decision 22).
+- The moment: for a complete payment the moment it was completed, and
+  for a processing one the moment it began, with the word for it, "Began
+  Dec 1, 2026, 4:05:57 PM" (`payments.began`).
+- The id of the payment's transfer in short form, with a copy button
+  (`common.copyTransactionId`): with it the business finds the transfer
+  in its own account's history. The masterpod does not hand out the
+  account that the payer paid from.
+- At the right the amount, and under it "Processing: not paid yet" in
+  red (`payments.processing`), or "Complete" (`payments.complete`).
+
+With no payment: "No payment yet." (`payments.none`). "Show older"
+(`site.showOlder`) stands while the last read came back full: it sends
+`before`, the running number (`seq`) of the oldest payment on the
+screen, and adds the older ones under it, none of them twice. A Show
+older that fails shows its reason under the list.
+
+**The order of the list** is the masterpod's (masterpod 45.3; reading 5,
+to which the user said "Yes."). A complete payment stands where it was
+completed, and a processing one where it began. So a payment that is
+completed late is the first of the list then. A processing payment
+leaves the list ten minutes after it began (decision 14); when its
+transfer is written later, it comes back as complete, as the first row,
+and the business is told. Show older can miss a payment that is
+completed while the business pages down its list; Refresh brings it
+("Found by the second readers", point 10).
+
+**A business whose license is not paid** (reading 16). The page says so
+above its three parts, "Your license is not paid, so nobody can pay on
+your site at the moment." (`payments.notActive`), with the link "To the
+License page" (`sites.toLicense`). Whether the license is paid comes
+from the status that the shell reads (`active` in the session's
+`business`). Such a business is still handed its account, its buttons
+and its payments: `/list-site-payments` hands a business its `payTo` and
+`buttons` also while its license is not paid, when its site hands out
+neither (masterpod 45.3). It can pick an account and take the pick away,
+so that it can tidy up; the pick counts again when the license is paid.
+A button's row has Delete alone, and the form of a new button gives way
+to "A pay button can be made or changed only while your license is paid.
+You can still delete one." (`payments.buttonsNotActive`).
+
+**Who can read what.** The business: every payment on its site that is
+complete, and every one that is processing and began less than ten
+minutes ago, each with who pays, what for, how many, the amount, when,
+the id of the transfer, and where it stands. The payer: their own
+payment, on the payment screen (21.3); `/confirm-site-payment` answers
+for the caller's own payments alone. A site's reader: the account that
+receives, and the pay buttons (21.1). Nobody else: no route hands a
+business's payments to another pod, and a moderator has no read of them.
+The masterpod holds all of it in the clear (decision 17).
+
+### 21.5 The notification, and where it leads
+
+One kind more, thirty-four in all (masterpod 45.6; decision 7):
+`sitePaymentReceived`, "You received a payment on your site."
+(`notifications.labels`). It is in the group Sites of
+`src/app/notifications.ts`, which holds ten kinds now; the five groups
+hold 5, 6, 6, 7 and 10.
+
+It goes to a business pod when a payment on its site is complete. Its
+reference is the business pod's own id, which the link does not use. It
+is written once while it is unread (reading 18): one row until the
+business has opened its Notifications page, whatever the number of
+payments, and not one row for each payment. The wallet marks a pod's
+notifications as read when the pod opens that page (4.22), and the next
+payment that completes then writes a row again. A payment that begins
+tells nobody, and the payer is told nothing by a notification: the
+payer's wallet asks (21.3). The kind does not go out by email or to a
+phone.
+
+**Where the row leads.** To `/payments` (`linkOf` in
+`pages/notifications.page`), the business's Payments page, where the
+payment stands with who paid, what for and how much, as the first of the
+list. With it twenty-eight kinds are links and six are not. Home's list
+of the newest notifications draws it as it draws every kind, and a tap
+there opens the Notifications page (18.3).
+
+**The filter Sites** asks the masterpod with ten kind names. A masterpod
+of before this section refuses a list that holds the new name, `400
+invalid kinds`, so the filter is refused there; the deploy's order rules
+it out (21.7).
+
+**While wallet1 serves this build's page and wallet2 the page of
+before**, a business whose page came from wallet2 can be told of a
+payment. That page shows the kind as the masterpod names it,
+`sitePaymentReceived`, with no link, until the business's page is this
+build's; and a person whose page came from wallet2 sees no pay button on
+a business's site. Both are read in the code of the page of before, and
+were not tried.
+
+A row's time, its icon and its place among the rows are those of every
+notification (8.2).
+
+### 21.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Seventy-nine
+entries are new, and no sentence that was there has other words (the
+plan's section 4 has each with where it stands, and 21.1 to 21.5 tell
+them in their places). With them each file holds 2,003 entries, where it
+held 1,924, and 367 of them are functions, where 350 were.
+
+The new entries, by their section:
+
+    nav, 1                    `payments`, between `license` and `cases`: the menu's entry.
+    notifications.labels, 1   `sitePaymentReceived`, at the section's end: thirty-four labels.
+    site, 6                   at the section's end, in this order: `pay`, `payOther`, `payButton`, `ownPay`, `ownNoPay` and
+                              `toPayments`. One is a function: `payButton` takes a button's words and its amount. The section
+                              has 121 entries, 23 of them functions.
+    pay, 45                   a new section behind `license`, in this order: `back`, `title`, `what`, `forLabel`, `each`,
+                              `quantity`, `quantityRule`, `whatLabel`, `whatHint`, `amountLabel`, `amountRule`, `notRead`,
+                              `pressAgain`, `payAs`, `seen`, `noSpending`, `notEnough`, `times`, `confirmTitle`, `confirmNote`,
+                              `ownSite`, `notActive`, `noAccount`, `buttonGone`, `buttonChanged`, `accountChanged`, `tooMany`,
+                              `notFound`, `notStarted`, `refused`, `sending`, `waitingSent`, `waitingUnsure`, `waitingWritten`,
+                              `waitingFor`, `waitingElsewhere`, `elsewhere`, `failedElsewhere`, `nothingSent`,
+                              `startUnanswered`, `paid`, `another`, `notWritten`, `notConfirmed` and `notSeen`. Thirteen are
+                              functions: `quantityRule` takes a number; `notRead`, `notStarted` and `refused` take a reason;
+                              `notEnough` and `confirmTitle` take an amount; `times` takes a number and a button's words;
+                              `waitingFor`, `waitingElsewhere` and `paid` take an amount and a business's name; `elsewhere`
+                              takes a name and a sentence; `failedElsewhere` takes a name; and `nothingSent` takes a sentence.
+    payments, 26              a new section behind `pay` and in front of `common`, in this order: `title`, `what`, `notActive`,
+                              `accountTitle`, `accountWhat`, `arriveIn`, `noAccount`, `noAccountYet`, `accountGone`,
+                              `buttonsTitle`, `buttonsWhat`, `noButtons`, `whatLabel`, `amountLabel`, `addButton`,
+                              `buttonsNotActive`, `buttonsFull`, `buttonGone`, `deleteTitle`, `deleteText`, `listTitle`,
+                              `listWhat`, `none`, `processing`, `began` and `complete`. Three are functions: `buttonsFull` takes
+                              a number, `deleteText` a button's words, and `began` a moment.
+
+**Sentences that are made of other sentences.** `pay.nothingSent` puts
+"Nothing was sent." behind one of the four sentences of the place of the
+form (21.2). `pay.elsewhere` puts "Your payment to Som's Noodles:" in
+front of one of three ends (21.3). So a changed sentence changes there
+too. `pay.waitingUnsure` and `pay.notSeen` have the words of the License
+page's `license.waitingUnsure` and `license.notSeen`, and
+`pay.notWritten` those of `license.notWritten` but for "your account";
+each is an entry of its own here.
+
+**The words of a button or a state inside a sentence.**
+`payments.listWhat` names Processing, Complete and Refresh, and
+`pay.startUnanswered` names Processing: the first word of
+`payments.processing`, the word of `payments.complete` and that of
+`common.refresh`. `pay.buttonChanged`, `pay.accountChanged` and
+`pay.pressAgain` name Pay, the word of `license.payWord`. In the Thai
+each such word stands in double quotes, as the file writes a button's
+name inside a sentence.
+
+**Words that are the wallet's own of before** and are not counted here:
+`common.refresh`, `common.retry`, `common.save`, `common.cancel`,
+`common.to`, `common.from`, `common.anos`, `common.notOnLedger`,
+`common.copyTransactionId`, `common.noLatest`, `common.notMyAccount` and
+`common.noKeyBlobKey`; `site.edit`, `site.delete`, `site.showOlder` and
+`site.loading`; `sites.pending`, `sites.checked` and `sites.toLicense`;
+of the License page `license.pay`, `license.payWord`, `license.payFrom`,
+`license.accountOption`, `license.toWallet`, `license.accountNotRead`
+and `license.accountWaiting`; `account.escrowOpen`; the account kinds'
+words; `passkeyCheck.note`; and `api.noAnswer`, the words of a call that
+got no answer.
+
+**The Thai** is the build chat's (the plan's section 4): the same 79
+keys in the same places as the English, written from the glossary and
+style of `forclaude/wallet-languages-plan-1.md`, its section 1.6.
+"anoBox", "anoSphere" and "anoPod" stay in Latin letters, and so do
+"anos" and "business pod". 21.7 says which words are new to the file and
+what the Thai's second reader found. No Thai reader has read the 79.
+
+### 21.7 The files, what is left as it is, and notes from the build
+
+**The files.** Sixteen: the plan's thirteen of the code (its appendix B:
+three new files and the places of ten), `i18n/th.ts`, and the two
+papers.
+
+    `pages/site-pay.page.ts`                new: the payment screen (21.2)
+    `services/site-payments.service.ts`     new: the wait for a payment (21.3)
+    `pages/payments.page.ts`                new: a business pod's Payments page (21.4)
+    `pages/site.page.ts`                    the pay buttons under the Follow row, and the business's own line (21.1)
+    `services/masterpod-api.service.ts`     the types `SitePayButton`, `SitePaymentItem`, `SitePayments` and `SitePaymentStart`;
+                                            `payTo` and `payButtons` on a `SiteItem`; the seven new calls; and the comment of
+                                            the private call `signed`, which names the calls that pass a time limit
+    `constants.ts`                          `PAY_WHAT_MAX_CHARS`, `PAY_BUTTONS_MAX`, `PAY_QUANTITY_MAX`, `SITE_PAYMENTS_PAGE`,
+                                            `SITE_PAYMENT_START_TIMEOUT_MS` and `SITE_PAYMENT_CONFIRM_TIMEOUT_MS`
+    `app.routes.ts`                         the three routes, and its head comment
+    `services/navigation.service.ts`        the menu's entry Payments, right after License
+    `notifications.ts`, `pages/notifications.page.ts`
+                                            the kind, in the group Sites, and where a tap leads
+    `components/confirm-dialog.component.ts`
+                                            comments alone, at four places, which list the uses of the confirmation box
+    `services/log.service.ts`               its head comment alone, which names the calls that carry a time limit
+    `i18n/en.ts`, `i18n/th.ts`              the sentences (21.6)
+    `README.md`, `docs/schemas.md`          the papers (below)
+
+All but the two papers are under `src/app/`. Not touched: `server/`,
+`proxy.conf.json`, `deploy/`, `joy/`, `pages/license.page.ts` and
+`services/license.service.ts`, whose way of waiting this build copies
+and does not change, `pages/account.page.ts`, `pages/home.page.ts`,
+`pages/personal-site.page.ts` and `pages/anobox.page.ts`.
+
+**Notes of the build** (2026-12-01, one build chat, on top of the commit
+`056d91d`).
+
+- The code. The plan's appendix B gives every place as a pair of blocks,
+  Old and New, and the three new files whole. They were put in by the
+  plan's own tool (`edits.py`), which writes nothing unless every Old
+  stands exactly once in its file: 29 places in 10 files and three new
+  files, first into a scratch copy and then into the working folder. The
+  plan's places are, letter for letter, the planning chat's kept list.
+  No line of code is the build's own.
+- The Thai. It is the build chat's: four places of `i18n/th.ts`, the
+  same 79 keys in the same places as the English, put in by the plan's
+  tool from a list of the build's own, whose old lines a script takes
+  from the last commit's file. No Thai line of before is changed. Where
+  the glossary has no word, the build took the file's own wording of the
+  License page and of the sites. To pay is "ชำระ" and a payment
+  "การชำระเงิน", which is also the name of the Payments page, built as
+  the menu's other words are. A payment that is written is "ถูกเขียน",
+  as the License page says it. On its way and the state Processing are
+  both "กำลังดำเนินการ", and Complete is "เสร็จสมบูรณ์". New to the
+  file: a pay button is "ปุ่มชำระเงิน", "One costs" is "ราคาต่อหน่วย",
+  and "How many" is "จำนวนหน่วย", since the glossary's word for an
+  amount, "จำนวน", is taken. "Nothing was sent." is "ไม่มีสิ่งใดถูกส่ง",
+  with a subject of its own: behind a sentence about the business, the
+  file's shorter form would read as the business sending nothing. Thai
+  has no capital letters, so the weight of NOT in "NOT paid yet" rests
+  on the words alone. A second reader, a helper of the build chat, was
+  first given the Thai alone and wrote down what it says, with a remark
+  wherever a line could be read in two ways; it was then given the
+  English, the glossary and the file's older entries, and none of the
+  build's reasons. It held each of the 79 entries against its English:
+  59 stand, 13 stand with a remark, and 7 needed a change. The seven:
+  `pay.notActive`, where nothing said who has to pay the license, so
+  that a payer could take it for theirs to pay; `pay.buttonGone` and
+  `payments.buttonsFull`, whose second sentence lacked the file's mark
+  of an instruction and leaned on the sentence before it;
+  `pay.buttonChanged`, which said that the business swapped the button,
+  where the file has another word for a change of what a thing says;
+  `pay.startUnanswered`, where "some minutes" had become two or three,
+  and the time could be read with "You can pay again.";
+  `pay.notConfirmed`, whose clause on the confirmation stood between two
+  sentences; and `payments.buttonsWhat`, whose first sentence ended on
+  "anos", where a break does not show. All seven have the reader's lines
+  now, letter for letter, and so has `pay.seen`, the one remark where
+  the reader would change the line. Of the twelve remarks where the
+  reader itself would leave the line, the build took four, each with
+  words that the reader offers: one word in `pay.tooMany`, whose first
+  words otherwise read as the set phrase for paying an amount in full;
+  the word for they in `payments.noButtons`; the file's own word for as
+  long as in `payments.accountWhat`; and in `payments.listWhat` the
+  sentence on Complete with a subject of its own, so that its clause on
+  the validators cannot be read with the warning in front of it. Eight
+  remarks were left as written. That reader is a language model, as its
+  report says first, and no Thai reader has read the 79. The build also
+  looked at the pages in Thai, in a throwaway copy of the rig, on
+  screens of 320, 360 and 390 points: no label of a box is cut, no page
+  is wider than its screen and no button ends past it, only the hundred
+  characters of a long pay button take more than one line, and the
+  confirmation box's two buttons stand on a screen of 320 by 568 points,
+  the second one ending at 523. The words of a payment that is
+  processing were put into a row of the Payments page by hand for it,
+  since the walk leaves no such row: they stand on one line, under the
+  payer's lines.
+- The checks. `git status` first: the commit `056d91d` and a clean
+  working tree. `npx tsc --noEmit -p tsconfig.app.json`: no line,
+  code 0. The two dictionaries: the same 2,003 keys in the same order,
+  each of the same kind. The comparison with the tried copy: `git apply
+  --check` takes the planning chat's patch on the last commit, and of
+  the thirteen files that the patch changes beside `i18n/th.ts`, in
+  which it holds the English, all thirteen are the tried copy's in the
+  working folder, byte for byte (`cmp`); no other file of the working
+  folder differs from the tried copy but the Thai and the two papers.
+  The production build, `ng build` in a scratch copy of the working
+  folder with `node_modules` as a clone and a bare environment, its
+  whole output read, 12 lines: code 0, no warning and no error,
+  `main-HFZ6JGHA.js`, 2,844,825 bytes (2.84 MB, 461.33 kB as it
+  travels), and `styles-HGVKDO6M.css`, 8.56 kB. The last commit's page,
+  built here the same way, is `main-GUAQWTFQ.js`, 2,770,099 bytes. Each
+  copy of the rig built a script of that same name for each of its
+  walks, and the script that a copy's wallet served after the plan's own
+  walk is this build's, byte for byte. The build was made once more with
+  the two papers in the working folder, and gave the same script. No
+  build stopped on Google's fonts. Beyond the plan's checks, and kept
+  nowhere in this repository: the look of the deploy, by the plan's own
+  line, and the build's own look at the pages in Thai.
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1, which
+  the user committed as `4aa219b` while this build ran, and this wallet.
+  One check number over the masterpod's fifteen files of that step, and
+  one over the wallet's fourteen files of code and Thai, were the same
+  before the first of these walks and after the last. The plan's own
+  walk, `pay`: the five steps of the plans before, which make the six
+  people and the business pod with its license and its site, and then
+  `pay-1` and `pay-2`, with real transfers on the copy's five
+  validators; all seven with code 0, from 20:22:08 to 20:36:47. What its
+  two steps showed here: the Payments page before anything is picked;
+  the site with no way to pay, and the payment screen's sentence for it;
+  the account picked and two pay buttons made, one of a hundred
+  characters; a payment of 6 anos by a pay button, "Paid." 2.5 seconds
+  after Pay in the box, with the masterpod's row complete and the five
+  validators holding 6 anos more for the business's account; the end in
+  the place of the form, and "Make another payment"; one notification, a
+  tap to Payments, and the payment there as Complete; the open Pay with
+  words of the payer's own, 7.5 anos, paid in 2.6 seconds; no second
+  notification while the first is unread; a transfer that Chrome did not
+  let out, which the business's page showed as "Processing: not paid
+  yet" with no words and the payer's page told as not written after 56
+  seconds; a payer's page that was sent to an empty page 0.8 seconds
+  after Pay, whose payment the masterpod's own clock marked complete 66
+  seconds later; a pay button changed behind the payer's back, its
+  amount before the box and while it was open, and its words alone; a
+  pick that was not let out, after which the picker read the account of
+  before; the account taken away before the box and while it was open; a
+  license set by hand to have run out, and put back; the business on its
+  own site, a pay button that is not there and a site that is not there;
+  a pay button deleted by hand while its business had it open, which
+  kept its row with its line until Refresh; and pictures at 390 and at
+  320 points, with the box on a screen of 320 by 568 points, also for a
+  business name of a hundred characters. Then the walks of the five
+  plans before on this wallet: `feedback`, nine steps, from 20:37:37 to
+  20:51:32; `anobox`, ten, from 20:51:32 to 21:04:56; `sites`, nine,
+  from 20:22:08 to 20:35:10; `home`, eight, from 20:35:10 to 20:48:39;
+  `personal`, nine, from 20:48:39 to 21:03:09; every step with code 0.
+  Every print is the kept print of the plan's tools line for line, but
+  for what differs from run to run and the comparison makes the same
+  first: ids, times of day, seconds, the ports of a copy, how many
+  minutes ago a notification came, the first three bytes of an encrypted
+  picture, the order in which the answers for a post's two pictures
+  came, and, in the lines of what Chrome itself recorded, how often and
+  in which order it raised a note; and but for one day in three lines of
+  the sites' walk. Its third step sets a business pod's approval two
+  months back by hand and prints that day in UTC; the database counts
+  the two months in this Mac's own time zone, where October has summer
+  time; so a walk that reaches the step after 17:00 prints 2026-10-02,
+  where the kept print, made at about 16:20, has 2026-10-01. The day
+  that the page itself shows is the same in both. The walks `pay`,
+  `feedback` and `sites` had gone through once before, on the first
+  draft of the Thai, with the same prints. The copy's masterpod runs its
+  own clock as on a server: the first line of that kind in its log names
+  3 validators, picked from the 5 of the copy. What a step does by hand
+  in the copy's own database or in Chrome is said by the step: a
+  payment's row made eleven minutes old, a license's date, a business's
+  name, a pay button's row deleted, two requests not let out, and a page
+  sent away.
+- The papers. This section, and in this file 26 clauses that begin with
+  the word Since, the build's day and this section's number, in round
+  brackets, and that name the part of this section which tells more,
+  each beside the old words: no old line of this file was changed. They
+  stand at the 26 places that the plan's list
+  (`site-payments-plan-1-tools/own-papers-places.md`, its part 2.2)
+  names in this file: eighteen where the file counts thirty-three kinds
+  or labels, four where it tells a business pod's menu, and one each for
+  the call that passes a time limit, the form of a site, what stands
+  under the Follow row, and the boxes that give `ready`. A clause stands
+  behind the paragraph, the point or the row that holds its place;
+  nearer to the words it is about, it would cut an old line in two.
+  Section 4 has no new part: the plan's section 2 names section 21
+  alone. `README.md` has three places: the row of the confirmation box
+  and the row of `pages/` lengthened in place, and one new row, for
+  `services/site-payments.service.ts`. The list's fourth entry there,
+  the row of `log.service.ts`, is named for a look alone: the row says
+  nothing that this build changes, and it is as it was. Every piece in
+  double quotes of what the two papers got was held against its source
+  by a script: the dictionary, the plan, the code and the last commit's
+  papers.
+- The papers' second reader. A second reader, a helper of the build chat
+  that was given a scratch copy of the two papers, the code, the plan,
+  the list of places and the masterpod's section 45, and none of the
+  build's conclusions, read the papers as they stood before the last
+  walks, with these notes of the build not yet written. It counted the
+  dictionaries, the kinds, the groups and the links anew and found the
+  papers' counts right, every quoted sentence the dictionary's, letter
+  for letter and under its right entry, every constant and limit right,
+  and every cross-reference leading to a part or a numbered point that
+  tells that thing. It found fourteen things: one wrong, three where the
+  papers said more or less than the code, two unclear, seven small, and
+  one doubt. Wrong: 21.2 said that the end of a payment to another
+  business is drawn in red, where a complete end and a written one are
+  green. More or less: that the masterpod's clock asks about every
+  processing payment once a minute, where it does so in a payment's
+  first ten minutes and then once an hour; that a pod with no spending
+  account has no Pay button, where it has no Refresh either; and the
+  list of when the payment screen reads, which lacked two. Unclear: two
+  notes of the table of a refused start, which named cases that the
+  page's fresh read tells before the table's sentence can; and a clause
+  of 8.9 that read as two new boxes. The doubt was the sentence that the
+  screen shows its form with Pay on after a reload: by the code Pay is
+  off while the payment's transfer waits in the picked account. All
+  fourteen are mended in the sources. It also searched for what the
+  build had not touched, and for where the plan's text and its code
+  differ; the lists below hold what it found beside what the build had
+  found. What was written after its read, these notes among it, was read
+  by the build alone.
+
+**Where the plan's text and its code differ.** The build follows the
+code. Nine places; the papers' second reader found the first six and
+half of the ninth, the build the others, and the fifth both. (1) The
+plan says in three places that a payer is told that a payment was not
+written only when the masterpod answers that not one of its three
+validators has the transfer: its reading 20, its part "What a person
+sees" and its section 4. By the code the wait ends so on `404 payment
+not found` too, a payment that the masterpod no longer has (21.3). (2)
+The plan's reading 20 says that twelve looks without the transfer bring
+the wait to its end. By the code they bring the question to the
+masterpod, and the wait ends on its word or at its nine minutes. (3) The
+plan's part "How much travels, and how often" says that
+`/confirm-site-payment` is repeated twelve times at the most. That holds
+for a payment whose transfer is written. For one that is never sent the
+wallet asks at every look from the twelfth on, some hundred times in the
+wait's nine minutes; the masterpod asks its validators for it once in
+three seconds at the most (21.3). (4) The plan's section 4 says of two
+sentences, a changed pay button and a changed account, that they also
+stand under the buttons when Pay's own read finds the change before the
+box opens. By the code the first does. An account that Pay's own read
+finds changed is taken into the box and the transfer with no word, and
+the sentence `pay.accountChanged` comes from the masterpod's refusal
+alone (21.2). (5) The plan's part "What a person sees" gives the
+business a line on its own site in the place of the pay buttons, with no
+word of the license. By the code the line stands only while the license
+is paid (21.1). (6) The same part says that a send which does not turn
+into a wait leaves a red sentence "which says that nothing was sent or
+that nothing left the account". An error that is thrown on the way, a
+signing server's for one, is shown in its own words (21.2). (7) The
+plan's part "What it does not do", point 10, says that after a reload
+the screen shows its form "with Pay on". By the code Pay is off, with
+the line of a waiting transfer, while the payment's transfer stands in
+the picked account's waiting list (21.3); that is read in the code and
+was not tried. (8) The plan's part "What a person sees" says that an end
+on another business's screen has the name of the business that was paid
+in front. By the code a complete end has no such front: its own sentence
+names the business (21.3). (9) Two comments of the plan's own new code
+say other than the code does, and both are put in letter for letter. The
+comment of `saveEdit` in `pages/payments.page.ts` says "A button that is
+gone leaves the list."; by the code such a button keeps its row, struck
+through, as that file's head comment says. And the head comment of
+`services/site-payments.service.ts` says that the masterpod's own clock
+asks the validators about every payment that is not complete "once a
+minute"; the clock asks so in a payment's first ten minutes, and then
+once an hour (masterpod 45.5).
+
+**Left as they stand.** By the user's word of 2026-12-01 (the plan's
+decision 16), a comment of the code or a sentence of the papers that
+this build makes untrue or short and that the plan does not name is not
+asked about: it is listed and left, for the one job on the papers after
+the deploy. The build and the papers' second reader searched the code
+and the two papers for such lines, and found these.
+
+Comments of the code:
+
+    `passkey-check.ts`                    the head comment's list of the boxes that ask the passkey for what was built ends with
+                                          "the Pay box of a business pod's License page"; the Pay box of the payment screen asks
+                                          it too
+    `components/confirm-dialog.component.ts`
+                                          the head comment's sentence on `ready`, "The Send box of the account page, the Start
+                                          box of the marketplace chat's card and the Pay box of a business pod's License page
+                                          give it": the Pay box of the payment screen gives it too. The plan's four places of
+                                          that file do not hold this sentence
+    `components/avatar.component.ts`      the head comment's list of the places that draw a face lacks the payment screen, where
+                                          the business has a face of 56 pixels and the payer one of 40, and the rows of the
+                                          Payments page, 40 pixels
+    `sites.ts`                            the head comment names the anoBox's page as the one that takes "the masterpod's own
+                                          words of a refusal (refusalOf)" from the file beside the sites' pages; the payment
+                                          screen, the Payments page and the wait's service take them too
+    `business.match.ts`                   the head comment says "One route carries a matcher with no personal route behind it:
+                                          /license"; `/payments` is a second one
+    `app.routes.ts`                       the head comment's older sentence, "One route more carries that matcher, with no
+                                          personal route behind it: /license", stands beside the plan's new sentence at the
+                                          comment's end, which says that `/payments` carries it too
+    `pages/site.page.ts`                  the head comment's older sentence says that Report business "stands right under the
+                                          Follow row"; on a site that can be paid on, the pay buttons stand between, as the
+                                          plan's new paragraph of the same comment says
+    `pages/notifications.page.ts`         the head comment counts the kinds whose row is a link up to the business sites' four
+                                          and says "the other six kinds are no link", and the comment of `linkOf` names no kind
+                                          of a site; both lack this build's kind, as they lacked the personal sites' three and
+                                          the comments' two
+    `constants.ts`                        the comment over the three polls names for `ACCOUNT_POLL_MS` "an account waiting for
+                                          the ledger"; the wait for a payment on a site looks at that beat too, as the License
+                                          page's wait does
+    `account-names.ts`, `short-id.ts`, `components/copy-button.component.ts`
+                                          each head comment lists the pages that use the file; the three lists were short before
+                                          this build, and lack the payment screen and the Payments page too
+
+Sentences of the dictionary that say less than what happens now. The
+plan gives no sentence of before other words, so these read as before;
+they are the user's to change:
+
+    `license.whatActive`                  "While the license is paid, the business can post there. When the license runs out,
+                                          the site stays up and says that the business is not active, and nothing new can be
+                                          posted.": while the license is paid, people can also pay the business on its site, and
+                                          once it runs out nobody can
+    `site.notActive`                      "It cannot post until the license is paid.": nobody can pay it on its site either
+    `site.notActiveOwn`                   "Until the license is paid you cannot post, change a post or change the lines about
+                                          your business. You can still delete a post.": nobody can pay on the site either, and a
+                                          pay button can be deleted and not made or changed
+    `sites.yourSiteWhat`, `sites.businessesWhat`, `sites.noSiteYet`
+                                          "Your site is the page of your business that every anoPod can read and follow.",
+                                          "Everyone can read a business's site and follow it." and "Every anoPod can then read
+                                          it and follow it.": no word that a person can pay a business on its site
+
+And in the two papers, with the lines as the commit `056d91d` has them:
+
+    `docs/schemas.md`, the head of section 4
+                                          each plan since the business pods has a clause there that says where its changes at
+                                          the masterpod are told (lines 579 to 602); none says so for section 21
+    `docs/schemas.md` 4.18                "What leaves the wallet" (from line 1679) counts the texts that reach the masterpod in
+                                          the clear; a pay button's words and the words that a payer types with the open Pay are
+                                          two more, and the masterpod now holds in the clear who paid which business, how much
+                                          and when
+    `docs/schemas.md` 8.1                 the list of the wallet's pages, with its clauses on the pages "which the list above
+                                          does not hold" (lines 4950 to 4975): no word of `/payments` and of the payment
+                                          screen's two addresses
+    `docs/schemas.md` 8.2, 8.3, 8.5 and 8.6
+                                          the screens, the services, where the copy button sits and where a face is drawn: each
+                                          part has clauses for the plans before, and none for the payment screen, the Payments
+                                          page, `site-payments.service`, the copy button beside a transfer's id and the faces on
+                                          the two pages
+    `docs/schemas.md` 14.6 and 15.6       "A payments tab of a business pod, and paying for Joy: later plans." (line 28856),
+                                          with two clauses that say "later plans still", and in 15.6 "A payments tab of a
+                                          business pod, and other purposes of a payment to the fund, such as paying for Joy:
+                                          later plans." (line 29529): a business pod has a Payments page now, for the payments
+                                          on its site. And 15.6's point "What an inactive business pod loses" (line 29467) has
+                                          no word that nobody can pay on its site and that it can make or change no pay button
+    `docs/schemas.md` 16.1 and 19.1       the routes under `/sites` (lines 29788 to 29802 and 33313 to 33320) lack the payment
+                                          screen's two
+    `docs/schemas.md` 16.8, 17.6, 18.6, 18.7, 19.7 and 20.7
+                                          the sentences that call paying on a business site a later plan, the next plan or not
+                                          built yet (lines 30578, 30583, 31709, 32866, 33167, 33206, 34739, 34785, 34811, 35808
+                                          and 35838)
+    `docs/schemas.md` 20.2                the row of `listSiteComments` says "It is the one signed call to the masterpod that
+                                          passes a time limit." (line 35083); two calls of this build pass one too, as the
+                                          clause of 8.3 says at the other place
+    `README.md`                           the row of `constants.ts` (line 115) names the constants of the builds before and
+                                          lacks this build's six
+
+The parts of `docs/schemas.md` outside section 21 were searched with the
+list's words and with the reader's, and not read whole.
+
+**What the plan's readers found and left**, as far as it is the wallet's
+("Found by the second readers, and left as it is"). Point 7: nothing of
+a waiting payment outlasts a reload of the wallet's page, Lock or a new
+login (21.3). Point 8: an amount that the business's own box would not
+take, such as one above what a transfer carries, turns the button off
+with the line for an amount of the wrong form (21.2 and 21.4). Point 14:
+on another business's screen a send that came to nothing is told without
+its reason, which stands on the screen of the business that was to be
+paid when that is opened (21.2). Point 15: neither reader tried the
+confirmation box at the heights that a phone's browser really leaves.
+And of the masterpod's points, three that a person meets on these pages:
+Show older can miss a payment that is completed between two pages (point
+10 and 21.4); three validators that lie together are enough to make a
+payment complete that was never written (point 2); and a row is given up
+after seven days and ten minutes, so a transfer that the validators
+write later than that arrives with no row (point 1).
+
+**What this build's reader saw in the code, and what stays as it is.**
+The code is the plan's, and the build changes none of it. Three things
+of it are told here, since a person can meet them. On the payment
+screen, a pod whose list of accounts could not be read and whose session
+holds no spending account has the red line of that read and neither Pay
+nor Refresh: to read again it leaves the screen and opens it anew
+(21.2). The Payments page shows nothing of a failed read of the accounts
+(21.4). And for a payment whose transfer is never sent, the wallet asks
+the masterpod at every look from the twelfth on, some hundred times in
+the wait's nine minutes, where the plan's text counts twelve (21.3).
+
+**What is not built.** A list of a payer's own payments; a refund
+button; sums on the Payments page; a note with a payment beyond the few
+words; a basket of several buttons; a picture on a button; an order of
+the buttons that the business sets; a moderator's take-down of a single
+button; a way to pay in the anoBox, under a post or on a personal site;
+a number on the menu's entry Payments; and a wait that outlasts a
+reload. The move of pictures to the buckets comes after the deploy. Joy:
+no file of hers is touched. What she has to learn of paying on a
+business site stands in
+`/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until her files are
+brought up to date she answers from files that know no pay button. The
+papers outside this program wait for one job after the deploy (decision
+16). The plan's section 3 has fifteen lines for the list of things to do
+after production, which is the user's to write.
+
+**What was not tried.** A real phone, an iPhone simulator and an Android
+emulator: every page was walked in Google Chrome with no window, at a
+phone's width for its pictures. The confirmation box at the heights that
+a phone's browser really leaves, and the wallet from the Home Screen.
+Safari and Firefox. The 25 real validators and their doormen: the walk's
+payments are real transfers on the five validators of a copy of the rig,
+behind its doormen, with the rig's own limits. Twenty-one of the 79
+sentences were read off no page in this build's walk: the amount's rule,
+a read of the site that fails, the form that changed during Pay's read,
+a pod with no spending account, an account that holds too little, a
+changed account, the twenty payments of an hour, the two sentences with
+a reason of the masterpod's or of a validator's, a start with no answer,
+the line of a payment that is being sent and the line of one that is
+written, which stand for a moment each, the two lines and the short line
+of another business's screen, the end of a payment that is written and
+not confirmed and the end that was not seen, an account that is not the
+business's, the twenty buttons, and the box before a delete with its two
+sentences. The plan's own reader tried most of them in a browser against
+stand-ins; this build read them in the code. A wait that runs into its
+nine minutes, and a device that sleeps through it. A reload while a
+payment is on its way. A browser that sends one request twice. The pages
+in Thai, beyond the build's own look at the three pages and the
+confirmation box: the walk reads the English, and no Thai reader has
+read the 79. This wallet against a masterpod of before, in a browser.
+Two wallet servers and three masterpod servers: one of each ran here.
+`ng serve`, and a server of any kind. The masterpod's own trials of the
+plan are step 1's. GitHub was not asked.
+
+**For the deploy.** Nothing of this build is deployed alone: it goes out
+with the one update of the series, of which this build is the last
+(decision 5). Its part of that update, in its order (the plan's section
+5). First the masterpod's schema file on the leader, which makes 67
+tables and widens the check of the notifications' kinds to 34; then the
+masterpod's code on prod1, prod2 and prod3, whose list of validators has
+to name three or more; then, with all three on the new code, this
+wallet, by the user's own two lines on wallet1 and then on wallet2. The
+wallet's part needs no `npm ci`, no new setting, no change to nginx and
+none to the wallet's own server. The look on each wallet server is the
+line of the plan's section 5, step 3: it reads the name of the page's
+script off the page that the server hands out, fetches that script, and
+counts the lines of it that hold the words `start-site-payment`. It
+prints `1` or a higher number when right, and `0` for the page of
+before. The same line, with the port of the moment in the place of 4300,
+printed `1` against this program's own server on 127.0.0.1 with this
+build's page, `0` with the page of the last commit, and `1` against the
+business edition of the wallet in a throwaway copy of the rig, which
+serves this build's page. Then the user's walk on a phone, with one
+personal wallet and the business wallet of a business pod whose license
+is paid, as the plan's section 5 lists it in nine parts; its anos are
+real anos of the two wallets, so its amounts are small. Taking it back:
+the wallet first, in the user's own way, since the new pages ask routes
+that the masterpod of before does not have.

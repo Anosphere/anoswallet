@@ -25,13 +25,13 @@ export interface ConfirmData {
   confirmLabel: string;
   /** The words on the first button, which closes the box with false (2026-11-11). Left out, it reads Cancel (common.cancel); the cancel of a locked transfer gives Back, since Cancel there would read as the cancel itself. So do four of the escrow trade's five boxes (escrow-boxes.ts, 2026-11-17); the fifth, the question before a cancel, gives "No, I have not paid". */
   cancelLabel?: string;
-  /** True makes the second button ask for the passkey that opened the session before the box closes with true (2026-11-19; passkey-check.ts). While the device asks, both buttons are off. When the check passes, the box closes with true. When it does not, the box stays open, the reason shows under the notes in red, and the button works again. Left out, the second button closes the box with true at once. The Send form and the cancel of a locked transfer on the account page give true, and so do the box before a new anos account on the Wallet page, the Release, Dispute and Cancel boxes of an escrow trade and the Start box of the marketplace chat's pinned card (escrow-boxes.ts). Since 2026-11-20 all of them but the box before a new anos account also give `approve` below, and the passkey is then asked inside that step, for exactly what the step built; the box before a new anos account keeps the wallet's own check (checkSessionPasskey). */
+  /** True makes the second button ask for the passkey that opened the session before the box closes with true (2026-11-19; passkey-check.ts). While the device asks, both buttons are off. When the check passes, the box closes with true. When it does not, the box stays open, the reason shows under the notes in red, and the button works again. Left out, the second button closes the box with true at once. The Send form and the cancel of a locked transfer on the account page give true, and so do the box before a new anos account on the Wallet page, the Release, Dispute and Cancel boxes of an escrow trade, the Start box of the marketplace chat's pinned card (escrow-boxes.ts), the Pay box of a business pod's License page (wallet spec 15.2) and, since the site payments (wallet spec 21), the Pay box of the payment screen of a business's site (site-pay.page.ts). Since 2026-11-20 all of them but the box before a new anos account also give `approve` below, and the passkey is then asked inside that step, for exactly what the step built; the box before a new anos account keeps the wallet's own check (checkSessionPasskey). */
   passkey?: boolean;
   /** With `passkey` (2026-11-20): the caller's own step, which the second button runs straight from its click in place of the wallet's own passkey check. The caller builds what is to be signed and asks the passkey for it there (askSigningPasskey in passkey-check.ts), and keeps both for after the box. While it runs, both buttons are off. When it resolves, the box closes with true. When it throws, the box stays open, the error's message shows under the notes in red, and the button works again. Every box that gives `passkey` gives it, but the box before a new anos account, which keeps the wallet's own check. */
   approve?: () => Promise<void>;
-  /** What the second button waits for (2026-11-20): until it resolves the button is off and a moving bar shows under the notes. When it rejects, the error's message shows in red and the button stays off, so the first button is the way out. The Send box of the account page and the Start box of the marketplace chat's card give it: the read of the account's latest transaction id, started when the box opens. Left out, the button waits for CONFIRM_ARM_MS alone. */
+  /** What the second button waits for (2026-11-20): until it resolves the button is off and a moving bar shows under the notes. When it rejects, the error's message shows in red and the button stays off, so the first button is the way out. The Send box of the account page, the Start box of the marketplace chat's card, the Pay box of a business pod's License page (wallet spec 15.2) and the Pay box of the payment screen of a business's site (wallet spec 21) give it: the read of the account's latest transaction id, started when the box opens. Left out, the button waits for CONFIRM_ARM_MS alone. */
   ready?: Promise<void>;
-  /** True puts the class `danger` on the second button (2026-11-12), which the global rule in src/styles.css makes red. Left out, the button keeps the theme's colour; the cancel of a locked transfer gives true, and so do the two boxes of an escrow trade whose second button disputes, the Dispute box and "Do not cancel this trade" (escrow-boxes.ts, 2026-11-17). Since 2026-11-24 two boxes before a delete give true as well: Delete all on the page of Joy's memory (joy-memory.page.ts) and Delete in the menu of a person's own chat message (chat-room.page.ts). */
+  /** True puts the class `danger` on the second button (2026-11-12), which the global rule in src/styles.css makes red. Left out, the button keeps the theme's colour; the cancel of a locked transfer gives true, and so do the two boxes of an escrow trade whose second button disputes, the Dispute box and "Do not cancel this trade" (escrow-boxes.ts, 2026-11-17). Since 2026-11-24 two boxes before a delete give true as well: Delete all on the page of Joy's memory (joy-memory.page.ts) and Delete in the menu of a person's own chat message (chat-room.page.ts). Since 2026-11-29 the Decline box of a request on the moderators' page Business pods gives true too (business-pods.page.ts; wallet spec 14.3). Since the business sites (wallet spec 16.3 to 16.5) three more give true: Delete of a post and a moderator's Take down on a site's page (site.page.ts), and Uphold of a report on the moderators' page Business pods (business-pods.page.ts). Since the anoBox (wallet spec 17.3 and 17.4) three more: Delete of a post and Delete folder on the anoBox page (anobox.page.ts), and Unfollow, on the anoBox page and on a site's page (site.page.ts). Since the personal sites (wallet spec 19.1 and 19.3) three more, all on a personal site's page (personal-site.page.ts): the owner's Delete of a post, the owner's Remove of a follower, and a follower's Unfollow. Since the likes and comments (wallet spec 20) two more, both under a post (post-feedback.component.ts): Delete of a comment, and a moderator's Take down of a comment on a business's site. Since the site payments (wallet spec 21) one more: Delete of a pay button on a business pod's Payments page (payments.page.ts). */
   danger?: boolean;
   /** True leaves the first button out (2026-11-22): the box has one button, the caller's, and tells something that has happened and cannot be refused. The shell's box "You are logged out" gives it (app.ts). Left out, the box has its two buttons. */
   single?: boolean;
@@ -47,7 +47,11 @@ export interface ConfirmData {
  * release in the pinned card of a marketplace chat, with the Release box
  * of the same file, and since 2026-11-19 before the seller puts the anos
  * in escrow from that card, with the Start box of that file (until then
- * the card asked in place). Since 2026-11-19 each of these boxes asks
+ * the card asked in place), and, since the business license (wallet spec
+ * 15.2), before a business pod's license payment on the License page,
+ * and, since the site payments (wallet spec 21), before a payment on a
+ * business's site, on its payment screen.
+ * Since 2026-11-19 each of these boxes asks
  * for the
  * passkey (below), except two of the escrow trade's five, which sign
  * nothing: the question before a cancel and "Do not cancel this trade".
@@ -91,9 +95,10 @@ export interface ConfirmData {
  * 2026-11-20): until it is there, the second button is off and a thin
  * moving bar shows under the notes; when it fails, its reason shows
  * under the notes in red and the button stays off, so the first button
- * is the way out. The Send box of the account page and the Start box of
- * the marketplace chat's card give it: the read of the account's latest
- * transaction id, started when the box opens.
+ * is the way out. The Send box of the account page, the Start box of
+ * the marketplace chat's card and the Pay box of a business pod's License
+ * page give it: the read of the account's latest transaction id, started
+ * when the box opens.
  * And a red second button (danger): it carries the class `danger`, the
  * global rule in src/styles.css. A caller that gives neither keeps the box
  * as it was. Since 2026-11-22 a caller can ask for a box with one button
@@ -104,7 +109,32 @@ export interface ConfirmData {
  * memory before Delete all (joy-memory.page.ts), and in a conversation
  * before the delete of a person's own chat message (chat-room.page.ts;
  * forclaude/chat-edit-delete-plan-1.md). The last two have the red
- * second button.
+ * second button. Since 2026-11-29 one more is opened with askConfirm,
+ * with the red second button and no passkey: on the moderators' page
+ * Business pods before the decline of a request (business-pods.page.ts;
+ * wallet spec 14.3). Since the business sites (wallet spec 16.3 to 16.5)
+ * four more boxes are opened with askConfirm, and none of them asks for
+ * the passkey: on a site's page before the delete of a post and before a
+ * moderator's take-down (site.page.ts), and on the moderators' page
+ * Business pods before Uphold and before Dismiss of a report
+ * (business-pods.page.ts). Three of the four have the red second button,
+ * and Dismiss has not. Since the anoBox (wallet spec 17.3 and 17.4) three
+ * more are opened with askConfirm, each with the red second button and
+ * none with the passkey: on the anoBox page before the delete of a post
+ * from the pod's anoBox and before the delete of a folder
+ * (anobox.page.ts), and before an unfollow, on the anoBox page and on a
+ * site's page (site.page.ts). Since the personal sites (wallet spec 19)
+ * four more, none with the passkey: before Create your site on the
+ * Sites page (sites.page.ts), with the theme's colour, since it makes
+ * something; and on a personal site's page (personal-site.page.ts)
+ * before the owner deletes a post, before the owner removes a follower
+ * and before a follower's unfollow, all three with the red second
+ * button. The unfollow of a personal site on the anoBox page is the
+ * anoBox's own box with another sentence. Since the likes and comments
+ * (wallet spec 20) two more, each with the red second button and none
+ * with the passkey, both under a post (post-feedback.component.ts):
+ * before the delete of a comment, and before a moderator's take-down of
+ * a comment on a business's site.
  */
 @Component({
   selector: 'app-confirm-dialog',

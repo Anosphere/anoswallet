@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -6,7 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
 import { IdentityFormComponent, IdentityFormState, TEXT_FIELDS } from '../components/identity-form.component';
 import { LanguageService } from '../services/language.service';
-import { identityIdsOf } from '../services/public-ledger-id';
+import { businessIdsOf, identityIdsOf } from '../services/public-ledger-id';
 import { SessionService } from '../services/session.service';
 
 type Pane = 'why' | 'form' | 'review';
@@ -19,6 +19,16 @@ type Pane = 'why' | 'form' | 'review';
  * every answer as given; "All information is correct" computes the PLID and
  * the lookup id, drops the answers, and goes to /setup. The answers never
  * leave this component's memory.
+ *
+ * For a business pod (wallet spec 14.3) the nine answers are those of the
+ * person behind the business, and the pod's two ids are made from the
+ * business's name, the id of that person's personal anoPod and the nine
+ * answers (docs/public-ledger-id.md, section 9). The name and the anoPod
+ * come from the pod's status and are not typed: the Why pane says so, and
+ * the review shows them. The ids are made only once the pod is vouched,
+ * because only then is the personal anoPod the approved one: until then
+ * the Why pane says so in the place of its first paragraph, and its
+ * Continue is off, so nobody types nine answers for nothing.
  */
 @Component({
   selector: 'app-identity-page',
@@ -38,6 +48,9 @@ type Pane = 'why' | 'form' | 'review';
       <mat-card-content>
         @switch (pane()) {
           @case ('why') {
+            @if (business(); as b) {
+              <p class="business">{{ businessReady() ? t().identity.businessWhy(b.name) : t().identity.businessNotApproved }}</p>
+            }
             <ul class="why">
               <li>{{ t().identity.why1 }}</li>
               <li>{{ t().identity.why2 }}</li>
@@ -49,7 +62,7 @@ type Pane = 'why' | 'form' | 'review';
             </ul>
             <mat-checkbox [checked]="understood()" (change)="understood.set($event.checked)">{{ t().identity.understood }}</mat-checkbox>
             <div class="actions">
-              <button mat-flat-button type="button" (click)="pane.set('form')" [disabled]="!understood()">{{ t().common.continue }}</button>
+              <button mat-flat-button type="button" (click)="pane.set('form')" [disabled]="!understood() || !businessReady()">{{ t().common.continue }}</button>
             </div>
           }
           @case ('form') {
@@ -67,6 +80,10 @@ type Pane = 'why' | 'form' | 'review';
               }
               <tr><th>{{ t().identityForm.country }}</th><td>{{ form.countryName() }}</td></tr>
               <tr><th>{{ t().identityForm.date }}</th><td>{{ form.dateText() }}</td></tr>
+              @if (business(); as b) {
+                <tr><th>{{ t().identity.businessName }}</th><td>{{ b.name }}</td></tr>
+                <tr><th>{{ t().identity.personAnopod }}</th><td>{{ b.person?.username }}</td></tr>
+              }
             </table>
             @if (computing()) {
               <mat-progress-bar mode="indeterminate"></mat-progress-bar>
@@ -85,6 +102,7 @@ type Pane = 'why' | 'form' | 'review';
   `,
   styles: `
     .why { line-height: 1.6; }
+    .business { max-width: 720px; font-weight: 500; }
     .warning { max-width: 720px; color: var(--mat-sys-error); font-weight: 500; }
     .actions { display: flex; gap: 8px; margin-top: 12px; }
     .review th { text-align: left; padding: 4px 16px 4px 0; color: var(--mat-sys-on-surface-variant); }
@@ -99,6 +117,13 @@ export class IdentityPage {
   protected readonly t = this.lang.words;
 
   protected readonly textFields = TEXT_FIELDS;
+  /** The business pod's part of the status; null for a personal anoPod. */
+  protected readonly business = this.session.business;
+  /** True for a personal anoPod, and for a business pod once two moderators have approved it: only then is the personal anoPod of its id the approved one. */
+  protected readonly businessReady = computed(() => {
+    const business = this.business();
+    return business === null || (business.person !== null && this.session.vouched());
+  });
   protected readonly form = new IdentityFormState();
   protected readonly pane = signal<Pane>('why');
   protected readonly understood = signal(false);
@@ -114,7 +139,9 @@ export class IdentityPage {
     try {
       // Let the progress bar paint before scrypt blocks the thread.
       await new Promise((resolve) => setTimeout(resolve, 20));
-      const ids = identityIdsOf(answers);
+      const business = this.business();
+      if (!this.businessReady()) throw new Error(this.t().identity.businessNotApproved);
+      const ids = business !== null && business.person !== null ? businessIdsOf({ name: business.name, personAnopodId: business.person.anopodId }, answers) : identityIdsOf(answers);
       this.session.setIdentity({ publicLedgerId: ids.publicLedgerId, lookupId: ids.lookupId });
       this.dropAnswers();
       await this.router.navigateByUrl('/setup');

@@ -1,24 +1,37 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { isBusinessSession } from '../business.match';
+import { ANOBOX_NEW_MAX } from '../constants';
 import { ConfigService } from './config.service';
 import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
 import { WorkBadgeService } from './work-badge.service';
 
-/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1). */
+/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"). */
 export interface NavItem {
   path: string;
   label: string;
   icon: string;
-  badge?: number;
+  badge?: number | string;
+}
+
+/** The number of new posts in the anoBox as the menu, Home's tile and the heading of Home's anoBox list draw it: the number itself, and "99+" from ANOBOX_NEW_MAX on, where the masterpod stops counting. */
+export function anoBoxCount(anoBoxNew: number): number | string {
+  return anoBoxNew >= ANOBOX_NEW_MAX ? `${ANOBOX_NEW_MAX - 1}+` : anoBoxNew;
 }
 
 /**
  * The navigation (wallet spec 8.1): the one list the side panel and the
  * Home tiles both draw, so they cannot drift apart. Which entries it holds
- * follows the status: vouching until vouched; identity and setup until
- * setup is complete; Home first, then wallet, cases, chat, Joy (the wallet's
+ * follows the status: vouching until vouched (for a business pod that
+ * entry reads Approval: the moderators approve it and no seed vouches for
+ * it, wallet spec 14.3); identity and setup until
+ * setup is complete; Home first, then wallet, for a business pod License
+ * (wallet spec 15) and Payments (wallet spec 21), cases, chat, anoBox (where the posts of the sites a
+ * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
+ * wallet spec 16, and since wallet spec 19 the personal sites), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
- * and account once it is; Moderation in the moderator edition and Attesting in
+ * and account once it is; Moderation and, since the business pods (wallet
+ * spec 14.3), Business pods in the moderator edition and Attesting in
  * the attestor edition (wallet spec 12.1, 13.1); Notifications; Vouch
  * requests when the pod is a seed; Log. The labels come from the
  * dictionary, so the side panel and the Home tiles follow the language
@@ -36,22 +49,33 @@ export class NavigationService {
     const status = this.session.status();
     if (!this.session.hasSession()) return [];
     const items: NavItem[] = [];
-    if (!status?.vouched) items.push({ path: '/vouching', label: nav.vouching, icon: 'how_to_reg' });
+    if (!status?.vouched) items.push({ path: '/vouching', label: isBusinessSession(this.session, this.config) ? nav.approval : nav.vouching, icon: 'how_to_reg' });
     if (!status?.setupComplete) {
       items.push({ path: '/identity', label: nav.identity, icon: 'badge' }, { path: '/setup', label: nav.setup, icon: 'key' });
     } else {
       items.push(
         { path: '/home', label: nav.home, icon: 'home' },
         { path: '/wallet', label: nav.wallet, icon: 'account_balance_wallet' },
+        // A business pod's license, right after Wallet (wallet spec 15). A personal anoPod has no such entry, and neither has a business pod while the masterpod's status says nothing of a license (a masterpod of before).
+        ...(this.session.business()?.active !== undefined ? [{ path: '/license', label: nav.license, icon: 'card_membership' }] : []),
+        // A business pod's payments, right after License (wallet spec 21): who paid it on its site, the account it is paid into, and its pay buttons. A personal anoPod has no such entry.
+        ...(this.session.business()?.active !== undefined ? [{ path: '/payments', label: nav.payments, icon: 'payments' }] : []),
         { path: '/cases', label: nav.cases, icon: 'folder_shared' },
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
+        { path: '/anobox', label: nav.anobox, icon: 'inbox', badge: anoBoxCount(this.session.anoBoxNew()) },
+        { path: '/sites', label: nav.sites, icon: 'web' },
         { path: '/joy', label: nav.joy, icon: 'auto_awesome' },
         { path: '/marketplace', label: nav.marketplace, icon: 'storefront' },
         { path: '/dao', label: nav.dao, icon: 'how_to_vote' },
         { path: '/account', label: nav.account, icon: 'manage_accounts' },
       );
     }
-    if (this.config.moderatorEdition()) items.push({ path: '/moderation', label: nav.moderation, icon: 'gavel', badge: this.workBadge.moderationCount() });
+    if (this.config.moderatorEdition()) {
+      items.push(
+        { path: '/moderation', label: nav.moderation, icon: 'gavel', badge: this.workBadge.moderationCount() },
+        { path: '/business-pods', label: nav.businessPods, icon: 'business_center', badge: this.workBadge.businessCount() },
+      );
+    }
     if (this.config.attestorEdition()) items.push({ path: '/attesting', label: nav.attesting, icon: 'fact_check', badge: this.workBadge.attestingCount() });
     items.push({ path: '/notifications', label: nav.notifications, icon: 'notifications', badge: this.session.unread() });
     if (status?.isSeed || status?.isSuperSeed) items.push({ path: '/seed', label: nav.vouchRequests, icon: 'verified_user' });

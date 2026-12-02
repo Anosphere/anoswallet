@@ -9,6 +9,7 @@ import { MatListModule } from '@angular/material/list';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
+import { BusinessCaseFactsComponent } from '../components/business-case-facts.component';
 import { imageObjectUrl } from '../images';
 import { checkSessionPasskey } from '../passkey-check';
 import { BalancesService } from '../services/balances.service';
@@ -84,11 +85,16 @@ interface Outcome {
  * (the line that the passkey will be asked for, and on Sign first the
  * passkey check, since 2026-11-19, passkey-check.ts; then
  * the 12.6 message signed by pair one), Dismiss behind a confirmation, and
- * the banker packet with Copy once the case is approved.
+ * the banker packet with Copy once the case is approved. For a business pod
+ * (wallet spec 14.3) the block is headed "The business pod", one line says
+ * whose selfie and ID the buckets hold, and three rows stand under the
+ * name, from the answer's `business`: the kind with the registration
+ * number, the country, and the person behind it
+ * (business-case-facts.component.ts).
  */
 @Component({
   selector: 'app-moderation-case-page',
-  imports: [FormsModule, RouterLink, MatCardModule, MatButtonModule, MatListModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule],
+  imports: [FormsModule, RouterLink, MatCardModule, MatButtonModule, MatListModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressBarModule, BusinessCaseFactsComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header>
@@ -114,7 +120,10 @@ interface Outcome {
         }
 
         @if (data(); as d) {
-          <h3>{{ t().common.thePerson }}</h3>
+          <h3>{{ d.business ? t().businessCase.title : t().common.thePerson }}</h3>
+          @if (d.business; as business) {
+            <p class="muted">{{ business.kind === 'registered' ? t().businessCase.whatRegistered : t().businessCase.whatSolo }}</p>
+          }
           <div class="person">
             @if (d.profile?.selfie; as selfie) {
               <img class="selfie" [src]="'data:' + selfie.contentType + ';base64,' + selfie.image" [alt]="t().common.publicSelfie" />
@@ -122,6 +131,9 @@ interface Outcome {
             <div class="facts">
               <div><span class="label">{{ t().common.username }}</span><span class="value">{{ d.profile?.username ?? t().common.unknownPod }}</span></div>
               <div><span class="label">{{ t().common.name }}</span><span class="value">{{ d.profile?.firstName }} {{ d.profile?.lastName }}</span></div>
+              @if (d.business; as business) {
+                <app-business-case-facts [business]="business" />
+              }
               @if (d.case.contactEmail; as email) {
                 <div>
                   <span class="label">{{ t().common.email }}</span>

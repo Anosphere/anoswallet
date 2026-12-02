@@ -15,7 +15,9 @@ export interface HistoryWords {
  * from its type word and which side of it this account is on, the words
  * from the dictionary, `words` (wallet spec 8.8): "Sent to a1b2c3d4…e5f6",
  * "Received from …", "Account created", "Escrow released to …", "Escrow
- * received from …", "Staked with the fund", "Fund proposal", "Received
+ * received from …", "Staked with the fund", "Paid to the fund" for a
+ * paymentToFund (a business pod's license payment; wallet spec 15), "Fund
+ * proposal", "Received
  * from the fund", "Fund payout to …", and for a breakGlassTransfer
  * (2026-11-08) "Recovered from an old account" when received and "Moved to
  * a new account" when sent. The other side is accountIdTo when
@@ -43,6 +45,8 @@ export function historyWords(t: TransactionItem, accountId: string, words: Words
         : { title: short === null ? words.escrowReceived : words.escrowReceivedFrom(short), kind: words.kinds.escrowTransfer, sign: '+', icon: 'handshake' };
     case 'transferToFund':
       return { title: words.staked, kind: words.kinds.stake, sign: '-', icon: 'savings' };
+    case 'paymentToFund':
+      return { title: words.paidToFund, kind: words.kinds.fundPayment, sign: '-', icon: 'card_membership' };
     case 'fundProposal':
       return { title: words.fundProposal, kind: words.kinds.fundProposal, sign: '', icon: 'how_to_vote' };
     case 'transferFromFund':

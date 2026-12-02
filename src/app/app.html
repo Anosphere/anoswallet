@@ -5,9 +5,9 @@
     </button>
   }
   @if (session.setupComplete()) {
-    <a class="brand" routerLink="/home">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : t().shell.brandWallet }}</a>
+    <a class="brand" routerLink="/home">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : config.businessEdition() ? t().shell.brandBusiness : t().shell.brandWallet }}</a>
   } @else {
-    <span class="brand">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : t().shell.brandWallet }}</span>
+    <span class="brand">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : config.businessEdition() ? t().shell.brandBusiness : t().shell.brandWallet }}</span>
   }
   <span class="spacer"></span>
   @if (update.available()) {

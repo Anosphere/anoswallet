@@ -80,8 +80,12 @@ export interface MoveState {
 }
 
 /**
- * The balances (wallet spec 8.2, Wallet, and 8.3): what Home and the
- * Wallet page share. One entry per account from /get-account,
+ * The balances (wallet spec 8.2, Wallet, and 8.3): what the Wallet page
+ * shows on its card and what the other pages read from one place. Until
+ * the Home screen's change (wallet spec 18) Home showed the same card and
+ * read them as the Wallet page does; since then Home reads them only
+ * while a fund proposal is open, once and quietly, for its line of the
+ * fund proposal. One entry per account from /get-account,
  * /list-transactions (the pending row only), /list-escrows and, by the
  * account's type, /get-assisted-transfer or /get-locked-transfer, every
  * read signed by pair one, opened from the account's keyBlob with the
@@ -102,7 +106,8 @@ export interface MoveState {
  *
  * Two reads (2026-11-11; the plan is forclaude/wallet-speed-plan-1.md).
  * refresh is the full read: every account of the session. poll is one
- * round of the 5-second read the two pages make while needsPoll, and it
+ * round of the 5-second read that the Wallet page makes while needsPoll
+ * (Home made it too until the Home screen's change), and it
  * reads the watched accounts only: the session's accounts that are not
  * lost and have no entry yet, an entry that is not on the ledger, or
  * anos held or pending, which is the test needsPoll makes, per account.
@@ -122,7 +127,7 @@ export interface MoveState {
  * Otherwise the round ends as a full read ends: the lost accounts' moves
  * when an account is lost, then readAt. While something is held on one
  * account, the other accounts are not read again by themselves: anos
- * that arrive on them show when Home or the Wallet page is next opened,
+ * that arrive on them show when the Wallet page is next opened,
  * or with the card's refresh button, as it already is when nothing is
  * held. An account whose creation was never finished stays not on the
  * ledger, so it is still read every 5 seconds, alone now.
@@ -176,7 +181,7 @@ export class BalancesService {
     return totals;
   });
 
-  /** True while an account is not on the ledger yet or any anos are held or pending: the pages read again every 5 seconds then. A lost account is neither. */
+  /** True while an account is not on the ledger yet or any anos are held or pending: the Wallet page reads again every 5 seconds then. A lost account is neither. */
   readonly needsPoll = computed(() => {
     const entries = this.byAccount();
     return this.session.accounts().some((a) => !entries[a.accountId]?.landed && !entries[a.accountId]?.lost) || this.totals().held > 0n;
@@ -260,8 +265,9 @@ export class BalancesService {
   }
 
   /**
-   * One round of the 5-second read (2026-11-11), which Home and the Wallet
-   * page make while needsPoll: the watched accounts only, read at the same
+   * One round of the 5-second read (2026-11-11), which the Wallet page
+   * makes while needsPoll (Home made it too until the Home screen's
+   * change, wallet spec 18): the watched accounts only, read at the same
    * time and quietly, under busy. Watched are the session's accounts that
    * are not lost and have no entry yet, an entry that is not on the
    * ledger, or anos held or pending (isWatched); with none nothing is

@@ -1,0 +1,27 @@
+[Unit]
+Description=anos wallet, business edition
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=wallet
+WorkingDirectory=/opt/wallet/web_app
+Environment=EDITION=business
+Environment=PORT=4303
+# A business pod's passkey is tied to this address's own name, not to
+# wallet.anocloud.com, which network/wallet.env names for the three other
+# editions. A variable set here wins over the same line of the env file.
+Environment=RP_ID=business.wallet.anocloud.com
+ExecStart=/usr/bin/node --env-file=network/wallet.env server/index.js
+Restart=always
+RestartSec=5
+MemoryMax=1G
+MemorySwapMax=0
+TasksMax=256
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

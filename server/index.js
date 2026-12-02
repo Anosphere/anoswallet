@@ -20,11 +20,12 @@ const server = createApp(config).listen(config.port, () => {
 });
 
 // Each proxy listens for the server closing; Node warns above ten
-// listeners, so the limit is raised. The local defaults make fifteen
-// proxies. network/wallet.env makes 57 on the wallet servers: the masterpod,
+// listeners, so the limit is raised. The local defaults make sixteen
+// proxies. network/wallet.env makes 58 on the wallet servers: the masterpod,
 // 25 validators, 25 keyholders, two routes for each of the two signing
-// servers, since 2026-11-23 the stickers' pictures, and since 2026-11-24
-// a message to Joy.
+// servers, since 2026-11-23 the stickers' pictures, since 2026-11-24
+// a message to Joy, and with the business sites (wallet spec 4.27) the
+// pictures of a site's posts.
 server.setMaxListeners(64);
 
 function shutdown(signal) {

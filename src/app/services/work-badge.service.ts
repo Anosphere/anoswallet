@@ -4,13 +4,24 @@ import { CASES_POLL_MS } from '../constants';
 import { AssistedTransferItem, DisputedEscrowItem } from './anos-api.service';
 import { AttestingService } from './attesting.service';
 import { ConfigService } from './config.service';
-import { MasterpodApiService } from './masterpod-api.service';
+import { BusinessReportItem, BusinessVouchRequestItem, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** The ids this device has seen on the two pages, as localStorage keeps them: oldest first, the newest at the end. */
+/** The ids this device has seen on the three pages, as localStorage keeps them: oldest first, the newest at the end. */
 export interface WorkSeen {
   attesting: string[];
   moderation: string[];
+  business: string[];
+}
+
+/** What counts as one thing on the Business pods page (wallet spec 14.3): one request of one business pod. A pod that asks again after a decline is a new thing, so the id holds the moment of the request. */
+export function businessRequestId(request: BusinessVouchRequestItem): string {
+  return `${request.anopodId}:${request.requestedAt}`;
+}
+
+/** What counts as one more kind of thing on the Business pods page (wallet spec 16.5): one open report about a business. The word in front keeps a report's id apart from a request's. */
+export function businessReportId(report: BusinessReportItem): string {
+  return `report:${report.reportId}`;
 }
 
 /** Each list of seen ids is cut to its newest this many. */
@@ -37,7 +48,8 @@ export function attestingWorkIds(trades: AssistedTransferItem[], disputes: Dispu
 }
 
 /**
- * The numbers on the Attesting and the Moderation entries of the menu
+ * The numbers on the Attesting and the Moderation entries of the menu, and
+ * since wallet spec 14.3 on the Business pods entry
  * (wallet spec 8.1 and 8.3; 2026-11-12, decisions 15 and 25 of
  * forclaude/wallet-case-chats-plan-1.md): the things on each page that this
  * device has not seen yet, as the Chat entry counts its unread rooms.
@@ -45,14 +57,18 @@ export function attestingWorkIds(trades: AssistedTransferItem[], disputes: Dispu
  * A thing on the Attesting page is a row of its three lists: an assisted
  * transfer the validators hold, a disputed escrow the validators hold, a
  * recovery case that is open or in review. A thing on the Moderation page is
- * a recovery case that is open or in review. The service keeps the ids of
+ * a recovery case that is open or in review. A thing on the Business pods
+ * page (wallet spec 14.3), of the moderator edition too, is a business
+ * pod's open request and, since wallet spec 16.5, an open report about a
+ * business. The service keeps the ids of
  * each page's things and the ids seen on this device; a page's count is how
  * many of its ids are not seen.
  *
  * The lists are read every 15 seconds (CASES_POLL_MS) and once as soon as a
  * session with setup complete is there, each in its own edition only and not
  * while the address is on that page, which reads its lists itself: a page's
- * load hands its ids over (seeAttesting, seeModeration), and they are all
+ * load hands its ids over (seeAttesting, seeModeration, seeBusiness and
+ * seeReports), and they are all
  * seen then, so the number clears when the page is opened. A read that fails
  * leaves its part of the ids as it was and shows nothing.
  *
@@ -72,12 +88,17 @@ export class WorkBadgeService {
   readonly attestingIds = signal<string[]>([]);
   /** The ids of the things on the Moderation page, the same way. */
   readonly moderationIds = signal<string[]>([]);
+  /** The ids of the open requests on the Business pods page, the same way. */
+  readonly businessIds = signal<string[]>([]);
+  /** The ids of the open reports on the Business pods page (wallet spec 16.5), the same way. They are kept apart from the requests' ids, so a read of one list that fails leaves the other's part as it was. */
+  readonly reportIds = signal<string[]>([]);
   /** The ids seen on this device, per page. */
   readonly seen = signal<WorkSeen>(emptySeen());
 
   /** How many of the page's ids are not seen: the number on its menu entry. */
   readonly attestingCount = computed(() => unseen(this.attestingIds(), this.seen().attesting));
   readonly moderationCount = computed(() => unseen(this.moderationIds(), this.seen().moderation));
+  readonly businessCount = computed(() => unseen([...this.businessIds(), ...this.reportIds()], this.seen().business));
 
   /** The recovery cases' part of attestingIds, kept apart so a read of the lists or of the cases that fails leaves its own part as it was. */
   private recoveryIds: string[] = [];
@@ -91,6 +112,8 @@ export class WorkBadgeService {
       untracked(() => {
         this.attestingIds.set([]);
         this.moderationIds.set([]);
+        this.businessIds.set([]);
+        this.reportIds.set([]);
         this.recoveryIds = [];
         this.seen.set(anopodId === null ? emptySeen() : readSeen(anopodId));
       });
@@ -118,6 +141,18 @@ export class WorkBadgeService {
     this.markSeen('moderation', ids);
   }
 
+  /** The Business pods page's own load hands over the ids of the open requests it read: they become the page's request ids and are all marked seen. The ids of the open reports come by seeReports, below. */
+  seeBusiness(ids: string[]): void {
+    this.businessIds.set(ids);
+    this.markSeen('business', ids);
+  }
+
+  /** The Business pods page's own load hands over the ids of the open reports it read: they become the page's report ids and are all marked seen, in the page's one list of seen ids. */
+  seeReports(ids: string[]): void {
+    this.reportIds.set(ids);
+    this.markSeen('business', ids);
+  }
+
   /** One read of the edition's lists, quiet: nothing without a session whose setup is complete, nothing while the address is on the page itself, and nothing shown when it fails. */
   private async read(): Promise<void> {
     if (this.reading || !this.session.hasSession() || !this.session.setupComplete()) return;
@@ -125,6 +160,16 @@ export class WorkBadgeService {
     try {
       if (this.config.attestorEdition() && !this.router.url.startsWith('/attesting')) await this.readAttesting();
       if (this.config.moderatorEdition() && !this.router.url.startsWith('/moderation')) await this.readModeration();
+    } catch {
+      // The ids stay as they were.
+    }
+    try {
+      if (this.config.moderatorEdition() && !this.router.url.startsWith('/business-pods')) await this.readBusiness();
+    } catch {
+      // The ids stay as they were.
+    }
+    try {
+      if (this.config.moderatorEdition() && !this.router.url.startsWith('/business-pods')) await this.readReports();
     } catch {
       // The ids stay as they were.
     } finally {
@@ -169,14 +214,32 @@ export class WorkBadgeService {
     this.moderationIds.set(res.body.cases.map((c) => c.caseId));
   }
 
-  /** The ids join the page's seen list as its newest, the list is cut to its newest SEEN_MAX and written to this device; nothing when the list would not change. */
+  /** The moderator edition: the business pods' open requests (/list-business-vouch-requests). */
+  private async readBusiness(): Promise<void> {
+    const anopodId = this.session.anopodId();
+    const res = await this.masterpod.listBusinessVouchRequests(true);
+    if (!res.ok || this.session.anopodId() !== anopodId) return;
+    this.businessIds.set(res.body.requests.map(businessRequestId));
+  }
+
+  /** The moderator edition: the open reports about a business (/list-business-reports). */
+  private async readReports(): Promise<void> {
+    const anopodId = this.session.anopodId();
+    const res = await this.masterpod.listBusinessReports(true);
+    if (!res.ok || this.session.anopodId() !== anopodId) return;
+    this.reportIds.set(res.body.reports.map(businessReportId));
+  }
+
+  /** The ids join the page's seen list as its newest, the list is cut to its newest SEEN_MAX and written to this device; nothing when every handed id is seen already (since wallet spec 16.5; until then, nothing when the list would not change). */
   private markSeen(page: keyof WorkSeen, ids: string[]): void {
     const anopodId = this.session.anopodId();
     if (anopodId === null) return;
     const handed = new Set(ids);
     const before = this.seen()[page];
+    // Nothing when every handed id is seen already. The Business pods page hands its ids over in two parts, the requests' and the reports': were a part that brings nothing new put at the list's end each time, the two parts would move each other for good, and every read of the open page would write the list anew.
+    const known = new Set(before);
+    if (ids.every((id) => known.has(id))) return;
     const next = [...before.filter((id) => !handed.has(id)), ...handed].slice(-SEEN_MAX);
-    if (next.length === before.length && next.every((id, i) => id === before[i])) return;
     const seen = { ...this.seen(), [page]: next };
     this.seen.set(seen);
     writeSeen(anopodId, seen);
@@ -195,7 +258,7 @@ function unseen(ids: string[], seen: string[]): number {
 }
 
 function emptySeen(): WorkSeen {
-  return { attesting: [], moderation: [] };
+  return { attesting: [], moderation: [], business: [] };
 }
 
 /** The localStorage key of a pod's seen ids. */
@@ -209,7 +272,7 @@ function readSeen(anopodId: string): WorkSeen {
     const parsed: unknown = JSON.parse(localStorage.getItem(seenKey(anopodId)) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return emptySeen();
     const kept = parsed as Partial<Record<keyof WorkSeen, unknown>>;
-    return { attesting: idsOf(kept.attesting), moderation: idsOf(kept.moderation) };
+    return { attesting: idsOf(kept.attesting), moderation: idsOf(kept.moderation), business: idsOf(kept.business) };
   } catch {
     return emptySeen();
   }

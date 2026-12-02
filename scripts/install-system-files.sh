@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts the wallet's deploy/ files in place on a wallet server and starts or
 # reloads what reads them: the TLS folder, the nginx site, the closed page,
-# the three units.
+# the four units.
 # Run as root from the repo root:
 #
 #   sh scripts/install-system-files.sh
@@ -9,7 +9,7 @@
 # Every step is safe to repeat. The site is installed only once the
 # certificate exists at /etc/wallet/tls, so the script runs twice at setup,
 # before and after the certificate (the deploy plan, sections 6 and 7), and
-# again after any pull that touched deploy/. It restarts the three wallet
+# again after any pull that touched deploy/. It restarts the four wallet
 # units at the end.
 set -eu
 
@@ -62,15 +62,15 @@ nginx -t
 systemctl enable --now nginx
 systemctl reload nginx
 
-# 3. The three units.
-install -m 0644 "$DEPLOY/wallet.service" "$DEPLOY/wallet-attestor.service" "$DEPLOY/wallet-moderator.service" /etc/systemd/system/
+# 3. The four units.
+install -m 0644 "$DEPLOY/wallet.service" "$DEPLOY/wallet-attestor.service" "$DEPLOY/wallet-moderator.service" "$DEPLOY/wallet-business.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable wallet wallet-attestor wallet-moderator
-systemctl restart wallet wallet-attestor wallet-moderator
+systemctl enable wallet wallet-attestor wallet-moderator wallet-business
+systemctl restart wallet wallet-attestor wallet-moderator wallet-business
 
 # 4. What happened.
-echo "Installed: $TLS, nginx site wallet ($site), the closed page at /var/www/wallet/closed.html, units wallet.service, wallet-attestor.service, wallet-moderator.service."
-echo "The three units were restarted: journalctl -fu wallet"
+echo "Installed: $TLS, nginx site wallet ($site), the closed page at /var/www/wallet/closed.html, units wallet.service, wallet-attestor.service, wallet-moderator.service, wallet-business.service."
+echo "The four units were restarted: journalctl -fu wallet"
 if [ "$site" = skipped ]; then
   echo "Next: the certificate into $TLS (the deploy plan, section 7), then this script again."
 fi

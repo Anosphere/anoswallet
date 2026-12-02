@@ -12,6 +12,21 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * Vouch requests page and the DAO proposal page; since 2026-11-12 in the
  * person's chats about a case, on My case and My recovery case, and
  * beside each attestor in the conversation's "Invite an attestor" panel.
+ * Since 2026-11-29 on the cards of the requests on the moderators' page
+ * Business pods, and for the person behind a business among the facts
+ * of the three case pages (business-case-facts.component.ts; wallet spec
+ * 14.3). Since the business sites (wallet spec 16) in the rows of the
+ * Sites page, at the top of a site, and on the cards of the reports on
+ * the moderators' page Business pods. Since the anoBox (wallet spec 17)
+ * above each post of the anoBox page: the business whose site the post
+ * is on. Since the Home screen's change (wallet spec 18) in the rows of
+ * Home's anoBox list and of its Chat list. Since the personal sites
+ * (wallet spec 19) in the rows of people on the Sites page (its tab
+ * People, and the two lists of people under Following), at the top of a
+ * personal site and, on its owner's page, beside each pod that asks to
+ * follow or follows; and for a post of a personal site the face is the
+ * person's whose site it is, above the post on the anoBox page and at
+ * the left of its line on Home.
  */
 @Component({
   selector: 'app-avatar',

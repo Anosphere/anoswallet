@@ -110,3 +110,43 @@ export function identityIdsOf(answers: IdentityAnswers): IdentityIds & { assembl
   const publicLedgerId = publicLedgerIdOf(assembled);
   return { assembled, publicLedgerId, lookupId: lookupIdOf(publicLedgerId, normalised.firstname, normalised.lastname) };
 }
+
+/** True when a text holds the bar in the form it has inside an id: normalised as section 3 normalises a text. NFKC turns the full-width bar (U+FF5C) into the bar, so a business's name is looked at in that form and not as typed. */
+export function holdsBar(text: string): boolean {
+  return normaliseText(text).includes(BAR);
+}
+
+/** The word at the head of a business pod's assembled string (section 9). */
+export const BUSINESS_LABEL = 'business';
+
+/** What a business pod's two ids are made from besides the nine answers (section 9): the business's name, and the id of the personal anoPod of the person behind the business, 64 hex characters. */
+export interface BusinessParts {
+  name: string;
+  personAnopodId: string;
+}
+
+/** The two parts as they go into the string: the name normalised as a text field is (section 3), the id trimmed and in small letters. */
+function normaliseBusiness(parts: BusinessParts): BusinessParts {
+  return { name: normaliseText(parts.name), personAnopodId: parts.personAnopodId.trim().toLowerCase() };
+}
+
+/** True when the two parts can make an id: a name that is not empty once normalised and holds no bar, and an id of exactly 64 hex characters. */
+export function businessPartsValid(parts: BusinessParts): boolean {
+  const { name, personAnopodId } = normaliseBusiness(parts);
+  return name !== '' && !name.includes(BAR) && /^[0-9a-f]{64}$/.test(personAnopodId);
+}
+
+/** Section 9: the word `business`, the business's name, the personal anoPod's id, and then the person's own assembled string of section 4 as it stands, all joined with a bar. */
+export function assembleBusiness(parts: BusinessParts, normalised: Record<IdentityField, string>): string {
+  const { name, personAnopodId } = normaliseBusiness(parts);
+  return [BUSINESS_LABEL, name, personAnopodId, assemble(normalised)].join(BAR);
+}
+
+/** A business pod's two ids (section 9): the public ledger id by the scrypt of section 5 over the pod's own assembled string, and the lookup id from it as section 6 makes a person's, with the person's own normalised first and last name. Throws when the two parts cannot make an id. */
+export function businessIdsOf(parts: BusinessParts, answers: IdentityAnswers): IdentityIds & { assembled: string } {
+  if (!businessPartsValid(parts)) throw new Error('the business name or the personal anoPod id cannot make a public ledger id');
+  const normalised = normaliseAnswers(answers);
+  const assembled = assembleBusiness(parts, normalised);
+  const publicLedgerId = publicLedgerIdOf(assembled);
+  return { assembled, publicLedgerId, lookupId: lookupIdOf(publicLedgerId, normalised.firstname, normalised.lastname) };
+}

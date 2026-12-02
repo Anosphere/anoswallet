@@ -6,7 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { IdentityFormComponent, IdentityFormState } from '../components/identity-form.component';
 import { LanguageService } from '../services/language.service';
-import { identityIdsOf } from '../services/public-ledger-id';
+import { businessIdsOf, identityIdsOf } from '../services/public-ledger-id';
 import { SessionService } from '../services/session.service';
 
 /** The end of an id, the only part of it this page shows: its last 12 characters. The lookup id is made from the first 16 (docs/public-ledger-id.md section 6), so the end gives none of them away. */
@@ -32,7 +32,11 @@ function endOf(id: string): string {
  * answers and the id made from them never leave this component's memory.
  * The lines of a result come in above Check and push it down, so once
  * they are drawn the page scrolls just far enough that Check is on the
- * screen again, with the lines above it.
+ * screen again, with the lines above it. For a business pod (wallet spec
+ * 14.3) the id is made as the identity page makes it for one: from the
+ * business's name and the personal anoPod's id of the pod's status, and
+ * the nine answers. A paragraph under the first says that a locked-out
+ * business pod is found by those two as well, and names both.
  */
 @Component({
   selector: 'app-account-ledger-id-page',
@@ -46,6 +50,9 @@ function endOf(id: string): string {
         <p><a mat-button routerLink="/account"><mat-icon>arrow_back</mat-icon> {{ t().nav.account }}</a></p>
         @if (mine; as id) {
           <p>{{ t().accountLedgerId.intro1 }}</p>
+          @if (business?.person; as person) {
+            <p>{{ t().accountLedgerId.businessAlso(business?.name ?? '', person.username) }}</p>
+          }
           <p>{{ t().accountLedgerId.intro2 }}</p>
           <p>{{ t().accountLedgerId.yours }} <code>{{ endOf(id) }}</code></p>
           <app-identity-form [state]="form" />
@@ -87,6 +94,8 @@ export class AccountLedgerIdPage {
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
+  /** The business pod's part of the status as it stood when the page opened; null for a personal anoPod. */
+  protected readonly business = inject(SessionService).business();
   /** The public ledger id the session holds, 64 hex characters; null when it holds none (a pod that came to this address before its setup). */
   protected readonly mine = inject(SessionService).getIdentity()?.publicLedgerId ?? null;
   protected readonly form = new IdentityFormState();
@@ -117,7 +126,8 @@ export class AccountLedgerIdPage {
     try {
       // Let the progress bar paint before scrypt blocks the thread.
       await new Promise((resolve) => setTimeout(resolve, 20));
-      const typed = identityIdsOf(answers).publicLedgerId;
+      const business = this.business;
+      const typed = (business !== null && business.person !== null ? businessIdsOf({ name: business.name, personAnopodId: business.person.anopodId }, answers) : identityIdsOf(answers)).publicLedgerId;
       const same = typed === mine;
       if (same) this.form.reset();
       this.result.set({ typedEnd: endOf(typed), same });

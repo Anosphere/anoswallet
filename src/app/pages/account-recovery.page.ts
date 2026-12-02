@@ -22,7 +22,7 @@ export interface PendingImage {
   url: string;
 }
 
-/** Photos per list per visit: the selfies, and the ID plus anything-else photos together. */
+/** Photos per list per visit: the selfies, and the ID plus anything-else photos together, with a business pod's paperwork photos counted among them. */
 const MAX_IMAGES = 5;
 
 /** The two steps a visit can start at. */
@@ -46,6 +46,17 @@ const ID = 1;
  * image and three infos, the next-step rule's line), the ID, email, phone
  * and contact are required; after that every step is optional and Finish
  * needs at least one new thing, or reads Done.
+ *
+ * A business pod (wallet spec 14.3) has one step more, after the ID:
+ * Business paperwork, photos of the business's registration paper or
+ * license. On a first visit a registered business needs at least one; for
+ * a person who runs a business as themselves the step is optional. The
+ * photos go to bucket two with the ID's at Finish and count towards the
+ * five photos of a visit; while a registered business has given none on
+ * its first visit, the ID step stops at four, so the photo that the next
+ * step asks for always has room. They are read where the rest of bucket
+ * two is read: by a moderator or an attestor on a recovery case and by an
+ * attestor on an assisted transfer, never at the vouching.
  */
 @Component({
   selector: 'app-account-recovery-page',
@@ -117,10 +128,10 @@ const ID = 1;
               <p class="muted">{{ t().recovery.moreHelps }}</p>
               <p>{{ t().recovery.idText }}</p>
               @if (stepper.selectedIndex === 1) {
-                @if (images().length < max) {
-                  <app-camera quality="normal" facing="environment" (photo)="took($event)" />
+                @if (idRoom()) {
+                  <app-camera quality="normal" facing="environment" (photo)="tookId($event)" />
                 } @else {
-                  <p class="muted">{{ t().recovery.fiveLimit }}</p>
+                  <p class="muted">{{ total() < max ? t().recovery.roomForPapers : t().recovery.fiveLimit }}</p>
                 }
               }
               <div class="thumbs">
@@ -135,6 +146,31 @@ const ID = 1;
                 <button mat-flat-button type="button" matStepperNext [disabled]="!idDone()">{{ t().common.next }}</button>
               </div>
             </mat-step>
+
+            @if (businessKind(); as kind) {
+              <mat-step [completed]="papersDone()" [optional]="kind === 'solo'" [label]="t().recovery.stepPapers">
+                <p>{{ kind === 'registered' ? t().recovery.papersRegistered : t().recovery.papersSolo }}</p>
+                @if (stepper.selectedIndex === 2) {
+                  @if (total() < max) {
+                    <app-camera quality="normal" facing="environment" (photo)="tookPaper($event)" />
+                  } @else {
+                    <p class="muted">{{ t().recovery.fiveLimit }}</p>
+                  }
+                }
+                <div class="thumbs">
+                  @for (image of papers(); track image.url) {
+                    <div class="thumb">
+                      <img [src]="image.url" [alt]="t().recovery.photo" />
+                      <button mat-icon-button type="button" (click)="removePaper($index)" [attr.aria-label]="t().common.remove"><mat-icon>close</mat-icon></button>
+                    </div>
+                  }
+                </div>
+                <div class="row">
+                  <button mat-button type="button" matStepperPrevious>{{ t().common.back }}</button>
+                  <button mat-flat-button type="button" matStepperNext [disabled]="!papersDone()">{{ t().common.next }}</button>
+                </div>
+              </mat-step>
+            }
 
             <mat-step [completed]="emailDone()" [label]="t().common.email">
               <p>{{ t().recovery.emailText }}</p>
@@ -211,8 +247,8 @@ const ID = 1;
             <mat-step optional [label]="t().recovery.stepExtra">
               <p>{{ t().recovery.extraText }}</p>
               <p class="muted">{{ t().recovery.moreHelps }}</p>
-              @if (stepper.selectedIndex === 6) {
-                @if (images().length < max) {
+              @if (stepper.selectedIndex === extraIndex()) {
+                @if (total() < max) {
                   <app-camera quality="normal" facing="environment" (photo)="took($event)" />
                 } @else {
                   <p class="muted">{{ t().recovery.fiveLimit }}</p>
@@ -241,7 +277,7 @@ const ID = 1;
                 <button mat-button type="button" matStepperPrevious [disabled]="busy()">{{ t().common.back }}</button>
                 <button mat-flat-button type="button" (click)="finish()" [disabled]="busy() || !canFinish()">{{ finishLabel() }}</button>
                 @if (!canFinish()) {
-                  <span class="muted">{{ t().recovery.minimum }}</span>
+                  <span class="muted">{{ businessKind() === 'registered' ? t().recovery.minimumRegistered : t().recovery.minimum }}</span>
                 }
               </div>
             </mat-step>
@@ -281,6 +317,16 @@ export class AccountRecoveryPage {
   protected readonly max = MAX_IMAGES;
   protected readonly selfies = signal<PendingImage[]>([]);
   protected readonly images = signal<PendingImage[]>([]);
+  /** A business pod's paperwork photos (wallet spec 14.3), sent with the ID's at Finish. */
+  protected readonly papers = signal<PendingImage[]>([]);
+  /** solo or registered for a business pod, null for a personal anoPod: the paperwork step shows for a business pod. */
+  protected readonly businessKind = computed(() => this.session.business()?.kind ?? null);
+  /** The bucket two photos gathered in this visit, the paperwork's among them: five at the most. */
+  protected readonly total = computed(() => this.images().length + this.papers().length);
+  /** The ID step takes one more photo: the visit has room, and a registered business that has given no paperwork photo on its first visit keeps the last of the five for it. */
+  protected readonly idRoom = computed(() => this.total() < MAX_IMAGES - (this.firstVisit && this.businessKind() === 'registered' && this.papers().length === 0 ? 1 : 0));
+  /** The number of the last step, Anything else: one higher for a business pod, which has the paperwork step in front of it. */
+  protected readonly extraIndex = computed(() => (this.businessKind() === null ? 6 : 7));
   protected readonly email = signal('');
   protected readonly phone = signal('');
   protected readonly contactName = signal('');
@@ -300,6 +346,8 @@ export class AccountRecoveryPage {
   /** The linear stepper lets a step be left once it is complete; on a return visit every one is. */
   protected readonly selfieDone = computed(() => this.selfieSent() || this.startIndex === ID);
   protected readonly idDone = computed(() => !this.firstVisit || this.images().length > 0);
+  /** A registered business gives at least one paperwork photo on its first visit; for everybody else the step asks for nothing. */
+  protected readonly papersDone = computed(() => !this.firstVisit || this.businessKind() !== 'registered' || this.papers().length > 0);
   protected readonly emailDone = computed(() => !this.firstVisit || this.email().trim() !== '');
   protected readonly phoneDone = computed(() => !this.firstVisit || this.phone().trim() !== '');
   protected readonly contactBoth = computed(() => this.contactName().trim() !== '' && this.contactPhone().trim() !== '');
@@ -312,12 +360,12 @@ export class AccountRecoveryPage {
     () => this.bankName().trim() === '' && this.accountName().trim() === '' && this.accountNumber().trim() === '',
   );
 
-  /** The first visit's minimum: an ID photo, the email, the phone and the contact. */
+  /** The first visit's minimum: an ID photo, the email, the phone and the contact, and for a registered business a paperwork photo. */
   protected readonly minimumMet = computed(
-    () => this.images().length > 0 && this.email().trim() !== '' && this.phone().trim() !== '' && this.contactBoth(),
+    () => this.images().length > 0 && this.email().trim() !== '' && this.phone().trim() !== '' && this.contactBoth() && this.papersDone(),
   );
   /** Something for Finish to send: a photo or a line. */
-  protected readonly hasNew = computed(() => this.images().length > 0 || this.texts().length > 0);
+  protected readonly hasNew = computed(() => this.total() > 0 || this.texts().length > 0);
   protected readonly canFinish = computed(() => !this.firstVisit || this.minimumMet());
   protected readonly finishLabel = computed(() => (this.failed() ? this.t().common.retry : this.hasNew() ? this.t().recovery.finish : this.t().common.done));
 
@@ -336,11 +384,24 @@ export class AccountRecoveryPage {
   }
 
   protected took(photo: Photo): void {
-    this.push(this.images, photo);
+    if (this.total() < MAX_IMAGES) this.push(this.images, photo);
+  }
+
+  /** The ID step's own photo: as took(), within the room that step has (idRoom). */
+  protected tookId(photo: Photo): void {
+    if (this.idRoom()) this.push(this.images, photo);
   }
 
   protected remove(index: number): void {
     this.drop(this.images, index);
+  }
+
+  protected tookPaper(photo: Photo): void {
+    if (this.total() < MAX_IMAGES) this.push(this.papers, photo);
+  }
+
+  protected removePaper(index: number): void {
+    this.drop(this.papers, index);
   }
 
   protected skipBank(): void {
@@ -393,7 +454,7 @@ export class AccountRecoveryPage {
       this.done.set(true);
       return;
     }
-    const images = this.images();
+    const images = [...this.images(), ...this.papers()];
     const texts = this.texts();
     this.busy.set(true);
     this.error.set(null);
@@ -411,6 +472,7 @@ export class AccountRecoveryPage {
       if (!res.ok) throw new Error(`/add-to-security-bucket-two: ${reasonOf(res)}`);
       key.fill(0);
       this.clear(this.images);
+      this.clear(this.papers);
       for (const field of [this.email, this.phone, this.contactName, this.contactPhone, this.bankName, this.accountName, this.accountNumber, this.extra]) {
         field.set('');
       }

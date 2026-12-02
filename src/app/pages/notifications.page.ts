@@ -4,26 +4,21 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatChipListboxChange, MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
+import { isBusinessSession } from '../business.match';
 import { NOTIFICATIONS_PAGE } from '../constants';
+import { NOTIFICATION_GROUPS, NotificationGroup, notificationGroupOf, notificationIconOf, notificationWhen } from '../notifications';
 import { ChatService } from '../services/chat.service';
+import { ConfigService } from '../services/config.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
 import { NotificationItem, SessionService } from '../services/session.service';
 
-/** The five filters over the list: all the rows, or the rows of one group. */
-type Group = 'all' | 'security' | 'chat' | 'cases' | 'vouching';
+/** The six filters over the list: all the rows, or the rows of one group. */
+type Group = 'all' | NotificationGroup;
 
-/** The four groups of the twenty-one kinds (2026-11-25; wallet spec 4.22). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. */
-const GROUPS: Record<Exclude<Group, 'all'>, string[]> = {
-  security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
-  chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined'],
-  cases: ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed', 'recoveryCaseScheduled'],
-  vouching: ['vouchRequest', 'vouchApproved', 'vouchDeclined', 'vouched'],
-};
-
-/** The icon of each group: a shield with a lock for Security, and for the three others the icon that the side menu has for Chat, Cases and Vouch requests. */
-const ICONS: Record<Exclude<Group, 'all'>, string> = { security: 'shield_lock', chat: 'chat', cases: 'folder_shared', vouching: 'verified_user' };
+/** The five groups with their kinds. Since the Home screen's change (wallet spec 18) the list itself, each group's icon and the words for a row's time are in ../notifications, which Home's list of the newest notifications shares. */
+const GROUPS = NOTIFICATION_GROUPS;
 
 /** The five case kinds of masterpod 13.7: their reference id is a case id, and the row leads to the person's case page (wallet spec 13.4). */
 const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'caseDecided', 'caseDismissed'];
@@ -31,13 +26,16 @@ const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'ca
 /**
  * The notifications page (wallet spec 8.2 and 4.22), with a new look since
  * 2026-11-25 (the plan is forclaude/notifications-page-plan-1.md). A frame
- * of at most 720 pixels: the title, a row of five filters (All, Security,
- * Chat, Cases, Vouching) that scrolls sideways on a phone, and the rows. A
+ * of at most 720 pixels: the title, a row of six filters (All, Security,
+ * Chat, Cases, Vouching, which reads Approval in a business pod's
+ * wallet, and Sites, wallet spec 16.6) that scrolls sideways on a phone,
+ * and the rows. A
  * row is a round icon for its group, the kind's sentence whole on as many
  * lines as it needs, and under it the time ("Just now", "5 min ago", "3 h
  * ago", then as the chat list words a day). The whole row is the link, for
- * the fourteen kinds that were links before and for vouchRequest; the
- * other six kinds are no link.
+ * the fourteen kinds that were links before, for vouchRequest, for a
+ * business pod's three kinds (wallet spec 14.4) and for the business
+ * sites' four (wallet spec 16.6); the other six kinds are no link.
  *
  * The page draws the list in memory (session.notifications), which the
  * shell's poll keeps: it asks the masterpod for no rows when it opens,
@@ -76,7 +74,8 @@ const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'ca
           <mat-chip-option value="security">{{ t().notifications.security }}</mat-chip-option>
           <mat-chip-option value="chat">{{ t().nav.chat }}</mat-chip-option>
           <mat-chip-option value="cases">{{ t().nav.cases }}</mat-chip-option>
-          <mat-chip-option value="vouching">{{ t().nav.vouching }}</mat-chip-option>
+          <mat-chip-option value="vouching">{{ businessPod() ? t().nav.approval : t().nav.vouching }}</mat-chip-option>
+          <mat-chip-option value="sites">{{ t().nav.sites }}</mat-chip-option>
         </mat-chip-listbox>
       </div>
       @if (error(); as text) {
@@ -161,8 +160,11 @@ export class NotificationsPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
+  private readonly config = inject(ConfigService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
+  /** True in a business pod's wallet: its filter reads Approval where a person's reads Vouching, because the moderators approve a business pod and no seed vouches for it (wallet spec 14.4). */
+  protected readonly businessPod = computed(() => isBusinessSession(this.session, this.config));
 
   /** The filter that is on. */
   protected readonly group = signal<Group>('all');
@@ -267,7 +269,7 @@ export class NotificationsPage {
     void this.readFilter();
   }
 
-  /** The first read of the notifications, by the page itself: only while the wallet has no list yet, in the first seconds after a login or a page load, before the shell's poll has made it. An answer that comes after the shell's is dropped, a refusal too: nobody waits for it then. */
+  /** The first read of the notifications, by the page itself: only while the wallet has no list yet, in the first seconds after a login or a page load, before the shell's poll has made it; since the Home screen's change (wallet spec 18.3) Home's own first read can have made it too. An answer that comes after the shell's or after Home's is dropped, a refusal too: nobody waits for it then. */
   private async readFirst(): Promise<void> {
     this.reading.update((n) => n + 1);
     try {
@@ -355,16 +357,14 @@ export class NotificationsPage {
     }
   }
 
-  /** The group of a kind, null for a kind the wallet does not know. */
-  protected groupOf(kind: string): Exclude<Group, 'all'> | null {
-    for (const group of Object.keys(GROUPS) as Exclude<Group, 'all'>[]) if (GROUPS[group].includes(kind)) return group;
-    return null;
+  /** The group of a kind, null for a kind the wallet does not know (../notifications). */
+  protected groupOf(kind: string): NotificationGroup | null {
+    return notificationGroupOf(kind);
   }
 
-  /** The icon of a row: its group's, and a bell for a kind the wallet does not know. */
+  /** The icon of a row: its group's, and a bell for a kind the wallet does not know (../notifications). */
   protected iconOf(kind: string): string {
-    const group = this.groupOf(kind);
-    return group ? ICONS[group] : 'notifications';
+    return notificationIconOf(kind);
   }
 
   /** The kinds of the masterpod spec section 6 and the five case kinds of 13.7, in words, from the dictionary; a kind it does not know shows as it is. */
@@ -372,18 +372,13 @@ export class NotificationsPage {
     return this.t().notifications.labels[kind] ?? kind;
   }
 
-  /** The time under a sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day: "Yesterday", the weekday within six days, else the date. It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
+  /** The time under a sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day: "Yesterday", the weekday within six days, else the date (notificationWhen in ../notifications, which Home's list shares). It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
   protected when(iso: string): string {
     this.session.minute();
-    const words = this.t().notifications;
-    const ms = Date.now() - new Date(iso).getTime();
-    if (ms < 60_000) return words.justNow;
-    if (ms < 3_600_000) return words.minutesAgo(Math.floor(ms / 60_000));
-    if (ms < 86_400_000) return words.hoursAgo(Math.floor(ms / 3_600_000));
-    return this.chat.shortWhen(iso);
+    return notificationWhen(iso, this.t().notifications, (day) => this.chat.shortWhen(day));
   }
 
-  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
+  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
   protected linkOf(kind: string, referenceId: string): string[] | null {
     if (CASE_KINDS.includes(kind)) return ['/cases', referenceId];
     if (kind === 'recoveryCaseScheduled') return ['/cases/recovery', referenceId];
@@ -393,6 +388,21 @@ export class NotificationsPage {
     if (kind === 'chatInvite' || kind === 'joinRequest') return ['/chat/requests'];
     if (kind === 'inviteAccepted' || kind === 'inviteDeclined' || kind === 'joinApproved') return ['/chat', referenceId];
     if (kind === 'vouchRequest') return ['/seed'];
+    // A business pod's three kinds (wallet spec 14.4) lead to its own page of the approval, which says where its request stands.
+    if (kind === 'businessVouchApproved' || kind === 'businessVouchDeclined' || kind === 'businessPodApproved') return ['/vouching'];
+    // The business sites' four kinds (wallet spec 16.6). A report that a moderator closed leads to the site of the business it was about, the reference being that business pod's id. The two that go to a business lead to its own site: there its owner still sees a post that was taken down, marked, and the top of the site gives the new day on which the business is anoChecked.
+    if (kind === 'businessReportUpheld' || kind === 'businessReportDismissed') return ['/sites', referenceId];
+    if (kind === 'sitePostTakenDown' || kind === 'anoCheckRestarted') return ['/sites', this.session.anopodId() ?? referenceId];
+    // The personal sites' three kinds (wallet spec 19) lead to a personal site's page, the reference being the id of the personal anoPod whose site it is: for a request to follow, the owner's own site, where the people who ask stand with Approve and Decline (the masterpod's route, /reject-site-follow, and the kind, siteFollowRejected, keep the word reject); for an answer, the site that was asked.
+    if (kind === 'siteFollowRequest' || kind === 'siteFollowApproved' || kind === 'siteFollowRejected') return ['/sites', 'personal', referenceId];
+    // The two kinds of the comments under a post (wallet spec 20). New comments lead to this pod's own site, a business's page or a person's, where the post has its comments under it; the reference is the post's id, which the link does not use. An answer leads to the site that answered, the reference being its pod's id: a business's page, which leads on to a personal site's own page when the id names one.
+    if (kind === 'sitePostCommented') {
+      const own = this.session.anopodId();
+      return own === null ? null : this.session.business() ? ['/sites', own] : ['/sites', 'personal', own];
+    }
+    if (kind === 'siteCommentAnswered') return ['/sites', referenceId];
+    // A payment on this business's site is complete (wallet spec 21): the business's Payments page, where the payment stands with who paid, what for and how much. The reference is the business pod's own id, which the link does not use.
+    if (kind === 'sitePaymentReceived') return ['/payments'];
     return null;
   }
 }

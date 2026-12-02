@@ -85,7 +85,10 @@ with the person's answers recomputes both ids.
 
 - To the five keyholders, in every share deposit (the publicLedgerId and
   lookupId fields of /receive-share). The first deposit writes the owners
-  row there.
+  row there. Since 2026-11-29 one birth record gives one personal anoPod
+  and any number of business pods: a business pod's two ids are made from
+  the business's name and the id of the person's personal anoPod as well
+  (section 9), so each business pod has an owners row of its own.
 - To the masterpod once, at setup, inside identityBlob: PLID || lookupId
   (64 bytes) encrypted under the anoPod encryption key. /unlock hands it
   back and the phone opens it. The masterpod cannot read it.
@@ -93,7 +96,11 @@ with the person's answers recomputes both ids.
   confirmed and are dropped once the two ids exist. On the locked-out
   page they stay until the keyholders have found the account (since
   2026-11-08), so a miss can be corrected without typing the record
-  again. On the Public ledger id page under Account (since 2026-11-18)
+  again. At the business address (since 2026-11-29, section 9) the
+  locked-out page takes two things more, the business's name and the
+  username of the person's personal anoPod, and it sends one typed
+  thing: that username, to the masterpod, which answers the anoPod's id.
+  On the Public ledger id page under Account (since 2026-11-18)
   they stay until a check gives the id the session holds, or until the
   page is left; the id made there is compared in RAM and goes nowhere,
   and the page shows the last 12 characters of an id, never a whole
@@ -138,3 +145,103 @@ The wallet's implementation is `src/app/services/public-ledger-id.ts`;
 `identityIdsOf(answers)` on these answers gives the same assembled string
 and both ids. The check in the browser itself happens on the identity
 page, which runs that file.
+
+## 9. A business pod's two ids
+
+Since 2026-11-29 (wallet spec section 14; the plan is
+forclaude/business-pod-application-plan-1.md). A business pod is an anoPod
+of a business, made at the wallet's business address. The person behind
+it has a personal anoPod too, with the ids of sections 4 to 6. So a
+business pod's two ids are made from more than the birth record: the word
+`business`, the business's name, the id of the person's personal anoPod,
+and then the person's own assembled string of section 4 as it stands.
+Thirteen parts joined with `|`, no trailing bar, as UTF-8 without a BOM:
+
+    business|businessname|personanopodid|ANOS_PLID_V2|firstname|lastname|fatherfirstname|fatherlastname|motherfirstname|mothermaidenname|city|country|date
+
+- `businessname`: the business's name, normalised as section 3 normalises
+  a text field (NFKC, the whitespace, lowercase). It is not empty once
+  normalised, and it holds no bar. The bar is looked for in the
+  normalised form: NFKC turns the full-width bar `｜` (U+FF5C) of Chinese
+  and Japanese keyboards into `|`, so a name with either is refused, by
+  the Create page of the business address and by the masterpod
+  (masterpod spec 39.3), which also keeps the name to 1 to 100
+  characters with no space at either end.
+- `personanopodid`: the id of the person's personal anoPod, trimmed and
+  in lowercase: exactly 64 hex characters. It is the anoPod that the
+  business pod's request to the moderators named and that two moderators
+  approved (masterpod spec 39.4 to 39.6).
+- The nine fields are the birth record of the person behind the
+  business: the same answers as for that person's personal anoPod.
+
+The public ledger id is the scrypt of section 5 over those bytes. The
+lookup id is made from it as section 6 makes a person's: from the first
+16 hex characters of the business pod's own public ledger id and the
+person's own normalised first and last name. The business's name is no
+part of that second string.
+
+Where the two new parts come from. At the sign-up (the identity page) and
+on the Public ledger id page under Account nobody types them: the wallet
+takes the name and the personal anoPod's id from the pod's status
+(`business.name` and `business.person.anopodId` of /check-anopod-status,
+masterpod spec 39.6). The ids are made only once two moderators have
+approved the pod, because only then is that anoPod the approved one. On
+the locked-out page of the business address the person types the
+business's name and the username of their personal anoPod, and the
+masterpod answers that anoPod's id for the username, with no login
+(POST /get-anopod-id, masterpod spec 39.7).
+
+What follows from the string. A business pod's two ids differ from the
+person's own, so one person has a personal anoPod and business pods side
+by side, and each keyholder writes an owners row for each of them.
+Another business name of the same person gives other ids, and so does
+the same name with another personal anoPod. Two business pods of one
+person with the same name would have the same ids: the keyholders refuse
+the second one's shares with 409 anopod mismatch, as they refuse a
+person's second personal anoPod.
+
+Test vector, computed 2026-11-29 with this wallet's file under Node 24
+and checked against `node:crypto`'s `scryptSync` and SHA-256, which share
+no code with `@noble/hashes`. A made-up person and a made-up business:
+
+    part              as typed                   normalised
+    businessname      "Vibrant Life Coaching"    vibrant life coaching
+    personanopodid    4c1615a63cef934e6e2204dea8ea11e4819c8c9edb31448ca57c1f7a6d45143f
+    firstname         "Somchai"                  somchai
+    lastname          "Jaidee"                   jaidee
+    fatherfirstname   Unknown                    unknown
+    fatherlastname    Unknown                    unknown
+    motherfirstname   "Malee"                    malee
+    mothermaidenname  "Srisuk"                   srisuk
+    city              "Bangkok"                  bangkok
+    country           TH                         th
+    date              5 March 1990 (local)       05/03/1990
+
+Assembled (one line, UTF-8, no BOM):
+
+    business|vibrant life coaching|4c1615a63cef934e6e2204dea8ea11e4819c8c9edb31448ca57c1f7a6d45143f|ANOS_PLID_V2|somchai|jaidee|unknown|unknown|malee|srisuk|bangkok|th|05/03/1990
+
+PLID (scrypt, salt empty, N 16384, r 8, p 1, dkLen 32, maxmem 64 MiB):
+
+    e28e470f2a4b341a0e6c1d77e3f30264856830371ecd19df242d77263e5e83b1
+
+Lookup id input and result:
+
+    ANOS_LOOKUP_V1|e28e470f2a4b341a|somchai|jaidee
+    3b705ba2b959372de45c7cfe25986070fdbf5cbb991533c6488149926c35a24d
+
+The same nine answers alone, as sections 4 to 6 make a person's ids, give
+the PLID `e26d842c1693065c0857af5ec8533e48408c7c0622a9d36ab03496f47cc6ca3c`
+and the lookup id
+`ca4e282c7f959ccb933129737e8007e2ef4678b1a1f61faf5a38f6ad854d152f`.
+
+The same business ids come out of the name typed as
+"  VIBRANT   life Coaching " or in full-width letters, and of the
+anoPod's id in capital letters. No id is made from an empty name, from a
+name with `|` or `｜`, or from an id that is not 64 hex characters.
+
+The wallet's implementation is `businessIdsOf(parts, answers)` in
+`src/app/services/public-ledger-id.ts`, with `assembleBusiness`,
+`businessPartsValid` and `holdsBar`, the one test for a bar in a
+business's name. Three pages call it: the identity page, the Public
+ledger id page under Account and the locked-out page.

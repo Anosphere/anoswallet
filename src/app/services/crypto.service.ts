@@ -217,6 +217,20 @@ export interface TransferToFundTransaction {
   signatures: TransferSignatures;
 }
 
+/** What a business pod's license payment carries in its paymentFor (masterpod spec 40; wallet spec 15). */
+export const LICENSE_PURPOSE = 'businessLicense';
+
+/** A payment to the fund that is no stake (anossoftware spec 35): the transfer payload with the fund as the receiver and paymentFor, one word that says what the payment is for. The validators check the word's form alone; the masterpod knows the purposes. */
+export interface PaymentToFundPayload extends Omit<AnosTransferPayload, 'transactionType'> {
+  transactionType: 'paymentToFund';
+  paymentFor: string;
+}
+
+export interface PaymentToFundTransaction {
+  payload: PaymentToFundPayload;
+  signatures: TransferSignatures;
+}
+
 /** One payment of a fund proposal; stakeFor marks a payout that returns stake. */
 export interface Payout {
   accountIdTo: string;
@@ -339,7 +353,12 @@ const INFO = {
   hybrid: 'keyholder/hybrid/v1',
   breakGlassP256: 'anos/break-glass-p256/v1',
   breakGlassMldsa: 'anos/break-glass-mldsa/v1',
+  /** The key that the texts of a personal site's posts are under, from the site's 96 secret bytes (masterpod spec section 43). */
+  siteText: 'masterpod/site-text/v1',
 } as const;
+
+/** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
+const SITE_PICTURE_LABEL = 'masterpod/site-picture/v1';
 
 const P256_PUBLIC_BYTES = 33;
 const X25519_PUBLIC_BYTES = 32;
@@ -362,8 +381,10 @@ const CASE_WRAP_BYTES = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES + IV_BYTES + CA
  * envelope the recovery's finish uses, wallet spec 12.3) and the recovery additions of masterpod 12.6 (the hybrid pair and its
  * blob, opening a hybrid ciphertext, combining shares, the sign-off), and
  * the attestation additions of masterpod 13.6 (a case secret wrapped to a
- * chat key, a content key). The public ledger id is beside this file, in
- * public-ledger-id.ts.
+ * chat key, a content key), and the personal sites' of masterpod 43 (a
+ * site's secret wrapped to a chat key, the key of its texts, and the
+ * opening of a picture that the masterpod encrypted to the site). The
+ * public ledger id is beside this file, in public-ledger-id.ts.
  */
 @Injectable({ providedIn: 'root' })
 export class CryptoService {
@@ -592,7 +613,7 @@ export class CryptoService {
 
   // --- recovery (masterpod spec 12.6) ------------------------------------------
 
-  /** A fresh recovery hybrid pair: a random X25519 secret and ML-KEM-1024 from a random 64-byte seed. */
+  /** A fresh recovery hybrid pair: a random X25519 secret and ML-KEM-1024 from a random 64-byte seed. A personal site's pair is made with this too (site-keys.service; masterpod spec 43.2). */
   generateHybridKeys(): HybridKeys {
     const { secretKey } = x25519.keygen();
     return this.hybridKeysFrom(secretKey, randomBytes(64));
@@ -710,7 +731,7 @@ export class CryptoService {
     return this.decrypt(kek, wrapped);
   }
 
-  /** A message: UTF-8 text under the room key, base64 on the wire. */
+  /** A message: UTF-8 text under the room key, base64 on the wire. The text of a personal site's post goes the same way, under the site's text key (siteTextKey). */
   async encryptText(roomKey: Uint8Array, text: string): Promise<string> {
     return this.toBase64(await this.encrypt(roomKey, this.utf8(text)));
   }
@@ -760,8 +781,10 @@ export class CryptoService {
    * decapsulation of ct; the same HKDF with salt e.public || ct, the same
    * aad. What a moderator's one-time response pair opens (the keyholders'
    * bucket key answers) and what the recovery hybrid pair opens (a share a
-   * banker delivered, build 3). Throws when the key or the aad is wrong or
-   * the bytes were changed.
+   * banker delivered, build 3); and, since the personal sites, what a
+   * site's pair opens: a picture that the masterpod encrypted to the site
+   * (openSitePicture). Throws when the key or the aad is wrong or the
+   * bytes were changed.
    */
   async decryptFromHybrid(keys: HybridKeys, wire: Uint8Array, aad: Uint8Array): Promise<Bytes> {
     const head = X25519_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
@@ -998,6 +1021,20 @@ export class CryptoService {
     return { payload, signatures: this.signAsPairOne(pairOne, payload) };
   }
 
+  /** A payment to the fund of `amount` (millionths) for `paymentFor`, dated now (anossoftware spec 35). It adds no stake. The date is the moment of the build, in the form the masterpod counts by: ISO 8601 in UTC with milliseconds. */
+  buildPaymentToFund(pairOne: PairOne, accountId: string, previousTransactionId: string, amount: bigint, paymentFor: string): PaymentToFundTransaction {
+    const payload = this.withTransactionId({
+      accountId,
+      previousTransactionId,
+      transactionType: 'paymentToFund' as const,
+      amount: amount.toString(),
+      accountIdTo: FUND_ACCOUNT_ID,
+      createdAt: new Date().toISOString(),
+      paymentFor,
+    });
+    return { payload, signatures: this.signAsPairOne(pairOne, payload) };
+  }
+
   /** A fund proposal by the guardian whose pair one this is: the fund as accountId, dated now, the payouts as given. */
   buildFundProposal(pairOne: PairOne, guardianId: string, payouts: Payout[]): FundProposalTransaction {
     const payload = this.withTransactionId({
@@ -1096,5 +1133,43 @@ export class CryptoService {
   /** A content key, 32 random bytes per evidence file; the file goes under it, the key under the pod's encryption key and to the case key. */
   newContentKey(): Bytes {
     return this.randomBytes(32);
+  }
+
+  // --- personal sites (masterpod spec section 43) --------------------------------
+  //
+  // A personal site has a key pair of the recovery pair's kind, X25519 with
+  // ML-KEM-1024 (generateHybridKeys), which its owner's wallet makes. The
+  // masterpod is given the public halves (hybridPublicKeyOf). The pair's 96
+  // secret bytes are what the owner keeps and what each follower is handed,
+  // each copy wrapped to that pod's chat key.
+
+  /** The 96 secret bytes of a site's pair: x25519 secret (32) || ml-kem seed (64). hybridKeysFromSecret makes the pair again from them. */
+  siteSecretOf(keys: HybridKeys): Bytes {
+    return toBuffer(concatBytes(keys.x25519Secret, keys.kemSeed));
+  }
+
+  /** A site's secret wrapped to a pod's chat public key, as a dispute case's secret is wrapped (wrapCaseSecret): 1725 bytes. The owner wraps one for itself when it makes the site, and one for each pod it approves. */
+  wrapSiteSecret(secret: Uint8Array, chatP256PublicHex: string, chatKemPublicHex: string): Promise<Bytes> {
+    return this.wrapCaseSecret(secret, chatP256PublicHex, chatKemPublicHex);
+  }
+
+  /** The 96 secret bytes of a site out of a wrap made for this pod, with its chat keys. Throws when the bytes were not wrapped for these keys. */
+  unwrapSiteSecret(wrapped: Uint8Array, chat: ChatKeys): Promise<Bytes> {
+    return this.unwrapCaseSecret(wrapped, chat);
+  }
+
+  /** The key that the texts of a site's posts are under: HKDF(the site's 96 secret bytes, 'masterpod/site-text/v1', 32). A post's text goes under it as a chat message goes under a room key (encryptText, decryptText). */
+  siteTextKey(secret: Uint8Array): Promise<Bytes> {
+    return this.hkdf(secret, INFO.siteText, 32);
+  }
+
+  /** The authenticated data of one picture of a personal site's post: the label, the post's id (32 bytes) and the picture's number (one byte). The masterpod encrypts the picture with these bytes, so a picture that comes under another post's address or another number does not open. */
+  sitePictureAad(postIdHex: string, number: number): Bytes {
+    return toBuffer(concatBytes(utf8ToBytes(SITE_PICTURE_LABEL), hexToBytes(postIdHex), new Uint8Array([number])));
+  }
+
+  /** One picture of a personal site's post, as the picture's address hands it out, opened with the site's pair: the masterpod encrypted it to the site's public halves right after the picture check (decryptFromHybrid). Throws when the pair is not the site's or the bytes are not that post's picture of that number. */
+  openSitePicture(keys: HybridKeys, postIdHex: string, number: number, locked: Uint8Array): Promise<Bytes> {
+    return this.decryptFromHybrid(keys, locked, this.sitePictureAad(postIdHex, number));
   }
 }

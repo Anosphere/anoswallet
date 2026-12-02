@@ -11,20 +11,24 @@ import { SessionService } from './session.service';
  * picture travels with it.
  *
  * The wallet asks for it once after each login, when a conversation is
- * first opened: /list-stickers, a signed ask like every chat ask, and
- * quiet. The conversation page calls load() each time it opens a room,
- * and load() asks only while this login has no list. The answer is kept
- * in the session (session.stickerSets), which a login's end empties. So
- * nothing is asked again before the next login, and there is no timer. A
- * read that is refused or not answered keeps nothing: the next
- * conversation that is opened asks again.
+ * first opened or, since the likes and comments (wallet spec 20), the
+ * comments under a post, whichever comes first: /list-stickers, a signed
+ * ask like every chat ask, and quiet. The conversation page calls load()
+ * each time it opens a room, and what stands under a post
+ * (components/post-feedback.component.ts) each time its comments are
+ * opened; load() asks only while this login has no list. The answer is
+ * kept in the session (session.stickerSets), which a login's end empties.
+ * So nothing is asked again before the next login, and there is no
+ * timer. A read that is refused or not answered keeps nothing: the next
+ * conversation or the next comments that are opened ask again.
  *
  * The list is for what the wallet offers: the stickers button, the
- * stickers under the message box, and the suggestions while a person
- * types. A sticker that arrives in a message is drawn without it
- * (../stickers). While the list has not arrived, and while the masterpod
- * has no set, `sets` is empty: the chat then has no stickers button and
- * suggests nothing, and looks as it did before the stickers.
+ * stickers under the message box and under a comment box, and the
+ * suggestions while a person types a message. A sticker that arrives in
+ * a message or as a comment is drawn without it (../stickers). While the
+ * list has not arrived, and while the masterpod has no set, `sets` is
+ * empty: the chat and a comment box then have no stickers button, the
+ * chat suggests nothing, and both look as they did before the stickers.
  */
 @Injectable({ providedIn: 'root' })
 export class StickersService {
@@ -45,7 +49,7 @@ export class StickersService {
       const sets = res.ok ? readStickerSets(res.body) : null;
       if (sets !== null && this.session.anopodId() === anopodId) this.session.stickerSets.set(sets);
     } catch {
-      // No answer: the next conversation that is opened asks again.
+      // No answer: the next conversation or the next comments that are opened ask again.
     } finally {
       this.reading = false;
     }

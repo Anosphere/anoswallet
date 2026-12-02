@@ -14,6 +14,7 @@ import { CopyButtonComponent } from '../components/copy-button.component';
 import { FoundAccountId, PinnedListingComponent } from '../components/pinned-listing.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
 import { MEMBERS_PAGE, MESSAGES_PAGE, MESSAGES_POLL_MS, ROOM_PICTURE_JPEG, ROOM_PICTURE_SIDE } from '../constants';
+import type { Words } from '../i18n/en';
 import { redrawSquare } from '../images';
 import { ChatService, Piece, piecesOf } from '../services/chat.service';
 import { CryptoService } from '../services/crypto.service';
@@ -1709,7 +1710,11 @@ export class ChatRoomPage {
       if (res.ok) {
         this.pictures.put(room.chatRoomId, res.body.pictureAt, picture);
         await this.chat.refreshRooms();
+        return res;
       }
+      // The image scanner's two refusals are told in the person's own language (masterpod spec 38); every other refusal is shown as it came.
+      const told = pictureCheckSentence(res, this.t().chatRoom);
+      if (told !== null) throw new Error(told);
       return res;
     });
   }
@@ -1759,6 +1764,25 @@ export class ChatRoomPage {
       this.busy.set(false);
     }
   }
+}
+
+/** How the masterpod's refusal of a stopped picture begins; the rule's name follows it. */
+const PICTURE_STOPPED = 'picture stopped: ';
+
+/**
+ * What a person reads when the image scanner refused a picture (masterpod spec 38), or null for any other answer: a sentence for `503 picture check unavailable`, and one for `422 picture stopped: <rule>`. The rules sexual, violence and hate have a sentence of their own. Every other rule, monarchy among them, gets the general sentence, which names no reason.
+ */
+function pictureCheckSentence(res: ApiResponse<unknown>, words: Words['chatRoom']): string | null {
+  const body = res.body as Partial<ApiError> | null;
+  const error = body && typeof body.error === 'string' ? body.error : null;
+  if (error === null) return null;
+  if (res.status === 503 && error === 'picture check unavailable') return words.pictureCheckUnavailable;
+  if (res.status !== 422 || !error.startsWith(PICTURE_STOPPED)) return null;
+  const rule = error.slice(PICTURE_STOPPED.length);
+  if (rule === 'sexual') return words.pictureStoppedSexual;
+  if (rule === 'violence') return words.pictureStoppedViolence;
+  if (rule === 'hate') return words.pictureStoppedHate;
+  return words.pictureStopped;
 }
 
 /** The local calendar day of a time, as a key. */

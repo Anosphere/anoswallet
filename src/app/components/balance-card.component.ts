@@ -17,8 +17,9 @@ interface CardRow {
 }
 
 /**
- * The balance card (wallet spec 8.2, Home and Wallet): the pod's anos
- * added up over its accounts, from balances.service. Total, with a refresh
+ * The balance card (wallet spec 8.2, Wallet): the pod's anos added up
+ * over its accounts, from balances.service. Until the Home screen's
+ * change (wallet spec 18) Home showed it too. Total, with a refresh
  * button, big: what the accounts hold plus what is staked. Under it the
  * rows that add up to it, the label on the left and the amount on the
  * right: Available, what is left after the anos spoken for; Staked; In

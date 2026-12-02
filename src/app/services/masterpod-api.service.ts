@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { JOY_SILENCE_MS } from '../constants';
+import { JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, SITE_PAYMENT_START_TIMEOUT_MS } from '../constants';
 import { AttestationPayload, Envelope, EscrowVerdictPayload, FollowUp, HybridPublicKey, SignOffMessage, Signatures, Verdict } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead, LogService } from './log.service';
@@ -232,6 +232,240 @@ export interface VouchRequestItem {
   vouchIdNumber: string;
   from: Profile;
   createdAt: string;
+}
+
+/** One thing a business pod can pay now (masterpod spec 40): a number of months, what it costs in millionths, and the date the pod would then be paid until. */
+export interface LicenseOffer {
+  months: number;
+  amount: string;
+  until: string;
+}
+
+/** One license payment of a business pod as the masterpod counted it (masterpod spec 40): the payment as the chain has it, and what it bought. `months` is 0 and both dates are null for a payment that bought nothing. */
+export interface LicensePayment {
+  transactionId: string;
+  accountId: string;
+  amount: string;
+  createdAt: string | null;
+  months: number;
+  from: string | null;
+  until: string | null;
+}
+
+/** What /check-business-license answers (masterpod spec 40; wallet spec 15). `checked` is false when the masterpod reached no validator in time: the rest is then the pod's row as it was, with no payments, and the page offers no payment. `active` says whether the pod is paid now, and `paidUntil` until when; null for a pod that has bought nothing. `price` is what one month costs today, in millionths, and `nextPrice` the next price of the masterpod's record with its first day, or null. `offers` are what can be paid at this moment, for 1 month, 2 months and so on, as many as fit; empty when none fits. `canAddFrom` is, for a pod to which no month can be added, the moment from which one can. `payments` are the pod's license payments, the newest first, at most 50. */
+export interface BusinessLicense {
+  checked: boolean;
+  active: boolean;
+  paidUntil: string | null;
+  price: { amount: string; since: string } | null;
+  nextPrice: { amount: string; from: string } | null;
+  offers: LicenseOffer[];
+  canAddFrom: string | null;
+  payments: LicensePayment[];
+}
+
+/** One open request of /list-business-vouch-requests (masterpod spec 39.5; wallet spec 14.4): the business pod and its facts, when it asked, the personal anoPod it names, the first approval if there is one, and the last decline if there was one. */
+export interface BusinessVouchRequestItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'solo' | 'registered';
+  country: string;
+  registrationNumber: string | null;
+  createdAt: string;
+  requestedAt: string;
+  person: { anopodId: string; username: string; firstName: string; lastName: string };
+  approvedBy: { anopodId: string; username: string; at: string } | null;
+  declinedBefore: { username: string; at: string } | null;
+}
+
+/** A pay button of a business's site (masterpod spec 45; wallet spec 21): what a payment by it is for, in the business's words, and what one of it costs, millionths of an anos as a decimal string. */
+export interface SitePayButton {
+  buttonId: string;
+  what: string;
+  amount: string;
+}
+
+/** A payment on a business's site as the business is handed it (masterpod spec 45; wallet spec 21): the id of the payment's transfer, its running number, `state` ("processing" from the moment the payer's wallet told the masterpod, "complete" once three validators said that the transfer is written), the amount, what it is for, how many, whether it was made by a pay button, when it began and when it was complete, and `from`, the pod that paid. `what` is null for a payment by the open Pay whose payer typed nothing, and for one whose payer typed something while it is still processing: the payer's own words come with a payment that went through. */
+export interface SitePaymentItem {
+  transactionId: string;
+  seq: number;
+  state: 'processing' | 'complete';
+  amount: string;
+  what: string | null;
+  quantity: number;
+  byButton: boolean;
+  createdAt: string;
+  completedAt: string | null;
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** Everything a business's Payments page shows, as /list-site-payments answers it: the account the business picked to be paid into, or null; its pay buttons; and its payments, the newest first. */
+export interface SitePayments {
+  payTo: string | null;
+  buttons: SitePayButton[];
+  payments: SitePaymentItem[];
+}
+
+/** What the payer's wallet tells the masterpod before it sends a payment's transfer (/start-site-payment): the business, the transfer's id, the account it leaves, the account it arrives in and its amount, and either the pay button with the quantity and the button's words as the payment screen showed them, or, for the open Pay, the payer's own words, if any. */
+export interface SitePaymentStart {
+  anopodIdTo: string;
+  transactionId: string;
+  accountId: string;
+  accountIdTo: string;
+  amount: string;
+  buttonId?: string;
+  quantity?: number;
+  what?: string;
+}
+
+/** A business pod's site as /list-sites and /get-site hand it out (masterpod spec 41.3; wallet spec 4.27; a personal site has a form of its own, PersonalSiteItem below): the business pod's id and username, the business's name, kind and country, when two moderators approved it, `anoCheck` (pending, and checked from `anoCheckedAt` on, which a report that a moderator upheld sets to three months after the moment it was upheld), `active` (whether its license is paid at this moment), the few lines the business wrote about itself, how many pods follow it and whether this pod does. It holds no registration number and no person behind the business. `anoCheckedAt` is null once the business is checked: a site hands that day out only while the business is pending. `approvedAt` and `anoCheck` are null only for a row that was changed by hand. */
+export interface SiteItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'solo' | 'registered';
+  country: string;
+  approvedAt: string | null;
+  anoCheck: 'pending' | 'checked' | null;
+  anoCheckedAt: string | null;
+  active: boolean;
+  about: string;
+  followers: number;
+  following: boolean;
+  /** The anos account that the business picked to be paid into (masterpod spec 45; wallet spec 21), or null while nobody can pay on the site: the business has picked none, or its license is not paid. A masterpod of before sends no such field. */
+  payTo?: string | null;
+  /** The business's pay buttons, in the order they were made; empty while nobody can pay on the site. A masterpod of before sends no such field. */
+  payButtons?: SitePayButton[];
+}
+
+/** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw. */
+export type SiteRow = Omit<SiteItem, 'about'>;
+
+/** A personal site as /get-site hands it out (masterpod spec 43.3; wallet spec 19): the personal anoPod's id and username, the person's own name, the kind, which is always "personal", when the site was made, the few lines its owner wrote, how many pods follow it, whether this pod does, and whether this pod has asked to and has no answer yet. `siteKey` is the site's secret wrapped to this pod's chat key, as hex: for the site's owner and for a follower, and null for everybody else. Only a wallet that opens it can read the site's posts (site-keys.service). */
+export interface PersonalSiteItem {
+  anopodId: string;
+  username: string;
+  name: string;
+  kind: 'personal';
+  createdAt: string;
+  about: string;
+  followers: number;
+  following: boolean;
+  requested: boolean;
+  siteKey: string | null;
+}
+
+/** A personal site as a row of /list-sites has it (masterpod spec 43.3): without its few lines and without a wrapped copy of its secret. */
+export type PersonalSiteRow = Omit<PersonalSiteItem, 'about' | 'siteKey'>;
+
+/** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. Since the personal sites (wallet spec 19.1) the Sites page asks with `followed` through listFollowedSites and with `personal` through listPersonalSites, and through listSites for the plain list of the businesses. */
+export interface SitesQuery {
+  search?: string;
+  limit?: number;
+  offset?: number;
+  followed?: boolean;
+}
+
+/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. A post of a personal site (masterpod spec 43.5) comes with an empty `body` and with `sealed`, its text as ciphertext in base64; the wallet opens it into `body` (site-keys.service), and sets `unreadable` on a post that it could not open. Since the likes and comments (masterpod spec 44; wallet spec 20) a post also comes with `likes` and `comments`, how many like it and how many comments stand under it, replies among them, and with `liked`, whether this pod likes it; a masterpod of before sends none of the three, and a page then draws no likes and no comments. */
+export interface SitePostItem {
+  postId: string;
+  seq: number;
+  body: string;
+  pictures: { number: number; width: number; height: number }[];
+  createdAt: string;
+  editedAt: string | null;
+  takenDown: boolean;
+  likes?: number;
+  comments?: number;
+  liked?: boolean;
+  sealed?: string;
+  unreadable?: boolean;
+}
+
+/** One pod that asks to follow this pod's personal site, as /list-site-follow-requests hands it out (masterpod spec 43.4): the request's id, when it was sent, and who asks. For a business pod that asks, `firstName` is the business's name and `lastName` is empty. */
+export interface SiteFollowRequestItem {
+  requestId: string;
+  createdAt: string;
+  /** `business` says that a business pod asks: the owner's page then says "Business" under its name. */
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** One follower of this pod's personal site, as /list-site-followers hands it out (masterpod spec 43.4), with the moment the owner approved it. */
+export interface SiteFollowerItem {
+  anopodId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  /** True for a business pod that follows, as in a request. */
+  business: boolean;
+  since: string;
+}
+
+/** A personal site's secret as an answer carries it for this pod (masterpod spec 43): the site, and the secret wrapped to this pod's chat key, as hex. */
+export interface SiteKeyItem {
+  anopodId: string;
+  siteKey: string;
+}
+
+/** One comment under a post as /list-site-comments hands it out (masterpod spec 44; wallet spec 20): its id, its running number (a later comment has a higher one), the comment it answers (`replyTo`, null for a comment that answers none; only the site's own pod writes a reply), when it was written, and who wrote it, as a profile names a pod: for a business pod `firstName` is the business's name and `lastName` is empty. Its text is `body` on a business's site, as it was typed. On a personal site it is `sealed`, ciphertext in base64 under the site's text key, which the wallet opens (site-keys.service). A sticker is a text that is a sticker's code and nothing else (../stickers). */
+export interface SiteCommentItem {
+  commentId: string;
+  seq: number;
+  replyTo: string | null;
+  body?: string;
+  sealed?: string;
+  createdAt: string;
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. Since the personal sites (masterpod spec 43.6; wallet spec 19) the site can be a person's: it then has `kind`, the one word "personal" (a business's site has no `kind` here), `name` is the person's own and `anoCheck` null. Such a post comes with an empty `body` and with `sealed`, its text as ciphertext, which the wallet opens into `body` (site-keys.service; `unreadable` when it could not). In a folder, a post of a personal site that this pod no longer follows comes with `locked`: without `sealed` and without its pictures. Since the likes and comments (masterpod spec 44; wallet spec 20) a post that this pod can open also comes with `likes`, `comments` and `liked`, as in a site's own list; a locked post has none of the three. */
+export interface AnoBoxPostItem {
+  postId: string;
+  seq: number;
+  body: string;
+  pictures: { number: number; width: number; height: number }[];
+  createdAt: string;
+  editedAt: string | null;
+  site: { anopodId: string; username: string; name: string; kind?: 'personal'; anoCheck: 'pending' | 'checked' | null; following: boolean };
+  canGoBack: boolean;
+  likes?: number;
+  comments?: number;
+  liked?: boolean;
+  sealed?: string;
+  locked?: boolean;
+  unreadable?: boolean;
+}
+
+/** One folder of this pod's anoBox as /list-anobox-folders hands it out (masterpod spec 42.5): its id, its name, how many posts it holds that stand on their sites, and how many of those cannot go back to the anoBox: they would be gone with the folder. */
+export interface AnoBoxFolderItem {
+  folderId: string;
+  name: string;
+  posts: number;
+  cannotGoBack: number;
+}
+
+/** One open report of /list-business-reports (masterpod spec 41.7; wallet spec 16.5): the report's id, when it was sent and its words; the business it is about, with the facts a moderator is handed (the registration number and the person behind the business among them), where its anoCheck stands, whether its license is paid, and how many reports about it were closed before; and the anoPod that sent it. */
+export interface BusinessReportItem {
+  reportId: string;
+  createdAt: string;
+  words: string;
+  /** True when this moderator sent the report, or a business pod that this moderator is the person behind did: another moderator has to close it. */
+  own: boolean;
+  business: {
+    anopodId: string;
+    username: string;
+    name: string;
+    kind: 'solo' | 'registered';
+    country: string;
+    registrationNumber: string | null;
+    anoCheck: 'pending' | 'checked' | null;
+    anoCheckedAt: string | null;
+    active: boolean;
+    person: { anopodId: string; username: string; firstName: string; lastName: string } | null;
+    earlier: { upheld: number; dismissed: number };
+  };
+  reporter: { anopodId: string; username: string; firstName: string; lastName: string };
 }
 
 /** The eight fields of /complete-setup (wallet spec 4.1). */
@@ -596,10 +830,19 @@ export interface BankerPacket {
   hybridKey: HybridPublicKey | null;
 }
 
-/** What /get-recovery-case answers. */
+/** What a case page is told of a business pod (masterpod spec 39.10; wallet spec 14.3), beside the pod's profile: its kind, its country, its registration number (null for a business that a person runs as themselves), and `person`, the personal anoPod that two moderators approved for it (null while the pod is not approved). */
+export interface BusinessCaseFacts {
+  kind: 'solo' | 'registered';
+  country: string;
+  registrationNumber: string | null;
+  person: { anopodId: string; username: string; firstName: string; lastName: string } | null;
+}
+
+/** What /get-recovery-case answers. `business` is null for a personal anoPod; an older masterpod sends no such field. */
 export interface RecoveryCaseAnswer {
   case: { caseId: string; status: CaseStatus; lookupId: string; contactEmail: string | null; contactPhone?: string | null; createdAt: string; updatedAt: string };
   profile: Profile | null;
+  business?: BusinessCaseFacts | null;
   events: CaseEvent[];
   shares: CaseShare[];
   bankerPacket: BankerPacket;
@@ -699,6 +942,8 @@ export interface TradeCaseAnswer {
     updatedAt: string;
   };
   profile: Profile | null;
+  /** A business pod's facts for the page when the sender is one (masterpod spec 39.10); null for a personal anoPod; an older masterpod sends no such field. */
+  business?: BusinessCaseFacts | null;
   events: CaseEvent[];
 }
 
@@ -809,6 +1054,8 @@ export interface BreakGlassCaseAnswer {
     updatedAt: string;
   };
   profile: Profile | null;
+  /** A business pod's facts for the page (masterpod spec 39.10); null for a personal anoPod; an older masterpod sends no such field. */
+  business?: BusinessCaseFacts | null;
   moves: BreakGlassMove[];
   events: CaseEvent[];
 }
@@ -937,6 +1184,11 @@ export class MasterpodApiService {
     return this.post('/create-anopod', envelope);
   }
 
+  /** The id of the anoPod with this username (masterpod spec 39.7), asked with no login by the locked-out page of the business edition: a business pod's public ledger id holds the id of the person's personal anoPod, and the person types that anoPod's username. 404 username not found. */
+  getAnopodId(username: string): Promise<ApiResponse<{ username: string; anopodId: string }>> {
+    return this.post('/get-anopod-id', { username });
+  }
+
   unlock(envelope: Envelope): Promise<ApiResponse<UnlockAnswer>> {
     return this.post('/unlock', envelope);
   }
@@ -989,6 +1241,240 @@ export class MasterpodApiService {
 
   sendVouchRequest(anopodIdTo: string): Promise<ApiResponse<{ vouchIdNumber: string }>> {
     return this.signed('/send-vouch-request', { anopodIdTo });
+  }
+
+  /** A business pod asks the moderators to vouch for it (masterpod spec 39.4): `anopodId` is the personal anoPod of the person behind the business. 409 not a personal anopod with setup complete, 409 request already open, 409 already vouched. */
+  requestBusinessVouch(anopodId: string): Promise<ApiResponse<{ anopodId: string; requestedAt: string }>> {
+    return this.signed('/request-business-vouch', { anopodId });
+  }
+
+  /** A business pod's license as the License page shows it (masterpod spec 40; wallet spec 15). For this answer the masterpod reads the pod's payments from a validator and works out anew until when the pod is paid, so it is asked only when the License page opens, by its Refresh, right before its Pay box opens, and by the license service while a payment is waited for, once that payment has left the account's waiting list. 403 not a business pod. */
+  checkBusinessLicense(quiet = false): Promise<ApiResponse<BusinessLicense>> {
+    return this.signed('/check-business-license', {}, quiet);
+  }
+
+  // --- level setup: the sites of business pods (masterpod spec 41), the list of the personal sites, and what both kinds of site share (masterpod spec 43) ----------
+
+  /** The sites of the business pods, the most followed first; `search` narrows them by the business's name or username. Since the personal sites every answer of /list-sites also says `ownPersonalSite` (masterpod spec 43.3): whether this pod is a personal anoPod that has made its site. A masterpod of before sends no such field. */
+  listSites(query: SitesQuery = {}, quiet = false): Promise<ApiResponse<{ sites: SiteRow[]; ownPersonalSite?: boolean }>> {
+    const body: Record<string, unknown> = {};
+    if (query.search) body['search'] = query.search;
+    if (query.limit !== undefined) body['limit'] = query.limit;
+    if (query.offset) body['offset'] = query.offset;
+    if (query.followed) body['followed'] = true;
+    return this.signed('/list-sites', body, quiet);
+  }
+
+  /** The personal sites (masterpod spec 43.3), the most followed first; `search` narrows them by the person's name or username. It is /list-sites with `personal`. */
+  listPersonalSites(query: { search?: string; limit?: number; offset?: number } = {}, quiet = false): Promise<ApiResponse<{ sites: PersonalSiteRow[]; ownPersonalSite?: boolean }>> {
+    const body: Record<string, unknown> = { personal: true };
+    if (query.search) body['search'] = query.search;
+    if (query.limit !== undefined) body['limit'] = query.limit;
+    if (query.offset) body['offset'] = query.offset;
+    return this.signed('/list-sites', body, quiet);
+  }
+
+  /** The sites this pod follows, the one followed last first, in one read (masterpod spec 43.3): `sites`, the business sites; `personal`, the personal sites; and `requested`, the personal sites this pod has asked to follow and that have not answered. It is /list-sites with `followed`; `limit` holds for each of the three lists by itself. */
+  listFollowedSites(limit: number, quiet = false): Promise<ApiResponse<{ sites: SiteRow[]; personal?: PersonalSiteRow[]; requested?: PersonalSiteRow[]; ownPersonalSite?: boolean }>> {
+    return this.signed('/list-sites', { followed: true, limit }, quiet);
+  }
+
+  /** One site, by the id of its pod: a business pod's, or a personal anoPod's (masterpod spec 43.3), whose `kind` is "personal". 404 site not found for a pod that has no site: a business pod that has never paid a license, a personal anoPod that has made none, or no pod at all. */
+  getSite(anopodId: string, quiet = false): Promise<ApiResponse<{ site: SiteItem | PersonalSiteItem }>> {
+    return this.signed('/get-site', { anopodId }, quiet);
+  }
+
+  /** A site's posts, the newest first; with `before`, the number of a post, the ones older than it. The site's own pod is also handed the posts that a moderator took down. A personal site's posts (masterpod spec 43.5) are handed to its owner and its followers alone, each with `sealed`: 403 not a follower. */
+  listSitePosts(anopodId: string, query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: SitePostItem[] }>> {
+    return this.signed('/list-site-posts', { anopodId, ...query }, quiet);
+  }
+
+  /** This pod follows the site from now on. Nobody is asked: a business site is public. Since the anoBox (masterpod spec 42) what the site posts from then on arrives in this pod's anoBox, and none of its earlier posts. 400 your own site. A personal site (masterpod spec 43.4) is not followed with this: 403 follow by request, and the wallet sends requestSiteFollow for one. */
+  followSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
+    return this.signed('/follow-site', { anopodId });
+  }
+
+  /** This pod no longer follows the site. Since the anoBox (masterpod spec 42) the site's posts are gone from this pod's anoBox with the follow, and a follow anew does not bring them back; a post that this pod moved into a folder stays there. The same request ends the follow of a personal site (masterpod spec 43.4): this pod's wrapped copy of the site's secret is deleted with it. */
+  unfollowSite(anopodId: string): Promise<ApiResponse<{ anopodId: string; following: boolean; followers: number }>> {
+    return this.signed('/unfollow-site', { anopodId });
+  }
+
+  /** A report about a business, in this pod's own words, to the moderators. 409 report already open: this pod has a report about that business that no moderator has closed yet. */
+  reportBusiness(anopodId: string, words: string): Promise<ApiResponse<{ reportId: string }>> {
+    return this.signed('/report-business', { anopodId, words });
+  }
+
+  /** The few lines a business writes about itself on its own site; an empty text takes them away. Only a business pod whose license is paid: 403 not a business pod, 403 license not paid. A personal anoPod that has made its site writes that site's few lines with the same request (masterpod spec 43.3): 403 no personal site. */
+  setSiteAbout(about: string): Promise<ApiResponse<{ anopodId: string; about: string }>> {
+    return this.signed('/set-site-about', { about });
+  }
+
+  /** A new post on this business pod's own site: a text and up to four pictures, each redrawn by the wallet first. With the masterpod's image scanner on, every picture is drawn again and judged before the post is stored: 422 picture <n> stopped: <rule>, 400 invalid picture <n>: ..., 503 picture check unavailable. 403 license not paid, 429 too many posts today. */
+  createSitePost(body: string, pictures: Image[]): Promise<ApiResponse<{ postId: string; seq: number; createdAt: string }>> {
+    return this.signed('/create-site-post', { body, pictures });
+  }
+
+  /** A new text for a post of this business pod's own site; its pictures stay. 404 post not found, 403 license not paid. */
+  editSitePost(postId: string, body: string): Promise<ApiResponse<{ postId: string; editedAt: string }>> {
+    return this.signed('/edit-site-post', { postId, body });
+  }
+
+  /** Deletes a post of this pod's own site: a business pod's, also while its license is not paid, or a personal site's (masterpod spec 43.5). 404 post not found. */
+  deleteSitePost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
+    return this.signed('/delete-site-post', { postId });
+  }
+
+  // --- level setup: the personal sites (masterpod spec 43) --------------------
+
+  /** Makes this personal anoPod's site: the public halves of the site's key, and the site's secret wrapped to this pod's own chat key, both made by this wallet (site-keys.service). 403 not a personal anopod, 409 site already made, 400 invalid publicKey, 400 invalid siteKey. */
+  createPersonalSite(publicKey: { x25519: string; mlkem: string }, siteKey: string): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/create-personal-site', { publicKey, siteKey });
+  }
+
+  /** Asks to follow a personal site. The request carries no key; the site's owner is notified, and approves or rejects. 404 site not found, 400 your own site, 409 already following, 409 request already open. */
+  requestSiteFollow(anopodId: string): Promise<ApiResponse<{ requestId: string }>> {
+    return this.signed('/request-site-follow', { anopodId });
+  }
+
+  /** The open requests to follow this pod's own personal site, the oldest first, 100 at the most, and `open`, how many there are in all. */
+  listSiteFollowRequests(quiet = false): Promise<ApiResponse<{ open: number; requests: SiteFollowRequestItem[] }>> {
+    return this.signed('/list-site-follow-requests', {}, quiet);
+  }
+
+  /** Approves a request to follow this pod's own site: `siteKey` is the site's secret wrapped to the chat key of the pod that asked, as hex, made by this wallet. The pod follows the site from then on. 404 request not found, 400 invalid siteKey, 409 already following. */
+  approveSiteFollow(requestId: string, siteKey: string): Promise<ApiResponse<{ anopodId: string; followers: number }>> {
+    return this.signed('/approve-site-follow', { requestId, siteKey });
+  }
+
+  /** Rejects a request to follow this pod's own site. The pod that asked is notified and can ask again. 404 request not found. */
+  rejectSiteFollow(requestId: string): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/reject-site-follow', { requestId });
+  }
+
+  /** The pods that follow this pod's own personal site, the one approved last first. 403 no personal site. */
+  listSiteFollowers(query: { limit?: number; offset?: number } = {}, quiet = false): Promise<ApiResponse<{ followers: SiteFollowerItem[] }>> {
+    return this.signed('/list-site-followers', query, quiet);
+  }
+
+  /** Takes a follower out of this pod's own personal site: the masterpod deletes its follow and its wrapped copy of the site's secret, and hands it no post of the site any more. Nobody is notified. 404 not a follower, 403 no personal site. */
+  removeSiteFollower(anopodId: string): Promise<ApiResponse<{ anopodId: string; removed: boolean; followers: number }>> {
+    return this.signed('/remove-site-follower', { anopodId });
+  }
+
+  /** A new post on this pod's own personal site (masterpod spec 43.5): /create-site-post in a personal anoPod's form. `sealed` is the text as ciphertext in base64, made by this wallet under the site's text key; the pictures go in the clear, each redrawn by the wallet first, and the masterpod has each drawn again and judged and then encrypts it to the site's key. 403 no personal site, 400 invalid sealed, 400 empty post, 429 too many posts today, and the picture check's refusals as for a business's post. */
+  createPersonalPost(sealed: string, pictures: Image[]): Promise<ApiResponse<{ postId: string; seq: number; createdAt: string }>> {
+    return this.signed('/create-site-post', { sealed, pictures });
+  }
+
+  /** A new text for a post of this pod's own personal site: /edit-site-post in a personal anoPod's form, with the new text as ciphertext. Its pictures stay. 404 post not found. */
+  editPersonalPost(postId: string, sealed: string): Promise<ApiResponse<{ postId: string; editedAt: string }>> {
+    return this.signed('/edit-site-post', { postId, sealed });
+  }
+
+  // --- level setup: the likes and the comments of a site's posts (masterpod spec 44) ---
+
+  /** This pod likes the post from now on; a pod that liked it already gets the same answer. `likes` is how many like the post then. Nobody is told. 404 post not found; 403 not a follower for a post of a personal site that this pod neither owns nor follows at that moment, as from each of the four below. */
+  likeSitePost(postId: string): Promise<ApiResponse<{ postId: string; liked: boolean; likes: number }>> {
+    return this.signed('/like-site-post', { postId });
+  }
+
+  /** This pod no longer likes the post; a pod that did not gets the same answer. */
+  unlikeSitePost(postId: string): Promise<ApiResponse<{ postId: string; liked: boolean; likes: number }>> {
+    return this.signed('/unlike-site-post', { postId });
+  }
+
+  /** The comments under a post: the newest comments that answer none, the newest first, each followed by the replies under it, the oldest first; with `before`, the running number of a comment, the ones older than it. `total` is how many comments stand under the post, replies among them. 404 post not found, 403 not a follower. A read that has no answer after SITE_COMMENTS_READ_TIMEOUT_MS comes back as not answered, status 0, so that the reads of comments which wait behind it get their turn. */
+  listSiteComments(postId: string, query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ comments: SiteCommentItem[]; total: number }>> {
+    return this.signed('/list-site-comments', { postId, ...query }, quiet, SITE_COMMENTS_READ_TIMEOUT_MS);
+  }
+
+  /** A new comment under a post: `body`, the text as it was typed, for a post of a business's site, and `sealed`, the text as ciphertext in base64 under the site's text key, for a post of a personal site. `replyTo` names the comment that this one answers, and only the site's own pod sends it. `comments` is how many comments stand under the post then. 400 empty comment, 403 not your site (a reply from a pod that is not the site's own), 403 license not paid (a business on its own site), 404 comment not found (the answered comment is gone), 429 too many comments today. */
+  createSiteComment(postId: string, text: { body: string } | { sealed: string }, replyTo?: string): Promise<ApiResponse<{ commentId: string; seq: number; createdAt: string; comments: number }>> {
+    return this.signed('/create-site-comment', { postId, ...text, ...(replyTo === undefined ? {} : { replyTo }) });
+  }
+
+  /** Deletes a comment that this pod wrote, or any comment on this pod's own site; the replies under it go with it. 404 comment not found, 403 not your comment. */
+  deleteSiteComment(commentId: string): Promise<ApiResponse<{ commentId: string; deleted: boolean; comments: number }>> {
+    return this.signed('/delete-site-comment', { commentId });
+  }
+
+  // --- level setup: paying on a business site (masterpod spec 45) ---------------
+
+  /** A business pod picks the anos account it is paid into on its site, one of its own; null takes the pick away, and then nobody can pay there. 403 not a business pod, 404 account not found. */
+  setSitePayAccount(accountId: string | null): Promise<ApiResponse<{ anopodId: string; payTo: string | null }>> {
+    return this.signed('/set-site-pay-account', { accountId });
+  }
+
+  /** A business pod makes a pay button: what a payment by it is for and what one of it costs, millionths of an anos as a decimal string. `buttons` is the business's buttons as they then stand. 403 license not paid, 403 pay button limit reached. */
+  createSitePayButton(what: string, amount: string): Promise<ApiResponse<{ buttonId: string; buttons: SitePayButton[] }>> {
+    return this.signed('/create-site-pay-button', { what, amount });
+  }
+
+  /** New words and a new amount for one of this business pod's pay buttons. 403 license not paid, 404 pay button not found. */
+  editSitePayButton(buttonId: string, what: string, amount: string): Promise<ApiResponse<{ buttonId: string; buttons: SitePayButton[] }>> {
+    return this.signed('/edit-site-pay-button', { buttonId, what, amount });
+  }
+
+  /** Deletes one of this business pod's pay buttons, also while its license is not paid. 404 pay button not found. */
+  deleteSitePayButton(buttonId: string): Promise<ApiResponse<{ buttonId: string; deleted: boolean; buttons: SitePayButton[] }>> {
+    return this.signed('/delete-site-pay-button', { buttonId });
+  }
+
+  /** The payer's wallet tells the masterpod of a payment before it sends the payment's transfer to a validator: the masterpod writes the payment as processing, the business sees it from then on, and the answer is ready. Without that answer the wallet sends nothing. 404 site not found, 400 your own site, 403 business not active, 403 not your account, 403 not a spending account, 409 pay account changed, 409 pay button changed, 409 payment already started, 429 too many payments this hour. */
+  startSitePayment(payment: SitePaymentStart): Promise<ApiResponse<{ ready: boolean }>> {
+    return this.signed('/start-site-payment', payment, false, SITE_PAYMENT_START_TIMEOUT_MS);
+  }
+
+  /** The payer's wallet asks whether its payment is complete, once it has seen the payment's transfer in its account's history. For a payment that is still processing the masterpod asks three validators now, which can take some seconds, so the call has a time limit of its own; `checked` is false when fewer than three answered, and when the masterpod asked none: it asks about one payment once in a few seconds at the most, and in the payment's first ten minutes alone. When `checked` is true, `written` says what the three said: "none", not one of them has the transfer; "some", at least one has it and they do not all agree, as for a moment after every write; "before", it was written before the payment began. 404 payment not found. */
+  confirmSitePayment(transactionId: string, quiet = false): Promise<ApiResponse<{ state: 'processing' | 'complete'; completedAt?: string; checked?: boolean; written?: 'none' | 'some' | 'before' }>> {
+    return this.signed('/confirm-site-payment', { transactionId }, quiet, SITE_PAYMENT_CONFIRM_TIMEOUT_MS);
+  }
+
+  /** Everything a business pod's Payments page shows: the account it is paid into, its pay buttons, and its payments, the newest first; with `before`, the running number of a payment, the ones older than it. This read asks no validator. 403 not a business pod. */
+  listSitePayments(query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<SitePayments>> {
+    return this.signed('/list-site-payments', query, quiet);
+  }
+
+  // --- level setup: the anoBox (masterpod spec 42) ---------------------------
+
+  /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. `siteKeys` (masterpod spec 43.6) is this pod's wrapped copy of the secret of each personal site among the posts, once for a site; a caller hands the answer to site-keys.service, which opens those posts' texts. 404 folder not found. */
+  listAnoBox(query: { folderId?: string; before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ posts: AnoBoxPostItem[]; seenSeq: number; siteKeys: SiteKeyItem[] }>> {
+    return this.signed('/list-anobox', query, quiet);
+  }
+
+  /** This pod has seen its anoBox up to the post with the number `upTo`: the masterpod raises the pod's mark, and answers the mark and how many new posts are left, 0 unless one arrived meanwhile. Always quiet: the anoBox page sends it by itself, after a read that brought a post above the mark. */
+  markAnoBoxSeen(upTo: number): Promise<ApiResponse<{ seenSeq: number; anoBoxNew: number }>> {
+    return this.signed('/mark-anobox-seen', { upTo }, true);
+  }
+
+  /** Moves a post that this pod holds, in its anoBox or in a folder, into the folder `folderId`, or, with null, back to the anoBox. 404 post not found, 404 folder not found, 409 post cannot go back for a post in a folder that does not stand in the anoBox by itself: this pod does not follow its site, or began to follow it only after the post was written. */
+  moveAnoBoxPost(postId: string, folderId: string | null): Promise<ApiResponse<{ postId: string; folderId: string | null }>> {
+    return this.signed('/move-anobox-post', { postId, folderId });
+  }
+
+  /** Deletes a post from this pod's anoBox, or from the folder it is in: it is in no list of this pod any more. The post stays on its site. 404 post not found. */
+  deleteAnoBoxPost(postId: string): Promise<ApiResponse<{ postId: string; deleted: boolean }>> {
+    return this.signed('/delete-anobox-post', { postId });
+  }
+
+  /** The folders of this pod's anoBox, by their names, each with how many posts it holds and how many of those cannot go back to the anoBox. */
+  listAnoBoxFolders(quiet = false): Promise<ApiResponse<{ folders: AnoBoxFolderItem[] }>> {
+    return this.signed('/list-anobox-folders', {}, quiet);
+  }
+
+  /** A new folder of this pod's anoBox. 400 invalid name, 409 folder name taken, 403 folder limit reached. */
+  createAnoBoxFolder(name: string): Promise<ApiResponse<{ folderId: string; name: string }>> {
+    return this.signed('/create-anobox-folder', { name });
+  }
+
+  /** A new name for a folder of this pod's anoBox. 404 folder not found, 400 invalid name, 409 folder name taken. */
+  renameAnoBoxFolder(folderId: string, name: string): Promise<ApiResponse<{ folderId: string; name: string }>> {
+    return this.signed('/rename-anobox-folder', { folderId, name });
+  }
+
+  /** Deletes a folder of this pod's anoBox. Its posts are in no folder any more: each is back in the anoBox, when this pod still follows its site since before the post. 404 folder not found. */
+  deleteAnoBoxFolder(folderId: string): Promise<ApiResponse<{ folderId: string; deleted: boolean }>> {
+    return this.signed('/delete-anobox-folder', { folderId });
   }
 
   /** /list-notifications (2026-11-25; wallet spec 4.22; masterpod spec 34). The wallet sends four bodies: { limit } for the first page, { since } every 5 seconds for the rows above that number, { limit, kinds } for the first page of a filter, and { limit, before }, with `kinds` under a filter, for the rows below that number. Every answer carries the pod's three numbers beside the rows; a masterpod of before knows `limit` alone and answers the rows alone. Until 2026-11-25 the wallet sent { unreadOnly: false } and got the newest 100. */
@@ -1349,6 +1835,45 @@ export class MasterpodApiService {
     return this.signed('/dismiss-recovery-case', { caseId, reason, note });
   }
 
+  // --- level moderator: a business pod's vouching (masterpod spec 39.5) -----
+
+  /** The business pods that ask to be approved, the oldest first. */
+  listBusinessVouchRequests(quiet = false): Promise<ApiResponse<{ requests: BusinessVouchRequestItem[] }>> {
+    return this.signed('/list-business-vouch-requests', {}, quiet);
+  }
+
+  /** One moderator's approval of a business pod's open request, named by the pod and by the moment of the request as the list gave it: `approvals` is 1 after the first, and 2 with `vouched` true after the second, which another moderator gives. 404 request not found, 409 request changed (the pod was declined and has asked again since the list was read), 403 your own business, 409 already approved by you. */
+  approveBusinessPod(anopodId: string, requestedAt: string): Promise<ApiResponse<{ anopodId: string; approvals: number; vouched: boolean }>> {
+    return this.signed('/approve-business-pod', { anopodId, requestedAt });
+  }
+
+  /** One moderator declines a business pod's open request, named the same way; the pod can ask again. 404 request not found, 409 request changed. */
+  declineBusinessPod(anopodId: string, requestedAt: string): Promise<ApiResponse<{ anopodId: string; declined: boolean }>> {
+    return this.signed('/decline-business-pod', { anopodId, requestedAt });
+  }
+
+  // --- level moderator: the reports about a business, and a post's take-down (masterpod spec 41.7) ---
+
+  /** The reports about a business that no moderator has closed yet, the oldest first, at most 50, and `open`, how many there are in all. A report about a business that this moderator is the person behind is not among them. */
+  listBusinessReports(quiet = false): Promise<ApiResponse<{ reports: BusinessReportItem[]; open: number }>> {
+    return this.signed('/list-business-reports', {}, quiet);
+  }
+
+  /** One moderator closes a report, as upheld or as dismissed. An upheld report starts the business's three months again. 404 report not found (another moderator closed it), 403 your own report, 403 your own business. */
+  closeBusinessReport(reportId: string, outcome: 'upheld' | 'dismissed'): Promise<ApiResponse<{ reportId: string; outcome: 'upheld' | 'dismissed' }>> {
+    return this.signed('/close-business-report', { reportId, outcome });
+  }
+
+  /** A moderator takes one post of a site down: nobody but the site's own pod is handed it from then on. 404 post not found. */
+  takeDownSitePost(postId: string): Promise<ApiResponse<{ postId: string; takenDown: boolean }>> {
+    return this.signed('/take-down-site-post', { postId });
+  }
+
+  /** A moderator takes one comment on a business's site down, with the replies under it (masterpod spec 44): no route hands it out again, and nobody is told. 404 comment not found, also for a comment on a personal site. */
+  takeDownSiteComment(commentId: string): Promise<ApiResponse<{ commentId: string; takenDown: boolean; comments: number }>> {
+    return this.signed('/take-down-site-comment', { commentId });
+  }
+
   // --- level attestor, reads (masterpod 13.4.3) ------------------------------
 
   /** Every attestor pod whose setup is complete, with its chat public keys: what a case key is wrapped for. */
@@ -1514,14 +2039,14 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. */
-  private signed<T>(path: string, body: object, quiet = false): Promise<ApiResponse<T>> {
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site and the question whether it is complete. */
+  private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
-    return this.post<T>(path, envelope, quiet);
+    return this.post<T>(path, envelope, quiet, timeoutMs);
   }
 
-  private post<T>(path: string, body: unknown, quiet = false): Promise<ApiResponse<T>> {
-    return this.log.post<T>(BASE + path, body, quiet);
+  private post<T>(path: string, body: unknown, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
+    return this.log.post<T>(BASE + path, body, quiet, timeoutMs);
   }
 }

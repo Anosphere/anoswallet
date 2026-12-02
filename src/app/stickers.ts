@@ -21,6 +21,13 @@
  * types. This file holds what is done with a code and with a list. It
  * knows no set by itself.
  *
+ * Since the likes and comments (wallet spec 20) a comment under a post
+ * of a site can be a sticker too, in the same way: a comment whose whole
+ * text is the sticker's code. What stands under a post
+ * (components/post-feedback.component.ts) uses this file as a
+ * conversation does, with the stickers under its comment box and without
+ * the suggestions.
+ *
  * A set's name is 1 to 32 small letters, digits and hyphens, and a
  * sticker's number is two digits: the masterpod's rules (its spec,
  * section 28). Both stand in every message that sends the sticker, for
