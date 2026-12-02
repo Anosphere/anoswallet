@@ -5,7 +5,7 @@
 /** The PRF salt label: SHA-256 of it is the 32-byte prf.eval.first at every passkey ceremony. Public; it only labels the key. */
 export const PRF_SALT_LABEL = 'masterpod/prf-salt/v1';
 
-/** The polls: notifications (and the status with them), chat messages, an account waiting for the ledger, the seed's Vouch requests page (it re-reads its list this often while open). */
+/** The polls: notifications (and the status with them), chat messages, an account waiting for the ledger and every other look at an account that is made again and again (the Wallet page, the account page, the escrow trade page, the assisted transfer page, the pinned card of a marketplace chat, the wait after a new account, the wait for a license payment and the wait for a payment on a business's site), the seed's Vouch requests page (it re-reads its list this often while open). */
 export const NOTIFICATIONS_POLL_MS = 5_000;
 export const MESSAGES_POLL_MS = 3_000;
 export const ACCOUNT_POLL_MS = 5_000;

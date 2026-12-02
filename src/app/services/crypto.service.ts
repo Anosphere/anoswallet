@@ -731,7 +731,7 @@ export class CryptoService {
     return this.decrypt(kek, wrapped);
   }
 
-  /** A message: UTF-8 text under the room key, base64 on the wire. The text of a personal site's post goes the same way, under the site's text key (siteTextKey). */
+  /** A message: UTF-8 text under the room key, base64 on the wire. The text of a personal site's post and the text of a comment under it go the same way, under the site's text key (siteTextKey). */
   async encryptText(roomKey: Uint8Array, text: string): Promise<string> {
     return this.toBase64(await this.encrypt(roomKey, this.utf8(text)));
   }
@@ -1158,7 +1158,7 @@ export class CryptoService {
     return this.unwrapCaseSecret(wrapped, chat);
   }
 
-  /** The key that the texts of a site's posts are under: HKDF(the site's 96 secret bytes, 'masterpod/site-text/v1', 32). A post's text goes under it as a chat message goes under a room key (encryptText, decryptText). */
+  /** The key that the texts of a personal site's posts and of the comments under them are under: HKDF(the site's 96 secret bytes, 'masterpod/site-text/v1', 32). A post's text, or a comment's, goes under it as a chat message goes under a room key (encryptText, decryptText). */
   siteTextKey(secret: Uint8Array): Promise<Bytes> {
     return this.hkdf(secret, INFO.siteText, 32);
   }

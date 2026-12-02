@@ -26,7 +26,11 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * personal site and, on its owner's page, beside each pod that asks to
  * follow or follows; and for a post of a personal site the face is the
  * person's whose site it is, above the post on the anoBox page and at
- * the left of its line on Home.
+ * the left of its line on Home. Beside each comment under a post
+ * (post-feedback.component.ts): the comment's writer. On the payment
+ * screen of a business's site, for the business that is paid and for
+ * the payer, and beside each payment on a business pod's Payments page:
+ * who paid.
  */
 @Component({
   selector: 'app-avatar',

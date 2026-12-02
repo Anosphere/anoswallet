@@ -482,7 +482,7 @@ export class PaymentsPage {
     this.buttonError.set(null);
   }
 
-  /** Save on a pay button that is being changed. A button that is gone leaves the list. */
+  /** Save on a pay button that is being changed. A button that the masterpod no longer has keeps its row, struck through and with no buttons, until the masterpod's list of the buttons comes anew. */
   protected saveEdit(button: SitePayButton): Promise<void> {
     const amount = anosToMillionths(this.editAmount());
     const what = this.editWhat().trim();
@@ -503,7 +503,7 @@ export class PaymentsPage {
     );
   }
 
-  /** Delete on a pay button: the confirmation box first, then /delete-site-pay-button. A button that is gone already leaves the list too. */
+  /** Delete on a pay button: the confirmation box first, then /delete-site-pay-button. A button that is gone already leaves the list. */
   protected async remove(button: SitePayButton): Promise<void> {
     const words = this.t().payments;
     const yes = await askConfirm(this.dialog, { title: words.deleteTitle, lines: [], notes: [words.deleteText(button.what)], confirmLabel: this.t().site.delete, danger: true });

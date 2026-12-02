@@ -32,10 +32,12 @@ const CASE_KINDS = ['tradeCaseOpened', 'disputeCaseOpened', 'caseScheduled', 'ca
  * and the rows. A
  * row is a round icon for its group, the kind's sentence whole on as many
  * lines as it needs, and under it the time ("Just now", "5 min ago", "3 h
- * ago", then as the chat list words a day). The whole row is the link, for
- * the fourteen kinds that were links before, for vouchRequest, for a
- * business pod's three kinds (wallet spec 14.4) and for the business
- * sites' four (wallet spec 16.6); the other six kinds are no link.
+ * ago", then as the chat list words a day). The whole row is the link for
+ * every kind that leads to a page: linkOf, below, says where each leads,
+ * the kinds of the sites, of the comments under a post and of a payment
+ * on a business's site among them. Six kinds lead nowhere and are no
+ * link: vouchApproved, vouchDeclined, vouched, joinDeclined,
+ * recoveryMoveWaiting and recoveryCaseOpened.
  *
  * The page draws the list in memory (session.notifications), which the
  * shell's poll keeps: it asks the masterpod for no rows when it opens,
@@ -378,7 +380,7 @@ export class NotificationsPage {
     return notificationWhen(iso, this.t().notifications, (day) => this.chat.shortWhen(day));
   }
 
-  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
+  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); the business sites' four kinds, the personal sites' three, the two of the comments under a post and the one of a payment on a business's site to the pages that the lines inside the function name; null for the other six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting and recoveryCaseOpened. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
   protected linkOf(kind: string, referenceId: string): string[] | null {
     if (CASE_KINDS.includes(kind)) return ['/cases', referenceId];
     if (kind === 'recoveryCaseScheduled') return ['/cases/recovery', referenceId];

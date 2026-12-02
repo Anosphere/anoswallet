@@ -6,8 +6,11 @@ import type { AnosAccountItem } from './services/session.service';
  * one of a type reads "Spending account" (the type's words from the
  * dictionary, `kinds`, wallet spec 8.8; a type it does not know reads the
  * type word, then "account"); two or more read "Spending account 1",
- * "Spending account 2", and so on. Used by the Wallet page's cards, the
- * Home to-do lines and the history page's subtitle.
+ * "Spending account 2", and so on. Used wherever an account is named:
+ * the Wallet page's cards, the balance sheet, the account page, the Home
+ * to-do lines, the history page's subtitle, the Noted transactions page,
+ * My recovery case, a business pod's License page and Payments page,
+ * and the payment screen of a business's site.
  */
 export function accountNames(accounts: AnosAccountItem[], kinds: Record<string, string>): Map<string, string> {
   const ofType = new Map<string, AnosAccountItem[]>();

@@ -74,10 +74,10 @@ import { sessionGuard } from './session.guard';
  * spec 14.2) two paths have a second route in front of their own, each with
  * a matcher of business.match.ts: /create shows the business pod's Create
  * page in the business edition, and /vouching shows the business pod's
- * vouching page when the anoPod of the session is a business pod. One
- * route more carries that matcher, with no personal route behind it:
- * /license, a business pod's License page (wallet spec 15.1), which is no
- * page for a personal anoPod. And
+ * vouching page when the anoPod of the session is a business pod. Two
+ * routes more carry that matcher, with no personal route behind them:
+ * /license, a business pod's License page, and /payments, its Payments
+ * page, which are no pages for a personal anoPod. And
  * /business-pods, the moderators' page, needs a session and the moderator
  * edition, as the two Moderation pages do. The two pages of the business
  * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need

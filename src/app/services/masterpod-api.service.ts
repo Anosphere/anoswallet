@@ -578,8 +578,9 @@ export interface RoomNews {
  * before sends neither, and its answer is always the whole list. To a request
  * without `since` the three lists are whole. To a request with `since` they
  * hold only what changed after it: a room whole (a RoomItem) when its people
- * or its facts changed, the three fields (a RoomNews) when only a message
- * came, and the invites and join requests written after it.
+ * or its facts changed or a trade was recorded for it, the three fields (a
+ * RoomNews) when only a message came, and the invites and join requests
+ * written after it.
  */
 export interface RoomsRead {
   seq?: number;
@@ -1612,7 +1613,7 @@ export class MasterpodApiService {
     return this.signed('/mark-messages-seen', { chatRoomId, position }, true);
   }
 
-  /** The stickers of the wallet's chat (2026-11-23, masterpod spec 28; wallet spec 4.16): every set in the order of the row of sets, each with its stickers in their order, each sticker with its number and its tags. Text only. Quiet unless asked otherwise: stickers.service reads it once after each login, and it is nothing the person did. What the answer holds is read by readStickerSets (../stickers), which trusts nothing in it. A masterpod of before answers 404. */
+  /** The wallet's stickers, which a person sends in a chat or as a comment under a post of a site: every set in the order of the row of sets, each with its stickers in their order, each sticker with its number and its tags. Text only. Quiet unless asked otherwise: stickers.service reads it once after each login, and it is nothing the person did. What the answer holds is read by readStickerSets (../stickers), which trusts nothing in it. A masterpod of before answers 404. */
   listStickers(quiet = true): Promise<ApiResponse<unknown>> {
     return this.signed('/list-stickers', {}, quiet);
   }
@@ -1861,7 +1862,7 @@ export class MasterpodApiService {
     return this.signed('/decline-business-pod', { anopodId, requestedAt });
   }
 
-  // --- level moderator: the reports about a business, and a post's take-down (masterpod spec 41.7) ---
+  // --- level moderator: the reports about a business, a post's take-down and a comment's ---
 
   /** The reports about a business that no moderator has closed yet, the oldest first, at most 50, and `open`, how many there are in all. A report about a business that this moderator is the person behind is not among them. */
   listBusinessReports(quiet = false): Promise<ApiResponse<{ reports: BusinessReportItem[]; open: number }>> {

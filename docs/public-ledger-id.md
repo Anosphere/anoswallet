@@ -85,7 +85,7 @@ with the person's answers recomputes both ids.
 
 - To the five keyholders, in every share deposit (the publicLedgerId and
   lookupId fields of /receive-share). The first deposit writes the owners
-  row there. Since 2026-11-29 one birth record gives one personal anoPod
+  row there. One birth record gives one personal anoPod
   and any number of business pods: a business pod's two ids are made from
   the business's name and the id of the person's personal anoPod as well
   (section 9), so each business pod has an owners row of its own.
@@ -94,13 +94,13 @@ with the person's answers recomputes both ids.
   back and the phone opens it. The masterpod cannot read it.
 - Nowhere else. The form's answers stay in RAM until the review step is
   confirmed and are dropped once the two ids exist. On the locked-out
-  page they stay until the keyholders have found the account (since
-  2026-11-08), so a miss can be corrected without typing the record
-  again. At the business address (since 2026-11-29, section 9) the
+  page they stay until the keyholders have found the account, so a miss
+  can be corrected without typing the record
+  again. At the business address (section 9) the
   locked-out page takes two things more, the business's name and the
   username of the person's personal anoPod, and it sends one typed
   thing: that username, to the masterpod, which answers the anoPod's id.
-  On the Public ledger id page under Account (since 2026-11-18)
+  On the Public ledger id page under Account
   they stay until a check gives the id the session holds, or until the
   page is left; the id made there is compared in RAM and goes nowhere,
   and the page shows the last 12 characters of an id, never a whole
@@ -108,7 +108,7 @@ with the person's answers recomputes both ids.
 
 ## 8. Test vector
 
-Computed 2026-10-25 with `scrypt` from `@noble/hashes/scrypt.js` (the
+Computed with `scrypt` from `@noble/hashes/scrypt.js` (the
 wallet's library, run under Node on the same code the browser bundles) and
 checked against `node:crypto`'s `scryptSync` with the same parameters: the
 same 32 bytes; the lookup id likewise with `@noble/hashes` SHA-256 and
@@ -148,8 +148,7 @@ page, which runs that file.
 
 ## 9. A business pod's two ids
 
-Since 2026-11-29 (wallet spec section 14; the plan is
-forclaude/business-pod-application-plan-1.md). A business pod is an anoPod
+A business pod is an anoPod
 of a business, made at the wallet's business address. The person behind
 it has a personal anoPod too, with the ids of sections 4 to 6. So a
 business pod's two ids are made from more than the birth record: the word
@@ -164,13 +163,13 @@ Thirteen parts joined with `|`, no trailing bar, as UTF-8 without a BOM:
   normalised, and it holds no bar. The bar is looked for in the
   normalised form: NFKC turns the full-width bar `｜` (U+FF5C) of Chinese
   and Japanese keyboards into `|`, so a name with either is refused, by
-  the Create page of the business address and by the masterpod
-  (masterpod spec 39.3), which also keeps the name to 1 to 100
+  the Create page of the business address and by the masterpod,
+  which also keeps the name to 1 to 100
   characters with no space at either end.
 - `personanopodid`: the id of the person's personal anoPod, trimmed and
   in lowercase: exactly 64 hex characters. It is the anoPod that the
   business pod's request to the moderators named and that two moderators
-  approved (masterpod spec 39.4 to 39.6).
+  approved.
 - The nine fields are the birth record of the person behind the
   business: the same answers as for that person's personal anoPod.
 
@@ -183,13 +182,13 @@ part of that second string.
 Where the two new parts come from. At the sign-up (the identity page) and
 on the Public ledger id page under Account nobody types them: the wallet
 takes the name and the personal anoPod's id from the pod's status
-(`business.name` and `business.person.anopodId` of /check-anopod-status,
-masterpod spec 39.6). The ids are made only once two moderators have
+(`business.name` and `business.person.anopodId` of /check-anopod-status).
+The ids are made only once two moderators have
 approved the pod, because only then is that anoPod the approved one. On
 the locked-out page of the business address the person types the
 business's name and the username of their personal anoPod, and the
 masterpod answers that anoPod's id for the username, with no login
-(POST /get-anopod-id, masterpod spec 39.7).
+(POST /get-anopod-id).
 
 What follows from the string. A business pod's two ids differ from the
 person's own, so one person has a personal anoPod and business pods side
@@ -200,7 +199,7 @@ person with the same name would have the same ids: the keyholders refuse
 the second one's shares with 409 anopod mismatch, as they refuse a
 person's second personal anoPod.
 
-Test vector, computed 2026-11-29 with this wallet's file under Node 24
+Test vector, computed with this wallet's file under Node 24
 and checked against `node:crypto`'s `scryptSync` and SHA-256, which share
 no code with `@noble/hashes`. A made-up person and a made-up business:
 

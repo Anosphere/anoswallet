@@ -1,299 +1,220 @@
 # wallet
 
-The anoPod wallet: one Angular 22 app (Angular Material, standalone
-components, signals) with a small Express proxy, doing everything the three
-test apps did in one flow: create an anoPod, get vouched, give the identity
-record, set up, fill the security buckets, make anos accounts, send anos,
-chat, trade. The spec is `docs/schemas.md`; the public ledger id is
-`docs/public-ledger-id.md`; `docs/build-plan.md` is how it was built.
+The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
+
+The browser talks to one address only, the proxy's. The proxy passes each call on to the masterpod, a validator, a keyholder or a signing server. Everything secret lives in the page's memory and dies with the tab; the part "What the browser keeps" names what is written down, and how.
+
+How the public ledger id is made from a birth record is told in `docs/public-ledger-id.md`, which is kept up with the code.
 
 ## Running it on this machine
 
-Everything else first: the masterpod on 3100, the five validators on 3001
-to 3005, the five keyholders on 3201 to 3205, the signing server on 3300
-(`~/Desktop/Z/signingserver`, `npm start`). Then
+Everything else first: the masterpod on 3100, the five validators on 3001 to 3005, the five keyholders on 3201 to 3205, the signing server on 3300. Then
 
 ```bash
 npm install
 npm run server      # the proxy on 4300 (server/), no env file needed locally
-npm start           # ng serve on 4200; proxy.conf.json sends /api to 4300
+npm start           # ng serve on 4200; proxy.conf.json sends /api, /stickers and /site-pictures to 4300
 ```
 
-Open <http://localhost:4200>. The passkey ceremonies happen on that origin,
-which is the masterpod's `WEB_ORIGIN` and `RP_ID` (localhost). A business
-pod's passkeys are tied to a second name, the masterpod's
-`BUSINESS_RP_ID`, which is localhost too on this machine while that line
-is not set (spec 14.1, 14.5).
+Open <http://localhost:4200>. The passkey ceremonies happen on that origin, which is the masterpod's `WEB_ORIGIN` and `RP_ID` (localhost). A business pod's passkeys are tied to a second name, the masterpod's `BUSINESS_RP_ID`, which is localhost too on this machine while that line is not set.
 
-For a production-like check, `npm run build` then `npm run server` serves
-the build from 4300 as well.
+For a production-like check, `npm run build` then `npm run server` serves the build from 4300 as well.
 
-## The proxy (server/)
+## The proxy
 
-The one origin the browser talks to. `GET /api/config` tells the browser
-how many validators, keyholders and signing servers there are and the
-three lock numbers; `/api/masterpod/<path>`, `/api/anos/<n>/<path>`,
-`/api/keyholder/<n>/<path>`, `POST /api/sign/<n>` and
-`GET /api/sign/<n>/public-keys` are forwarded with the prefix cut and
-bodies streamed. Out to a backend go three of the browser's headers, the
-body's type, its length and the Origin, and no other. Back come the
-backend's status, its body and the body's length: the proxy writes the
-content type itself, JSON or plain text, and sends three headers of its
-own with every answer under `/api` (a content security policy that
-allows nothing, `nosniff` and `no-store`), so a backend's answer is never
-drawn as a page under the wallet's address. A backend that does not
-answer is `502 { error: "<who>
-unavailable" }`. The connections to the validators stay open between
-calls: the proxy closes one that sat unused for 10 seconds and keeps at
-most 32 unused ones per validator (`validatorIdleMs` and
-`validatorIdleConnections` in `server/config.js`), while the masterpod,
-the keyholders and the signing servers get a new connection for every
-call. One address outside `/api` is asked of a backend too, since
-2026-11-23: `GET /stickers/<set>/<number>`, the picture of a sticker
-of the wallet's chat or, since 2026-12-01, of a comment under a post of
-a site (the spec's 20.4). The proxy asks the masterpod for it
-(`/sticker-picture/<set>/<number>`, a read with no login) and hands it
-to the browser as `image/webp`, marked to be kept for a year
-(`Cache-Control: public, max-age=31536000, immutable`). An answer that
-is no picture, a sticker that is not there among them, goes on marked
-`no-store`, and anything else under `/stickers` is a 404 (the spec's
-4.16). A second address outside `/api` is asked of the masterpod since
-2026-11-30: `GET /site-pictures/<post id>/<number>`, one picture of a
-post on a business pod's site. The proxy asks the masterpod for it
-(`/site-post-picture/<post id>/<number>`, a read with no login) and
-hands it to the browser under its own type, marked to be kept for
-thirty days (`Cache-Control: public, max-age=2592000, immutable`). An
-answer that is no picture goes on marked `no-store`, and anything else
-under `/site-pictures` is a 404, a request that brings a body among
-them (the spec's 4.27).
-Since 2026-12-01 the same address also brings a picture of a post on a
-personal site. The masterpod answers that one encrypted, as
-`application/octet-stream`; the proxy hands it on under that type beside
-the three picture types, marked to be kept for the same thirty days, and
-the page fetches the bytes with its own code and opens them (the spec's
-19.3 and 19.5).
-One answer under `/api` goes to the browser as a stream and with
-a type of its own, since 2026-11-24: the masterpod's answer to
-`POST /api/masterpod/ask-joy`, a message to Joy, the wallet's AI. The
-proxy hands it on line by line as the masterpod writes it, as
-`application/x-ndjson`, with `X-Accel-Buffering: no`, which tells nginx
-on the wallet servers not to collect the answer first, so the browser
-shows Joy's answer while it is being written (the spec's 4.18).
-Everything else is the Angular build (`dist/wallet/browser`),
-with `index.html` for the router's deep links. Every answer of the
-proxy, the build's files and the answers under `/api` alike, carries
-three safety headers: `X-Content-Type-Options: nosniff` (the browser
-does not guess a file's type), `X-Frame-Options: DENY` (no other site
-can show the wallet inside its own page) and
-`Referrer-Policy: no-referrer` (no other site is told which wallet page
-a person came from). The page and the build's files also carry the
-page's content security policy (the spec's section 2), which lets
-scripts run from the proxy's own files only, so the production build
-writes no script into the page (`"inlineCritical": false` in
-`angular.json`). Variables, each with a local default
-(`server/config.js`): `PORT` 4300, `MASTERPOD_URL`,
-`VALIDATOR_URLS`, `KEYHOLDER_URLS`, `SIGNING_SERVER_URLS`, `SHARE_THRESHOLD`
-3, `DEPOSIT_FLOOR_PERCENT` 80, `DEFAULT_VALIDATOR` 1 (it no longer picks
-the validator: the browser picks one per session, at random, and moves to
-the next one when it does not answer; the variable stays for tabs loaded
-before that change), `DIST_DIR`, `RP_ID` localhost (on the wallet servers
-the business edition's unit sets its own, spec 14.1), `EDITION` wallet
-(`wallet`, `moderator`, `attestor` or `business`: spec 12.1, 13.1, 14.1),
-`GUARDED_LOCK_MINUTES` 1, `VAULT_LOCK_MINUTES` 2, `LOCK_OFFSET_MINUTES` 1
-(the validators' lock numbers, answered in `/api/config`).
+`server/` is the one origin the browser talks to: `index.js` starts it, `app.js` builds it, and `config.js` reads its settings. Why each header is set, and each limit, is in the comments of `server/app.js`.
 
-## Layout
+A call under `/api` is forwarded with its prefix cut and its body streamed: the proxy reads no body, so a large bucket request passes untouched. Out to a backend go three of the browser's headers, the body's type, its length and the Origin, and no other. Back come the backend's status, its body and the body's length: the proxy writes the content type itself, JSON or plain text, and sends three headers of its own with every answer under `/api` (a content security policy that allows nothing, `nosniff` and `no-store`), so a backend's answer is never drawn as a page under the wallet's address. A backend has 120 seconds to answer (`proxyTimeoutMs` in `server/config.js`); one that does not answer is `502 { error: "<who> unavailable" }` and a line in the log, and nothing else is logged. The connections to the validators stay open between calls: the proxy closes one that sat unused for 10 seconds and keeps at most 32 unused ones per validator (`validatorIdleMs` and `validatorIdleConnections`), while the masterpod, the keyholders and the signing servers get a new connection for every call.
+
+One answer under `/api` goes to the browser as a stream and with a type of its own: the masterpod's answer to `POST /api/masterpod/ask-joy`, a message to Joy, the wallet's AI. The proxy hands it on line by line as the masterpod writes it, as `application/x-ndjson`, with `X-Accel-Buffering: no`, which tells nginx on the wallet servers not to collect the answer first, so the browser shows Joy's answer while it is being written.
+
+Two addresses outside `/api` are asked of the masterpod too. Each is a read with no login, and none of the browser's headers goes with the ask. `GET /stickers/<set>/<number>` is the picture of a sticker, which a person sends in a chat or as a comment under a post of a site: the proxy asks the masterpod for `/sticker-picture/<set>/<number>` and hands the picture to the browser as `image/webp`, marked to be kept for a year (`Cache-Control: public, max-age=31536000, immutable`). `GET /site-pictures/<post id>/<number>` is one picture of a post on a site: the proxy asks the masterpod for `/site-post-picture/<post id>/<number>` and hands the picture on under its own type, marked to be kept for thirty days (`Cache-Control: public, max-age=2592000, immutable`). A picture of a post on a personal site comes encrypted, as `application/octet-stream`: the proxy hands it on under that type beside the three picture types, marked to be kept for the same thirty days, and the page fetches the bytes with its own code and opens them. Under both addresses an answer that is no picture goes on marked `no-store`, and anything else is a 404: an address of another form, another method and, under `/site-pictures`, a request that brings a body.
+
+Everything else is the Angular build (`dist/wallet/browser`), with `index.html` for the router's deep links. Every answer of the proxy, the build's files and the answers under `/api` alike, carries three safety headers: `X-Content-Type-Options: nosniff` (the browser does not guess a file's type), `X-Frame-Options: DENY` (no other site can show the wallet inside its own page) and `Referrer-Policy: no-referrer` (no other site is told which wallet page a person came from). The page and the build's files also carry the page's content security policy, which lets scripts run from the proxy's own files only, so the production build writes no script into the page (`"inlineCritical": false` in `angular.json`).
+
+### Routes
+
+One row for each route: its path, who may call it, one sentence. A row with no method takes every method. The proxy checks no caller: the backend behind a forward checks who is asking, by the signature that the wallet's code made. `<n>` is a backend's number in its list, from 1: a number that the list does not have is a 404, and so is any other path under `/api`.
+
+| Route | Who may call it | What it does |
+| --- | --- | --- |
+| `GET /api/config` | anybody | Tells the browser how many validators, keyholders and signing servers there are, the edition, the passkeys' name and the numbers of the deposit and of the locks. |
+| `GET /api/health` | anybody | Answers that the proxy runs: the balancer's check. It asks no backend. |
+| `/api/masterpod/<path>` | anybody | Forwards the call to the masterpod as `/<path>`; the answer to a message for Joy goes back as a stream. |
+| `/api/anos/<n>/<path>` | anybody | Forwards the call to validator `<n>` as `/<path>`, on a connection that is kept open. |
+| `/api/keyholder/<n>/<path>` | anybody | Forwards the call to keyholder `<n>` as `/<path>`. |
+| `GET /api/sign/<n>/public-keys` | anybody | Forwards to signing server `<n>` as `GET /public-keys`: the public keys of a wallet pair for a new account. |
+| `POST /api/sign/<n>` | anybody | Forwards to signing server `<n>` as `POST /sign`: the wallet pair's two signatures on what the browser signed. |
+| `GET /stickers/<set>/<number>` | anybody | One sticker's picture, asked of the masterpod and handed on for the browser to keep for a year. |
+| `GET /site-pictures/<post id>/<number>` | anybody | One picture of a post on a site, asked of the masterpod and handed on to be kept for thirty days; a personal site's is encrypted. |
+
+### Settings
+
+`server/config.js` reads every setting once at the start. Each has a default for this machine, so no env file is needed here. These stop the start: a number that is no positive whole number, a percent above 100, an edition that is not one of the four, an empty `RP_ID`, a `DEFAULT_VALIDATOR` above the number of validators, and a list with no signing server. An address is not checked. On the wallet servers the settings come from `network/wallet.env` and from the units (the part "The wallet servers").
+
+| Setting | Default | What it sets |
+| --- | --- | --- |
+| `PORT` | `4300` | The port that the proxy listens on. |
+| `EDITION` | `wallet` | Which edition of the app this proxy serves: `wallet`, `moderator`, `attestor` or `business`. |
+| `RP_ID` | `localhost` | The name that the browser makes and uses passkeys under: the masterpod's `RP_ID`, and in the business edition its `BUSINESS_RP_ID`. |
+| `MASTERPOD_URL` | `http://localhost:3100` | Where the masterpod is. |
+| `VALIDATOR_URLS` | `http://localhost:3001` to `3005` | The validators, with commas between, in the validators' order; the browser is told only how many. |
+| `KEYHOLDER_URLS` | `http://localhost:3201` to `3205` | The keyholders, with commas between, in the keyholders' order; the browser is told only how many. |
+| `SIGNING_SERVER_URLS` | `http://localhost:3300` | The signing servers, with commas between; at least one. |
+| `SHARE_THRESHOLD` | `3` | How many shares rebuild a secret that the wallet deposits with the keyholders. |
+| `DEPOSIT_FLOOR_PERCENT` | `80` | The percent of the keyholders that must store a share for a deposit to go through; the browser rounds up and never goes below `SHARE_THRESHOLD`. |
+| `DEFAULT_VALIDATOR` | `1` | Answered in `/api/config` and read by no code of the wallet: the browser picks a validator for each session by chance. Not above the number of validators. |
+| `GUARDED_LOCK_MINUTES` | `1` | The time lock on a guarded account's transfer, in minutes: the validators' number, which the browser dates a transfer by. |
+| `VAULT_LOCK_MINUTES` | `2` | The time lock on a vault account's transfer, in minutes: the validators' number. |
+| `LOCK_OFFSET_MINUTES` | `1` | The validators' offset, in minutes, which the browser adds to a lock when it dates a transfer. |
+| `DIST_DIR` | `dist/wallet/browser` | The folder of the Angular build that the proxy serves. |
+
+## Pages
+
+One row for each address of `src/app/app.routes.ts`, in that file's order: the address, who sees it, one sentence. What a page shows, reads and sends is told in the comment at the top of its file in `src/app/pages/`. An address that is not in the list leads to `/`.
+
+Who sees a page:
+
+- everybody: no login is needed.
+- a pod with a session: an anoPod that is logged in in this tab. Anybody else is sent to `/`. Which of these pages the menu offers follows the pod's status: vouched or not, setup finished or not, a seed, a business pod.
+- a business pod: a session of a business pod. For a personal anoPod the address is no page.
+- a moderator, an attestor: a session in the moderator edition or in the attestor edition. Whether the pod is a moderator or an attestor is the masterpod's call, and the page says so when it is not.
+- a recovery session: a person who opened or continued a recovery case in this tab. Anybody else is sent to `/recover`.
+
+| Address | Who sees it | What it is |
+| --- | --- | --- |
+| `/` | everybody | The first page: Log in with a passkey, Create account and Recover account. |
+| `/recover` | everybody | Two cards: "I'm locked out" starts a recovery, and "Continue a recovery" logs in to a recovery case with the passkey made for it. |
+| `/recover/open` | everybody | The locked-out walk: find your passkey first, then the birth record, a contact email and phone, a new passkey, and the case is opened. |
+| `/recover/case` | a recovery session | The person's recovery: the case's status and timeline and, once enough shares are in, the finish that gets them back in and moves their money. |
+| `/create` | everybody | Create an anoPod: the names, a username, a selfie and a passkey. In the business edition: the business's facts, a username, a picture and a passkey. |
+| `/vouching` | a pod with a session | Until vouched: find a seed and ask for a vouch. A business pod asks the moderators here and sees where its request stands. |
+| `/identity` | a pod with a session | The birth record: nine answers that make the public ledger id and the lookup id on the device; the answers are sent nowhere. |
+| `/setup` | a pod with a session | Setup: deposits the backup code with the keyholders and stores the pod's keys and blobs on the masterpod. |
+| `/account` | a pod with a session | The Account list: Account recovery, Passkeys, Public ledger id, the sound's switch and Security alerts. |
+| `/account/recovery` | a pod with a session | The way back to the recovery walkthrough: Recovery selfie and Recovery details, each with how many are on file. |
+| `/account/recovery/selfie` | a pod with a session | The account recovery walkthrough, opened at the selfie, which goes to security bucket one. |
+| `/account/recovery/details` | a pod with a session | The same walkthrough, opened at the ID: the ID, an email, a phone, a contact and more, which go to security bucket two. |
+| `/account/protect` | a pod with a session | Protect your passkey, for someone on an Android phone who skipped it at setup. |
+| `/account/passkeys` | a pod with a session | The pod's passkeys by name, and the three taps that add one. |
+| `/account/ledger-id` | a pod with a session | The person types the birth record again and sees whether it gives their pod's public ledger id; nothing is sent. |
+| `/account/alerts` | a pod with a session | Security alerts: the emails and the phones that are told when a transfer starts to wait, a recovery starts or this list changes. |
+| `/security/bucket-one` | a pod with a session | An old address: it forwards to the walkthrough at the selfie. |
+| `/security/bucket-two` | a pod with a session | An old address: it forwards to the walkthrough at the ID. |
+| `/home` | a pod with a session | Home, where a login lands once setup is complete: things to do, three short lists of what is new (anoBox, Chat, Notifications) and the tiles. |
+| `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account. |
+| `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
+| `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |
+| `/wallet/notes` | a pod with a session | Noted transactions: the pod's notes over every account, with the totals per currency and a download as CSV. |
+| `/wallet/:accountId` | a pod with a session | One account: its balance and facts, Send, what is pending, its escrow trades and its assisted or locked transfer. |
+| `/wallet/:accountId/escrow/:transactionId` | a pod with a session | One escrow trade: where it stands, and Release, Dispute or Cancel for this side. |
+| `/wallet/:accountId/assisted/:transactionId` | a pod with a session | One assisted transfer: its stage, the attestations, its case, and Cancel transfer. |
+| `/wallet/:accountId/history` | a pod with a session | The account's transaction history by day, with a date range and a note on a row. |
+| `/chat` | a pod with a session | The chat list; on a desktop the open conversation stands beside it. |
+| `/chat/requests` | a pod with a session | The invites to this pod and the requests to join its rooms. |
+| `/chat/new` | a pod with a session | New chat: message someone, find a public room, or make one. |
+| `/chat/:chatRoomId` | a pod with a session | One conversation; a marketplace chat shows its two traders the pinned card of their trade. |
+| `/anobox` | a pod with a session | The anoBox: where the posts of the sites that a pod follows arrive, with the pod's own folders. |
+| `/sites` | a pod with a session | Sites: the businesses' sites, the personal sites and the ones this pod follows; a personal anoPod makes its own site here. |
+| `/sites/personal/:anopodId` | a pod with a session | One personal site: whose it is and, for its owner and its followers, its posts; the owner answers who asks to follow. |
+| `/sites/:anopodId` | a pod with a session | One business's site: what the business is, its posts, Follow, Report business and its pay buttons; the business writes its posts here. |
+| `/sites/:anopodId/pay` | a pod with a session | The payment screen for an amount of the payer's own: whom they pay and as whom, Pay, and where the payment stands. |
+| `/sites/:anopodId/pay/:buttonId` | a pod with a session | The payment screen for one of the business's pay buttons: the payer picks how many. |
+| `/joy` | a pod with a session | The chat with Joy, the wallet's AI. |
+| `/joy/memory` | a pod with a session | Joy's memory file: the member reads it, changes it or deletes all of it. |
+| `/marketplace` | a pod with a session | Browse: the open listings as cards, by side, country, currency and ranges. |
+| `/marketplace/new` | a pod with a session | New listing: selling or buying, the quantity, the price, the currency and the country. |
+| `/marketplace/mine` | a pod with a session | Your listings, each with the people who connected, and Close. |
+| `/marketplace/:listingId` | a pod with a session | One listing: Connect opens a chat with its owner; the owner sees who connected and closes it. |
+| `/dao` | a pod with a session | The DAO: the proposals in three tabs, Open votes, Pending and Decided. |
+| `/dao/new` | a pod with a session | New proposal: a title and a text. |
+| `/dao/guardians` | a pod with a session | Guardians: the pod's guardian accounts, and the fund proposals, open and decided. |
+| `/dao/guardians/new` | a pod with a session | New fund proposal: the payouts, proposed by one of the pod's guardian accounts. |
+| `/dao/guardians/:transactionId` | a pod with a session | One fund proposal: its payouts and the votes, and the vote of each guardian account of the pod. |
+| `/dao/:proposalId` | a pod with a session | One proposal: its text and its numbers, and Support, or For and Against. |
+| `/notifications` | a pod with a session | The notifications, with six filters; opening the page marks everything read. |
+| `/seed` | a pod with a session | The open vouch requests to this pod, each with Approve and Decline; for a seed. |
+| `/moderation` | a moderator | The recovery cases, by status. |
+| `/moderation/:caseId` | a moderator | One recovery case: the person, the timeline, Schedule, the two buckets, Sign off, Dismiss and the banker packet. |
+| `/business-pods` | a moderator | The business pods that ask to be approved, each with Approve and Decline, and the open reports about a business. |
+| `/attesting` | an attestor | Attesting: the trades, the disputes and the recoveries that wait for attestors, each with its case. |
+| `/attesting/trade/:caseId` | an attestor | One case on an assisted trade: the person, the trade, the two buckets, Attest and Send to the validators. |
+| `/attesting/dispute/:caseId` | an attestor | One case on a disputed escrow: both parties, the evidence, Verdict and Send to the validators. |
+| `/attesting/recovery/:caseId` | an attestor | One recovery whose money is moved: the person, the moves, the two buckets and Sign all attestations. |
+| `/cases` | a pod with a session | The cases in which this pod is a party: trades, disputes and its own recovery cases. |
+| `/cases/recovery/:caseId` | a pod with a session | The person's side of their recovery case: the status, the video call, the chat with the attestor and the accounts being moved. |
+| `/cases/:caseId` | a pod with a session | The person's side of a trade case or a dispute case: the timeline, and Share my lookup id or Evidence. |
+| `/log` | a pod with a session | The activity log: the newest 40 calls of this tab. |
+
+## Where things are
 
 ```
 server/
-  index.js                 boots the proxy on PORT
-  app.js                   createApp(config): /api/config, the forwarders, the answer to a message for Joy as a stream, the stickers' pictures under /stickers, the pictures of the posts on business pods' sites under /site-pictures and, since 2026-12-01, the encrypted pictures of the posts on personal sites under the same address (spec 19.5), the build
-  config.js                the variables with their local defaults
-src/app/
-  app.ts, app.html         the shell: toolbar, side navigation by status, the notification poll and its sound; since 2026-11-22 the Update button, the box "You are logged out" and the load of the page after them and after Lock (spec 8.1); since 2026-11-25 the poll's read of the notifications asks the masterpod only for what is new, where it got the newest 100 whole every 5 seconds (spec 4.22)
-  app.routes.ts            the routes of spec 8.1; session.guard.ts sends anyone without a session to /
-  constants.ts             the PRF salt label, the polling intervals; since 2026-12-01 also a comment's 1,000 characters, the twenty comments of one read, and the 15 seconds that a read of a post's comments may take (spec 20.2)
-  amounts.ts               anos <-> millionths
-  countries.ts             the ISO 3166-1 alpha-2 codes for the identity form
-  escrow-boxes.ts          the five boxes of an escrow trade for the confirmation box: Release, Dispute, the question before a cancel, "Do not cancel this trade" and Cancel; and the Start box, the question before the seller puts the anos in escrow from the marketplace chat's pinned card (spec 8.7, 8.9)
-  trade-messages.ts        the three messages the pinned card posts into a marketplace chat, known by their words in every language, so the chat can draw them as grey lines (spec 8.2, 8.7)
-  stickers.ts              the stickers of the chat: a sticker message's code, [sticker:<set>/<number>], the address of its picture, the reading of the masterpod's list of sets, the stickers sent lately from this phone, and the suggestions for a typed word; since 2026-12-01 a comment under a post of a site can be a sticker in the same way, and what stands under a post uses this file as a conversation does, without the suggestions (spec 4.16, 8.2, 8.3, 20.4)
-  sites.ts                 the sites of business pods: the address of a post's picture, /site-pictures/<post id>/<number>, the sentence for a picture of a post that the masterpod refused, and the masterpod's own words of a refusal (spec 4.27, 16.2, 16.7); since 2026-12-01 also where a site's own page is, siteLink, for a business's site and for a personal site, whose page and whose pictures' component take the address and the words from here too; since the likes and comments (2026-12-01) what stands under a post takes the masterpod's own words of a refusal from here as well (spec 19.1, 19.3, 20.2)
-  notifications.ts         the notifications (since 2026-11-30): the five groups of the notification kinds, each group's icon and the words for a row's time, which the Notifications page and Home's list of the newest notifications share (spec 4.22, 18.3)
-  i18n/en.ts, th.ts        the words of each language, one section per page (spec 8.8)
-  unlock.ts                the unlock flow, shared by the landing page, setup, the finish of a recovery and the walk-through of the locked-out page; at its end a login stores the first key blob, pair one alone, of each anos account that has none yet (spec 4.11)
-  passkey-check.ts         the passkey check before the wallet signs with an account's key: the device is asked for the passkey that opened the session. Two functions: askSigningPasskey, for everything a signing server signs but a new account, asks for exactly what was built, and its answer goes to the signing server with the request; checkSessionPasskey, the wallet's own check, is left for the box before a new anos account and a moderator's Sign (spec 8.9)
-  components/camera.component.ts   the camera: live preview, Take photo, a file input as the fallback; with `pick` set the file input offers the pictures a phone holds as well as its camera, for a business pod's picture (spec 14.3)
-  components/note-form.component.ts   the note form under a history row: the kind, the money and the currency, the memo (spec 8.2)
-  components/confirm-dialog.component.ts   the confirmation box before a send, before a new anos account, before the cancel of a locked transfer, before a release, a dispute and a cancel on the escrow trade page and before the start and the release of a trade in the marketplace chat's pinned card (the Start box and the Release box), with the passkey asked before every send and stake, before a new anos account, before the cancel of a locked transfer, in the escrow trade's Release, Dispute and Cancel boxes and in the card's Start box, with `approve`, the caller's own step that the second button runs to build what is signed and ask the passkey for it, and `ready`, what that button waits for under a moving bar (the read of the account's latest transaction id, in the Send box and the Start box), and a red button for the cancel of a locked transfer and for a dispute, and askConfirm and askChoice; since 2026-11-22 also a box with one button (`single`), the shell's "You are logged out"; since 2026-11-24 also three boxes that ask no passkey, before a new chat with Joy, before Delete all on the page of Joy's memory and before the delete of a person's own chat message, the last two with a red button; since 2026-11-29 also the box before a business pod's license payment, on the License page, with the passkey, `approve` and `ready`; since 2026-11-30 also four boxes that ask no passkey, before the delete of a post and before a moderator's take-down on a site's page, and before Uphold and before Dismiss of a report on the moderators' page Business pods, three of the four with a red button; since the anoBox (2026-11-30) also three boxes that ask no passkey, each with a red button: before a post is deleted from the anoBox and before a folder is deleted, on the anoBox page, and before an unfollow, on the anoBox page and on a site's page; since the personal sites (2026-12-01) also four boxes that ask no passkey: before Create your site, on the Sites page, and on a personal site's page before the owner deletes a post, before the owner removes a follower and before a follower's unfollow, the last three with a red button; since the likes and comments (2026-12-01) also two boxes under a post that ask no passkey, each with a red button: before the delete of a comment, and before a moderator's take-down of a comment on a business's site; since paying on a business site (2026-12-01) also two boxes: before a payment on a business's site, on its payment screen, with the passkey, `approve` and `ready`, and before the delete of a pay button, on a business pod's Payments page, which asks no passkey and has a red button (spec 8.9, 15.2, 16.3 to 16.5, 17.3, 17.4, 19.1, 19.3, 20.1, 21.2, 21.4)
-  components/escrow-strip.component.ts   the status box of an escrow trade: whether the anos are in escrow, the step of the four, and what to do and not to do, in green, amber or grey (spec 8.7)
-  components/case-chat-start.component.ts   the attestor's Start chat button for the person on a case page: Start chat, Open chat, Invite again (spec 8.7, 13.3)
-  components/case-chat-list.component.ts   the person's chats with the attestors of a case, on My case and My recovery case: Accept, Decline, Open chat (spec 8.7, 13.3)
-  components/find-passkey.component.ts   the walk-through in front of the locked-out stepper, "Find your passkey first": five screens that name where a passkey may be and ask about each, with the start page's Log in on the first (spec 12.3)
-  components/room-picture.component.ts   a room's round mark on the chat pages and, since 2026-11-30, in the rows of Home's Chat list: the picture of a public room when it has one, else the grey disc with the icon of the room's kind (spec 8.6, 18.3)
-  components/locked-picture.component.ts   one picture of a post on a personal site (since 2026-12-01): it keeps the picture's place, fetches the encrypted bytes by the picture's address when the place comes near the screen, has site-keys.service open them and shows the opened picture; one line of words for bytes that did not come, another for a picture that this wallet cannot open (spec 19.3)
-  components/post-feedback.component.ts   the likes and the comments under one post (since 2026-12-01), on a business's site, on a personal site and on the anoBox page: Like, a thumb with the number of likes, and the comments button; and, once the comments are open, the box for a new comment with the chat's stickers button, the comments with the site's replies under them, Show older comments, Reply, Delete, and a moderator's Take down on a business's site; it reads the comments at a tap and never on a timer, each read with a time limit, and on a personal site it encrypts a comment before it sends it and opens the ones it reads (spec 20)
-  pages/                   one file per route: landing, create, recover, vouching, identity, setup,
-                           wallet, noted-transactions, account, account-home, account-recovery-home, account-recovery, account-protect, account-passkeys, account-ledger-id, account-alerts, chat, joy, joy-memory, marketplace, notifications, seed, log; and for the business pods (spec 14.3) business-create, Create at the business address, business-vouching, a business pod's page of the approval, and business-pods, the moderators' page of the requests and, since 2026-11-30, of the reports about a business (spec 16.5); and for a business pod's license (spec 15.1) license, the License page, where a business pod pays its license; and for the business sites (spec 16) sites, the Sites page, where every anoPod finds the sites of the business pods and the ones it follows, and site, one site: the business, its few lines and its posts with their pictures, Follow, Report business, the boxes of the site's own business, and a moderator's Take down; and for the anoBox (spec 17) anobox, the anoBox page, where the posts of the sites an anoPod follows arrive: the anoBox itself and the pod's own folders as a row of chips, the posts with "New" and "Earlier", and under each post Move to a folder, Back to the anoBox, Delete and Unfollow; and for the personal sites (spec 19) personal-site, one personal site, at /sites/personal/<the personal anoPod's id>: whose it is, its few lines and how many follow, Ask to follow, and for a follower its posts with their pictures and Unfollow, and for its owner who asks to follow, with Approve and Decline, the box of a new post, the box of the few lines, the followers, each with Remove, and Edit and Delete on its posts; since 2026-12-01 the Sites page has three tabs, Businesses, People, where every anoPod finds the personal sites, and Following, and for a personal anoPod the part "Your site" with Create your site; and since the likes and comments (2026-12-01, spec 20) site, personal-site and anobox each draw Like and the comments under a post (components/post-feedback.component.ts), and a moderator's Take down stands on a comment of a business's site too; and for paying on a business site (2026-12-01, spec 21) site-pay, the payment screen of a business's site, at /sites/<the business pod's id>/pay for an amount of the payer's own and at /sites/<the business pod's id>/pay/<a pay button's id> for one of the business's pay buttons: whom the person pays and as whom, what for, how many, the amount and the spending account, Pay with the confirmation box, and where the payment stands until it is complete; and payments, a business pod's Payments page, at /payments: the account that receives, the pay buttons, and the payments with who paid, what for and how much; and site draws a business's pay buttons under its Follow row
-  pages/notifications.page.ts   the notifications, with a new look since 2026-11-25: a round icon for a row's group, the sentence whole and the time under it ("5 min ago"), the whole row as the link, six filters (All, Security, Chat, Cases, Vouching, which reads Approval in a business pod's wallet, and, since 2026-11-30, Sites), "Show older" under the list, and everything marked read when the page opens, with no button (spec 4.22, 8.2, 16.6)
-  pages/my-recovery-case.page.ts   the person's recovery case, /cases/recovery/:caseId: the status, the video call with its time and its link, the chat with the attestor, the accounts being moved, the timeline (spec 13.3)
-  services/
-    config.service.ts      GET /api/config once
-    language.service.ts    the language on screen: Thai when the browser's first language is Thai,
-                           else English; the words, the locale tag, the dates
-    session.service.ts     the pod, its keys and ids in RAM, the status, the next-step rule, sign()
-    masterpod-api.service.ts, keyholder-api.service.ts, anos-api.service.ts, signing.service.ts
-                           one method per route of each backend, through the proxy; since 2026-12-01 three routes of the masterpod have more than one, a method for each form of the request: /list-sites three, /create-site-post and /edit-site-post two each (spec 19.1, 19.3)
-    crypto.service.ts      every derivation, blob, builder and signature; public-ledger-id.ts beside it, which also makes a business pod's two ids (docs/public-ledger-id.md section 9)
-    passkey.service.ts     the two WebAuthn ceremonies with the PRF extension; the exclude list of an add and of a recovery case's opening; the one-passkey assert of an add and of the passkey check, whose answer goes to the signing server with everything it signs but a new account
-    shares.service.ts      the deposit rule of spec section 6: deposit(secret, shareType)
-    log.service.ts         the activity log, and the HTTP plumbing every call goes through
-    notes.service.ts      the noted transactions: the last list read, the blobs opened on the phone, add, update, remove (spec 8.2)
-    settings.service.ts   the wallet settings on the masterpod, one encrypted object: the Protect your passkey answer and the names of the added passkeys (spec 8.2)
-    chat.service.ts       what the chat pages share: the room keys, a room's title, from the reader's own side for a listing chat, and the chats about an attestor case: the room, the invites, Start chat, Invite again (spec 8.3); since 2026-11-25 a whole chat list that arrives also takes away the copy the browser keeps of every room that is not in it (room-copies.service.ts); since 2026-11-30 also a room's newest message as one line, which the rows of the Chat page and of Home's list of the chats with unread messages draw, and the first read of the chat list for Home, right after a login (spec 18.3)
-    work-badge.service.ts the numbers on the Attesting and Moderation menu entries: the things on each page that this device has not seen yet, read every 15 seconds in that edition, the seen ids kept on the device (spec 8.1, 8.3); and the number on the moderators' entry Business pods, which counts the requests of business pods and, since 2026-11-30, the open reports about a business (spec 14.4, 16.5)
-    escrow-actions.service.ts   a release, a cancel or a dispute of an escrow trade, in two steps: approve, which the box's Yes runs, builds the follow-up with pair one and asks the passkey for it, and send has it signed and posts it to /escrow-signature; and the validator's refusal in plain words (spec 8.3)
-    sound.service.ts       the wallet's one sound, two short notes, and its switch, kept on the device (spec 8.1, 8.3)
-    alerts.service.ts      the security alerts: the pod's list of emails and phones that are told when a transfer starts to wait, and the phone's own part: whether the wallet was opened from the Home Screen, the kind of device, and turnOn, which asks the phone for its permission and switches the worker on (spec 8.2, 8.3)
-    room-picture-cache.service.ts   the pictures of public rooms: one read per room and picture for the tab's life (it ends at a load of the page, which a Lock is since 2026-11-22), five at a time; a read that failed is asked again half a minute later at the earliest (spec 8.3)
-    room-copies.service.ts   the chat rooms' copies: for every room a person has opened, a copy of the room's thread, whole in the page's memory and, as its newest 200 messages, encrypted in the browser's own database (IndexedDB), so that a way back into a room shows its messages at once and the masterpod is asked only for what is new; the code that opens that database is in this file (spec 8.2, 8.3)
-    stickers.service.ts    the stickers' list: every set the masterpod has, asked for once after each login, when a conversation or, since 2026-12-01, the comments under a post are first opened, whichever comes first, and kept until the login ends; no timer (spec 4.16, 8.3, 20.4)
-    update.service.ts      the update check and the refresh: whether the wallet's server holds a newer build than this page runs, which shows the Update button, and the load of the page after that button, after Lock and after the box "You are logged out", made only once the server has answered (spec 8.1, 8.3)
-    joy.service.ts         Joy, the wallet's AI: the one chat with her, sent to the masterpod with every message and kept encrypted in the browser's own database (IndexedDB) so that a reload does not lose it, and the member's memory file, a blob on the masterpod that only the anoPod encryption key opens (spec 4.18, 8.3); since 2026-11-24 also whether Joy is searching the web, and the web pages she cited for an answer, which are kept with the chat and checked by the wallet when they come and when a kept chat is opened (spec 4.20); since 2026-11-25 also the pictures that Joy has made: the words while one is made, the check of a picture's line, each picture kept as an encrypted entry of its own in the same database, Download, and the note that goes back to Joy in the place of a picture (spec 4.21); since 2026-11-26 also the one picture that a member sends Joy with a message: the picked picture redrawn as a JPEG of at most 1,568 pixels a side, sent on that one message and on no later one, kept as an encrypted entry of its own in the same database, and the note that goes to Joy in its place with every later message (spec 4.23)
-    license.service.ts     a business pod's license: the masterpod's last answer of /check-business-license, which the License page shows, and the wait for a license payment that is on its way, which goes on while the person is on another page of the wallet (spec 15.1, 15.3)
-    site-payments.service.ts   the wait for a payment on a business's site (since 2026-12-01): once the payment screen has told the masterpod and sent the transfer, it looks at the paying account two seconds later and then at every fifth second of the wait, asks the masterpod whether the payment is complete once the account's history lists the transfer, or after a minute of looks that find the transfer in neither of the account's lists, and keeps the end of the wait, and the sentence of a send that came to nothing, until a payment screen has drawn them; it goes on while the person is on another page of the wallet, waits for one payment at a time, and keeps nothing beyond the session (spec 21.3)
-    site-keys.service.ts   the keys of personal sites (since 2026-12-01): the one place that holds a site's opened secret, in the page's memory alone, for the pod that is logged in, zeroed when the session ends; it opens a wrapped copy with the tab's chat keys, hands back the posts of a list with their texts opened, as copies, opens a picture, seals a text, makes the keys of a new site and wraps the secret for a pod that the owner approves (spec 19.2)
-public/                    plain files that the build copies beside index.html as they are
-  manifest.webmanifest     says the wallet is an app once it is added to a phone's Home Screen: the name anoPod, no address bar (spec 2)
-  icon-192.png, icon-512.png   the manifest's two pictures of the logo, 192 and 512 pixels a side
-  apple-touch-icon.png     the logo an iPhone puts on its Home Screen, 180 pixels a side
-  alerts-worker.js         the notification worker: the browser starts it when the masterpod sends this phone a security alert; it shows the alert and opens the wallet at a tap; it keeps no copy of the wallet (spec 8.3)
-docs/                      schemas.md (the spec, build notes in section 11), public-ledger-id.md, build-plan.md
-proxy.conf.json            ng serve forwards /api, since 2026-11-23 /stickers, and since 2026-11-30 /site-pictures, to the proxy
+  index.js           starts the proxy and shuts it down cleanly
+  app.js             builds the proxy: its own two routes, the forwards, the two picture addresses, the build's files, and every header
+  config.js          the settings, read and checked once at the start
+src/
+  index.html, main.ts              the page that the build starts from
+  styles.css, material-theme.scss  the style rules of the whole app
+  app/
+    app.ts, app.html, app.css      the shell: the top bar, the menu, the 5-second read of what is new, the Update button
+    app.routes.ts                  the pages' addresses; the four guards and business.match.ts say who gets to each
+    the other files of app/        what pages share and what needs no service, such as amounts.ts, sites.ts and unlock.ts, and the constants
+    pages/           one file for each page of the list above
+    components/      what more than one page draws, and a page's large piece: from the avatar to the pinned card of a marketplace chat
+    services/        what lives longer than a page: the session, the calls to each backend, everything the wallet computes
+    i18n/            the words of each language, en.ts and th.ts: one group for each page, the same keys in both
+public/              plain files that the build copies beside index.html: the manifest, the icons, the notification worker
+joy/                 Joy's two files, wallet.md and anosphere.md, which the masterpod's script joy-files puts into its database
+network/
+  wallet.env         the wallet servers' settings; nothing in it is secret
+deploy/              the four units, the nginx site and the closed page of the wallet servers
+scripts/
+  install-system-files.sh   puts the files of deploy/ in place on a wallet server and restarts the four units
+docs/                public-ledger-id.md, the one spec of the public ledger id, kept up with the code; and the old papers, frozen: see the last part
+proxy.conf.json      ng serve forwards /api, /stickers and /site-pictures to the proxy
+angular.json         the build's settings
 ```
 
-The app speaks English and Thai (spec 8.8). The language follows the
-browser's first language, English unless it is Thai, and the landing
-card offers Switch to English for the tab while the app is in Thai;
-nothing is stored. Since 2026-11-22 a refresh (Lock, the Update button,
-the box "You are logged out") loads the page again, and the wallet then
-follows the browser again.
+What a file is for, what it refuses and its limits are in the comment at its top. A page is one file, with its template in it. A page builds no address and no envelope: every call under `/api` is a method of `masterpod-api.service.ts`, `anos-api.service.ts`, `keyholder-api.service.ts` or `signing.service.ts`, one method for each route or for each form of a route's request, and each of them goes through `log.service.ts`, which keeps the newest 40 for the Log page. Two fetches go to no address under `/api` and through none of these: the encrypted picture of a personal site's post (`components/locked-picture.component.ts`) and the update check's read of the page itself (`services/update.service.ts`). No page touches a crypto library: everything the wallet computes is in `crypto.service.ts`, with the public ledger id beside it in `public-ledger-id.ts`. The wallet uses one validator and one signing server for each load of the page in a tab, picked by chance, and moves to the next one when its own does not answer.
 
-Everything secret lives in RAM and dies with the tab: no key, no blob
-and no session is written to browser storage. A new tab unlocks again.
-What the wallet does keep in the browser's own storage (`localStorage`)
-is five small things that are no secret, each under a name that begins
-with `anopod-wallet.`: how far this device has read each chat
-(`chat-seen.<anopodId>`), which things on the Attesting and Moderation
-pages this device has seen (`work-seen.<anopodId>`), the country and
-the currency picked last in the marketplace (`marketplace-filters`),
-the sound's switch (`sound`) and, since 2026-11-23, the stickers sent
-lately from this phone (`stickers-sent`). Where the browser refuses its
-storage, the wallet works without them. On a phone where the security
-alerts were turned on, the browser also keeps the notification worker
-(`public/alerts-worker.js`) and that phone's delivery address. Since
-2026-11-24 the first sentence of this paragraph has one exception: one
-blob is written to browser storage, the chat with Joy that is under
-way. It is encrypted with the anoPod encryption key and kept in the
-browser's own database (IndexedDB, the database `anopod-wallet`), under
-the anoPod's id, so that a reload of the page does not lose it. No key
-is kept with it, so nothing opens it without the passkey (the spec's
-4.18). Since 2026-11-25 there is a second exception: for each chat room
-a person has opened, the room's newest 200 messages are written to
-browser storage too, one blob for each room, encrypted with the anoPod
-encryption key, in a database of the rooms' own (IndexedDB, the
-database `anopod-wallet-chat`, under the anoPod's id and the room's
-id). A room then shows its messages at once after a reload, and the
-masterpod is asked only for what is new. No key is kept with these
-blobs either. A room's blob is deleted when the person is no longer in
-the room, and it stays after Lock (the spec's 8.2, Chat, and 8.3).
-Since 2026-11-25 there is a third: each picture that Joy had made for
-the chat that is under way is written to browser storage as a blob of
-its own, encrypted with the anoPod encryption key, in a second place of
-the database `anopod-wallet` (`joy-pictures`, under the anoPod's id and
-an id that the wallet makes up). The chat's own blob holds only that id
-and the description that Joy wrote. No key is kept with these blobs
-either. New chat deletes a chat's pictures with the chat, and they stay
-after Lock (the spec's 4.21). Since 2026-11-26 a picture that the
-member sent Joy in that chat is kept the same way, in the same place of
-the same database, and the member's message in the chat's own blob
-holds only the picture's id. The picture itself went to the masterpod
-once, with the message it came with (the spec's 4.23).
+The files of `public/`: the manifest says that the wallet is an app once it is added to a phone's Home Screen, named anoPod and with no address bar; `alerts-worker.js` is the notification worker, which the browser starts when the masterpod sends this phone a security alert. Joy reads the two files of `joy/` to answer about the wallet and about the anoSphere; nothing in this program reads them.
+
+The app speaks English and Thai. The language follows the browser's first language, English unless it is Thai, and the first page offers Switch to English for the tab while the app is in Thai; nothing is stored. A refresh (Lock, the Update button, the box "You are logged out") loads the page again, and the wallet then follows the browser again.
+
+## What the browser keeps
+
+Everything secret lives in RAM and dies with the tab: no key and no session is written to browser storage. A new tab unlocks again.
+
+In the browser's own storage (`localStorage`) the wallet keeps five small things that are no secret, each under a name that begins with `anopod-wallet.`: how far this device has read each chat (`chat-seen.<anopodId>`), which things on the Attesting, the Moderation and the Business pods pages this device has seen (`work-seen.<anopodId>`), the country and the currency picked last in the marketplace (`marketplace-filters`), the sound's switch (`sound`) and the stickers sent lately from this phone (`stickers-sent`). Where the browser refuses its storage, the wallet works without them. On a phone where the security alerts were turned on, the browser also keeps the notification worker (`public/alerts-worker.js`) and that phone's delivery address.
+
+In the browser's own database (IndexedDB) the wallet keeps three kinds of blob. Each is encrypted with the anoPod encryption key, and no key is kept with it, so nothing opens it without the passkey.
+
+- The chat with Joy that is under way: one blob in the database `anopod-wallet`, under the anoPod's id, so that a reload of the page does not lose it.
+- Each picture of that chat, one that Joy had made or one that the member sent her: a blob of its own in a second place of the same database (`joy-pictures`, under the anoPod's id and an id that the wallet makes up). The chat's own blob holds only that id and, for a picture of Joy's, the description that she wrote. A picture that the member sent went to the masterpod once, with the message it came with. New chat deletes a chat's pictures with the chat, and they stay after Lock.
+- For each chat room a person has opened, the room's newest 200 messages: one blob for each room, in a database of the rooms' own (`anopod-wallet-chat`, under the anoPod's id and the room's id). A room then shows its messages at once after a reload, and the masterpod is asked only for what is new. A room's blob is deleted when the person is no longer in the room, and it stays after Lock.
 
 ## The wallet servers
 
-On the testnet the wallet runs on two Hetzner servers, wallet1 and
-wallet2, behind the balancer wallet-lb1, which passes TCP with the PROXY
-protocol. The plan is `forclaude/wallet-deploy-plan-1.md` beside the
-repos; the operator runs it paste by paste, and nothing runs against the
-servers from a chat. On each server:
+The wallet runs on two Hetzner servers, wallet1 and wallet2, behind the balancer wallet-lb1, which passes TCP with the PROXY protocol. The plan is `forclaude/wallet-deploy-plan-1.md` beside the repos; the operator runs it paste by paste, and nothing runs against the servers from a chat. On each server:
 
-- The code is the clone of this repository at `/opt/wallet/web_app`,
-  owned by the system user `wallet`, home `/opt/wallet`. The Angular build
-  is made there with `npx ng build`; `dist/` stays out of git.
-- Four units from `deploy/`: `wallet.service` (EDITION wallet, port
-  4300), `wallet-attestor.service` (attestor, 4301),
-  `wallet-moderator.service` (moderator, 4302) and
-  `wallet-business.service` (business, 4303). Each runs
-  `node --env-file=network/wallet.env server/index.js` as `wallet`.
-- The environment is the committed `network/wallet.env`: the masterpod,
-  the validators and the keyholders in registry order, the signing
-  servers, the threshold, the default validator, RP_ID and the three lock
-  numbers, equal to the validators'. Nothing in it is secret and both
-  servers hold it byte for byte; EDITION and PORT come from the unit. The
-  business unit sets RP_ID too, `business.wallet.anocloud.com`: a
-  business pod's passkeys are tied to that address's own name, and a
-  variable of the unit wins over the same line of the file (spec 14.1).
-  No `.env` exists on the servers.
-- nginx ends TLS for https://wallet.anocloud.com,
-  https://attestor.wallet.anocloud.com,
-  https://moderator.wallet.anocloud.com and
-  https://business.wallet.anocloud.com with the site
-  `deploy/nginx/wallet.conf`, each name to its edition's port on
-  loopback. The certificate is the operator's, at
-  `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a
-  renewal hook that ends in `systemctl reload nginx`. The site adds
-  `Strict-Transport-Security: max-age=31536000` to every answer under
-  the four names: a browser that has seen it uses https only for that
-  name for a year, and shows an error with no way past it if the
-  certificate ever runs out.
-- The site sends the build's script and style files gzip-compressed to a
-  browser that asks for it, so the 2.1 MB script travels as about 0.5 MB.
-  HTML is compressed already, by nginx's own default. The answers under
-  `/api` are not compressed.
-- The closed page, `deploy/nginx/closed.html`: nginx shows it in place of
-  the wallet, on all four names, while the file `/etc/wallet/closed`
-  exists, and whenever the wallet proxy does not answer. The four units
-  keep running behind it and the balancer's `/api/health` check is let
-  through, so both servers stay in the rotation. Closing the wallet is
-  `touch /etc/wallet/closed` as root on each server, opening it is
-  `rm /etc/wallet/closed`; neither needs a restart or a reload. The page
-  asks every two minutes whether the wallet is open, every 15 seconds
-  once the launch hour has passed, and loads the wallet as soon as it
-  answers, so a phone left on it shows the wallet once it opens. In its
-  last five minutes before the launch hour the page plays a show, by
-  `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and
-  its music are the one thing nginx serves while the wallet is closed,
-  from `/var/www/wallet/launch` under `/launch/` on all four names.
-  The folder is copied onto each server by hand, is removed after the
-  launch, and is in no repository.
-- `scripts/install-system-files.sh`, run as root from the repo root, puts
-  the deploy files in place (the TLS folder, the nginx site, the closed
-  page, the four units) and restarts the four units. It runs twice at setup: before the
-  certificate exists it skips the site, after it installs the site; and
-  again after any pull that touched `deploy/` or `server/` (its restart of
-  the units is what starts a changed `server/app.js`).
+- The code is the clone of this repository at `/opt/wallet/web_app`, owned by the system user `wallet`, home `/opt/wallet`. The Angular build is made there with `npx ng build`; `dist/` stays out of git.
+- Four units from `deploy/`: `wallet.service` (EDITION wallet, port 4300), `wallet-attestor.service` (attestor, 4301), `wallet-moderator.service` (moderator, 4302) and `wallet-business.service` (business, 4303). Each runs `node --env-file=network/wallet.env server/index.js` as `wallet`.
+- The environment is the committed `network/wallet.env`: the masterpod, the validators and the keyholders in registry order, the signing servers, the threshold, the default validator, RP_ID and the three lock numbers, equal to the validators'. Nothing in it is secret and both servers hold it byte for byte; EDITION and PORT come from the unit. The business unit sets RP_ID too, `business.wallet.anocloud.com`: a business pod's passkeys are tied to that address's own name, and a variable of the unit wins over the same line of the file. No `.env` exists on the servers.
+- nginx ends TLS for https://wallet.anocloud.com, https://attestor.wallet.anocloud.com, https://moderator.wallet.anocloud.com and https://business.wallet.anocloud.com with the site `deploy/nginx/wallet.conf`, each name to its edition's port on loopback. The certificate is the operator's, at `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a renewal hook that ends in `systemctl reload nginx`. The site adds `Strict-Transport-Security: max-age=31536000` to every answer under the four names: a browser that has seen it uses https only for that name for a year, and shows an error with no way past it if the certificate ever runs out.
+- The site sends the build's script and style files gzip-compressed to a browser that asks for it, so the script of close to 3 MB travels as about 0.5 MB. HTML is compressed already, by nginx's own default. The answers under `/api` are not compressed.
+- The closed page, `deploy/nginx/closed.html`: nginx shows it in place of the wallet, on all four names, while the file `/etc/wallet/closed` exists, and whenever the wallet proxy does not answer. The four units keep running behind it and the balancer's `/api/health` check is let through, so both servers stay in the rotation. Closing the wallet is `touch /etc/wallet/closed` as root on each server, opening it is `rm /etc/wallet/closed`; neither needs a restart or a reload. The page asks every two minutes whether the wallet is open, every 15 seconds once the launch hour has passed, and loads the wallet as soon as it answers, so a phone left on it shows the wallet once it opens. In its last five minutes before the launch hour the page plays a show, by `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and its music are the one thing nginx serves while the wallet is closed, from `/var/www/wallet/launch` under `/launch/` on all four names. The folder is copied onto each server by hand, is removed after the launch, and is in no repository.
+- `scripts/install-system-files.sh`, run as root from the repo root, puts the deploy files in place (the TLS folder, the nginx site, the closed page, the four units) and restarts the four units. It runs twice at setup: before the certificate exists it skips the site, after it installs the site; and again after any pull that touched `deploy/` or `server/` (its restart of the units is what starts a changed `server/app.js`).
 
-Updating, wallet1 first, then wallet2 minutes later (the plan, section
-10): the pull as `wallet`, `npm ci` when the pull names
-`package-lock.json`, the build after every pull, then the install script,
-which restarts the four units.
+Updating, wallet1 first, then wallet2 minutes later: the pull as `wallet`, `npm ci` when the pull names `package-lock.json`, the build after every pull, then the install script, which restarts the four units.
 
     sudo -iu wallet git -C /opt/wallet/web_app pull --ff-only
     sudo -iu wallet bash -c 'cd /opt/wallet/web_app && npm ci'
     sudo -iu wallet bash -c 'cd /opt/wallet/web_app && npx ng build'
     sh /opt/wallet/web_app/scripts/install-system-files.sh
 
-A change to `network/wallet.env` alone, a new validator or another
-threshold, is the pull and then
-`systemctl restart wallet wallet-attestor wallet-moderator wallet-business`.
+A change to `network/wallet.env` alone, a new validator or another threshold, is the pull and then `systemctl restart wallet wallet-attestor wallet-moderator wallet-business`.
+
+## Old papers
+
+`docs/schemas.md` was the specification until December 2026, and `docs/build-plan.md` tells how the first build went. Both are frozen: nothing is added to them, and where they and the code differ, the code is right.
