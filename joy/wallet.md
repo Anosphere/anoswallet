@@ -2,29 +2,34 @@
 
 This file describes how the wallet works, part by part: what each thing is for, its stages, who can do what in each stage, where it shows, its waits and limits, and what cannot be undone. Its last part is a short list of known troubles.
 
-How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO and anoPod read the same in Thai. In a quoted name the letter N stands for a number.
+How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO, anoPod and anoBox read the same in Thai, and so do the two words of a business, pending anoCheck and anoChecked. In a quoted name the letter N stands for a number.
 
 ## The wallet in short
 
-- The wallet is the web app in which a member uses their anoPod. Each person gets an anoPod. It has a public profile (a username, a first and a last name, and a selfie), one or more passkeys, anos accounts, chats, marketplace listings and cases.
+- The wallet is the web app in which a member uses their anoPod. Each person gets an anoPod. It has a public profile (a username, a first and a last name, and a selfie), one or more passkeys, anos accounts, chats, marketplace listings and cases, the sites it follows, its anoBox with its folders, and one site of its own when the person created one.
+- A business pod is an anoPod for a business, at an address of its own with a passkey of its own. Two moderators approve it: no seed vouches for it. It has what a personal anoPod has, and besides a license, a site, pay buttons with the account that receives, and the payments made on its site.
 - There is no password. A member logs in with a passkey.
 - Anos are counted on the ledger, which the validators keep. A member's anos are in anos accounts. Everything that moves anos goes to the validators and is signed with the account's keys, which the member's passkey opens. After a lost passkey a recovery moves the anos another way.
 - Chats, listings, cases, the votes of the DAO and the profile are kept by the masterPod. None of them holds anos. A chat or a listing can go away while anos stay where the ledger has them.
+- The masterPod also keeps what sites are made of. It can read a site's few lines and a business's posts, a post's words also after it was deleted or taken down; who follows which site since when, and who asked to follow a person's site; the reports about a business; a member's folders with their names, which posts the member moved or deleted in the anoBox, and how far the member has seen it; who likes which post; who commented under which post and when, and a comment's words on a business's site, also after it was deleted or taken down; a business's pay buttons and the account it picked; and each payment on a site: who paid which business, from which account into which, how much, when, what for and how many, and whether it is complete. Of a personal site it reads who has one, its few lines, and when each post was written and changed, with how many pictures of which sizes. It keeps and cannot read a personal post's words and stored pictures, each follower's wrapped copy of the site's key, and a comment's words on a personal site. Of a plain send from the Wallet page it keeps nothing, unless the member puts a note on it.
 - The wallet has no page that changes the username, the name or the selfie after the anoPod is made.
 - The wallet shows English or Thai. It follows the first language of the browser: Thai when that is Thai, English otherwise. In Thai, the first page has the button "Switch to English" under its card. That choice lasts until the page is loaded again.
 - An amount of anos has up to six decimals. An account id is 64 characters, the digits 0 to 9 and the letters a to f. The wallet often shows an id in short form, with a button beside it that copies the whole id.
-- Attestors and moderators use editions of the wallet with extra pages for their work. Those pages are not described here.
+- The wallet has four editions, each at an address of its own: the wallet itself, the business edition for business pods, and one each for attestors and moderators, with extra pages for their work. Of those pages only the moderators' page for business pods is described here, at the end of the part on a business pod.
 
 ## The top bar, the menu and Home
 
-The top bar, from left to right: on a phone the menu button with three lines; the name "anoPod", which leads to Home once setup is complete; the button "Update" [อัปเดต], only while a newer version of the wallet is ready; the member's username; the button "Lock" [ล็อก].
+The top bar, from left to right: on a phone the menu button with three lines; the name "anoPod", or "Business" [ธุรกิจ] at the business address, which leads to Home once setup is complete; the button "Update" [อัปเดต], only while a newer version of the wallet is ready; the member's username; the button "Lock" [ล็อก].
 
 The menu stands at the side on a computer and opens with the menu button on a phone. Its entries, in order, once setup is complete:
 
 - "Home" [หน้าหลัก]
 - "Wallet" [กระเป๋าเงิน]: the anos accounts
+- "License" [ใบอนุญาต] and "Payments" [การชำระเงิน], only for a business pod
 - "Cases" [เคส]: the member's side of the cases that attestors work on
 - "Chat" [แชท], with the number of unread chats
+- "anoBox", with the number of posts that arrived since the member last opened it
+- "Sites" [ไซต์]: the sites of businesses and of people
 - "Joy": the wallet's AI
 - "Marketplace" [ตลาด]
 - "DAO"
@@ -33,9 +38,15 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 - "Vouch requests" [คำขอรับรอง], only for a seed or a super seed
 - "Log" [บันทึก]
 
-Until a member is vouched the menu holds "Vouching" [การรับรอง], and until setup is complete "Identity" [ตัวตน] and "Setup" [ตั้งค่า], with "Notifications" and "Log".
+Until a member is vouched the menu holds "Vouching" [การรับรอง], which for a business pod reads "Approval" [การอนุมัติ], and until setup is complete "Identity" [ตัวตน] and "Setup" [ตั้งค่า], with "Notifications" and "Log".
 
-Home shows a greeting, the balance card, the list "Things to do" [สิ่งที่ต้องทำ] and one tile for each menu entry except Home and Log. The list holds links for what is open: a recovery selfie or details to add, a first account to open, an account whose creation did not get through, unread chats, chat requests, proposals open for the member's vote, unread notifications.
+Home shows a greeting, the list "Things to do" [สิ่งที่ต้องทำ], three short lists and one tile for each menu entry except Home and Log. It shows no balance card and no anos: those are on the Wallet page.
+
+- "Things to do" holds links for what is open: a business pod's license, a recovery selfie or details to add, a first account to open, an account whose creation did not get through, chat requests, proposals open for the member's vote. It has no line for unread chats, for new posts in the anoBox or for unread notifications.
+- The three lists stand between it and the tiles, in this order. "anoBox": the three newest posts of the anoBox, each as one line with the site's picture and name, the start of the text and the time. A post of pictures alone reads "1 picture" or "3 pictures", and a person's post that this wallet cannot open "(cannot read)". A post that arrived since the member last opened the anoBox is bold with a dot. "Chat": the chats with unread messages, three at the most, the newest first, each as the Chat page's row. "Notifications": the three newest, each as the Notifications page's row, an unread one bold with a dot.
+- Each list's heading is a link to its own page, carries the number of the menu entry and ends with "See all" [ดูทั้งหมด]. A tap on a post's line opens the anoBox, on a chat's line that chat, on a notification's line the Notifications page. Home marks nothing: a number goes when the member opens the anoBox, the chat or the Notifications page.
+- A list with nothing in it says so: "Your anoBox is empty. When a site that you follow posts something, it arrives here." with the button "To the Sites page" [ไปที่หน้าไซต์]; "No unread chats."; "No notifications yet."
+- Right after a login the one word "Loading" can stand in the place of the lists and the tiles for a moment. A post that arrives while Home is open shows on it by itself within some seconds.
 
 ## Logging in, the passkey and Lock
 
@@ -43,7 +54,7 @@ A passkey is what unlocks an anoPod. It is made when the anoPod is made. The dev
 
 The first page has the title "Your anoPod" [anoPod ของคุณ], the buttons "Log in" [เข้าสู่ระบบ] and "Create account" [สร้างบัญชี], and the line "Lost your passkey?" with the link "Recover account" [กู้คืนบัญชี].
 
-"Log in" makes the device show its passkeys for the wallet, and the member picks the one with their username. After a login the wallet opens on the first of these that applies: the Vouching page until the member is vouched; the Identity page until setup is complete; the recovery selfie while none is on file; the recovery details until a photo of an ID and three details are on file; otherwise Home.
+"Log in" makes the device show its passkeys for the wallet, and the member picks the one with their username. After a login the wallet opens on the first of these that applies: the Vouching page until the member is vouched, or for a business pod its page of the approval; the Identity page until setup is complete; the recovery selfie while none is on file; the recovery details until a photo of an ID and three details are on file; otherwise Home.
 
 When a login fails, the device's own message shows, and under it "No passkey for this site on this device? Create an anoPod instead." That line is only right for a person who has no anoPod. A member whose passkey is on another device logs in there.
 
@@ -51,7 +62,7 @@ A login lives in one browser tab. Its keys are in the page's memory only, so clo
 
 A login also ends by itself after some hours, and when the same anoPod logs in again anywhere: on another phone or computer, or in another tab. The wallet then shows the box "You are logged out" [คุณออกจากระบบแล้ว] with the button "OK" [ตกลง] and goes back to the first page.
 
-The passkey is asked for again inside the wallet, each time a member confirms something that an account signs: a send, a stake, a new account, putting anos in escrow, a release, a dispute, a cancel, a fund proposal or a guardian's vote. The wallet says so beforehand: "To confirm, this phone or computer will ask for your passkey, the one you log in with." It has to be the passkey of this login. When the passkey step is not finished or fails, nothing is done, and the reason shows.
+The passkey is asked for again inside the wallet, each time a member confirms something that an account signs: a send, a stake, a new account, putting anos in escrow, a release, a dispute, a cancel, a fund proposal, a guardian's vote, a business pod's license payment or a payment on a business's site, which is a plain transfer. The wallet says so beforehand: "To confirm, this phone or computer will ask for your passkey, the one you log in with." It has to be the passkey of this login. When the passkey step is not finished or fails, nothing is done, and the reason shows.
 
 Most of these ask in a box that pops up. Such a box closes only by its own two buttons. A tap outside it does nothing. A step back in the browser closes it with nothing done. A fund proposal, a guardian's vote and the cancel of an assisted transfer ask on the page itself, with no box.
 
@@ -75,13 +86,234 @@ A new member goes through five things in a fixed order. A login brings the membe
    - On an Android phone the page then recommends Google's Advanced Protection for the Google account that keeps the passkey, and the member chooses "I turned it on" [ฉันเปิดใช้แล้ว] or "Skip for now" [ข้ามไปก่อน]. A member who skipped it finds it again on Home, as "Protect your passkey" [ปกป้องพาสคีย์ของคุณ].
 5. The recovery selfie and the recovery details, described under the Account page. A login keeps opening them until a selfie, a photo of an ID and three details are on file. The rest of the wallet can be used meanwhile through the menu.
 
+## A business pod
+
+A business pod is an anoPod for a business: a person who runs a business as themselves, such as a freelancer, a coach, a blogger or a shop owner, or a business registered with a government. It has its own passkey, username and anos accounts, and is separate from the person's personal anoPod. The business's name shows where a person's first and last name show. Once set up, its wallet has everything a personal wallet has, and besides the menu entries "License" [ใบอนุญาต] and "Payments" [การชำระเงิน] and a site of its own, which the next parts tell. It has no personal site.
+
+It is used at the business address, business.wallet.anocloud.com, never at the personal wallet's address. The business address has passkeys of its own: the business pod's passkey does not show at the personal wallet, and a personal anoPod's passkey does not work at the business address. The first page there has the buttons "Log in" [เข้าสู่ระบบ] and "Create business pod" [สร้าง business pod].
+
+It is made in this order:
+
+1. First the person needs a personal anoPod whose setup is complete: a moderator will write to them there.
+2. "Create business pod" opens a page with four steps: the business (its kind, name, country and, if registered, its registration number), a username, a picture (the logo, or a photo of the person), and the button "Create business pod", which makes the passkey. The kind, the name, the country and the registration number cannot be changed later.
+3. The approval, on the page "Get your business pod approved" [ขออนุมัติ business pod ของคุณ] (menu entry "Approval" [การอนุมัติ]). No seed vouches for a business pod: two moderators approve it. The person types the username of their own personal anoPod, presses "Search" [ค้นหา], checks that the photo and the name are theirs, and presses the button "This is me. Send the request." [นี่คือฉัน ส่งคำขอ] The page then counts how many of the 2 moderators have approved.
+   - What to expect, as the page says it: a moderator sends a chat request to that personal anoPod, and the person logs in to the personal wallet, opens Chat and accepts it. The moderator may ask questions or set up a video call, and may ask to see an ID or the business's paperwork there. A moderator's username starts with the word moderator, and a moderator never asks for anos.
+   - A request cannot be changed or taken back, also not when the wrong anoPod was named. One moderator can decline it, and then the person can ask again.
+   - The page changes by itself. A notification tells the business pod of the first approval, of a decline and of the second approval, and each leads to this page.
+   - A business that was just approved is "pending anoCheck" for three months and then becomes "anoChecked".
+4. The public ledger id, on the page "Your public ledger id" [รหัสตัวตนสาธารณะของคุณ], only after the approval. The birth record is that of the person who runs the business, with the same answers as for the personal anoPod. With the business's name and the personal anoPod it makes the business pod's own public ledger id.
+5. Setup, then the recovery selfie and details, as for a person. The selfie and the ID are the person's. The walkthrough has one step more, "Business paperwork": photos of the business's registration paper or license. A registered business needs at least one at its first visit. A person who runs the business as themselves adds a license or a permit if there is one.
+
+A lost passkey: "Recover account" [กู้คืนบัญชี] on the first page of the business address works as for a person. Its first step asks for two things more than the birth record: the business's name as it was typed at the start, and the username of the personal anoPod that was named to the moderators.
+
+### For a moderator: the page Business pods
+
+The moderator edition of the wallet has the menu entry "Business pods" [Business pod].
+
+- The requests: a card for each business pod that asks, the oldest first, with the business and the person behind it. "Chat with this person" [แชทกับบุคคลนี้] opens a private chat with that person. "Approve" [อนุมัติ] is one tap, and it takes two moderators. "Decline" [ปฏิเสธ] asks once and takes one: the business pod is told and can ask again. A moderator cannot approve a request that names their own anoPod, nor give both approvals.
+- "Reports", under the requests: what people sent with "Report business" [รายงานธุรกิจ] on a business's site. A card shows the business with the button "Open the site" [เปิดไซต์], the person behind it, the sender, the report's words, and how many earlier reports were upheld and dismissed. One moderator closes a report, with "Uphold" [ตัดสินว่ามีมูล] or "Dismiss" [ยกคำร้อง], each after a box that asks. Upheld: the business's three months as "pending anoCheck" start again, the business is told, and it cannot be taken back. Dismissed: nothing changes for the business. Either way the sender is told how it was closed, and the business is never told who sent it. A moderator cannot close a report that the moderator or the moderator's own business pod sent, and is not shown one about the moderator's own business.
+- On a business's site a moderator has "Take down" [นำออก] on each post, and on each comment that the moderator neither wrote nor owns the site of. It asks once and cannot be taken back. A post that was taken down is seen by nobody but the business, which is told. A comment goes with its replies, and nobody is told.
+- On a personal site a moderator has only what everybody has, "Ask to follow" [ขอติดตาม] and "Refresh" [รีเฟรช]. No report reaches one, nothing of one can be taken down, and a moderator reads its posts only as a follower that its owner approved.
+- Pay buttons show to a moderator as to everybody. None has "Take down", nothing checks a pay button's words, and no moderator can read a business's payments. A person who finds a pay button's words wrong has "Report business".
+
+## A business pod's license
+
+A business pod is active while its license is paid. It is the business pod's own license in the anoSphere, not a license or a permit of the business. It is paid in anos, by the month, from a spending account of the business pod, into the fund, and it is not given back.
+
+- One month costs 1 anos today. The price can change, and the page says what a month costs. Months that are paid stay paid.
+- It is paid for 1 to 12 whole months at a time, at most 12 months ahead.
+- What it brings: with its first paid license the business gets its site. While the license is paid, the business can post there, be paid there, and make and change pay buttons. When it runs out, the site stays up and says that the business is not active. The parts on sites, on comments and on paying say what it cannot do then. It can still log in, hold and send anos, chat and use the rest of the wallet.
+
+The page "Business license" [ใบอนุญาตธุรกิจ], menu entry "License" [ใบอนุญาต], right after "Wallet" [กระเป๋าเงิน]. From the top:
+
+- A line that says whether the license is active and until when, or that none was paid yet, or when it ran out.
+- The price: "One month costs N anos."
+- Under "Pay": the boxes "Months" and "Pay from", a line with what the pick costs and until which day the license is then paid, and the button "Pay N anos" [ชำระ N anos]. Its box, "Pay N anos for the business license?", says "The anos go into the fund. A license payment is not given back." The box's button asks for the passkey.
+- While a payment is on its way, a line says so and the page offers no second one. A payment that is not written after about six minutes is dropped, and nothing leaves the account. At the end the page says that the license is paid and until when, or that the payment was not written and nothing left the account.
+- "License payments": each payment with its day, its amount and the months it bought.
+
+The first payment: a new business pod holds no anos. The member opens a spending account on the business pod's Wallet page, sends anos to that account's id, for example from their personal wallet, and pays here. Until there is such an account the page says so, with the button "To the Wallet page" [ไปที่หน้ากระเป๋าเงิน].
+
+The page pays nothing, and says why, when the account holds too little, when a transfer of the account waits to be written or an escrow trade is open in which it sells, when the months would reach more than 12 months ahead, when the price has changed, when no price is set, and when the business pod is not approved yet.
+
+Home's list "Things to do" [สิ่งที่ต้องทำ] tells a business pod "Pay your business license" while the license is not paid, and "Your business license ends in N days" in its last 14 days. Both lead to this page. A license payment stands in the account's transaction history as "Paid to the fund".
+
+## Sites
+
+This part tells a business's site, the next part a person's.
+
+A business has a site from its first paid license on, without making it. Two moderators approved every business that has one. Every anoPod can read a business's site and follow it.
+
+### The Sites page
+
+Menu entry "Sites" [ไซต์], in every wallet, after "Chat" [แชท] and "anoBox". The page says first "A site is the page of a business or of a person in the anoSphere. When you follow a site, what it posts from then on arrives in your anoBox." Under that stand three tabs:
+
+- "Businesses" [ธุรกิจ]: the sites of businesses, with a box that searches by name or username. A row shows the picture, the name, "pending anoCheck" or "anoChecked", how many follow and, while the license is not paid, the words "not active".
+- "People" [บุคคล]: the sites of people, with its own search by name or username.
+- "Following" [กำลังติดตาม]: the sites the member follows, in up to three lists: "Businesses", "People" and, for the personal sites the member asked to follow, "Waiting for an answer".
+
+A tap on a row opens the site. Each tab has "Refresh" [รีเฟรช], and nothing is read by itself.
+
+### A business's site
+
+From the top:
+
+- The business's picture, name and username; whether it is a registered business or a person who runs the business as themselves; its country.
+- "pending anoCheck" or "anoChecked", with the day on which two moderators approved the business. A business is pending anoCheck for three months after its approval. Then it is anoChecked: no moderator has upheld a report about it in the last three months. An upheld report starts the three months again.
+- While the license is not paid, a line says that the business is not active and cannot post.
+- The Follow row: how many follow, and "Follow" [ติดตาม]. One tap follows, with no request to the business. The row then reads "You follow this site. Its new posts arrive in your anoBox." and has "Unfollow" [เลิกติดตาม], which asks once (see The anoBox for what it does).
+- The business's pay buttons (see Paying on a business's site).
+- "Report business" [รายงานธุรกิจ], for everybody but the business itself. It opens a box: the member writes what is wrong and presses "Send the report" [ส่งรายงาน]. A moderator reads the report and may write to the member in a chat. One moderator closes it, as upheld or dismissed, and a notification tells the member which. The business is not told who sent it. A member can have one open report about a business at a time.
+- "About": the few lines the business wrote about itself.
+- "Posts", the newest first, 20 at a time with "Show older" [แสดงรายการเก่ากว่า]: the time, the word "edited" after a change, the text and the pictures. The page reads when it opens and at "Refresh", never by itself.
+
+An address of no site says "There is no such site. A business has a site once two moderators have approved it and it has paid its license for the first time. A person has a site once they have created one."
+
+### For the business: its own site
+
+On the Sites page a business pod has the part "Your site" above the tabs, with the button "Open your site" [เปิดไซต์ของคุณ], or before its first paid license "To the License page" [ไปที่หน้าใบอนุญาต].
+
+On its own site the business has, while its license is paid:
+
+- The box "A few lines about your business" with "Save" [บันทึก], up to 1,000 characters: what the business sells or does, where it is and when it is open.
+- "New post": a text of up to 5,000 characters and, with "Add pictures" [เพิ่มรูปภาพ], up to 4 pictures, then "Post" [โพสต์]. A site takes at most 100 posts in 24 hours.
+- "Edit" [แก้ไข] and "Delete" [ลบ] on each post. The first changes the text, not the pictures. The second asks once, and nobody can read the post any more.
+
+The picture check: a program looks at every picture of a post before the post is saved, as it looks at the picture of a public chat room. The page says which picture the check stopped, and mostly why: nudity or sex, violence or a bad injury, or a hate sign. The member takes it off or picks another. When the check does not answer, the post is not saved, and the page asks to try again in a few minutes.
+
+While the license is not paid, the business cannot post, change a post or change its few lines. The site stays up and says so, and the business can still delete a post.
+
+A post that a moderator took down is seen by nobody but the business, which is told by a notification. It stays there, marked so, with no button: the business cannot delete it. A report that a moderator upheld starts the three months as "pending anoCheck" again, and the business is told.
+
+## Personal sites
+
+A personal site is a person's own page. A personal anoPod can have one, for nothing and with no license. It cannot be deleted once it is created. Moderators do not check a personal site: it cannot be reported, and nothing of it can be taken down.
+
+Everyone in the anoSphere finds it under "People" [บุคคล] on the Sites page and sees the person's name, username and picture, the words "Personal site" [ไซต์ส่วนตัว], the few lines under "About" and how many follow. Only the owner and the followers that the owner approved can read the posts. Everybody else reads "Only followers can read the posts on this site."
+
+- Creating one: on the Sites page, the part "Your site" has the button "Create your site" [สร้างไซต์ของคุณ]. A box asks first: the name and the picture will stand under People for everyone, and a site cannot be deleted. Afterwards the part has the button "Open your site" [เปิดไซต์ของคุณ].
+- Following one: the site's page has "Ask to follow" [ขอติดตาม]. Until the owner answers, a line says so, and the site stands under "Waiting for an answer" on the tab "Following" [กำลังติดตาม]. A request cannot be taken back. A notification tells the member the answer, and after a decline the member can ask again.
+- A follower reads the posts on the site's page, the newest first, and gets the new ones in the anoBox. "Unfollow" [เลิกติดตาม] asks once: the member can no longer read the posts, they leave the anoBox, and to follow again the member has to ask again. The member's likes and comments stay on the site, and the member cannot delete them while not following.
+- A business pod can ask to follow too. The owner then sees the word "Business" under its name.
+
+For the owner the site's page has, in this order:
+
+- "People who ask to follow", while someone asks: each person with "Approve" [อนุมัติ] and "Decline" [ปฏิเสธ]. An approved person can read every post, the earlier ones too, and gets the new posts in their anoBox. A declined person is told and can ask again.
+- "New post": a text and up to 4 pictures, then "Post" [โพสต์], at most 100 posts in 24 hours. The picture check looks at every picture first.
+- "About": the box "A few lines about you" with "Save" [บันทึก]. Everyone who opens the site can read these lines.
+- "Your followers": each follower with "Remove" [ลบ], which asks once. A removed follower can no longer read the posts, also not the ones kept in a folder, gets no message about it, and can ask again. Their likes and comments stay: they can no longer delete them, and the owner can delete the comments.
+- The posts, each with "Edit" [แก้ไข] and "Delete" [ลบ].
+
+A post's words and pictures are stored encrypted, and only the owner and the approved followers get the key. So a page can say that this wallet cannot read something: "The text of this post cannot be read." "This picture cannot be shown." And in red, to a follower: "This wallet cannot read the posts of this site. Unfollow the site and ask to follow it again: a new approval lets you read them again." For "No chat keys in this tab: unlock again." see the FAQ.
+
+Three notifications, in the group "Sites", each a link to the site: "Someone asked to follow your site." "Your request to follow a site was approved." "Your request to follow a site was declined. You can ask again."
+
+Every edition of the wallet has the tab "People" and the personal site's page.
+
+## Likes and comments
+
+Under every post stand two buttons: a thumb with the number of likes, and a speech bubble with the number of comments. They are there on a business's site, on a personal site and in the anoBox. Home shows neither.
+
+- A like: one tap on the thumb likes the post, and a second tap takes the like back. The thumb is grey, and has the wallet's main colour on a tinted ground while the member likes the post. Nobody is told of a like, and nobody is shown who likes a post, only how many do.
+- The comments: a tap on the speech bubble opens them under the post, and a second tap closes them. On top is the box "Write a comment" with a send button, and the stickers button of the chat when there are stickers: a tap on a sticker sends it as a comment at once. A line under the box says who can read the comment. Then come the comments, the newest first, 20 at a time, with "Show older comments" [ดูความคิดเห็นที่เก่ากว่า]. Nothing is read by itself.
+- A comment is a text of up to 1,000 characters or one sticker. It has no picture. It cannot be changed, only deleted. One anoPod writes at most 200 comments in 24 hours.
+- Who can like and comment: on a business's site every anoPod whose setup is complete, a follower or not. On a personal site the owner and the followers.
+- Who can read a comment: on a business's site everyone in the anoSphere, with the writer's name and picture. On a personal site only the owner and the followers, who see the writer's name and picture too.
+- "Delete" [ลบ]: a comment's writer has it on their own comment, and the site's own anoPod, a business or a person, on every comment of its site. It asks once and takes the replies under the comment with it. The writer of somebody else's comment is not told.
+- "Reply" [ตอบกลับ]: only the site's own anoPod can reply, and only to a comment that is no reply itself. The reply stands under its comment. The first line of a site's own page tells its owner of both.
+- A business whose license is not paid writes no comment and no reply on its own site, and has a line in the place of the comment box there. It can still delete a comment there, and others can still like and comment there.
+
+Two notifications, in the group "Sites". "A post on your site has new comments." comes once for a post until the member has opened the Notifications page, and leads to the member's own site. "A site replied to your comment." leads to the site that replied.
+
+When something does not work, the page says so where the member is looking: the member no longer follows the site, or the post is no longer there (the member then presses Refresh); the comment is no longer there; the member has written as many comments as one anoPod can in 24 hours; a comment cannot be read. When the wallet could not see whether a comment was sent, the member looks at the comments before sending it again. When it was sent and does not show yet, the member presses "Retry" [ลองอีกครั้ง] and does not send it again. While the comments are being read, the send button, the stickers and a reply box's button wait. A read with no answer in 15 seconds says so in red, with "Retry".
+
+## Paying on a business's site
+
+A person pays a business with anos on the business's site, and the business sees who paid. The anos go from one of the payer's spending accounts to the account that the business picked, as a plain transfer. No fee is taken on a payment today.
+
+### Paying
+
+On a business's site, under the Follow row, stand the business's pay buttons, each with what it is for and what one costs, such as "Noodle soup · 3 anos", and one more button: "Pay another amount" [ชำระจำนวนอื่น], or "Pay" [ชำระ] when the business has no pay button. A site has none while its business has picked no account or its license is not paid, and a personal site never has any.
+
+A tap opens the payment screen, a page of its own, "Pay this business" [ชำระเงินให้ธุรกิจนี้]:
+
+- The business with its picture, name, username and anoCheck word.
+- For a pay button: what it is for, what one costs and the box "How many", 1 to 99. For the open Pay: the boxes "What is it for?", up to 100 characters, which can stay empty, and "Amount in anos".
+- "You pay as": the payer's own picture, name and username. The business sees them with the payment.
+- "Pay from": one of the payer's spending accounts.
+- The button "Pay N anos" [ชำระ N anos], and "Refresh" [รีเฟรช].
+
+The button opens a box, "Pay N anos?", with the business, what the payment is for, the account and the payer. Its button asks for the passkey. Then the screen says that the payment is being sent, then that it is on its way, which takes a few seconds. At the end, in the place of the form, it says that the payment is paid and that the business sees it as complete, with the buttons "Back to the site" [กลับไปที่ไซต์] and "Make another payment" [ชำระเงินอีกรายการ].
+
+Three other ends: the payment is written and the anos have arrived, and only the business's page does not show it as complete yet, so the member does nothing; the payment was not written, nothing left the account, and the member can pay again; or the wallet could not see what became of the payment, and the member looks for it on the account's page before paying again.
+
+- The wait goes on while the member is on another page of the wallet, and a wallet makes one payment at a time.
+- A reload of the wallet's page forgets a payment that is on its way. Once its transfer is written, it is recorded all the same and stands in the paying account's history: the member looks there before paying again.
+- Who can pay: every anoPod whose setup is complete, a business pod too, from a spending account. Nobody pays on their own site. One anoPod starts at most 20 payments in an hour.
+- A payer has no list of their payments. Each is a transfer in the paying account's transaction history, with no word of its own.
+- A payment cannot be taken back, and there is no refund button. Only the business can send the anos back, from its own Wallet page, as anybody sends.
+
+The screen says so when nobody can pay there: on the member's own site, while the business's license is not paid or it takes no payments on its site, and when the business has taken the pay button away (the member goes back to the site and picks another). Nothing is sent when the business has just changed the pay button or its account (the member presses the button once more), or when the member has started 20 payments in the hour.
+
+### For a business: the Payments page
+
+Menu entry "Payments" [การชำระเงิน], right after "License" [ใบอนุญาต]. The page reads when it opens and at "Refresh". It has three parts:
+
+- "The account that receives": the list "Payments arrive in" holds the business pod's own accounts that are on the ledger, and the choice "No account: nobody can pay on your site" [ไม่มีบัญชี: ไม่มีใครชำระเงินบนไซต์ของคุณได้]. Until the business picks an account, nobody can pay on its site.
+- "Pay buttons": each pay button with what it is for, in up to 100 characters, and what one costs, with "Edit" [แก้ไข] and "Delete" [ลบ], and the form of a new one with "Add the button" [เพิ่มปุ่ม]. A site has at most 20. Everyone who opens the site can read them. A payment that was made by a button keeps the words and the amount it was made with. A business with no pay button can still be paid an amount that the payer types.
+- "Payments received": each payment with the payer's picture, name and username, what it is for (such as "2 × Noodle soup", or the payer's own words, which show once the payment is complete), when, the transfer's id, the amount, and "Processing: not paid yet" [กำลังดำเนินการ: ยังไม่ได้ชำระ] or "Complete" [เสร็จสมบูรณ์]. The page shows 20 payments, and "Show older" [แสดงรายการเก่ากว่า] brings more. It adds nothing up.
+
+A payment shows as soon as somebody starts it, as Processing. That is NOT paid yet: the business hands nothing over for it. It reads Complete once the validators have written it. A payment that is not complete after ten minutes leaves the list. If it is completed later, it comes back as the first row, and the business is told.
+
+The business is told by one notification, in the group "Sites": "You received a payment on your site." There is one until the business has opened its Notifications page, and a tap on it opens the Payments page.
+
+On its own site the business has, while its license is paid, one line in the place of the pay buttons, which says whether people can pay there, with the link "To the Payments page" [ไปที่หน้าการชำระเงิน].
+
+While the license is not paid, nobody can pay on the site, and the pay buttons do not show there. The business cannot make or change a pay button. It can still delete one, and it can pick the account that receives or take the pick away.
+
+A plain send from the Wallet page to a business's account arrives with no name and shows on no Payments page.
+
+## The anoBox
+
+The anoBox is where the posts of the sites a member follows arrive, the newest first, each whole as on its site. A post arrives when a followed site writes it, so nothing of before the follow arrives. The posts of a personal site arrive from the owner's approval on.
+
+- The menu entry "anoBox" stands after "Chat" [แชท] and before "Sites" [ไซต์] in every wallet. Its number counts the posts that arrived since the member last opened the anoBox, and reads 99+ from a hundred on. Opening the anoBox itself clears it, not a folder that opens after a step back in the browser. No single post is read or unread.
+- A new post gives no notification and no sound.
+- The page reads when it opens, at a tap on a chip and at its buttons, and nothing by itself. While it is open and posts arrive, a line says so, such as "2 new posts have arrived.", with the button "Show" [แสดง].
+
+### The page
+
+- The chips: "anoBox", and one for each folder with how many posts it holds. Under them stand "New folder" [โฟลเดอร์ใหม่] and, with a folder open, "Rename" [เปลี่ยนชื่อ] and "Delete folder" [ลบโฟลเดอร์].
+- The posts, 20 at a time, with "Show older" [แสดงรายการเก่ากว่า] and "Refresh" [รีเฟรช]. The posts that arrived since the last visit stand under "New", the rest under "Earlier".
+- Above a post stand the site's picture and name, which lead to the site, and the business's anoCheck word, or "Personal site" for a person's site.
+- An empty anoBox says so, with the button "To the Sites page" [ไปที่หน้าไซต์].
+- A tap on the menu entry while a folder is open shows the anoBox itself. A step back in the browser from a post's site lands in the folder that was open.
+
+### Under each post
+
+- "Move to a folder" [ย้ายไปยังโฟลเดอร์]: a box in the post, with the member's folders. A typed name with "Create and move" [สร้างและย้าย] puts the post into the folder of that name, and makes the folder when there is none of that name.
+- "Back to the anoBox" [ย้ายกลับไปที่ anoBox], in a folder, for a post that can go back.
+- "Delete" [ลบ]: it asks once. The member will not see the post in the anoBox or in a folder again. There is no trash. The post itself stays on its site, and the box names the site.
+- "Unfollow" [เลิกติดตาม]: it asks once, here and on a site's page. The site's posts leave the anoBox, and the ones in folders stay. A follow anew brings only what the site posts from then on. For a personal site the box says more: the member can then no longer read its posts, and a post of it that is kept in a folder says "You no longer follow this site, so you cannot read this post. To read it again, open the site and ask to follow it again." Such a post opens again after a new approval. When the owner removes a follower, the same happens to that follower's anoBox.
+- The thumb and the comments, as on the post's site, but for a post that can no longer be read.
+
+### Folders
+
+A folder's name has 1 to 40 characters. A member has at most 50 folders, and no two folders whose names differ only in capital and small letters.
+
+A post in a folder that cannot go back to the anoBox: the member no longer follows its site, or began to follow it again after the post was written. It is kept only in that folder and has no "Back to the anoBox". A line says so, unless the post can no longer be read: then only the line about that stands.
+
+"Delete folder" asks once. The folder's posts go back to the anoBox, and the box says how many posts cannot go back and are gone with the folder. Every post stays on its site.
+
+A post that its site deletes or a moderator takes down is gone from every anoBox and every folder. The site is not told what a member does with a post: a move, a delete or a like. Of a comment the site's own anoPod is told, once for a post until it has read that.
+
 ## Anos accounts
 
 An anos account holds anos on the ledger. A member opens accounts on the Wallet page and can have several. An account has a type, and the type sets how anos leave it. The type never changes, and an account stays on the ledger for good: the wallet has nothing that closes or deletes one.
 
 The four types:
 
-- "Spending account" [บัญชีใช้จ่าย]: a transfer waits for nothing and is written as soon as the validators have approved it. Only a spending account can put anos in escrow and can stake.
+- "Spending account" [บัญชีใช้จ่าย]: a transfer waits for nothing and is written as soon as the validators have approved it. Only a spending account can put anos in escrow, can stake, can pay a business pod's license and can pay on a business's site.
 - "Guarded account" [บัญชีหน่วงเวลา]: every transfer waits 7 days before it is written, and the member can cancel it while it waits.
 - "Vault account" [บัญชีนิรภัย]: the same, with a wait of 30 days.
 - "Assisted account" [บัญชีมีผู้ยืนยัน]: every transfer waits until two attestors have checked that it is really the member who sends it.
@@ -94,7 +326,7 @@ One rule holds for every account: it can have one transaction waiting at a time.
 
 Menu entry "Wallet" [กระเป๋าเงิน]. From top to bottom:
 
-- The balance card, the same as on Home. "Total" is what all accounts hold plus what is staked. Under it stand "Available" [ใช้ได้], "Staked" [วางหลักประกันไว้], "In escrow" [อยู่ในเอสโครว์] and, only when above zero, "Being sent" [กำลังส่ง] (assisted transfers, transfers that wait out a lock, and pending transfers). A row above zero can be tapped. It opens a list of what the amount is made of, and a tap on a line opens its page: the account, the escrow trade or the assisted transfer. A staked line opens nothing.
+- The balance card. It is on this page alone, and right after a login it can say "Reading…" for a moment. "Total" is what all accounts hold plus what is staked. Under it stand "Available" [ใช้ได้], "Staked" [วางหลักประกันไว้], "In escrow" [อยู่ในเอสโครว์] and, only when above zero, "Being sent" [กำลังส่ง] (assisted transfers, transfers that wait out a lock, and pending transfers). A row above zero can be tapped. It opens a list of what the amount is made of, and a tap on a line opens its page: the account, the escrow trade or the assisted transfer. A staked line opens nothing.
 - The button "Noted transactions" [ธุรกรรมที่บันทึกไว้].
 - One card for each account, with its name and balance. A tap opens the account's page. While anos wait, a small line says how many are available and how many wait, and in what.
 - "Open a new account": a box for the type, the button "Create anos account" [สร้างบัญชี anos] and "Refresh" [รีเฟรช].
@@ -261,7 +493,7 @@ While invites or requests wait, the row "Requests" [คำขอ] stands on top 
 
 - Enter sends a message, and Shift with Enter makes a new line. Under the member's newest message stands "Sent", then "Seen" once someone has read it.
 - New messages arrive every 3 seconds. Older ones load when the member scrolls up, or with "Load older messages" [โหลดข้อความเก่ากว่า].
-- Stickers: the smiling face in front of the message box opens the sets. A tap on a sticker sends it at once.
+- Stickers: the smiling face in front of the message box opens the sets. A tap on a sticker sends it at once. The box for a comment under a post of a site has the same button.
 - An account id in a message shows with a button that copies it, except for the two traders of a marketplace chat.
 
 The menu with three dots at the top of a chat:
@@ -306,7 +538,7 @@ How a case ends: for an assisted transfer two attestors sign and the transfer is
 
 The button "Transaction history" [ประวัติธุรกรรม] at the bottom of an account's page lists what was written for that account, newest first, 20 at a time with "Show more" [แสดงเพิ่มเติม], under a heading for each day. The dates can be narrowed to a range. An escrow trade, an assisted transfer or a locked transfer that still waits is not in this list. It is on the account's page.
 
-A row says what happened in plain words, such as "Sent", "Received", "Escrow released", "Staked with the fund" or "Moved to a new account", often with the other account's id, and the amount with a plus or a minus. A tap on a row opens its details.
+A row says what happened in plain words, such as "Sent", "Received", "Escrow released", "Staked with the fund", "Paid to the fund" for a business pod's license payment, or "Moved to a new account", often with the other account's id, and the amount with a plus or a minus. A payment on a business's site stands there as a transfer, with no word of its own. A tap on a row opens its details.
 
 A member can put a note on a transaction, with "Add a note" [เพิ่มบันทึก] in the row's details: a kind (bought, sold, received as income, or another), the money paid or received with its currency, and a memo. Notes are private: they are encrypted with the member's own key. A note can be changed with "Edit" [แก้ไข] and removed with "Remove" [ลบ].
 
@@ -431,9 +663,9 @@ Menu entry "Joy". Joy is the wallet's AI. The page says so in one line: "Joy is 
 
 Menu entry "Notifications" [การแจ้งเตือน], with the number of unread ones. A notification is one line about something that happened to the member's anoPod, such as a chat invite, a case, a waiting transfer or a new passkey. The page lists them, newest first, and most kinds are links to what they are about.
 
-The number counts all unread notifications of the anoPod. Home shows it too, on the tile of that name and in a line of its list, and both open the page. The wallet reads what is new every 5 seconds, so the number and the open page change by themselves. A notification by itself plays no sound.
+The number counts all unread notifications of the anoPod. Home shows it too, on the tile of that name and in the heading of its Notifications list, and both open the page. The wallet reads what is new every 5 seconds, so the number and the open page change by themselves. A notification by itself plays no sound.
 
-- Five filters at the top: "All" [ทั้งหมด] and one for each group of kinds, "Security" [ความปลอดภัย], "Chat" [แชท], "Cases" [เคส] and "Vouching" [การรับรอง]. One is on at a time.
+- Six filters at the top: "All" [ทั้งหมด] and one for each group of kinds, "Security" [ความปลอดภัย], "Chat" [แชท], "Cases" [เคส], "Vouching" [การรับรอง], which reads "Approval" [การอนุมัติ] in a business pod's wallet, and "Sites" [ไซต์]. One is on at a time.
 - A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case. Where a row is a link, the whole row is the link.
 - Opening the page marks every notification read, and the number goes away. There is no button for it. The rows that were unread keep a dot and bold words until the member leaves the page. While such rows are there, those at the top stand under the heading "New" and the rows after them under "Earlier". A notification that arrives while the page is open shows the same way.
 - A login loads the newest 30 notifications. While older ones are left, the button "Show older" [แสดงรายการเก่ากว่า] under the rows brings 30 more with each tap.
@@ -444,7 +676,8 @@ The kinds by group, and where a row leads:
 - "Security": "A passkey was added to your anoPod" leads to the page "Passkeys" [พาสคีย์], "A transfer is waiting to leave one of your accounts" to that account's page, "Your security alerts were changed" to the page "Security alerts" [การแจ้งเตือนความปลอดภัย]. "A recovery is moving anos out of one of your accounts" and "A recovery was started for your anoPod" are no link.
 - "Chat": an invite to a chat room and a request to join the member's room lead to the page "Requests" [คำขอ]. An accepted or declined invite and an approved join request lead to the chat. A declined join request is no link.
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
-- "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link.
+- "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
+- "Sites", ten kinds, each of which leads to a site but for the last. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
 
 ## The Log page
 
@@ -461,6 +694,10 @@ The last menu entry, "Log" [บันทึก], lists the newest 40 calls the w
 - A stake. It returns only by a fund proposal that the guardians vote for.
 - A support or a vote in the DAO, and a guardian's vote.
 - A closed listing. A deleted chat message. A new chat with Joy, and the delete of her memory.
+- A business pod's kind, name, country and registration number. A license payment. A payment on a business's site: only the business can send the anos back.
+- A personal site once it is created. A declined request to follow and a removal are not final: the person can ask again.
+- An unfollow: the posts that left the anoBox do not come back. A post deleted from the anoBox, and a kept post that went with its folder.
+- A deleted post, and a deleted comment with the replies under it.
 - A recovery: the passkey made for the case takes the place of the old one.
 - A vouch, a recovery selfie or detail on file, and an added passkey: the wallet has nothing that removes them.
 
