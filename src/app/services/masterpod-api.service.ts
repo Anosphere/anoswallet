@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { JOY_SILENCE_MS } from '../constants';
+import { JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS } from '../constants';
 import { AttestationPayload, Envelope, EscrowVerdictPayload, FollowUp, HybridPublicKey, SignOffMessage, Signatures, Verdict } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead, LogService } from './log.service';
@@ -323,7 +323,7 @@ export interface SitesQuery {
   followed?: boolean;
 }
 
-/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. A post of a personal site (masterpod spec 43.5) comes with an empty `body` and with `sealed`, its text as ciphertext in base64; the wallet opens it into `body` (site-keys.service), and sets `unreadable` on a post that it could not open. */
+/** One post of a site as /list-site-posts hands it out (masterpod spec 41.5): its id, its running number (a later post has a higher one, over all sites), its text, its pictures by their numbers with their sizes in pixels, when it was written and when its text was last changed. The bytes of a picture come by the picture's address (sitePictureSrc in ../sites). `takenDown` is true only in the list of the site's own pod, for a post that a moderator took down: it then has its text and no pictures. A post of a personal site (masterpod spec 43.5) comes with an empty `body` and with `sealed`, its text as ciphertext in base64; the wallet opens it into `body` (site-keys.service), and sets `unreadable` on a post that it could not open. Since the likes and comments (masterpod spec 44; wallet spec 20) a post also comes with `likes` and `comments`, how many like it and how many comments stand under it, replies among them, and with `liked`, whether this pod likes it; a masterpod of before sends none of the three, and a page then draws no likes and no comments. */
 export interface SitePostItem {
   postId: string;
   seq: number;
@@ -332,6 +332,9 @@ export interface SitePostItem {
   createdAt: string;
   editedAt: string | null;
   takenDown: boolean;
+  likes?: number;
+  comments?: number;
+  liked?: boolean;
   sealed?: string;
   unreadable?: boolean;
 }
@@ -361,7 +364,18 @@ export interface SiteKeyItem {
   siteKey: string;
 }
 
-/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. Since the personal sites (masterpod spec 43.6; wallet spec 19) the site can be a person's: it then has `kind`, the one word "personal" (a business's site has no `kind` here), `name` is the person's own and `anoCheck` null. Such a post comes with an empty `body` and with `sealed`, its text as ciphertext, which the wallet opens into `body` (site-keys.service; `unreadable` when it could not). In a folder, a post of a personal site that this pod no longer follows comes with `locked`: without `sealed` and without its pictures. */
+/** One comment under a post as /list-site-comments hands it out (masterpod spec 44; wallet spec 20): its id, its running number (a later comment has a higher one), the comment it answers (`replyTo`, null for a comment that answers none; only the site's own pod writes a reply), when it was written, and who wrote it, as a profile names a pod: for a business pod `firstName` is the business's name and `lastName` is empty. Its text is `body` on a business's site, as it was typed. On a personal site it is `sealed`, ciphertext in base64 under the site's text key, which the wallet opens (site-keys.service). A sticker is a text that is a sticker's code and nothing else (../stickers). */
+export interface SiteCommentItem {
+  commentId: string;
+  seq: number;
+  replyTo: string | null;
+  body?: string;
+  sealed?: string;
+  createdAt: string;
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** One post as /list-anobox hands it out (masterpod spec 42.3; wallet spec 4.28): what a site's own list has of a post (SitePostItem, without `takenDown`: a post that was taken down is in no anoBox), and with it the site the post is on: the business pod's id and username, the business's name, `anoCheck` as a site has it, and `following`, whether this pod follows that site at this moment. `canGoBack` says whether the post stands in this pod's anoBox once it is in no folder: this pod follows its site, and began to before the post was written. Both are true for every post of the anoBox's own list; in a folder's list they are false for a post of a site that this pod no longer follows, and `canGoBack` alone for one of a site it follows anew since after the post. Since the personal sites (masterpod spec 43.6; wallet spec 19) the site can be a person's: it then has `kind`, the one word "personal" (a business's site has no `kind` here), `name` is the person's own and `anoCheck` null. Such a post comes with an empty `body` and with `sealed`, its text as ciphertext, which the wallet opens into `body` (site-keys.service; `unreadable` when it could not). In a folder, a post of a personal site that this pod no longer follows comes with `locked`: without `sealed` and without its pictures. Since the likes and comments (masterpod spec 44; wallet spec 20) a post that this pod can open also comes with `likes`, `comments` and `liked`, as in a site's own list; a locked post has none of the three. */
 export interface AnoBoxPostItem {
   postId: string;
   seq: number;
@@ -371,6 +385,9 @@ export interface AnoBoxPostItem {
   editedAt: string | null;
   site: { anopodId: string; username: string; name: string; kind?: 'personal'; anoCheck: 'pending' | 'checked' | null; following: boolean };
   canGoBack: boolean;
+  likes?: number;
+  comments?: number;
+  liked?: boolean;
   sealed?: string;
   locked?: boolean;
   unreadable?: boolean;
@@ -1310,6 +1327,33 @@ export class MasterpodApiService {
     return this.signed('/edit-site-post', { postId, sealed });
   }
 
+  // --- level setup: the likes and the comments of a site's posts (masterpod spec 44) ---
+
+  /** This pod likes the post from now on; a pod that liked it already gets the same answer. `likes` is how many like the post then. Nobody is told. 404 post not found; 403 not a follower for a post of a personal site that this pod neither owns nor follows at that moment, as from each of the four below. */
+  likeSitePost(postId: string): Promise<ApiResponse<{ postId: string; liked: boolean; likes: number }>> {
+    return this.signed('/like-site-post', { postId });
+  }
+
+  /** This pod no longer likes the post; a pod that did not gets the same answer. */
+  unlikeSitePost(postId: string): Promise<ApiResponse<{ postId: string; liked: boolean; likes: number }>> {
+    return this.signed('/unlike-site-post', { postId });
+  }
+
+  /** The comments under a post: the newest comments that answer none, the newest first, each followed by the replies under it, the oldest first; with `before`, the running number of a comment, the ones older than it. `total` is how many comments stand under the post, replies among them. 404 post not found, 403 not a follower. A read that has no answer after SITE_COMMENTS_READ_TIMEOUT_MS comes back as not answered, status 0, so that the reads of comments which wait behind it get their turn. */
+  listSiteComments(postId: string, query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<{ comments: SiteCommentItem[]; total: number }>> {
+    return this.signed('/list-site-comments', { postId, ...query }, quiet, SITE_COMMENTS_READ_TIMEOUT_MS);
+  }
+
+  /** A new comment under a post: `body`, the text as it was typed, for a post of a business's site, and `sealed`, the text as ciphertext in base64 under the site's text key, for a post of a personal site. `replyTo` names the comment that this one answers, and only the site's own pod sends it. `comments` is how many comments stand under the post then. 400 empty comment, 403 not your site (a reply from a pod that is not the site's own), 403 license not paid (a business on its own site), 404 comment not found (the answered comment is gone), 429 too many comments today. */
+  createSiteComment(postId: string, text: { body: string } | { sealed: string }, replyTo?: string): Promise<ApiResponse<{ commentId: string; seq: number; createdAt: string; comments: number }>> {
+    return this.signed('/create-site-comment', { postId, ...text, ...(replyTo === undefined ? {} : { replyTo }) });
+  }
+
+  /** Deletes a comment that this pod wrote, or any comment on this pod's own site; the replies under it go with it. 404 comment not found, 403 not your comment. */
+  deleteSiteComment(commentId: string): Promise<ApiResponse<{ commentId: string; deleted: boolean; comments: number }>> {
+    return this.signed('/delete-site-comment', { commentId });
+  }
+
   // --- level setup: the anoBox (masterpod spec 42) ---------------------------
 
   /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. `siteKeys` (masterpod spec 43.6) is this pod's wrapped copy of the secret of each personal site among the posts, once for a site; a caller hands the answer to site-keys.service, which opens those posts' texts. 404 folder not found. */
@@ -1744,6 +1788,11 @@ export class MasterpodApiService {
     return this.signed('/take-down-site-post', { postId });
   }
 
+  /** A moderator takes one comment on a business's site down, with the replies under it (masterpod spec 44): no route hands it out again, and nobody is told. 404 comment not found, also for a comment on a personal site. */
+  takeDownSiteComment(commentId: string): Promise<ApiResponse<{ commentId: string; takenDown: boolean; comments: number }>> {
+    return this.signed('/take-down-site-comment', { commentId });
+  }
+
   // --- level attestor, reads (masterpod 13.4.3) ------------------------------
 
   /** Every attestor pod whose setup is complete, with its chat public keys: what a case key is wrapped for. */
@@ -1909,14 +1958,14 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. */
-  private signed<T>(path: string, body: object, quiet = false): Promise<ApiResponse<T>> {
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; only the read of a post's comments passes one. */
+  private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
-    return this.post<T>(path, envelope, quiet);
+    return this.post<T>(path, envelope, quiet, timeoutMs);
   }
 
-  private post<T>(path: string, body: unknown, quiet = false): Promise<ApiResponse<T>> {
-    return this.log.post<T>(BASE + path, body, quiet);
+  private post<T>(path: string, body: unknown, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
+    return this.log.post<T>(BASE + path, body, quiet, timeoutMs);
   }
 }

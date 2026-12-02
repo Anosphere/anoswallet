@@ -595,6 +595,14 @@ section 4 was written for it; the parts below have a clause at each
 place that it touches. The masterpod's own part is its spec's section
 43.)
 
+(Since 2026-12-01, section 20 tells what the likes and comments change,
+both sides in one place: what the wallet sends to the masterpod and
+reads from it, six new requests and three more values on each post of a
+list (20.1 to 20.3 and 20.5), and the app's part. No new part of this
+section 4 was written for it; the parts below have a clause at each
+place that it touches. The masterpod's own part is its spec's section
+44.)
+
 ### 4.1 identity_blob
 
 anopods gets one column, identity_blob BYTEA CHECK (octet_length <=
@@ -1341,6 +1349,11 @@ first GET that hands out data. A set comes into the database by a
 script that the operator runs on a masterpod server (`npm run stickers
 -- look <folder>` and `-- write <folder>`); no route writes a sticker.
 No env variable and no npm package.
+(Since 2026-12-01, section 20.4: stickers are no longer the chat's
+alone. A comment under a post of a site can be a sticker: a comment
+whose whole text is a sticker's code. The masterpod gained nothing for
+it in its stickers' part: the three tables, the two reads and the script
+are as they were.)
 
     POST /list-stickers (setup), new
     body: {}
@@ -1374,6 +1387,14 @@ other, whose whole text is the sticker's code:
 The masterpod stores it as it stores every message and cannot tell it
 from a text. The reader's wallet draws the picture from that text
 alone: it needs no list for it (8.2, Chat; src/app/stickers.ts).
+(Since 2026-12-01, section 20.4: so it is for a sticker in a chat. A
+sticker under a post is a comment, sent with `/create-site-comment`,
+with the same code as its whole text. On a business's site the masterpod
+stores a comment's text in the clear, as it stores the post's, so there
+it holds the code as it came; it does not look at it, and a code that
+names no sticker is a comment whose picture does not come. On a personal
+site the comment arrives as ciphertext, which the masterpod cannot
+read.)
 
 The wallet asks for the list once after each login, when a conversation
 is first opened: /list-stickers through the proxy, as any masterpod
@@ -1388,6 +1409,13 @@ none of the three and the chat looks as it did before. A set that is
 put in while a wallet is open shows in that wallet after its next
 login; a sticker of that set that somebody sends to it is drawn at
 once, since a picture needs no list.
+(Since 2026-12-01, section 20.4: the list is also asked for when the
+comments under a post are first opened, whichever of the two comes first
+after a login. It is the same ask, signed and quiet, still once for a
+login and never on a timer; after a read that kept nothing, the next
+conversation or the next comments that are opened ask again. And the
+list is for the comment box too: the smiling face in front of it and the
+stickers under it. A comment box has no suggestions.)
 
 A picture does not come through /api. Every answer under /api is JSON
 or plain text that a browser may not keep (section 2), and a picture on
@@ -1427,6 +1455,9 @@ POST.
 The wallet's side is the conversation and the chat list (8.2, Chat),
 stickers.service, session.service and masterpod-api.service (8.3), the
 words (8.8), and src/app/stickers.ts.
+(Since 2026-12-01, section 20.4: and
+`components/post-feedback.component`, what stands under a post, whose
+comment box has the chat's stickers button and its panel.)
 
 ### 4.17 The chat list: only what is new
 
@@ -1672,6 +1703,15 @@ bytes. And the masterpod keeps in the clear, though nobody types it: who
 has a personal site, who follows it and since when, who has asked to
 follow, when each post was written and changed, and how many pictures it
 has, with their sizes.)
+(Since 2026-12-01, section 20: one more text reaches the masterpod in
+the clear and is kept there in the clear, also after it was deleted or
+taken down: a comment under a post of a business's site, 1 to 1,000
+characters, which every anoPod with a finished setup can read while it
+stands. A comment under a post of a personal site does not: it leaves
+the writer's wallet encrypted, under the site's text key, and the
+masterpod cannot read it (20.3). And the masterpod keeps in the clear,
+though nobody types it: who likes which post, of both kinds of site, and
+who wrote a comment under which post, when, and how many bytes it has.)
 The conversation and the
 opened memory file travel in the clear inside the signed request, pass
 through the masterpod's memory and go to Anthropic, whose model reads
@@ -2626,6 +2666,8 @@ variable and no npm package.
                  refuses a list that holds one of the four new names too.)
                  (Since 2026-12-01, section 19.1: 1 to 31 of the thirty-one kind names. A masterpod of before refuses a list
                  that holds one of the three new names too.)
+                 (Since 2026-12-01, section 20.5: 1 to 33 of the thirty-three kind names. A masterpod of before refuses a list
+                 that holds one of the two new names too.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -3445,6 +3487,9 @@ signed envelope of every route at level session or above.
   sites', and there are twenty-eight kinds.)
   (Since 2026-12-01, section 19.1: `kinds` takes three more names, the
   personal sites', and there are thirty-one kinds.)
+  (Since 2026-12-01, section 20.5: `kinds` takes two more names,
+  `sitePostCommented` and `siteCommentAnswered`, and there are
+  thirty-three kinds.)
 
 What the wallet never sends. `/send-vouch-request` for a business pod:
 its page of the approval has no such button, and the masterpod answers
@@ -3584,6 +3629,10 @@ thirteen signed requests the proxy needs no change: it forwards
 everything under /api/masterpod, with no list of paths (section 2). For
 a post's picture it has one new address of its own, which this part
 tells after the requests.
+(Since 2026-12-01, section 20.1: every anoPod that has finished its
+setup can also like a post of a business's site, take the like back, and
+write a comment under the post. Six more signed requests carry it, and
+the proxy needs no change for them either.)
 
 Three forms come back in the answers.
 
@@ -3644,6 +3693,13 @@ Three forms come back in the answers.
   not open (`unreadable`, a field of the wallet's own type that the
   masterpod never sends). `takenDown` is never true of such a post: no
   moderator takes one down.)
+  (Since 2026-12-01, section 20.1: each post comes with three fields
+  more: `likes`, how many like it; `comments`, how many comments stand
+  under it, replies among them; and `liked`, whether the caller likes
+  it. The wallet's type takes the three as optional: a masterpod of
+  before sends none, and a page then draws nothing under a post. The
+  owner's list has them for a post that a moderator took down too, and
+  the page draws nothing under such a post.)
 - A report, one entry of `/list-business-reports` (masterpod 41.7;
   `BusinessReportItem`):
 
@@ -3675,6 +3731,19 @@ alone in a picture's address. Every route but `/list-sites` and
 `/list-business-reports`, which reads nothing of its body, also answers
 `400 bad request shape` for a body that lacks a field or has it in the
 wrong type, which no page of the wallet sends.
+(Since 2026-12-01, sections 20.1 and 20.2: six requests more, all
+`POST`. Five are at the level setup: `/like-site-post` and
+`/unlike-site-post` (body `{ postId }`, answer `200 { postId, liked,
+likes }`), `/list-site-comments` (`{ postId, before, limit }`, `200 {
+comments, total }`), `/create-site-comment` (`{ postId, body, replyTo }`
+for a post of a business's site and `{ postId, sealed, replyTo }` for a
+post of a personal site, `201 { commentId, seq, createdAt, comments }`)
+and `/delete-site-comment` (`{ commentId }`, `200 { commentId, deleted:
+true, comments }`). The sixth is a moderator's,
+`/take-down-site-comment` (`{ commentId }`, `200 { commentId, takenDown:
+true, comments }`). The list below has an entry for none of them: 20.2
+tells each as the wallet sends and reads it, and the masterpod's spec,
+44.3, has every check in its order.)
 
 - `/list-sites`, new (masterpod 41.3). Body `{ limit, offset, search,
   followed }`, all optional. The wallet sends two shapes of it. For the
@@ -3736,6 +3805,15 @@ wrong type, which no page of the wallet sends.
   the posts only when the site's answer said that this pod is handed
   them. So it meets that refusal only when the owner removed the pod
   between the two answers, and then reads the site again.)
+  (Since 2026-12-01, section 20.2: each post of the answer comes with
+  `likes`, `comments` and `liked`. And `403 not a follower` is also what
+  each of the five new requests at the level setup answers for a post of
+  a personal site, to everybody who is neither the site's owner nor a
+  follower at that moment. So a page can meet it at a like, at a
+  comment, at a delete and at a read of comments, when the owner removed
+  the pod after the posts were read. What stands under the post then
+  says "You no longer follow this site, so this was not done. Press
+  Refresh." where the button stands.)
 - `/follow-site` and `/unfollow-site`, new (masterpod 41.4). Body `{
   anopodId }`. `200 { anopodId, following, followers }`: `following` is
   true after a follow and false after an unfollow, and `followers` is
@@ -3761,6 +3839,11 @@ wrong type, which no page of the wallet sends.
   `/unfollow-site` works for both kinds, with the same body and answer;
   for a personal site the masterpod deletes the follower's wrapped copy
   of the site's secret with the follow.)
+  (Since 2026-12-01, section 20.1: an unfollow of a personal site leaves
+  the pod's likes and comments where they are, and the pod can no longer
+  delete them, since each of the new requests then answers it `403 not a
+  follower`; the site's owner can delete the comments. The box before
+  such an unfollow says so (20.6).)
 - `/report-business`, new (masterpod 41.7). Body `{ anopodId, words }`:
   the business, and what is wrong in the sender's own words, as they
   were typed. The masterpod takes the blanks and line ends off both
@@ -3847,6 +3930,12 @@ wrong type, which no page of the wallet sends.
   marked as removed, with no text. A personal anoPod that has made no
   site is answered `403 no personal site`, where it was answered `403
   not a business pod`.)
+  (Since 2026-12-01, section 20.1: for a post of a personal site the
+  masterpod then deletes the comments under the post too, and the post's
+  number of comments ends at zero. The comments under a business's post
+  that is deleted stay in their table, and so do the likes of a deleted
+  post of either kind; no route hands them out, and each of the new
+  requests answers `404` for such a post.)
 - `/list-business-reports`, new, a session request of a moderator with
   an empty body (masterpod 41.7). `200 { open, reports: [ report ] }`:
   the open reports that this moderator is handed, the oldest first, 50
@@ -3960,6 +4049,15 @@ folder is still handed its id there, with the post locked. The thirty
 days hold there too: a browser that fetched the encrypted bytes can
 still hand them to the page after the post is deleted, and a person who
 was removed keeps what their browser has fetched.)
+(Since 2026-12-01, section 20.5: the masterpod hands a post's id out in
+one more place, for both kinds of site: as the reference of the
+notification `sitePostCommented`, which goes to the site's own pod. For
+a personal site "to the site's owner and its followers alone" stays true
+with it. A post's id is no secret all the same: a pod that unfollowed a
+personal site, or that its owner removed, still knows the ids of the
+posts it was handed, and each of the new requests asks by itself whether
+the caller is the owner or follows at that moment. The answer of a like
+and of its taking back names the post's id that the request sent.)
 
 Two requests that were there:
 
@@ -3981,6 +4079,14 @@ Two requests that were there:
   or declined. The `referenceId` of all three is the id of the personal
   anoPod whose site it is. None of the three goes out by email or to a
   phone.)
+  (Since 2026-12-01, section 20.5: `kinds` takes two more names, and
+  there are thirty-three kinds. `sitePostCommented` goes to a site's own
+  pod when somebody else writes a comment under one of its posts; its
+  `referenceId` is the post's id. `siteCommentAnswered` goes to a
+  comment's writer when the site replies to it; its `referenceId` is the
+  id of the site's pod. Each is written only while the pod has no unread
+  notification of that kind for that reference, so not for every
+  comment. Neither goes out by email or to a phone.)
 - `/check-anopod-status` (4.25, 4.26): the `business` of a business
   pod's status keeps its fields. `anoCheck` and `anoCheckedAt` now
   follow the three months as the masterpod counts them since its section
@@ -4033,6 +4139,19 @@ Remove, Save, Post, Delete and Unfollow; Approve sends two,
 site sends one. An encrypted picture is fetched by its address when its
 place comes within 800 pixels of the box that the wallet's pages scroll
 in, once in thirty days for each browser.)
+(Since 2026-12-01, section 20.2: nothing new is read on a timer by the
+likes and comments either. One request for each tap on Like.
+`/list-site-comments` when a person opens the comments under a post, at
+Show older comments, once after a comment of their own and once after a
+reply, at Reply on a comment whose reply got no answer, after a Delete
+or a Take down where the screen needs it, at Retry, and for each post
+whose comments are open when the page reads its list of posts again; and
+one small read for the number alone when a reply found its comment gone.
+`/list-stickers` at the first opening of comments after a login, unless
+a conversation asked for it before. One request for each comment, reply,
+Delete and Take down. The face of a comment's writer is read as every
+face is, with `/get-anopod-profile`, once for each anoPod until the page
+is loaded again (8.6).)
 
 Against a masterpod of before. It has none of the thirteen routes. The
 Sites page shows the refusal of its read in red, and a site's page reads
@@ -4051,6 +4170,14 @@ fails against a masterpod that has the business sites and not the
 personal sites; and against such a masterpod the tab "People" lists the
 businesses, since it does not know `personal`. The order of the deploy
 rules both out: the masterpod's part goes out first.)
+(Since 2026-12-01, section 20.2, the filter Sites asks with nine kind
+names: the four, the personal sites' three and the two of the comments
+under a post. So that filter is refused too, `400 invalid kinds`, by a
+masterpod that has the personal sites and not the likes and comments.
+The posts of such a masterpod come without `likes`, `comments` and
+`liked`, so the pages draw nothing under a post, and no page asks a new
+route. The order of the deploy rules it out: the masterpod's schema
+file, then its code, then the wallet (20.7).)
 
 ### 4.28 The anoBox: eight new requests, one more number in the status, and what a follow and an unfollow now do
 
@@ -4113,6 +4240,12 @@ Two forms come back in the answers.
   a folder's list alone, for a post of a personal site that the caller
   no longer follows: it comes without `sealed` and with an empty list of
   pictures.)
+  (Since 2026-12-01, section 20.1: a post comes with `likes`, `comments`
+  and `liked` too, as in its own site's list, in the anoBox's own list
+  and in a folder's. So the post as its own site's list has it is nine
+  fields now, where it was six. A post that comes `locked` has none of
+  the three, and the page draws nothing of the likes and comments under
+  it.)
 - A folder, as `/list-anobox-folders` hands it out (masterpod 42.5;
   `AnoBoxFolderItem`):
 
@@ -4244,6 +4377,20 @@ and changed, and how many pictures it has, with their sizes. It cannot
 read a personal post's text, a stored picture, or a wrapped copy of a
 site's secret; it has each picture in the clear for the seconds of the
 check.)
+(Since 2026-12-01, sections 20.1 and 20.5: the three things that the
+sentence names stay so, and a site's own pod is now told one thing that
+a pod does with a post: a comment under it writes the notification
+`sitePostCommented` to the site, one for a post while it is unread. Of a
+like the site is told a number alone: nobody is notified, and no route
+hands out who likes a post. A comment shows its writer, with name,
+username and picture, to everybody who is handed the post: on a personal
+site to the owner and to every follower, so a follower who writes a
+comment is seen by the other followers, where the owner alone saw who
+follows. And the masterpod keeps more in the clear: who likes which
+post, of both kinds of site; who wrote a comment under which post, when,
+and how many bytes it has; and the text of a comment on a business's
+site, also after it was deleted or taken down, with the pod that removed
+it. It cannot read the text of a comment on a personal site.)
 
 Four requests that were there:
 
@@ -4269,10 +4416,19 @@ Four requests that were there:
   request`), and the row of a follow of a personal site, which the
   owner's approval writes, also holds the follower's wrapped copy of the
   site's secret; it is null in a follow of a business's site.)
+  (Since 2026-12-01, section 20.1: an unfollow leaves the pod's likes
+  and comments under the site's posts. On a business's site the pod can
+  still take a like back and delete a comment of its own; on a personal
+  site it can do neither once it no longer follows.)
 - `/list-notifications` (4.22) is as it was: a new post of a followed
   site writes no notification, and there are twenty-eight kinds still.
   (Since 2026-12-01, section 19.1: there are thirty-one kinds. A new
   post still writes no notification, on a personal site neither.)
+  (Since 2026-12-01, section 20.5: there are thirty-three kinds, and
+  `kinds` takes two more names. A new post still writes no notification.
+  A comment under a post writes one to the site's own pod, and the
+  site's reply one to the comment's writer, each once while it is
+  unread.)
 
 How often the requests travel. Nothing new is read on a timer. Every 5
 seconds the status that the shell reads anyway (8.2, Notifications) has
@@ -4337,6 +4493,14 @@ sites. The copies travel again with every such answer, though a wallet
 that has opened a site's copy needs it no more until its page is loaded
 anew. An encrypted picture is kept by the browser for the thirty days as
 a plain one is.)
+(Since 2026-12-01, section 20.2: the anoBox page draws the likes and the
+comments under each post that this pod can open, so a like, a read of
+comments and a comment travel from this page too, each at a tap; nothing
+new is read on a timer. And each post of a list carries three values
+more, some 39 bytes: the 897 bytes of the build's walk, and the 7,885
+and 44,354 bytes of the planning chat's made-up database, are of lists
+without them. The planning chat of the likes and comments measured 8,665
+bytes for the same twenty posts of business sites.)
 
 Against a masterpod of before. It has none of the eight routes, and its
 status has no `anoBoxNew`. By the code the menu's entry anoBox then
@@ -4353,6 +4517,10 @@ any masterpod. Against a masterpod of before the anoBox, by the code,
 Home's anoBox list shows its heading with no number and the refusal's
 reason in red; a read that was refused with a status from 400 to 499 is
 not made again by itself.)
+(Since 2026-12-01, section 20.2: against a masterpod that has the anoBox
+and not the likes and comments, the posts of the anoBox come without
+`likes`, `comments` and `liked`, and the anoBox page draws nothing of
+them under a post.)
 
 ## 5. Validator changes (anossoftware)
 
@@ -4709,6 +4877,11 @@ flows/how_a_wallet_builds_a_transaction.md). New or changed:
                         sent a secret (HKDF info "keyholder/hybrid/v1"), 1,628 bytes more than the picture; opened here
                         with decryptFromHybrid (openSitePicture). Its authenticated data is "masterpod/site-picture/v1"
                         || the post's id (32 bytes) || the picture's number (1 byte) (sitePictureAad).
+                        (Since 2026-12-01, section 20.3: a comment under a post of a personal site goes under the same text key,
+                        by the same two functions, and it is the WRITER'S wallet that makes the ciphertext, `sealed`: the
+                        masterpod takes 29 to 4,028 bytes of it, a text of 1 to 1,000 characters, sent as base64. So a
+                        follower's wallet encrypts with the key too, where until then it only opened. A comment's ciphertext is
+                        not bound to its post or to its writer, as a post's text is not bound to its post.)
 
 ## 8. The web app (src/)
 
@@ -6835,6 +7008,15 @@ eight points). Stickers work in every chat. What a person sees:
   panel. A guest in such a chat, who has no card, has the strip like
   everybody else.
 
+(Since 2026-12-01, section 20.4: stickers are no longer the chat's
+alone. The comment box under a post has the smiling face, and the panel
+under the box with the row of sets and the clock, as in a chat. One tap
+on a sticker sends it as a comment at once, and a sticker that was sent
+as a comment joins the stickers sent lately of the phone. A comment
+whose whole text is a sticker's code is drawn as that sticker's picture,
+111 by 96 pixels, and with the word "Sticker" where the picture does not
+come. The comment box has no suggestions.)
+
 Edit and delete (2026-11-24, section 11; 4.19; the plan is
 forclaude/chat-edit-delete-plan-1.md, whose section 1 is what a person
 sees). A person edits and deletes their own messages. What a person
@@ -8043,6 +8225,9 @@ still.)
 still writes no notification and rings nothing, on a personal site
 neither; the three new kinds are a request to follow and its two
 answers.)
+(Since 2026-12-01, section 20.5, there are thirty-three kinds. A new
+post still writes no notification; the two new kinds are new comments
+under a post of one's own site, and a site's reply to one's comment.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -8097,6 +8282,14 @@ Sites holds three more, siteFollowRequest, siteFollowApproved and
 siteFollowRejected, so the five groups hold 5, 6, 6, 7 and 7 kinds. A
 row of any of the three is a link, to a personal site's page:
 twenty-five kinds are links, and the other six are not.)
+(Since 2026-12-01, section 20.5, there are thirty-three kinds. The group
+Sites holds two more, sitePostCommented and siteCommentAnswered, so the
+five groups hold 5, 6, 6, 7 and 9 kinds. A row of either is a link. New
+comments lead to the pod's own site, `/sites/<its id>` for a business
+pod and `/sites/personal/<its id>` for a person; a reply leads to
+`/sites/<the id of the site that replied>`, a business's page, which
+leads on to a personal site's page when the id names one. So
+twenty-seven kinds are links, and the other six are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -8318,6 +8511,14 @@ excepted, with the keyholder and anos calls included.
                             too, as the two new methods of /list-sites do; getSite answers a SiteItem or a PersonalSiteItem;
                             SitePostItem has `sealed` and `unreadable`; AnoBoxPostItem has `site.kind`, `sealed`, `locked` and
                             `unreadable`; and listAnoBox answers `siteKeys`.)
+                            (Since 2026-12-01, section 20.2: also six methods for the likes and comments, masterpod 44:
+                            likeSitePost(postId) and unlikeSitePost(postId); listSiteComments(postId, { before, limit }, quiet),
+                            the one signed call to the masterpod that passes a time limit, SITE_COMMENTS_READ_TIMEOUT_MS, 15
+                            seconds, which the two private calls `signed` and `post` hand on to LogService.post;
+                            createSiteComment(postId, { body } or { sealed }, replyTo); deleteSiteComment(commentId); and, a
+                            moderator's, takeDownSiteComment(commentId); with the type SiteCommentItem. None is quiet, but for
+                            the one read of comments that asks for the number alone. SitePostItem and AnoBoxPostItem have
+                            `likes`, `comments` and `liked`, all three optional.)
     keyholder-api.service   the keyholder test app's, base path /api/keyholder/<n>
     anos-api.service        the anos test app's account-api.service.ts, base path /api/anos/<the session's
                             validator> (2026-11-10, below; /api/anos/<defaultValidator> until then),
@@ -8620,6 +8821,11 @@ excepted, with the keyholder and anos calls included.
                             opened, and never on a timer; a refusal, no answer and an answer that is no list
                             keep nothing, so the next conversation that is opened asks again; an answer that
                             comes once the login it was asked for has ended is dropped
+                            (Since 2026-12-01, section 20.4: what stands under a post, components/post-feedback.component, calls
+                            load() too, each time its comments are opened. So the list is asked for once after each login, when
+                            a conversation or the comments under a post are first opened, whichever comes first, and after a
+                            read that kept nothing the next conversation or the next comments that are opened ask again. Never
+                            on a timer still.)
     src/app/stickers.ts     no service, the plain functions the chat pages share for stickers (2026-11-23,
                             section 11; 4.16): the types StickerSet ({ name, stickers }), StickerEntry ({ number,
                             tags }), Sticker ({ set, number }) and Suggestion ({ sticker, cut }); readStickerSets
@@ -8634,6 +8840,9 @@ excepted, with the keyholder and anos calls included.
                             anopod-wallet.stickers-sent, for the phone and not for one pod; where the storage is
                             blocked nothing is kept and no clock shows); and suggestedStickers (the strip's
                             stickers for a typed text, 8.2, Chat)
+                            (Since 2026-12-01, section 20.4: the functions are no longer the chat pages' alone. What stands
+                            under a post uses stickerNamed, for a comment whose whole text is a code, stickerCode, stickerSrc,
+                            recentStickers and rememberSticker, and the type Sticker; it does not use suggestedStickers.)
     signing.service         the signing servers through the proxy (2026-11-13, section 11; until then
                             /api/sign/public-keys and /api/sign on one server): publicKeys(), GET
                             /api/sign/<n>/public-keys, and sign(transaction, signerAccountId), POST /api/sign/<n>, n
@@ -8952,6 +9161,15 @@ pod that is logged in. And one component more,
 components/locked-picture.component, one picture of a personal site's
 post (19.3). The sentence below stays true with them: nothing of a
 site's keys touches localStorage, sessionStorage or IndexedDB.)
+(Since 2026-12-01, section 20.2, the wallet has one component more,
+which the list above does not hold: components/post-feedback.component,
+the likes and the comments under one post. It takes the words of a
+refusal from `src/app/sites.ts` (`refusalOf`), as the sites' pages do.
+It is no service and keeps nothing once its page is left. Nothing of it
+writes to localStorage, sessionStorage or IndexedDB, but for one thing:
+a sticker that was sent as a comment joins the stickers sent lately of
+the phone, as one sent in a chat does; and its stickers' panel reads the
+stickers sent lately from there, as a chat's does (20.4).)
 
 Keys are regenerated from blobs at each unlock; nothing secret touches
 localStorage, sessionStorage or IndexedDB. (Since 2026-11-24, section
@@ -9058,6 +9276,9 @@ the top of a personal site (72 px), and on the owner's page beside each
 pod that asks to follow and each follower (40 px). Above a post of a
 personal site, on the anoBox page and in Home's anoBox list, the face is
 the person's whose site it is (19.4).)
+(Since 2026-12-01, section 20.1: also beside each comment under a post,
+the comment's writer, 32 px, on a business's site, on a personal site
+and on the anoBox page.)
 
 The room's round mark (2026-11-22, section 11; 4.15), a second small
 component, src/app/components/room-picture.component.ts
@@ -9542,6 +9763,11 @@ Only `sticker` is drawn as a word on the page; the three others, and
 "สติกเกอร์", "สติกเกอร์", "สติกเกอร์ที่ส่งล่าสุด" and "ชุดสติกเกอร์". Both
 languages are the words of the patch that the plan names (its section
 7), and no Thai reader has read the Thai.
+(Since 2026-12-01, section 20.4: the comment box under a post uses the
+four entries too: `stickers` names its smiling face,
+`stickersSentLately` its clock, `stickerSet` a set's button and
+`sticker` a sticker's button, and `sticker` is the word in the place of
+a comment's picture that does not come.)
 Joy (2026-11-24, section 11; 4.18): `nav` gains `joy`, "Joy", after
 `chat`, and a new group `joy` stands after `rooms`, 30 entries, two of
 them functions. The chat page's own, nine: `title`, "Joy"; `notice`,
@@ -9667,6 +9893,7 @@ takes `nav.approval` in the place of `nav.vouching`.) (Since 2026-11-30,
 section 16.6, there are twenty-eight `labels`. The filter meant there,
 Vouching, is the fifth of six: the sixth, Sites, takes `nav.sites`.)
 (Since 2026-12-01, section 19.6, there are thirty-one `labels`.)
+(Since 2026-12-01, section 20.6, there are thirty-three `labels`.)
 The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
@@ -9691,6 +9918,13 @@ thirty-one `labels`, 13 in `sites`, 23 in `site` and 1 in `anobox`; and
 new words for five sentences that were there, `sites.what`, for the
 second time, `sites.tabFind`, `sites.noneFollowed`, `site.notFound` and
 `anobox.deleteText`. Each file holds 1,890 entries. Section 19.6 tells
+them.)
+(Since 2026-12-01, section 20.6, the dictionary has the sentences of the
+likes and comments: 34 new entries, 2 in `notifications.labels`, so
+there are thirty-three `labels`, and 32 at the end of `site`, four of
+them functions; and new words for four sentences that were there,
+`site.yours`, `site.yoursPersonal`, `site.unfollowTextPersonal` and
+`site.removeText`. Each file holds 1,924 entries. Section 20.6 tells
 them.)
 
 ### 8.9 The confirmation box
@@ -9962,6 +10196,15 @@ keeps Cancel. The last three give `danger`; Create your site does not,
 since it makes something. None gives `passkey`: nothing of a personal
 site is signed with an account's key. The unfollow of a personal site on
 the anoBox page is the anoBox's own box, with another note (19.4).)
+(Since 2026-12-01, section 20.1, two more boxes are opened, each with
+`askConfirm`, both under a post (components/post-feedback.component):
+before the Delete of a comment, and in the moderator edition before the
+Take down of a comment on a business's site. Each has a title, notes and
+no lines, each gives `danger`, and neither gives `passkey`. The title
+and the first note speak of a comment or of a reply. The delete of
+somebody else's comment has a second note, "Its writer is not told.",
+and a take-down has the note "Nobody is told. This cannot be taken
+back.")
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -22861,6 +23104,11 @@ new package and nothing new under `deploy/`.
   3. Where the list is kept: in the session (`stickerSets`), which a
      login's end empties. A list read that fails keeps nothing, and the
      next conversation that is opened asks again. No timer.
+     (Since 2026-12-01, section 20.4: the first opening of the comments
+     under a post asks for the list too, and after a read that kept
+     nothing the next comments that are opened ask again. The same holds
+     for this note's deploy point, which says that each conversation
+     that is opened asks for the list once.)
   4. A picture that fails in the conversation: the word "Sticker" in an
      ordinary bubble, until the conversation is opened again. In the
      panel and in the strip a picture that cannot be fetched leaves its
@@ -25751,6 +25999,10 @@ masterpod deploy is done"). No new package, no env variable, nothing in
     above: there are thirty-one kinds, and the filter Sites asks with
     seven kind names, the four of the business sites and the three of
     the personal sites.)
+    (Since 2026-12-01, section 20.5: there are thirty-three kinds, and
+    the filter Sites asks with nine kind names: the four of the business
+    sites, the three of the personal sites and the two of the comments
+    under a post.)
 - Made-up people with the real page, at random. Three people, each in a
   Chrome of their own, and 2,100 random steps in three rounds with
   three seeds: notifications written one, two or up to 130 at a time
@@ -26470,6 +26722,12 @@ alone. A personal site's page has no such button in any edition, the
 masterpod answers `404 post not found` for a take-down of a personal
 site's post, and a moderator who does not follow such a site is handed
 none of its posts.)
+(Since 2026-12-01, section 20.1, the moderator edition changes one thing
+more: a comment under a post of a business's site has the button Take
+down, for a moderator who neither wrote the comment nor owns the site.
+It asks once and sends `/take-down-site-comment`. A comment on a
+personal site has none, and the masterpod answers `404 comment not
+found` for a take-down of one.)
 
 ### 12.2 Routes and guards
 
@@ -28190,6 +28448,8 @@ sections `landingBusiness`, `businessCreate`, `businessVouching`,
 entries more, for the reports, and `notifications.labels` four more.)
 (Since 2026-12-01, section 19.6, `notifications.labels` has three more,
 the personal sites'.)
+(Since 2026-12-01, section 20.6, `notifications.labels` has two more,
+the two of the comments under a post.)
 
 **The first page** in the business edition: the card of 8.2 with words
 of its own. "Your business pod", "An anoPod for your business. Log in
@@ -28517,6 +28777,8 @@ With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
 5, 6, 6, 7 and 4.)
 (Since 2026-12-01, section 19.1: thirty-one kinds, in five groups of 5,
 6, 6, 7 and 7.)
+(Since 2026-12-01, section 20.5: thirty-three kinds, in five groups of
+5, 6, 6, 7 and 9.)
 All three are links, to `/vouching`. A business pod gets no row of the
 kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
 
@@ -28563,6 +28825,18 @@ anoBox and Home's anoBox list fail for everybody, and the Sites page for
 every person; the status still answers. That the posts and the pictures
 of every site fail there too, a business's among them, is read in the
 masterpod's code and was not tried (masterpod 43.2).)
+(Since 2026-12-01, section 20, it also brings what the likes and
+comments need, the last block of the masterpod's schema file: the three
+tables `site_post_likes`, `site_post_comments` and `site_post_counts`,
+and one more counter, `site_comment_seq`, masterpod 44.2. No table of
+before gets a column, an index or a trigger, and the check of the
+notifications' kinds is widened to thirty-three. A masterpod that has
+the likes and comments, on a database without that block, answers `500`
+for `/list-site-posts`, for `/list-anobox` and for the three new routes
+that were asked, a like, the list of comments and a new comment; the
+health page, the status and the notifications still answer. The planning
+chat tried that, and so did the masterpod's build; that a folder's list
+and the other new routes fail there too is read in the code.)
 
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
@@ -28747,6 +29021,9 @@ plan's step 1 (masterpodsoftware 2b4954d).
   (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
   the personal sites. The fifth is the Home screen, of 2026-11-30,
   18.7.)
+  (Since 2026-12-01, section 20.7: the one update holds a seventh thing,
+  the likes and comments: the masterpod's schema file first, then its
+  code, then the wallet.)
 
 ## 15. The business license
 
@@ -29204,6 +29481,12 @@ would show as it came, as a validator's own refusal does.
   (Since 2026-11-30, section 17: the anoBox is built. A business pod
   that is not paid loses nothing of it: it has an anoBox as every pod
   has, and the posts of its site stay in its followers' anoBoxes, 17.6.)
+  (Since 2026-12-01, section 20.1: a business pod that is not paid also
+  writes no comment and no reply on its own site, as it writes no post:
+  its page has a line in the comment box's place, and the masterpod
+  refuses the write itself, `403 license not paid`. It can still delete
+  a comment and like a post, and others can still like and comment
+  there.)
 - A reminder before a license ends: a notification or an email. The
   wallet's own pages are what a business has (decision 13).
 - A wait that outlives the wallet. The masterpod runs no timer for the
@@ -29401,6 +29684,9 @@ step was built).
   (Since 2026-12-01, section 19.7: the one update holds a sixth thing,
   the personal sites. The fifth is the Home screen, of 2026-11-30,
   18.7.)
+  (Since 2026-12-01, section 20.7: the one update holds a seventh thing,
+  the likes and comments: the masterpod's schema file first, then its
+  code, then the wallet.)
 
 ## 16. Business sites
 
@@ -29433,6 +29719,11 @@ notification). Part 4.27 above tells what the wallet sends and reads.
 This section is the app's part. The validators, the doormen, the signing
 servers and the keyholders are not changed, and neither are the redraw
 program and the AI server's program. One build, 16.9.
+(Since 2026-12-01, section 20: every anoPod with a finished setup can
+also like a post and write a comment under it. The business replies to a
+comment and can delete any comment on its site, and a moderator can take
+a single comment down as well as a single post. The masterpod's part of
+that is its spec's section 44.)
 
 What the wallet gets: two pages and one small file of plain functions
 behind them, one more entry in every menu, a second list on the
@@ -29720,6 +30011,14 @@ A site is one frame of at most 720 pixels. Top to bottom:
   which reads the next 20 below the oldest post that was read and adds
   them under the posts on the screen; and "Refresh". A failed read of
   the posts stands in red above the two buttons.
+  (Since 2026-12-01, section 20.1: under every post that stands,
+  `components/post-feedback.component` draws the likes and the comments:
+  Like, a thumb with the number of likes, and a button with a speech
+  bubble and the number of comments, which opens the comments under the
+  post: the box for a new comment with the chat's stickers button, the
+  newest 20 comments with "Show older comments", Reply for the site's
+  own pod, and Delete for a comment's writer and for the site's own pod.
+  Nothing of it is read on a timer.)
 
 The few lines and the posts are drawn as text and never as a part of
 the page: a site cannot draw a word like "anoChecked" at its own top,
@@ -29748,6 +30047,10 @@ them with the site's keys and hands a picture tag the opened picture.)
 
 In the moderator edition every post has one button more, Take down
 (16.4). Everything else is the same in every edition.
+(Since 2026-12-01, section 20.1, the moderator edition has a second
+button that the others have not: Take down on a comment under a post of
+a business's site, for a moderator who neither wrote the comment nor
+owns the site.)
 
 ### 16.3 The site's own business: the few lines, a new post with its pictures, Edit and Delete, and what is gone while the license is not paid
 
@@ -29756,6 +30059,14 @@ own anoPod. Beside the number of followers the owner reads "This is your
 site. Every anoPod can read it." in the place of Follow, and the page
 has no Report business. While the license is paid, the owner has three
 things more.
+(Since 2026-12-01, section 20.1: and under its posts the owner has Reply
+on each comment that is no reply itself, which only the site's own pod
+has, and Delete on every comment on its site. Its comments and its
+replies need the paid license, as a post does; Delete does not. It can
+like its own post. And the sentence beside the number of followers has
+new words, `site.yours`: "This is your site. Every anoPod can read it,
+like your posts and comment on them. You can delete any comment and,
+while your business license is paid, reply to a comment.")
 
 **The few lines.** Under "About": "What your business sells or does,
 where it is, and when it is open. Everyone who opens your site reads
@@ -29854,6 +30165,9 @@ Edit and Post wait for it. Post has a flag of its own: while a post is
 on its way, the box and its own buttons are off and the page's other
 buttons are not. "Report business", "Add pictures", Refresh and Show
 older wait for neither.
+(Since 2026-12-01, section 20.2: the buttons of what stands under one
+post wait for each other and for nothing else. They do not wait for the
+page's buttons, and the page's buttons do not wait for them.)
 
 **A post that a moderator took down** is still in its owner's list, and
 in nobody else's (4.27). The owner reads it paler than the others, with
@@ -29884,6 +30198,14 @@ written while that page was closed, or was made from another device,
 stays "not active" until its License page is next opened (masterpod
 41.6): the sentence's "Pay it on the License page" leads to the page
 that also counts such a payment.
+(Since 2026-12-01, section 20.1: the owner also has no comment box and
+no Reply under its posts then. In the box's place stands "Your business
+license is not paid, so you cannot comment or reply on your site. You
+can still delete a comment." (`site.commentsNoLicense`); Like and Delete
+stay. The masterpod refuses such a comment itself, `403 license not
+paid`, which what stands under a post shows as this paragraph's sentence
+(`site.licenseNotPaid`). Everybody else likes and comments on the site
+as before.)
 
 A business pod that has never paid a license has no site: its own
 address reads "There is no such site.", and the Sites page tells it why
@@ -29956,9 +30278,19 @@ personal site a moderator is the owner, and that page has no Take down.
 And "every post that stands" is every post of a business's site: a
 personal site's page has no Take down in any edition, and the masterpod
 answers `404 post not found` for a take-down of a personal site's post.)
+(Since 2026-12-01, section 20.1: there is a second take-down. In the
+moderator edition a comment under a post of a business's site has Take
+down too, for a moderator who neither wrote it nor owns the site. It
+asks once in the confirmation box and sends `/take-down-site-comment`.
+The replies under the comment go with it, the comment keeps its row at
+the masterpod, marked, and nobody is notified, where the business is
+told of a post's take-down. Not on a personal site.)
 
 A moderator can take single posts down, and nothing else on a site: not
 the few lines, and not the site as a whole (16.8).
+(Since 2026-12-01, section 20.1: and single comments, on a business's
+site, each with the replies under it. The few lines and the site as a
+whole stay out of a moderator's reach.)
 
 ### 16.5 The reports on the moderators' page, and the number on its menu entry
 
@@ -30125,6 +30457,13 @@ Home's list of the newest notifications shares.)
 them there are thirty-one kinds, in five groups of 5, 6, 6, 7 and 7. All
 three are links, to a personal site's page, so twenty-five kinds are
 links and six are not.)
+(Since 2026-12-01, section 20.5, the group Sites holds two kinds more,
+`sitePostCommented` and `siteCommentAnswered`. With them there are
+thirty-three kinds, in five groups of 5, 6, 6, 7 and 9. Both are links,
+so twenty-seven kinds are links and six are not. Their sentences are "A
+post on your site has new comments." and "A site replied to your
+comment."; the first leads to the pod's own site and the second to the
+site that replied. Neither goes out by email or to a phone.)
 
 ### 16.7 The sentences a person reads, with the refusals
 
@@ -30154,6 +30493,11 @@ function, `site` has 83, 18 of them functions, and
 new words: `sites.what`, for the second time, `sites.tabFind`,
 `sites.noneFollowed` and `site.notFound`. Their English is the personal
 sites plan's section 4, and their Thai is the build chat's of 19.7.)
+(Since 2026-12-01, section 20.6: `site` has 115 entries, 22 of them
+functions, and `notifications.labels` has 2 more. Four entries of `site`
+have new words: `site.yours`, of this build, and three of the personal
+sites' (19.6). Their English is the likes and comments plan's section 4,
+and their Thai is the build chat's of 20.7.)
 
 **The License page** (15.1) has one sentence more, a paragraph of its
 own right under its first sentences, always (`license.whatActive`): "A
@@ -30208,6 +30552,11 @@ refusal of the three pages, the Sites page, a site's page and the page
 "Business pods", shows as it came, with its status in front; a failed
 read of the page "Business pods" has its route in front of that
 (16.5).
+(Since 2026-12-01, section 20.2: under a post of a site's page, five
+refusals of the likes and comments have a sentence of the wallet's own,
+drawn where the button stands, and a Delete or a Take down of a comment
+that is gone shows no line; 20.2 has them. Every other one shows as it
+came.)
 
 ### 16.8 Out of scope, not built
 
@@ -30222,6 +30571,10 @@ read of the page "Business pods" has its route in front of that
 - A sticker, a like or a comment on a post (reading 24): likes and
   comments are a later plan, and the stickers go with them. And a Report
   button on a single post: the button stands on a site.
+  (Since 2026-12-01, section 20: likes and comments are built, for a
+  business's site and for a personal site, and a comment can be a
+  sticker; a post itself has none. A Report button on a single post, or
+  on a single comment, is still not built.)
 - Personal sites, and paying on a business site: later plans. How a
   picture of a personal site travels is settled (decision 18): by its
   address too, where it lies locked.
@@ -30447,6 +30800,9 @@ commit, and they are that commit's files, byte for byte).
     numbers of its notes, the order of the entries, and four addresses
     of pictures that Chrome gave with the page's own address in front.
     The rig's masterpod runs with the picture check off.
+    (Since 2026-12-01, section 20.1: a business pod whose license is not
+    paid is refused one thing more on its own site, a comment or a
+    reply. The walk of the likes and comments has it (20.7).)
 - Second readers, each with none of the build chat's conclusions.
   One held the 100 Thai entries, row by row, against their English, the
   glossary and the file's older entries. It found no changed meaning
@@ -30592,6 +30948,9 @@ commit, and they are that commit's files, byte for byte).
   sites too. The sixth filter then asks with seven kind names. And the
   wallet's own server program changes with it, by one type that it hands
   on under /site-pictures and one sign in the line that reads a type.)
+  (Since 2026-12-01, section 20.7: the one update holds the likes and
+  comments too. The sixth filter then asks with nine kind names. They do
+  not change the wallet's own server program.)
 
 ## 17. The anoBox
 
@@ -30628,6 +30987,10 @@ on, and the page opens the text of such a post, which arrives encrypted.
 That the wallet's own server is not changed was said of the anoBox's
 build, of which it stays true: the personal sites change that program
 (19.5).)
+(Since 2026-12-01, section 20.1: a person can also like a post and
+comment under it in the anoBox. The likes and the comments are drawn
+there as on the post's own site, under each post that this pod can
+open.)
 
 What the wallet gets: one page, one more entry in every menu with a
 number, one more line on Home, and an Unfollow that asks once, on the
@@ -30843,6 +31206,13 @@ above it (point 12):
 - The post's buttons (17.3; Unfollow in 17.4). While the box "Move this
   post to" is open they give way to it.
 
+(Since 2026-12-01, section 20.1: under the post's buttons stand Like and
+the comments button, with the comments under them once they are open,
+drawn by `components/post-feedback.component` with the three values that
+the list brings. A post that came locked has neither, and neither has a
+post of a personal site while this wallet does not hold that site's
+keys.)
+
 **The list** is `/list-anobox` (4.28), 20 posts at a time
 (`ANOBOX_PAGE`; reading 20). A list's first page is read when the page
 opens, when a chip is tapped, by Refresh and by Show (`load`), and the
@@ -30979,6 +31349,12 @@ folder, for a post that can go back, "Back to the anoBox"; "Delete";
 and, while the pod follows the post's site, "Unfollow" (17.4). While one
 button's call is on its way, the buttons of every post and of the
 folders wait. The chips, Show, Show older and Refresh do not.
+(Since 2026-12-01, section 20.2: Like and the comments button stand
+under them. The buttons of what stands under one post wait for each
+other: while one call is on its way, Like, the send button, the
+stickers, Reply, Delete and Take down of that post are off. They do not
+wait for the page's buttons, and the page's buttons do not wait for
+them.)
 
 **Move to a folder** opens a box inside the post, in the place of the
 post's buttons. Its first line is "Move this post to:". Then a button
@@ -31151,6 +31527,10 @@ anoBox. The ones you moved to a folder stay there, but you cannot read
 them until you follow this site again. To follow it again, you have to
 ask again." The title and the buttons are the same. A personal site's
 page opens the same box with the same note.)
+(Since 2026-12-01, section 20.6, that note has two sentences more: "Your
+likes and your comments stay on the site, and you cannot delete them
+while you do not follow. If you do not want your comments to stay,
+delete them first.")
 
 **In the anoBox**, "Unfollow" stands under every post whose site the pod
 follows. After the good answer, in the anoBox's own list every post of
@@ -31201,6 +31581,12 @@ personal site reads the list of its followers, so a follower who left is
 missing from it; no notification says so. And for a personal site
 somebody is told of a follow: the three notifications of a request and
 its answer.)
+(Since 2026-12-01, section 20.5: of an unfollow, of a move and of a
+delete from an anoBox it stays so. A comment under a post tells the
+site: the notification `sitePostCommented` goes to the site's own pod,
+one for a post while it is unread. Of a like the site learns a number
+alone. And a comment shows who wrote it to everybody who is handed the
+post.)
 
 **What an unfollow cannot give back.** The site's posts leave the anoBox
 at once, and a follow anew starts at the site's newest post: nothing old
@@ -31213,6 +31599,11 @@ personal site says other things: that the person can no longer read the
 site's posts, that they leave the anoBox, that the ones in a folder stay
 and cannot be read until the person follows the site again, and that
 following again takes a new request.)
+(Since 2026-12-01, section 20.6: an unfollow of a personal site leaves
+one thing more behind: the person's likes and comments stay on the site,
+and the person can no longer delete them; the owner can delete the
+comments. The box says so since this date, in the two sentences that its
+note got.)
 
 ### 17.5 The sentences a person reads, with the refusals
 
@@ -31240,6 +31631,9 @@ came.)
 (Since 2026-12-01, section 19.6, `anobox` has one entry more, `locked`,
 and `anobox.deleteText` has other words. Each file holds 1,890 entries:
 the personal sites bring 40, and none leaves.)
+(Since 2026-12-01, section 20.6, `anobox` is as it stands here. Each
+file holds 1,924 entries: the likes and comments bring 34, none of them
+in `anobox`, and none leaves.)
 
 **The note of the box before a folder is deleted**
 (`anobox.deleteFolderText`) is put together from the folder's name, how
@@ -31289,6 +31683,11 @@ without blanks, and one that holds a control character, such as a tab.
 Other characters that show nothing are taken. A folder's name is shown
 to nobody but its owner (reading 35). Every other refusal of the page
 shows as it came, with its status in front.
+(Since 2026-12-01, section 20.2: under a post of the anoBox page, five
+refusals of the likes and comments have a sentence of the wallet's own,
+drawn where the button stands, and a Delete or a Take down of a comment
+that is gone shows no line; 20.2 has them. Every other one shows as it
+came.)
 
 ### 17.6 Out of scope, not built
 
@@ -31305,6 +31704,10 @@ shows as it came, with its status in front.
   (16.4).
   (Since 2026-12-01, section 19.4: personal sites are built, and their
   posts arrive in a follower's anoBox. The rest of the point stands.)
+  (Since 2026-12-01, section 20: likes and comments are built, under a
+  post in the anoBox too, and a comment can be a sticker. Paying on a
+  business site, the move of pictures to the buckets and a Report button
+  on a post stay not built.)
 - A notification or a sound for a new post (decision 11).
 - A read mark for each post (decision 10): no single post is read or
   unread, and with more than twenty new posts the ones that were never
@@ -31351,6 +31754,9 @@ shows as it came, with its status in front.
   (Since 2026-12-01, section 19.1: so it stays for a business. The owner
   of a personal site reads the list of its followers, so a follower who
   left is missing from it; no notification says so.)
+  (Since 2026-12-01, section 20.5: one word now reaches a site's own
+  pod, of either kind of site: the notification of new comments under
+  one of its posts. Nobody is notified of a like.)
 - Joy: no file of hers is touched. What she has to learn of the anoBox
   stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
   then she answers a question about it from files that do not know it.
@@ -32104,6 +32510,10 @@ the planning chat's walk an answer of three posts with one personal site
 among them weighed 4.0 kB, and with three it is some 11 kB. The 15,000
 characters above hold for three business posts: the `sealed` of three
 personal posts is 80,112 characters at the very most.)
+(Since 2026-12-01, section 20.1: each post in the answer of
+`/list-anobox` carries three values more, `likes`, `comments` and
+`liked`, some 39 bytes, which Home does not draw: Home shows no likes
+and no comments. The figures above are of answers without them.)
 
 ### 18.3 The Chat list and the Notifications list
 
@@ -32144,6 +32554,9 @@ about (8.2). With no notification the list says "No notifications yet."
 (`notifications.none`), and "Loading" while the wallet has no list yet.
 (Since 2026-12-01, section 19.1: twenty-five kinds lead somewhere. The
 three new kinds lead to a personal site's page.)
+(Since 2026-12-01, section 20.5: twenty-seven kinds lead somewhere. New
+comments lead to the pod's own site, and a site's reply to the site that
+replied.)
 
 **Which notification is bold** (reading 36; `unreadRow`). A row is bold
 with a dot only when it is unread as the wallet holds it and it is one
@@ -32225,6 +32638,8 @@ the same words as they do. Both pages look and work as before.
   plan that adds a kind of notification adds it in that file.
   (Since 2026-12-01, section 19.1: the five groups hold thirty-one
   kinds, the three new ones in the group Sites, added in that file.)
+  (Since 2026-12-01, section 20.5: the five groups hold thirty-three
+  kinds, the two new ones in the group Sites, added in that file.)
 
 **The words that depend on the clock.** The rows of Home's Chat list and
 of its anoBox list read `chat.service`'s `today` (4.17), so a time that
@@ -32337,6 +32752,8 @@ So `home` holds 15 entries as before, 6 of them functions where 8 were,
 and each file holds 1,850 entries, as before this build.
 (Since 2026-12-01, section 19.6, each file holds 1,890 entries. `home`
 is as it stands here.)
+(Since 2026-12-01, section 20.6, each file holds 1,924 entries. `home`
+is as it stands here.)
 
 Used again, as the pages that have them write them, and not changed:
 
@@ -32445,6 +32862,9 @@ stand. No Thai reader has read them.
   (Since 2026-12-01, section 19.4: personal sites are built, their posts
   come into the anoBox, and Home's line gets its text opened and keeps
   it as told there. The rest of the point stands.)
+  (Since 2026-12-01, section 20: likes and comments are built, and Home
+  shows none of them. Paying on a business site and the move of pictures
+  to the buckets stay not built.)
 - Joy: no file of hers is touched. What she has to learn of this build
   stands in `/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until
   then she answers a question about Home from files that tell the Home
@@ -32476,6 +32896,7 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   dictionaries hold the same 1,850 keys in the same order, each of the
   same kind. No Thai reader has read the three.
   (Since 2026-12-01, section 19.6: 1,890 keys in each.)
+  (Since 2026-12-01, section 20.6: 1,924 keys in each.)
 - The papers. This section, and in this file 43 clauses that begin
   "Since 2026-11-30" and name this section, each beside the old words:
   no old line of this file was changed. They stand at the 54 places that
@@ -32688,6 +33109,8 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   nine files say; that comment is in `chat.service.ts`, which is none of
   the nine.
   (Since 2026-12-01, section 19.1: twenty-five of the thirty-one kinds.)
+  (Since 2026-12-01, section 20.5: twenty-seven of the thirty-three
+  kinds.)
 - Places that the plan does not name, brought in line on the user's
   word. The build searched the code and the two papers for a comment or
   a sentence that it makes untrue or leaves short and that neither the
@@ -32779,6 +33202,8 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   wallet's own server: the personal sites' part of it changes
   `server/app.js`, and the install script's restart on each wallet
   server brings that into force.)
+  (Since 2026-12-01, section 20.7: likes and comments are built, so one
+  plan of that update is not built yet: paying on a business site.)
 
 ## 19. Personal sites (2026-12-01)
 
@@ -32821,6 +33246,14 @@ sign in the line that reads a type (19.5). nginx is not changed, and
 neither are the validators, the doormen, the signing servers, the
 keyholders, the redraw program and the AI server's program. One build,
 19.7.
+(Since 2026-12-01, section 20: the owner and every follower can also
+like a post and comment under it, and the owner replies to a comment and
+can delete any comment. A comment's words are encrypted in the WRITER'S
+wallet, so a follower's wallet encrypts too, under the site's text key;
+the masterpod stores the comment and cannot read it. Who likes which
+post, and who wrote a comment under which post and when, it keeps in the
+clear. A follower who writes a comment is seen by the other followers,
+with name and picture.)
 
 Said first, what a personal site cannot do (decisions 13 to 18). Nobody
 can check what a personal site posts: it has no report and no
@@ -32831,6 +33264,14 @@ are open to everybody whose setup is complete. The masterpod sees who
 follows whom and who asked. Removing a follower does not change the
 site's key: the masterpod stops handing that person the posts, and they
 keep what they have read. A site cannot be deleted once it is made.
+(Since 2026-12-01, section 20.1: the masterpod also sees who likes which
+post and who wrote a comment under which post, when, and how many bytes
+it has. A follower who was removed, or who unfollowed, leaves their
+likes and comments behind and can no longer delete them; the owner can
+delete the comments. Such a pod still knows the ids of the posts that it
+was handed, and each of the new requests answers it `403 not a
+follower`. No moderator takes a comment down on a personal site, and no
+comment has a Report button.)
 
 What the wallet gets: one page, a personal site's, at an address of its
 own; a third tab and, for a personal anoPod, the part "Your site" on the
@@ -33021,6 +33462,11 @@ many follow ("3 followers"), and by who looks:
   posts, the newest first, twenty at a time (`SITE_POSTS_PAGE`), with
   "Show older" and Refresh. A follower reads every post, the ones of
   before the approval too (decision 14).
+  (Since 2026-12-01, section 20.1: under every post stand Like and the
+  comments button, while this wallet holds the site's keys. The follower
+  likes the post, opens its comments and writes one, which the
+  follower's own wallet encrypts under the site's text key (20.3), and
+  deletes a comment of their own.)
 - **The owner** has no Follow row beyond the number, and has more, in
   this order (reading 25):
   1. Only while somebody asks: the heading "People who ask to follow"
@@ -33061,6 +33507,14 @@ many follow ("3 followers"), and by who looks:
      back full. With none: "Nobody follows your site yet."
      (`site.noFollowers`).
   5. "Posts": the owner's posts, each with "Edit" and "Delete" (19.3).
+     (Since 2026-12-01, section 20.1: under each of its posts the owner
+     has Like and the comments too, with two things that only the site's
+     own pod has: Reply on each comment that is no reply itself, and
+     Delete on every comment on its site. And the owner's sentence at
+     the top of the page, `site.yoursPersonal`, has two sentences more,
+     behind the one on the followers: "They can like your posts and
+     comment on them, and each of them sees what the others comment. You
+     can reply to a comment and delete any comment.")
 
 **Approve** wraps the site's secret to the asker's chat key in this
 wallet and sends it (19.2): two requests, `/get-chat-public-keys` and
@@ -33089,6 +33543,13 @@ follows (`404 not a follower`) leaves the list too. Nobody is notified
 (decision 18). The site's key does not change (decision 17): the
 masterpod hands that pod no post any more, and that is what keeps it
 out.
+(Since 2026-12-01, section 20.1: the masterpod also answers the removed
+pod `403 not a follower` to each of the new requests about the site's
+posts, though the pod still knows the posts' ids. The likes and the
+comments that the pod left stay, and it can no longer delete them; the
+owner can delete the comments. The box before a removal says so: its
+note, `site.removeText`, ends with one sentence more, "The comments of
+Ploy Sixth stay under your posts until you delete them.")
 
 **The page's reads.** `/get-site` when the page opens, when its address
 names another site, at Refresh and after a new post. It is read first
@@ -33115,6 +33576,14 @@ read that fails stands in red with its status and reason, and Retry.
 Under "Posts" the owner and a follower read "No posts yet." while the
 site has none, and Refresh stands under the posts for everybody, a
 stranger too.
+(Since 2026-12-01, section 20.2: the page's reads lack the comments of a
+post, which are read when a person opens them, the newest 20, and at
+"Show older comments", and `/list-stickers`, at the first opening of
+comments after a login. And `403 not a follower` can come at a like, at
+a comment, at a delete and at a read of comments as well, when the owner
+took the pod out after the posts were read: what stands under the post
+then says so in red where its button stands, and the page does not read
+the site again for it. Nothing is read on a timer still.)
 
 **A refusal is drawn where its button stands** (reading 25): of a post's
 own button, Save or Delete, in red inside that post; of Remove and of
@@ -33127,6 +33596,10 @@ While one button's call is on its way the page's other buttons wait, but
 for three: Refresh, Show older and Add pictures. A post that is on its
 way holds the box of the new post alone, and the other buttons do not
 wait for it.
+(Since 2026-12-01, section 20.2: the buttons of what stands under a post
+are not among the page's. They wait for each other, post by post, and
+not for the page's buttons, and the page's buttons do not wait for
+them.)
 
 **When this wallet cannot read the site.** For the owner and for a
 follower, once the posts have come and this wallet does not hold the
@@ -33141,6 +33614,9 @@ and Edit are then off, and Delete, Decline, Remove and Save of the few
 lines still work. A follower has a way out, which the planning chat's
 walk tried: Unfollow and a new request. The owner has none ("Found by
 the second readers", point 7); 19.2 tells what keeps it from happening.
+(Since 2026-12-01, section 20.1: nothing of the likes and comments is
+drawn under the posts then, for the owner or for a follower: this wallet
+could neither encrypt a comment nor open one.)
 
 **In every edition.** The personal, the moderator, the attestor and the
 business edition all have the tab "People" and a personal site's page. A
@@ -33172,6 +33648,12 @@ of the Notifications page asks with seven kind names. A removal writes
 no notification, and neither does a new post, as in the anoBox's build:
 the number on the menu's entry anoBox tells. None of the three goes out
 by email or to a phone.
+(Since 2026-12-01, section 20.5: two kinds more in the group Sites. So
+there are thirty-three kinds, in five groups of 5, 6, 6, 7 and 9;
+twenty-seven kinds are links and six are not; and the filter Sites asks
+with nine kind names. A removal still writes no notification, and
+neither does a new post. A comment under a post and a site's reply to a
+comment each write one, once while it is unread.)
 
 **The requests, as the wallet sends them.** All are signed requests of a
 pod whose setup is complete, through `/api/masterpod`, and the proxy
@@ -33219,6 +33701,15 @@ methods that were there serve a personal site as they are: `getSite`,
 whose answer is now a business's site or a personal site;
 `listSitePosts`; `setSiteAbout`; `deleteSitePost`; and `unfollowSite`.
 `followSite` is not sent for a personal site.
+(Since 2026-12-01, section 20.2: six methods more send the six new
+routes, for a post of either kind of site: `likeSitePost`,
+`unlikeSitePost`, `listSiteComments`, `createSiteComment`,
+`deleteSiteComment` and `takeDownSiteComment`. For a post of a personal
+site a comment travels as `sealed`, the ciphertext that the writer's
+wallet made, as base64 (the masterpod takes 29 to 4,028 bytes of
+ciphertext), where a comment on a business's site travels as its text,
+`body`. And `deleteSitePost`, one of the five, now also has the comments
+under a personal site's post deleted at the masterpod.)
 
 **How much travels.** Nothing new is asked on a timer, and the status
 poll is as it was. What is heavy is a key: `/create-personal-site`
@@ -33240,6 +33731,12 @@ as empty; and the filter Sites of the Notifications page is refused,
 since it asks with three kind names that such a masterpod does not know.
 The order of the deploy rules it out: the masterpod's part goes out
 first (19.7).
+(Since 2026-12-01, section 20.2: with the two kinds of the comments the
+filter asks a masterpod of before the personal sites for five names that
+it does not know, and a masterpod that has the personal sites and not
+the likes and comments for two. That one refuses the filter too, and
+sends its posts without the three values, so that nothing is drawn under
+a post. The order of the deploy rules it out (20.7).)
 
 ### 19.2 The site's keys in this wallet, and `site-keys.service`
 
@@ -33289,6 +33786,9 @@ from them and the text key. Its parts:
                             one text, or null when the keys are not held or the ciphertext does not open.
     seal(siteId, text)      a text as ciphertext in base64, under the site's text key: what the owner's wallet sends for a new
                             post and for a changed one. It throws when the keys are not held.
+                            (Since 2026-12-01, section 20.3: and what the wallet of whoever writes a comment under a post of the
+                            site sends, the owner's or a follower's. openText(siteId, sealed) opens a comment that comes, as it
+                            opens a post's text.)
     openPicture(siteId, postId, number, locked)
                             one picture, from the bytes that the picture's address hands out (19.3), or null.
     newSite()               the keys of a new site: the public halves, the owner's wrapped copy, as hex, and `keep`, which puts
@@ -33348,6 +33848,12 @@ follower from posting is the masterpod, which takes a post only from the
 site's own pod. Removing a follower does not change the key (decision
 17). A text is not bound to its post, as a chat's message is not ("Found
 by the second readers", point 6); a picture is (19.3).
+(Since 2026-12-01, section 20.3: a follower's wallet now does write
+texts under that key, its comments. The masterpod takes a post, and a
+reply to a comment, from the site's own pod alone. A pod that was
+removed still holds the key and the posts' ids, and the masterpod
+answers it `403 not a follower`. A comment's ciphertext is not bound to
+its post or to its writer either.)
 
 ### 19.3 A post's text and a post's picture, and `locked-picture.component`
 
@@ -33426,6 +33932,12 @@ the ciphertext with the pictures (reading 11). A post whose text this
 wallet could not open has no Edit, and says "The text of this post
 cannot be read. You can delete the post." (`site.cannotReadOwn`). Edit
 is off while this wallet does not hold the site's keys.
+(Since 2026-12-01, section 20.1: the masterpod then deletes the comments
+under the post too, each row with its ciphertext. On a business's site
+it is otherwise: a comment that is deleted or taken down keeps its row,
+marked, and the comments under a deleted post stay in their table, not
+marked. The post's likes stay in their table, and nothing hands them
+out. The box's note has no word of the comments.)
 
 **A text, opened.** A post of a personal site comes with an empty `body`
 and with `sealed`. Right after a list of posts has come, of a site, of
@@ -33517,6 +34029,13 @@ post's id and a number, and only the lists that the site's owner and its
 followers are handed name the id. A person who was removed keeps what
 their wallet has shown them, and the address of a picture they saw still
 hands out its encrypted bytes (decision 17).
+(Since 2026-12-01, section 20.5: one thing more names a post's id, and
+it is no list: the reference of the notification `sitePostCommented`,
+which goes to the site's owner. So nobody but the owner and the
+followers is handed an id by it. A post's id is no secret after a
+removal or an unfollow: the pod keeps the ids that it was handed, and
+each of the new requests asks whether the caller is the owner or follows
+at that moment.)
 
 ### 19.4 The anoBox and Home
 
@@ -33568,6 +34087,13 @@ there). For a post of a personal site:
   this wallet could not read it ("Found by the second readers", point
   8).
 
+(Since 2026-12-01, section 20.1: under a post of a personal site on the
+anoBox page stand Like and the comments button too, while this wallet
+holds that site's keys. A follower likes and comments there, and the
+comment is encrypted in this wallet under the site's text key (20.3).
+What is done there shows on the site's own page, and what is done on the
+site's page shows there.)
+
 **A locked post** (reading 15). A person who unfollows a personal site,
 or whom its owner removed, keeps the posts they moved into a folder, as
 the anoBox's build keeps a moved post after an unfollow. For such a post
@@ -33581,6 +34107,10 @@ that cannot go back, and of the buttons Move to a folder and Delete.
 When the person follows the site again, the post opens again. A locked
 post still carries its times, and it leaves the folder when its owner
 deletes it ("Found by the second readers", point 3).
+(Since 2026-12-01, section 20.1: a locked post also comes without
+`likes`, `comments` and `liked`, and the page draws nothing of the likes
+and comments under it. To a pod that no longer follows the site, each of
+the new requests answers `403 not a follower`.)
 
 **Unfollow on a post of a personal site** opens the anoBox's own box
 (17.4) with a note of its own (`site.unfollowTextPersonal`, with the
@@ -33593,6 +34123,10 @@ list every post of that site leaves the screen; in a folder the site's
 posts stay and are locked on the screen at once, their text and their
 pictures gone, as the masterpod hands them out from then on. A personal
 site's page opens the same box with the same note (19.1).
+(Since 2026-12-01, section 20.6, the note has two sentences more: "Your
+likes and your comments stay on the site, and you cannot delete them
+while you do not follow. If you do not want your comments to stay,
+delete them first.")
 
 **Delete** of a post from the anoBox has a reworded note
 (`anobox.deleteText`), so that it fits a person's name as well as a
@@ -33610,6 +34144,9 @@ the ones in a folder stay, locked. The removed person gets no message
 (decision 18). A post that the pod no longer holds when one of its
 buttons is pressed leaves the screen as 17.3 tells it; the owner's
 removal is one more way to that `404`.
+(Since 2026-12-01, section 20.1: and the removed pod's likes and
+comments stay on the site, where that pod can no longer delete them; the
+owner can delete the comments.)
 
 **Home** (`pages/home.page.ts`; 18.2 tells the list). A line of Home's
 anoBox list can be a post of a personal site: the person's picture at
@@ -33646,6 +34183,10 @@ at Home for each new post while Home is open; it is no list of every few
 seconds. The plan leaves it so, as the first sketch that works with one
 request (reading 16), with a line for the list of things to do after
 production. Nothing new is asked on a timer.
+(Since 2026-12-01, section 20.1: each post of an answer carries three
+values more, two numbers and a yes or no, some 39 bytes; the figures
+above are of answers without them. Nothing new is asked on a timer by
+the likes and comments either.)
 
 ### 19.5 The wallet's own server, and the picture's type
 
@@ -33704,6 +34245,8 @@ are new and five that were there have new words (the plan's section 4
 has each with where it stands, and 19.1, 19.3 and 19.4 tell them in
 their places). With them each file holds 1,890 entries, where it held
 1,850, and 346 of them are functions, where 340 were.
+(Since 2026-12-01, section 20.6: with the 34 entries of the likes and
+comments each file holds 1,924 entries, and 350 of them are functions.)
 
 The new entries, by their section:
 
@@ -33723,6 +34266,14 @@ The new entries, by their section:
                               number of people, and `picturesHintPersonal` the most pictures of a post. The section has 83
                               entries, 18 of them functions.
     anobox, 1                 `locked`, at the section's end. The section has 33 entries, 4 of them functions.
+
+(Since 2026-12-01, section 20.6, of the rows above:
+`notifications.labels` has two entries more at its end,
+`sitePostCommented` and `siteCommentAnswered`, which makes thirty-three
+labels. `site` has 32 more at its end, from `like` to
+`replySentNotShown`, four of them functions, and so has 115 entries, 22
+of them functions; and three entries of this build have other words,
+`yoursPersonal`, `unfollowTextPersonal` and `removeText`.)
 
 The five sentences with new words:
 
@@ -33793,6 +34344,16 @@ in front, where its button stands (19.1):
                                                   to Post: the sentences of a business's post for a picture (16.7)
     no answer, 502, 504, another 503              to Post: "The wallet could not see whether the post was saved. Look at the
                                                   posts below before you post again.", and the posts are read again
+
+(Since 2026-12-01, section 20.2: `403 not a follower` is also what each
+of the five new requests at the level setup answers for a post of a
+personal site, to a pod that is neither its owner nor a follower at that
+moment. Under a post, five refusals of the likes and comments have a
+sentence of the wallet's own, drawn where the button stands: that one, a
+post that is gone, a reply to a comment that is gone, the 200 comments
+of 24 hours, and the license that is not paid. A Delete or a Take down
+of a comment that is gone shows no line: the comment leaves the screen.
+20.2 has the table.)
 
 **The Thai** is the build chat's (19.7), from the glossary and style of
 `forclaude/wallet-languages-plan-1.md`, its part 1.6: the same 40 keys
@@ -33902,6 +34463,8 @@ Notes from the build:
   which printed `2` and `0`; and the sites plan's own trial of the
   proxy's door on this build's program, 15 checks, everything as
   expected.
+  (Since 2026-12-01, section 20.6: 1,924 keys in each since the likes
+  and comments.)
 - The walk. In two throwaway copies of the rig (`./rig copy` from
   `/Users/codex/Desktop/Z-local`, each with the business edition by the
   plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
@@ -34186,6 +34749,11 @@ Notes from the build:
   are brought up to date she answers from files that know no personal
   site. The plan's section 3 has eleven lines for the list of things to
   do after production, which is the user's to write.
+  (Since 2026-12-01, section 20: likes and comments are built for both
+  kinds of site, and a comment can be a sticker. The rest of the point
+  stays: nothing of a personal site can be reported or taken down, its
+  comments neither, and a new post writes no notification, though a
+  comment under a post writes one.)
 - Behind before this build, and not this build's to put right: what
   16.9, 17.7 and 18.7 list; the diagram of section 1, which has no line
   for `/stickers` or `/site-pictures`; the part `connect-src` of the
@@ -34239,3 +34807,1050 @@ Notes from the build:
   personal wallets, as the plan's section 5 lists it in ten parts.
   Taking it back: the wallet first, in the user's own way, since the new
   pages need the new masterpod.
+  (Since 2026-12-01, section 20.7: likes and comments are built, so one
+  plan of that update is not built yet, paying on a business site. With
+  them the masterpod's schema file makes 64 tables, three more,
+  `site_post_likes`, `site_post_comments` and `site_post_counts`, and
+  one more counter, `site_comment_seq`, and widens the check of the
+  notifications' kinds to 33. Their part of the update: the masterpod's
+  schema file first, then its code, then the wallet, with no new
+  setting, no new npm package and no change to nginx or to the wallet's
+  own server.)
+
+## 20. Likes and comments (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/likes-and-comments-plan-1.md`,
+final that day on the user's word, "Yes to all four"; what it decided is
+cited below by its numbers: the user's decisions 1 to 8 and 18, the
+things 9 to 17 that the planning chat's first message told and that were
+not objected to, and the planner's readings 1 to 35; the plan numbers
+the things 9 to 17 as decisions too, and they are cited so below, though
+they are the planning chat's words and not the user's own. A fourth list
+of the plan, "Found by the second readers, and left as it is", has
+sixteen points of its own, which are cited by that name). Under every
+post stands a Like button, a thumb with the number of likes, and a
+button with the number of comments. One tap on the thumb likes the post,
+a second takes the like back. A tap on the comments button opens the
+comments under the post: a box to write one, the chat's stickers button,
+and the comments, the newest first. A comment is a text of up to 1,000
+characters or a sticker. Its writer can delete it. The site's own pod, a
+business or a person, can delete every comment on its site and reply to
+each; a reply stands under its comment. A moderator can take a comment
+down on a business's site. It is the same on a business's site, on a
+personal site and on the anoBox page. The user (decision 1): "Sites post
+will also need to be able to receive feedback, comments, likes, add
+stickers, like in the chats." And (decision 2): "The business pod should
+be able to delete comments and reply to comments." On a business's site
+everybody whose setup is complete can like and comment. On a personal
+site the owner and the followers can, and a comment's words are
+encrypted in the writer's wallet, as a post's are: the masterpod stores
+them and cannot read them. The site's pod is told once that a post has
+new comments, and a writer is told once that the site replied. The
+masterpod's part of this specification is
+`masterpodsoftware/docs/schemas.md` section 44 (who reaches a post, the
+three tables and the counter, the six routes, a post's three values in
+the lists, the two kinds of notification). This section is the wallet's
+part, both sides of it: what the wallet sends to the masterpod and reads
+from it, and the app. Section 4 has no new part for it; its parts have a
+clause at each place that the likes and comments touch. The wallet's own
+server, `proxy.conf.json` and nginx are not changed: the six requests go
+the way of every signed request of a wallet. Neither are the validators,
+the doormen, the signing servers, the keyholders, the redraw program and
+the AI server's program: a like and a comment are rows of the masterpod
+and nothing else, they are free, and a comment has no picture. No new
+setting and no new npm package. One build, 20.7.
+
+What it costs, as the plan says first. On a personal site the masterpod
+sees who liked which post, and who commented on which post and when; it
+cannot read the words. A comment on a business's site is public, with
+the writer's name, username and picture, and nothing checks its words
+before it stands. On a business's site the masterpod keeps a comment
+that was deleted or taken down, with its words (reading 1). A comment on
+a personal site can be read by every follower, also by one who is
+approved later; it stays when its writer unfollows or is removed, and
+then only the owner can delete it. A follower who comments is seen by
+the other followers, where the owner alone saw who follows (reading 25).
+And a comment whose answer is lost on its way can, in two rare orders,
+still be sent a second time ("Found by the second readers", point 13;
+20.2).
+
+What is left out (decisions 5, 8 and 14): a change of a comment; a like
+or a picture on a comment; a reply by anybody but the site's own pod; a
+list of who liked a post; a report of a single post or comment; and
+anything on Home.
+
+### 20.1 What stands under a post, on which page, and who is shown which button
+
+**One component draws it on all three pages** (reading 20):
+`components/post-feedback.component` (20.2). Each of the three pages
+hands it the post. It draws the same in the personal, the moderator, the
+attestor and the business edition, but for the one button Take down,
+which the moderator edition has. A business pod likes and comments on
+other sites as a person does, and its comment carries the business's
+name.
+
+**The three values.** Every list of posts brings, with each post,
+`likes`, how many like it, `comments`, how many comments stand under it,
+replies among them, and `liked`, whether this pod likes it:
+`/list-site-posts`, `/list-anobox` and a folder's list (masterpod 44.4).
+The wallet's types `SitePostItem` and `AnoBoxPostItem` take the three as
+optional. A post that has no `likes` gets nothing drawn under it: so it
+is with a masterpod of before (reading 23) and with a post that came
+`locked` (reading 13). No comment travels with a list of posts.
+
+**On which page.**
+
+    a business's site, `pages/site.page`
+                                  under every post that stands and has the three values; not under a post that a moderator took
+                                  down, which its owner alone still sees. The page says whether the site is this pod's own
+                                  (`owner`) and whether this pod may write there (`writes`): everybody may, but the site's own
+                                  business while its license is not paid.
+    a personal site, `pages/personal-site.page`
+                                  under every post that has the three values, for the owner and the followers, who are the ones
+                                  that are handed the posts, while this wallet holds the site's keys (`keysHeld`). The page says
+                                  that the post is a personal site's (`personal`) and whether the site is this pod's own.
+    the anoBox page, `pages/anobox.page`
+                                  under the buttons of every post that this pod can open (`feedbackFor`): not under a locked
+                                  post, and for a post of a personal site only while this wallet holds that site's keys. The
+                                  page says whether the post's site is a personal one. It never says that the site is this pod's
+                                  own, so Reply stands on a site's own page alone.
+
+Home shows no likes and no comments (decision 14): `pages/home.page` is
+not changed, and the three values that its read of the anoBox brings are
+not drawn.
+
+**The two buttons under a post.** Like: a thumb (the icon `thumb_up`)
+with the number of likes beside it. One tap likes the post, a second
+takes the like back. The thumb and the number are grey; while this pod
+likes the post they have the wallet's main colour, a bold number and a
+tinted ground, as a button that is on (reading 21): a Material text
+button has the main colour by itself, so a thumb that looked pressed for
+everybody would say nothing, and the wallet's icon font is loaded
+without its filled forms. For a screen reader the button has a name that
+says how many like the post (`site.like`, `site.unlike`; 20.6), and says
+whether it is pressed. Beside it the comments button: a speech bubble
+(the icon `mode_comment`) and "3 comments" (`site.comments`). The bubble
+is there because "0 comments" alone read as a count and not as the way
+to the comment box. Nobody is shown who likes a post, the site's owner
+neither.
+
+**The comments, open.** A tap on the comments button opens the comments
+under the post, and a second tap closes them; a later opening reads them
+afresh. From the top:
+
+- The box "Write a comment" (`site.commentLabel`), which grows from one
+  line to five and takes 1,000 characters (`COMMENT_MAX_CHARS`; 20.3
+  says how the box counts them), with a round send button at its right
+  and, at its left, the chat's stickers button when the masterpod has
+  stickers (20.4). The box stands above the comments (reading 10): the
+  newest comment stands first, so a comment that a person sends appears
+  right under the box.
+- One line under the box, which says who can read a comment here and
+  that it cannot be changed. On a business's site: "Everyone in the
+  anoSphere can read your comment, with your name and your picture."
+  (`site.commentPublic`). On a personal site, for a follower: "Only the
+  owner and the followers of this site can read your comment. They see
+  your name and your picture." (`site.commentFollowers`); for the owner:
+  "Only you and your followers can read your comment."
+  (`site.commentFollowersOwner`). Each is followed by "You cannot change
+  a comment after it is sent, only delete it." (`site.commentNoChange`).
+- Where this pod may write none, a business on its own site while its
+  license is not paid, the box and its line are not there, and one line
+  stands in their place: "Your business license is not paid, so you
+  cannot comment or reply on your site. You can still delete a comment."
+  (`site.commentsNoLicense`; reading 11).
+- The comments, the newest first, twenty at a time
+  (`SITE_COMMENTS_PAGE`). A comment has its writer's picture, 32 pixels,
+  the writer's name, which is the business's name for a business pod,
+  the moment it was written, and its text as plain text with its line
+  breaks, or its sticker (20.4). A reply stands under its comment, moved
+  in by 40 pixels; the replies of one comment stand the oldest first. A
+  comment that this wallet cannot open reads "This comment cannot be
+  read." (`site.commentCannotRead`; reading 17).
+- With no comment: "No comments yet." (`site.noComments`). Before the
+  first read has come back: "Loading the comments…"
+  (`site.commentsLoading`).
+- "Show older comments" (`site.commentsOlder`), while older ones stand
+  (20.2). It is off while a read of the comments is on its way, and it
+  is not drawn while the Retry of a read that failed stands under the
+  comments.
+
+**The buttons of a comment.**
+
+    Delete (`site.delete`)        for the comment's writer, and for the site's own pod on every comment on its site. It asks
+                                  once in the confirmation box, then sends `/delete-site-comment`. The replies under a comment
+                                  go with it.
+    Reply (`site.reply`)          for the site's own pod alone, on each comment that is no reply itself, and only where that pod
+                                  may write. It opens a box under that comment, "Your reply to Ploy Sixth" (`site.replyLabel`,
+                                  with the writer's name), with the buttons Reply and Cancel. One reply box is open at a time.
+                                  Nobody else replies: everybody else writes a new comment (decision 5).
+    Take down (`site.takeDown`)   in the moderator edition alone, on a comment under a post of a business's site, for a
+                                  moderator who neither wrote the comment nor owns the site; where one of the two holds, that
+                                  moderator has Delete. It asks once, then sends `/take-down-site-comment`. The replies under a
+                                  comment go with it. Never on a personal site (decision 8).
+
+The site's own pod is the pod whose id is the site's id: a business pod
+on a business's site, a personal anoPod on a personal site. The owner of
+a personal site deletes and replies as a business does (decision 13).
+
+**The two boxes** (8.9), each opened with `askConfirm`, with a title,
+notes, no lines, the red second button and no passkey. Before a delete:
+"Delete this comment?" with "Nobody can read the comment any more. The
+replies under it go with it."; for a reply, "Delete this reply?" with
+"Nobody can read the reply any more."; and, when the comment is somebody
+else's, one note more, "Its writer is not told." The second button reads
+Delete. Before a moderator's take-down: "Take this comment down?" or
+"Take this reply down?", the same first note, and "Nobody is told. This
+cannot be taken back." The second button reads Take down. A moderator's
+take-down of a comment tells nobody (reading 7), where the take-down of
+a post tells the business.
+
+**A business whose license is not paid** (decision 16, reading 11). On
+its own site it has no comment box and no Reply, and the line of above
+stands in the box's place; it still has Like and Delete. Everybody else
+likes and comments on that site as before, and on other sites such a
+business likes and comments as every pod. The masterpod refuses the
+write itself, `403 license not paid`.
+
+**On a personal site** all of it is for the owner and the followers. No
+moderator has a button there. A person who unfollowed, or whom the owner
+removed, is handed no post any more, so nothing is drawn for them. When
+it happens while their page is open, their next tap is answered in red
+(20.2). Their likes and comments stay on the site, and they can no
+longer delete them; the owner can delete the comments. Two boxes say so
+before it happens: the box before an unfollow of a personal site, and
+the box before the owner removes a follower (20.6).
+
+**What the masterpod keeps, and what it deletes** (masterpod 44.1 to
+44.4). On a business's site a comment that is deleted or taken down
+keeps its row, with its text, marked with the moment and with the pod
+that removed it; no route hands it out again (reading 1). On a personal
+site the row is deleted, with its ciphertext (reading 2). When a post
+goes away, the likes and the comments under it stay in their tables, but
+for the comments of a personal site's post, which the owner's delete of
+the post deletes with it (reading 15). Nothing hands out what is under a
+post that does not stand: every one of the new routes answers `404` for
+it.
+
+**Who can read what.** Everybody whose setup is complete: how many like
+a business's post, how many comments stand under it, and the comments,
+each with its writer's name, username and picture. The owner and the
+followers of a personal site: the same of its posts, so a follower who
+writes a comment is seen by the other followers (reading 25). Nobody:
+who likes a post. The masterpod, in the clear: who likes which post, of
+both kinds of site; who wrote a comment under which post, when, and how
+many bytes it has; and the text of a comment on a business's site.
+
+### 20.2 `post-feedback.component`: what it is handed, what it reads and when, and what a late or a lost answer does
+
+`src/app/components/post-feedback.component.ts`, new, with the tag
+`app-post-feedback`. It is no page and no service: one of it stands
+under each post, and it keeps nothing once its page is left.
+
+**What it is handed** by the page, and the one thing it hands back:
+
+    `postId`, `siteId`                  the post, and the site it is on: the id of the site's pod.
+    `personal`                          true for a post of a personal site: its comments are encrypted under the site's text key
+                                        (20.3), and no moderator takes one down.
+    `owner`                             true when the site is this pod's own: it deletes every comment and replies.
+    `writes`                            false when this pod may write no comment here. The comment box and Reply are then away;
+                                        Like and Delete stay.
+    `likesAt`, `commentsAt`, `likedAt`  the post's three values as the page's list of posts brought them. They go onto the
+                                        screen whenever the page has drawn a read of its list, and stand there until an answer
+                                        of the component brings a newer one.
+    `listed`                            how many reads of its list of posts the page has drawn.
+    `answered`                          handed back: an answer of one of the component's buttons has come, or a read of the
+                                        comments.
+
+**The six requests, as the wallet sends and reads them**
+(`masterpod-api.service`; the masterpod's 44.3 has every check in its
+order). All are signed `POST`s through the proxy, as every request of a
+logged-in wallet. The first five are at the level setup, the sixth at
+the level moderator.
+
+    `likeSitePost(postId)`, `unlikeSitePost(postId)`
+                                        `/like-site-post` and `/unlike-site-post`, body `{ postId }`. `200 { postId, liked,
+                                        likes }`, the same for a second like and for a taking back with no like. The component
+                                        puts `liked` and `likes` onto the screen.
+    `listSiteComments(postId, { before, limit }, quiet)`
+                                        `/list-site-comments`, body `{ postId, before, limit }`. `200 { comments, total }`: the
+                                        newest comments that answer none, the newest first, each followed by all the replies
+                                        under it, the oldest first; the replies do not count toward `limit`. `before` is a
+                                        comment's running number, for the comments older than it. `total` is how many comments
+                                        stand under the post, replies among them. A comment is `{ commentId, seq, replyTo, body,
+                                        createdAt, from: { anopodId, username, firstName, lastName, business } }` (the type
+                                        `SiteCommentItem`), with `sealed`, as base64, in the place of `body` on a personal site;
+                                        for a business pod `firstName` is the business's name and `lastName` is empty. It is the
+                                        one signed call to the masterpod that passes a time limit.
+    `createSiteComment(postId, text, replyTo)`
+                                        `/create-site-comment`, with `{ postId, body }` for a post of a business's site and `{
+                                        postId, sealed }` for a post of a personal site, and with `replyTo` only in a reply.
+                                        `201 { commentId, seq, createdAt, comments }`.
+    `deleteSiteComment(commentId)`      `/delete-site-comment`, body `{ commentId }`. `200 { commentId, deleted: true, comments
+                                        }`.
+    `takeDownSiteComment(commentId)`    `/take-down-site-comment`, body `{ commentId }`. `200 { commentId, takenDown: true,
+                                        comments }`; `404 comment not found` for a comment on a personal site.
+
+`comments` in the last three answers is how many comments stand under
+the post then; the component puts it beside the comments button.
+
+**What it reads, and when** (decision 17, reading 22). Never on a timer,
+and no comment travels before a tap:
+
+- At a tap on the comments button: the newest comments, and the
+  stickers' list when this login has none yet (20.4).
+- At "Show older comments": the next twenty below the oldest comment on
+  the screen.
+- After a comment of this pod's own: the newest comments again, so the
+  new one stands first with whatever others wrote meanwhile.
+- After a reply of this pod's own: that one comment with its replies
+  (`before` is its running number plus one, `limit` is 1), wherever in
+  the list it stands. When another comment comes back, the comment is
+  gone, and it leaves the screen with its reply box.
+- After a Delete or a Take down, only where the screen needs it: when
+  the masterpod gave no number, when a read is on its way, and when no
+  comment is left on the screen though some stand.
+- When the page has drawn a new read of its list of posts while the
+  comments are open (`listed`): the page's Refresh is theirs too.
+- At a tap on Reply on a comment whose reply got no answer: that comment
+  with its replies, before anything is sent again.
+- At a tap on Retry: the read that failed at that place, once more.
+- After a reply that found its comment gone: the number alone (`limit`
+  is 1, and the read is quiet), with nothing on the screen changed.
+
+So a comment that somebody else writes meanwhile shows at the person's
+next tap or comment, not by itself.
+
+**Twenty-one are asked for, twenty are drawn** (reading 30). A read of
+the newest comments and Show older comments ask for one comment more
+than a page holds. When the twenty-first comes, comments stand below the
+page, and Show older comments stands; it is off while a read is on its
+way, and not drawn while the Retry of a failed read stands under the
+comments. The button does not go by the masterpod's number of comments,
+which comments that others deleted on the screen would make too low.
+
+**The reads take turns, and each has a time limit** (reading 30). The
+reads of comments of one post run one after the other, in the order in
+which they were asked for, so none is lost and a later one is never
+overtaken by an earlier one. A read that has no answer after 15 seconds
+(`SITE_COMMENTS_READ_TIMEOUT_MS`) counts as failed: `listSiteComments`
+passes the limit, the service's two private calls hand it on, and
+`LogService.post` answers like a network error past it, with the words
+"no answer in 15 s" (`api.noAnswer`), as it does for a validator and a
+signing server. Without the limit one read on a stalled connection could
+hold the reads behind it for the proxy's two minutes. While a read is on
+its way or waits, the send button, the stickers and a reply box's button
+wait, so that a comment which went through and does not show yet is not
+sent a second time. The comment box itself is never off, and no line
+says why the buttons wait ("Found by the second readers", point 15).
+
+**The newest comments are joined to older ones on the screen only when
+the two parts touch** (reading 30). At an opening the read's page takes
+the place of everything that stood there. After a comment of this pod's
+own, after a delete and at a read of the page, it takes the place of the
+newest comments on the screen, and older ones on the screen stay under
+it only when comments stand below the page and one of the page's
+comments stood on the screen already. Otherwise a comment between the
+two parts could be passed over, or a deleted one could stay: the older
+ones leave, and Show older comments brings them again.
+
+**What it keeps.** In the page's memory alone, for as long as the page
+stands: the three values as they stand on the screen, the comments it
+has read, each as its own row with its text opened (20.3), the text of
+the two boxes, and the comments that this pod deleted or took down, so
+that a read which began before does not bring one back. Nothing of it is
+written to the browser's storage but a sticker that was sent, among the
+stickers sent lately (20.4).
+
+**The buttons wait for each other.** While one call of the component is
+on its way, Like, the send button, the stickers, Reply, Delete and Take
+down of that post are off. They do not wait for the page's buttons, and
+the page's buttons do not wait for them.
+
+**A refusal is drawn where its button stands, and each place has a line
+of its own** (reading 32): under the two buttons for Like; under the
+comment box for a comment; in a reply box for that reply; inside a
+comment for its own buttons; and under the comments for a read. A read
+that failed has the button Retry (`common.retry`) at its line, each
+place its own, and a later read that brings the same comments takes the
+line away with its Retry. A read that is refused for good, for a pod
+that no longer follows or for a post that is gone, has no Retry.
+
+**The refusals that have a sentence of their own.** Every other refusal
+shows as it came, with its status in front:
+
+    403 not a follower                    "You no longer follow this site, so this was not done. Press Refresh."
+                                          (`site.commentNotFollower`): a person who unfollowed a personal site, or was removed,
+                                          at each of the five requests
+    404 post not found                    "This post is no longer there. Press Refresh." (`site.commentPostGone`): the post was
+                                          deleted or taken down meanwhile
+    404 comment not found                 at a Delete or a Take down: the comment leaves the screen at once, with the replies
+                                          under it. The line "This comment is no longer there." (`site.commentGone`) is written
+                                          inside that comment and leaves with it, so nobody reads it. At a reply: the reply box
+                                          closes, and "This comment is no longer there, so your reply was not sent."
+                                          (`site.commentGoneReply`) stands in the place of the comment's buttons until the
+                                          newest comments are read; the number beside the comments button is asked for anew
+    429 too many comments today           "You have written as many comments as one anoPod can in 24 hours. Try again later."
+                                          (`site.commentTooMany`): the 200 of 24 hours, over all sites (decision 15)
+    403 license not paid                  "Your business license is not paid, so this was not saved. Pay it on the License
+                                          page." (`site.licenseNotPaid`, the wallet's sentence of before): a business on its own
+                                          site
+    no answer, 502, 503, 504, to a comment
+                                          "The wallet could not see whether your comment was sent. Look at the comments before
+                                          you send it again." (`site.commentNotSeen`), under the box
+    no answer, 502, 503, 504, to a reply  "The wallet could not see whether your reply was sent. Look under the comment before
+                                          you send it again." (`site.replyNotSeen`), in the reply box
+    no answer in 15 seconds, to a read    "HTTP 0: no answer in 15 s", the wallet's own words of before, with Retry; after the
+                                          person's own comment or reply, that read's own sentence in their place (below), with
+                                          Retry
+
+**A comment whose answer did not come is not sent twice by mistake**
+(reading 31). When no answer comes, or the wallet's own server or the
+masterpod gave up meanwhile (502, 503, 504), the comment may stand all
+the same. The line under the box says so, the words stay in the box, the
+send button waits, and the comments are read. Only a read that was asked
+for after the answer was lost settles it. When that read brings a
+comment of this pod with the same words and a higher running number than
+the screen held when the comment was sent, the comment went through: the
+line goes and the box is emptied. When it brings none, the line goes,
+the words stay and the send button is on again. When the read fails too,
+the line stays, with Retry, and the send button keeps waiting until a
+read of the newest comments has come back. When a comment went through
+and the read after it failed, the line says "Your comment was sent. It
+does not show yet, because the comments could not be read just now. Do
+not send it again: press Retry." (`site.commentSentNotShown`). A reply
+has the same, in its own box and in its own words (`site.replyNotSeen`;
+and, inside the answered comment, `site.replySentNotShown`). Cancel
+closes a reply's box and keeps the wait, and Reply on that comment then
+reads its replies before anything is sent again. Two orders are left
+("Found by the second readers", point 13): a comment that the masterpod
+writes only after the wallet's next read, and one that more than twenty
+newer comments pushed off the page that this read brings, are taken for
+not sent and can be sent again; the writer can delete one of the two.
+
+**The page and what stands under a post keep each other right** (reading
+33). A page's read of its list that was on its way when a like's answer
+came would put the older number back. So the component tells its page of
+every answer and of every read of comments (`answered`), and the page
+counts it among the answers of its own buttons (`feedbackAnswered`), for
+which it already makes such a read again. And the page hands down a
+count of the reads of its list that it has drawn (`listed`), so a read
+that brings the same three values as the read before still goes onto the
+screen, and comments that are open are read again with it. Each of the
+three pages has that one signal, counted up where a read of its list is
+drawn, and that one method, and the anoBox page also `feedbackFor`
+(20.1); nothing else of the three changed but the tag under a post, the
+import and a paragraph of the head comment.
+
+**Against a masterpod of before** (reading 23; "Found by the second
+readers", point 9). The posts come without the three values, so nothing
+is drawn under a post and no page asks a new route. The filter Sites of
+the Notifications page is refused, since it asks for two kinds that such
+a masterpod does not know (20.5). The order of the deploy rules it out
+(20.7).
+
+**How much travels, and how often.** Nothing new is asked on a timer,
+and the status has no new field. The three values are some 39 bytes for
+each post, 780 on a list of twenty. A like's answer has about 110 bytes.
+A read of twenty comments with their replies weighed 8.9 kB for 24 short
+comments in the planning chat's trial, and is about 30 kB when twenty
+are of 1,000 Latin letters and have no reply; the replies of a comment
+all come with it, with no bound ("Found by the second readers", point
+3). A commenter's face is the chat's own read of a profile, one for a
+pod and a tab (8.6), so the first opening of a busy post's comments can
+ask for twenty faces and more (reading 19).
+
+### 20.3 A comment on a personal site: encrypted before it is sent, opened into copies
+
+On a business's site a comment goes to the masterpod as it was typed,
+with the blanks at its two ends taken off, as `body`, and the masterpod
+stores it in the clear, as it stores the post's text. On a personal site
+the WRITER'S wallet encrypts it first (decision 17, reading 16), with
+`seal(siteId, text)` of `site-keys.service`, the function that the
+owner's wallet seals a post's text with (19.2). It goes under the site's
+text key: HKDF-SHA-256 of the site's 96 secret bytes with the label
+`masterpod/site-text/v1`; AES-256-GCM; 12 bytes of nonce, the ciphertext
+and 16 bytes of tag, as base64 (section 7). It travels as `sealed`, the
+ciphertext as base64, a third longer than its bytes. The masterpod takes
+29 to 4,028 bytes of ciphertext: a text of 1 to 1,000 characters, of up
+to four bytes each. The comment box counts in another way than the
+masterpod: its limit is a text box's own (`maxlength`), which by the
+HTML standard counts UTF-16 units, so a character outside the basic
+plane, such as most emoji, counts as two in the box, where the masterpod
+counts it as one. So a text from this wallet's box makes at most 3,028
+bytes of ciphertext, and a comment of more than 500 such characters
+cannot be typed there. That is read in the code and in the standard and
+was not tried; the wallet's other text boxes, a post's among them, count
+the same way. The masterpod stores bytes that it cannot read and says
+who wrote them: it knows that from the session that signed the request,
+as for a post.
+
+Every follower's wallet holds the site's secret, since it reads the
+posts with it (19.2). So every follower's wallet can write a comment and
+read one; until this build a follower's wallet only opened. What keeps a
+pod that no longer follows from writing is the masterpod, which asks at
+every request whether the caller is the owner or a follower at that
+moment (masterpod 44.1): such a pod still holds the key and the posts'
+ids.
+
+**The comments that come are opened into copies.** For each comment of
+an answer the component makes a row of its own: `openText(siteId,
+sealed)` of the same service opens a comment that came as ciphertext,
+and a comment of a business's site keeps its `body`. The answer itself
+stays as it came, since the wallet's Log page keeps it: the log holds
+ciphertext, never an opened comment. A comment that could not be opened
+has no text and reads "This comment cannot be read." (reading 17); the
+other comments are shown, and the owner can still delete it. The
+planning chat's walk changed one bit of a comment's ciphertext in its
+copy's database to see it, and so did the build's.
+
+**The masterpod cannot look.** A text in which a reader would see
+nothing, blanks, line ends and format characters alone, is `400 empty
+comment` on a business's site (reading 28). On a personal site the
+masterpod sees ciphertext, and answers so only for the ciphertext of an
+empty text, 28 bytes. The wallet sends no comment whose text is empty
+once the blanks are off its two ends.
+
+**Not bound to its post.** A comment's ciphertext is made as a post's
+text is, and has no tie to its post or to its writer (reading 16): a
+masterpod that hands out what is not so could hand a follower one
+comment's ciphertext under another post of the same site.
+
+**Without the site's keys** nothing of the likes and comments is drawn:
+a personal site's page draws them only while this wallet holds the
+site's keys, and the anoBox page does the same for the posts of a
+personal site (20.1). No walk reached that state; it is read in the
+code.
+
+### 20.4 A sticker as a comment, and the chat's panel
+
+A sticker is a whole comment, and a post itself has none (decision 12),
+as a sticker is a whole message in a chat (4.16; 8.2, Chat). A comment
+whose whole text is a sticker's code, `[sticker:<set>/<number>]`, is a
+sticker. The masterpod cannot tell it from a text and does not try; on a
+personal site the code is encrypted like every text. A reader's wallet
+draws the picture from the code alone (`stickerNamed` and `stickerSrc`
+of `src/app/stickers.ts`): 111 by 96 pixels under a post, three quarters
+of a chat's 148 by 128. Where the picture does not come, the word
+"Sticker" (`chatRoom.sticker`) stands in its place, as in a chat.
+
+**The stickers in a comment are the chat's** (reading 18): the same
+button, the smiling face (the icon `mood`), the same list, asked for
+once after each login, and the same panel.
+
+- The list. `load()` of `stickers.service` is called each time the
+  comments of a post are opened, as the conversation page calls it each
+  time it opens a room. It asks `/list-stickers`, signed and quiet, only
+  while this login has no list. So the list is asked for once after each
+  login, by whichever of the two comes first, and never on a timer. A
+  read that is refused or not answered keeps nothing, and the next
+  conversation or the next comments that are opened ask again.
+- The button stands in front of the comment box only while the list
+  holds a set: while the masterpod has no stickers, the comment box has
+  no stickers button, as a chat has none.
+- The panel opens under the box, 220 pixels high: the row of sets, each
+  by its first sticker, and under it the stickers of the set that was
+  tapped. Once this phone has sent a sticker, a clock stands first in
+  the row, with the stickers sent lately, as the phone keeps them (the
+  browser's own storage, `anopod-wallet.stickers-sent`, for the phone
+  and not for one pod). The first opening shows the clock's stickers
+  when there are some and the first set when there are none. A tap into
+  the comment box closes the panel, and so do a second tap on the button
+  and the closing of the comments.
+- One tap on a sticker sends it as a comment at once: the sticker's code
+  goes out as the comment's text, the box keeps what it holds, and a
+  sticker that went through joins the stickers sent lately. Nothing says
+  before the tap that it sends at once ("Found by the second readers",
+  point 11). A chat sends a sticker the same way; on a business's site
+  the sticker is then public, under the person's name, until the person
+  deletes it.
+- The comment box has no suggestions while a person types: those are the
+  chat's alone.
+
+The names for a screen reader are the chat's four entries (8.8):
+`chatRoom.stickers` for the smiling face, `chatRoom.stickersSentLately`
+for the clock, `chatRoom.stickerSet` for a set's button and
+`chatRoom.sticker` for a sticker's.
+
+Two files changed by their comments alone for it (reading 34):
+`src/app/stickers.ts` and `services/stickers.service.ts`, which said
+that stickers are the chat's and that only a conversation asks for the
+list.
+
+### 20.5 The two notifications, and where each leads
+
+Two kinds more, thirty-three in all (masterpod 44.5; decision 7). Both
+are in the group Sites of `src/app/notifications.ts`, which holds nine
+kinds now; the five groups hold 5, 6, 6, 7 and 9.
+
+    `sitePostCommented`     "A post on your site has new comments." To a site's own pod, a business or a person, when somebody
+                            else writes a comment under one of its posts. Its reference is the post's id, which the link does
+                            not use. A tap leads to the pod's own site: `/sites/<its id>` for a business pod,
+                            `/sites/personal/<its id>` for a person.
+    `siteCommentAnswered`   "A site replied to your comment." To a comment's writer, when the site replies to it. Its reference
+                            is the id of the site's pod. A tap leads to `/sites/<that id>`, a business's page, which leads on to
+                            a personal site's own page when the id names one.
+
+Each is written once while it is unread (reading 8): one row for a
+post's new comments until the owner has read it, and one row for a
+site's replies until the writer has read it, also when the site answers
+three of the writer's comments. The wallet marks a pod's notifications
+as read when the pod opens its Notifications page (4.22), and the next
+comment then writes a row again. A comment of the site's own pod under
+its own post tells nobody. On a personal site a writer who no longer
+follows the site is not told of a reply (reading 26). A like, a delete
+and a take-down write none. Neither kind goes out by email or to a
+phone.
+
+**Where a row leads** (reading 9). To the site, not to the post: the
+page is not moved to the post, and the comments are not opened. The post
+shows its number of comments. So the owner has to find the post with the
+new comments, and a writer the reply ("Found by the second readers",
+point 10). With the two, twenty-seven kinds are links and six are not.
+Home's list of the newest notifications draws the two as it draws every
+kind, and a tap there opens the Notifications page (18.3).
+
+**The filter Sites** asks the masterpod with nine kind names. A
+masterpod of before the likes and comments refuses a list that holds one
+of the two new names, `400 invalid kinds`, so the filter is refused
+there; the deploy's order rules it out (20.7).
+
+**While wallet1 serves this build's page and wallet2 the page of
+before**, a person whose page came from wallet2 can be told of a new
+comment or of a reply. That page shows the kind as the masterpod names
+it, `sitePostCommented` or `siteCommentAnswered`, with no link, until
+the person's page is this build's. That is read in the code of the page
+of before, and was not tried.
+
+A row's time, its icon and its place among the rows are those of every
+notification (8.2).
+
+### 20.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Thirty-four
+entries are new and four that were there have new words (the plan's
+section 4 has each with where it stands, and 20.1, 20.2 and 20.5 tell
+them in their places). With them each file holds 1,924 entries, where it
+held 1,890, and 350 of them are functions, where 346 were. No sentence
+says "encrypt" or "key".
+
+The new entries, by their section:
+
+    notifications.labels, 2   `sitePostCommented` and `siteCommentAnswered`, at the section's end: thirty-three labels.
+    site, 32                  at the section's end, in this order: `like`, `unlike`, `comments`, `commentLabel`,
+                              `commentPublic`, `commentFollowers`, `commentFollowersOwner`, `commentNoChange`,
+                              `commentsNoLicense`, `commentsLoading`, `noComments`, `commentsOlder`, `commentCannotRead`,
+                              `reply`, `replyLabel`, `commentDeleteTitle`, `commentDeleteText`, `commentDeleteNotTold`,
+                              `replyDeleteTitle`, `replyDeleteText`, `commentTakeDownTitle`, `replyTakeDownTitle`,
+                              `commentTakeDownText`, `commentNotFollower`, `commentPostGone`, `commentGone`, `commentGoneReply`,
+                              `commentTooMany`, `commentNotSeen`, `commentSentNotShown`, `replyNotSeen` and `replySentNotShown`.
+                              Four are functions: `like`, `unlike` and `comments` take a number, and `replyLabel` takes a name.
+                              One of the 32, `commentGone`, is written and taken away in the same moment, so no page shows it
+                              (20.2). The section has 115 entries, 22 of them functions.
+
+**The numbers in three of them.** `comments`: "0 comments", "1 comment",
+"3 comments". `like`, the Like button's name for a screen reader while
+this pod does not like the post: "Like this post. Nobody likes it yet.",
+"Like this post. 1 person likes it.", "Like this post. 3 people like
+it." `unlike`, the same while it does, where the number counts this pod
+too: "You like this post. Nobody else does yet. Tap to take your like
+back.", "You and 1 other person like this post. Tap to take your like
+back.", "You and 2 other people like this post. Tap to take your like
+back." An earlier form counted the listener twice; the reader of the
+plan's pages found it.
+
+**Four sentences of before, said anew** (reading 35). Each stands where
+it stood; what is new in each is the part on comments.
+
+    `site.yours`              the top of a business's own site. It read "This is your site. Every anoPod can read it." and reads
+                              "This is your site. Every anoPod can read it, like your posts and comment on them. You can delete
+                              any comment and, while your business license is paid, reply to a comment."
+    `site.yoursPersonal`      the top of a person's own site. Two sentences more, behind the one on the followers: "They can
+                              like your posts and comment on them, and each of them sees what the others comment. You can reply
+                              to a comment and delete any comment."
+    `site.unfollowTextPersonal`
+                              the note of the box before a follower unfollows a personal site, on the site's page and on the
+                              anoBox page. Two sentences more at its end: "Your likes and your comments stay on the site, and
+                              you cannot delete them while you do not follow. If you do not want your comments to stay, delete
+                              them first."
+    `site.removeText`         the note of the box before the owner removes a follower. One sentence more at its end, with the
+                              follower's name: "The comments of Ploy Sixth stay under your posts until you delete them."
+
+**Words that are the wallet's own of before** and are not counted here:
+the chat's four entries for the stickers (20.4); `common.send`,
+`common.cancel` and `common.retry`; `site.delete` and `site.takeDown`,
+the words of a post's two buttons; `site.licenseNotPaid`; and
+`api.noAnswer`, the words of a call that got no answer.
+
+**The Thai** is the build chat's (reading 24): the same 34 keys in the
+same places as the English, and the four sentences anew where each
+stood, written from the glossary and style of
+`forclaude/wallet-languages-plan-1.md`, its section 1.6. "anoBox",
+"anoSphere" and "anoPod" stay in Latin letters. Three words are new to
+the file: a comment, a like and a reply. 20.7 says what the Thai's
+second reader found. No Thai reader has read the 38.
+
+### 20.7 The files, what is left as it is, and notes from the build
+
+**The files.** Sixteen: the plan's thirteen of the code (its appendix B:
+one new file and the places of twelve), `i18n/th.ts`, and the two
+papers.
+
+    `components/post-feedback.component.ts`
+                                            new: what stands under one post (20.2)
+    `services/masterpod-api.service.ts`     the type of a comment; `likes`, `comments` and `liked` on a post of a site's list
+                                            and of the anoBox's; the six new calls; and the time limit that the two private
+                                            calls carry to the log service
+    `constants.ts`                          `COMMENT_MAX_CHARS`, `SITE_COMMENTS_PAGE` and `SITE_COMMENTS_READ_TIMEOUT_MS`
+    `pages/site.page.ts`, `pages/personal-site.page.ts`, `pages/anobox.page.ts`
+                                            the component under each post that has the three values; the signal `listed` and the
+                                            method `feedbackAnswered`; on the anoBox page also `feedbackFor`
+    `notifications.ts`, `pages/notifications.page.ts`
+                                            the two kinds, in the group Sites, and where a tap leads
+    `components/confirm-dialog.component.ts`
+                                            two comments alone, which list the uses of the confirmation box
+    `stickers.ts`, `services/stickers.service.ts`
+                                            comments alone (20.4)
+    `services/log.service.ts`               its head comment alone, which names the calls that carry a time limit
+    `i18n/en.ts`, `i18n/th.ts`              the sentences (20.6)
+    `README.md`, `docs/schemas.md`          the papers (below)
+
+All but the two papers are under `src/app/`. Not touched: `server/`,
+`proxy.conf.json`, `deploy/`, `joy/`, `pages/home.page.ts` and the
+chat's own pages.
+
+**Notes of the build** (2026-12-01, one build chat, on top of the commit
+`d28aeae`).
+
+- The code. The plan's appendix B gives every place as a pair of blocks,
+  Old and New, and the one new file whole. They were put in by the
+  plan's own tool (`edits.py`), which writes nothing unless every Old
+  stands exactly once in its file: 48 places in 12 files and one new
+  file, first into a scratch copy and then into the working folder. The
+  plan's places are, letter for letter, the planning chat's kept list.
+  No line of code is the build's own.
+- The Thai. It is the build chat's: six places of `i18n/th.ts`, the same
+  34 keys in the same places as the English and the four sentences anew,
+  put in by the plan's tool from a list of the build's own, whose old
+  lines a script takes from the last commit's file. Where the glossary
+  has no word, the word that Thai readers know from other apps was
+  taken: a comment is "ความคิดเห็น" and to comment "แสดงความคิดเห็น"; to
+  like is "ถูกใจ", the tap "กดถูกใจ" and taking it back "เลิกถูกใจ"; to
+  reply is "ตอบกลับ" and a reply "การตอบกลับ". The comments button
+  counts as the file counts followers, with noun, number and counting
+  word: "ความคิดเห็น 3 รายการ". A second reader, a helper of the build
+  chat, was first given the Thai alone and wrote down what it says, and
+  was then given the English, the glossary and the file's older entries,
+  and none of the build's reasons. It held each of the 38 entries
+  against its English and found no changed meaning, no missing number or
+  warning and no typing fault: 30 stand, 7 stand with a remark, and 1
+  needed a change. That one is `site.commentsOlder`, whose first three
+  words were, letter for letter, the file's own phrase for the verb
+  comment, so that the button first read as that verb; it has the
+  reader's line now, with the file's verb for a look. Three of the
+  remarks are about one word in the three sentences for a post or a
+  comment that is no longer there, which could also be cut so that it
+  reads as not there anyway; they have the reader's lines too, with the
+  file's own word for no longer. Four remarks were left as written, each
+  on the reader's own word that it would leave the sentence. That reader
+  is a language model, as its report says first, and no Thai reader has
+  read the 38. One remark was about width: the Thai of the comments
+  button is about twice as long as the English. The build measured it on
+  the page itself, in a throwaway copy of the rig, in Thai and in
+  English, on screens of 320, 360, 375, 390 and 412 points, with the
+  dictionaries' own words for 0 to 9,999 comments beside 0, 99 and 9,999
+  likes. On a screen of 320 points the Thai words break onto a second
+  line inside the button from 10 comments on, and for every number
+  beside 9,999 likes; the two lines are 36 points high in a button
+  of 40. From 360 points on they stand on one line for every number that
+  was tried. The English words stand on one line at every one of those
+  widths. In none of the cases does a button reach past its post's edge,
+  and the page is never wider than the screen. The words were left as
+  they are, which is the build's choice: the shorter form, the number in
+  front and no counting word, is not how the file counts.
+- The checks. `git status` first: the commit `d28aeae` and a clean
+  working tree. `npx tsc --noEmit -p tsconfig.app.json`: no line,
+  code 0. The two dictionaries: the same 1,924 keys in the same order,
+  each of the same kind. The comparison with the tried copy: `git apply
+  --check` takes the planning chat's patch on the last commit, and of
+  the thirteen files that the patch changes beside `i18n/th.ts`, in
+  which it holds the English, all thirteen are the tried copy's in the
+  working folder, byte for byte (`cmp`); no other file of the working
+  folder differs from the tried copy but the Thai and the two papers.
+  The production build, `ng build` in a scratch copy of the working
+  folder with `node_modules` as a clone and a bare environment, its
+  whole output read, 12 lines: code 0, no warning and no error,
+  `main-GUAQWTFQ.js`, 2,770,099 bytes (2.77 MB, 452.47 kB as it
+  travels), and `styles-HGVKDO6M.css`, 8.56 kB. The last commit's page,
+  built here the same way, is `main-WTOGDF3Z.js`, 2,725,465 bytes. Each
+  copy of the rig built a script of that same name for each of its
+  walks, and the page that each copy built last is this build's, every
+  file byte for byte. The build was made once more with the two papers
+  in the working folder, and gave the same script. No build stopped on
+  Google's fonts. Beyond the plan's checks, and kept nowhere in this
+  repository: the look of the deploy, by the plan's own line, against
+  this program's own server on 127.0.0.1 with this build's page and with
+  the page of the last commit, which printed `1` and `0`.
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1 as it lay
+  in its working folder, not committed, and this wallet; one check
+  number over the masterpod's fourteen changed files, and one over the
+  wallet's fourteen files of code, were the same before the first of
+  these walks and after the last. The round was run in two parts, with a
+  pause between them. The plan's own walk, `feedback`: the six steps of
+  the plans before, which make the six people, the business pod with its
+  license and its site, and a person's site with one follower, and then
+  `feedback-1` to `feedback-3`; all nine with code 0, from 15:05:54 to
+  15:19:23. Then the walks of the four plans before on this wallet:
+  `sites`, nine steps, from 15:08:26 to 15:20:44; `anobox`, ten, from
+  15:33:53 to 15:47:30; `home`, eight, from 15:47:30 to 16:00:24;
+  `personal`, nine, from 15:33:53 to 15:48:41; every step with code 0.
+  Every print is the kept print of the plan's tools line for line, but
+  for what differs from run to run and the comparison makes the same
+  first: ids, times of day, seconds, the ports of a copy, how many
+  minutes ago a notification came, the first three bytes of an encrypted
+  picture, the order in which the answers for a post's two pictures
+  came, which a page fetches at the same moment, and, in the lines of
+  what Chrome itself recorded, how often and in which order it raised a
+  note; and but for the first, cut word of two lines of the sites' walk:
+  those two print the last characters of a report's card, which holds a
+  time of day, and an hour of one digit moves that cut by one character
+  against the kept print, which was made at 12:54. All five walks had
+  gone through once before, on the first draft of the Thai, with the
+  same prints. The rig's masterpod runs with the picture check off, and
+  its world has no stickers: the walk's first step writes two made-up
+  ones into its copy's database. Three things of the third step are done
+  by hand in the copy's own database, each said by the step: the
+  license's date set to yesterday, one bit of a comment's ciphertext
+  changed, and the stickers taken out.
+- The component's own class, run in Node. `trials/wallet-node/` of the
+  plan's tools, copied into a scratch folder. `build.mjs` bundled
+  `post-feedback.component.ts` of the working folder as it stands, with
+  Angular and the wallet's services replaced by the plan's stand-ins.
+  `after-the-third-reading.mjs` ended with "everything as expected: 42
+  checks", each of its lines the kept print's. `fuzz3.mjs 500 50 1`,
+  five hundred random orders of taps and answers, ended with "nothing
+  found": 24,346 taps and answers and 4,607 reads of comments, the
+  numbers of the kept run. This run does not cover the template, nor the
+  time limit itself, which the wallet's request code keeps: the walk has
+  those.
+- The papers. This section, and in this file 104 clauses that begin
+  "(Since 2026-12-01, section 20" and name the part of this section that
+  tells more, each beside the old words: no old line of this file was
+  changed. They stand at the 93 places that the plan's list
+  (`likes-and-comments-plan-1-tools/documentation-places.md`, its part
+  2.2) names in this file, with 92 clauses, since two entries of one
+  paragraph of 4.28 share a clause; and at twelve places more, which the
+  list names in its head, in the answers to its open points or as the
+  twin of an entry: the faces of 8.6, the stickers' four words in 8.8,
+  the paragraphs on which buttons wait in 16.3 and 19.1, the sentences
+  on every other refusal in 16.7 and 17.5, the paragraph on a wallet
+  that does not hold a site's keys in 19.1, the two routes and the
+  masterpod of before in 4.28, the box before an unfollow in 17.4 and
+  19.4, and a removal in 19.4. A clause stands behind the paragraph, the
+  point or the row that holds its place; nearer to the words it is
+  about, it would cut an old line in two. Where an entry of the list and
+  the plan differ, the plan holds: the list was made before the plan's
+  second readers, and counts 22 new entries of the dictionary where
+  there are 34. Wherever this file quoted one of the four sentences that
+  are said anew, a clause gives the new words. Section 4 has no new
+  part: the plan's section 2 names section 20 alone. `README.md` has
+  eight places: one sentence lengthened under the proxy's addresses, one
+  new row, for `components/post-feedback.component.ts`, and six rows
+  lengthened in place, those of `constants.ts`, `stickers.ts`,
+  `sites.ts`, the confirmation box, `pages/` and `stickers.service.ts`;
+  seven of the eight answer the seven entries of the list's part 2.1,
+  and the row of `sites.ts` answers the list's answer on the words of a
+  refusal. Every piece in double quotes of what the two papers got was
+  held against its source by a script: the dictionary, the plan, the
+  code and the last commit's papers.
+- The papers' second reader. A second reader, a helper of the build chat
+  that was given the two diffs, the code, the plan, the list of places
+  and the masterpod's section 44, and none of the build's conclusions,
+  read the papers as they stood before the last walks, with these notes
+  of the build not yet written. It counted the dictionaries, the kinds
+  and the links anew and found the papers' counts right, every quoted
+  sentence the dictionary's, letter for letter and under its right
+  entry, every cross-reference leading to a part that tells that thing,
+  and no clause that does not fit its place. It found sixteen things:
+  two wrong, eight where the papers said more or less than the code, one
+  unclear, four small, and one doubt. Wrong: the papers gave "This
+  comment is no longer there." as what a person reads at a Delete of a
+  comment that is gone, where the code takes that line away with the
+  comment in the same moment; and 20.2 said that each of the three pages
+  changed by one signal and one method, where the anoBox page has a
+  second method. More or less, the weightiest: that the comment box
+  counts UTF-16 units where the masterpod counts characters; the second
+  order in which a comment can be sent twice; the read at Reply after a
+  reply that got no answer; which routes were asked of a masterpod on a
+  database without the block; and that the component also reads the
+  stickers sent lately. Fifteen are mended in the sources. The doubt was
+  left: README's sentence on what the browser's storage keeps names the
+  stickers sent lately from this phone, and stays true as it is worded.
+  What was mended after its read was read by the build alone.
+
+**Where the plan's text and its code differ.** The build follows the
+code. Four places; the build found the first and the last, and the
+papers' second reader the two others. (1) The plan's section 2 says that
+`components/confirm-dialog.component.ts` changes by its comment alone,
+which lists every use of the confirmation box. The file has two comments
+that list uses, the comment of `danger` and the head comment, and the
+plan's code lengthens both. (2) The plan's section 4 gives "This comment
+is no longer there." as what a person reads when a comment was deleted
+meanwhile, at a Delete or a Take down. By the code the comment leaves
+the screen in the same moment and takes that line with it, so nobody
+reads it; the entry `site.commentGone` stands in both dictionaries all
+the same. After a reply to such a comment the other sentence shows, as
+the plan says. (3) The plan gives a comment 1,000 characters (decision
+15), and the masterpod counts characters. The wallet's comment box
+counts as a text box does, in UTF-16 units by the HTML standard, so a
+character outside the basic plane counts as two there (20.3). That is
+read in the code and was not tried. (4) The plan's part "What was
+tried", in its point 7, quotes what a removed person's next tap is
+answered with as "You no longer follow this site, so you cannot like or
+comment here." That is an earlier form of the sentence. The plan's
+section 4 and its code have "You no longer follow this site, so this was
+not done. Press Refresh.", and so has the walk's kept print.
+
+**Left as they stand.** By the user's word of 2026-12-01 (the plan's
+decision 18), a comment of the code or a sentence of the papers that
+this build makes untrue or short and that the plan does not name is not
+asked about: it is listed and left, for the one job on the papers after
+the deploy. The build searched the code and the two papers for such
+lines, and found these.
+
+Comments of the code:
+
+    `components/avatar.component.ts`      the head comment's list of the places that draw a face lacks the comments under a
+                                          post, where a comment's writer has a face of 32 pixels
+    `services/session.service.ts`         the comment of `stickerSets` calls them the stickers of the wallet's chat and says
+                                          that `stickers.service` asks for the list "when a conversation is first opened"; the
+                                          comments under a post ask for it too
+    `pages/chat-room.page.ts`             the head comment says that the list of the sets is asked of the masterpod "once after
+                                          each login, when a conversation is first opened"
+    `services/masterpod-api.service.ts`   the comment of `listStickers` begins "The stickers of the wallet's chat"; and the
+                                          heading over the moderator's methods of the sites names "a post's take-down" alone,
+                                          where `takeDownSiteComment` now stands under it
+    `sites.ts`                            the head comment names the pages that take the words of a refusal from the file
+                                          (`refusalOf`); what stands under a post takes them too
+    `services/site-keys.service.ts`       the head comment says that the service seals a new text "for a site's owner", and the
+                                          comment of `seal` that its result is "what the owner's wallet sends for a new post and
+                                          for a changed one"; a follower's wallet seals a comment with it too, and `openText`
+                                          opens a comment as well as a post's text
+    `services/crypto.service.ts`          the comment of `encryptText` says that "The text of a personal site's post goes the
+                                          same way", and the comment of `siteTextKey` calls it "The key that the texts of a
+                                          site's posts are under"; a comment's text goes under that key too
+    `pages/notifications.page.ts`         the head comment counts the kinds whose row is a link up to the business sites' four
+                                          and says "the other six kinds are no link"; it lacks the two of the comments, and
+                                          lacked the personal sites' three before this build
+    `server/app.js`                       two comments that the plan's list names and that its answers leave as they are: the
+                                          head comment's "the picture of a sticker of the wallet's chat", and the comment over
+                                          `/site-pictures`, whose places where the masterpod hands a post's id out lack the
+                                          reference of the notification `sitePostCommented`
+
+Sentences of the dictionary that say less than what happens now. The
+plan says four sentences anew (reading 35) and no others, so these read
+as before; they are the user's to change:
+
+    `site.notActiveOwn`                   "Until the license is paid you cannot post, change a post or change the lines about
+                                          your business. You can still delete a post.": such a business can also write no
+                                          comment and no reply on its site, and can still delete a comment
+    `site.deleteText`                     "Nobody can read the post any more, and its pictures are no longer shown.": on a
+                                          personal site the comments under the post are deleted with it
+    `site.requestsWhat`                   "A person you approve can read every post on your site, the earlier ones too, and gets
+                                          your new posts in their anoBox.": such a person can also like the posts and comment
+                                          under them
+    `sites.yourSiteWhat`, `sites.businessesWhat`, `license.whatActive`
+                                          "Your site is the page of your business that every anoPod can read and follow.",
+                                          "Everyone can read a business's site and follow it." and "the page of the business
+                                          that every anoPod can read and follow": no word of a like or a comment; and
+                                          `license.whatActive` says that "nothing new can be posted" while the license is not
+                                          paid, where others can still comment on such a site
+    `businessPods.reportsWhat`            "You can also take a single post down, on the site's own page.": a moderator can take
+                                          a single comment down there too
+
+And in this file: the note of the business sites' build on its Thai
+(16.9) says that the two sentences of `site.yours` are one, and that
+sentence has new words in both languages now; the note of the personal
+sites' build on its Thai (19.7) says that twelve entries stand as its
+reader's lines, letter for letter, and three of them,
+`site.yoursPersonal`, `site.unfollowTextPersonal` and `site.removeText`,
+have sentences more now, with that reader's words unchanged among them;
+the head of this file names four levels of the masterpod and has had no
+word of a moderator's level, of which this build sends one more route;
+and 16.9, 17.7, 18.7 and 19.7 list what was behind before their builds,
+which this build does not put right either. The parts of this file that
+the plan's list did not read whole (it names them) were searched with
+the list's words and not read whole by this build either.
+
+**What the plan's readers found and left**, as far as it is the wallet's
+("Found by the second readers, and left as it is"). Point 7: a comment
+can be a thousand lines tall, or one letter that draws nothing. Point 9:
+this wallet against a masterpod of before (20.2). Point 10: a
+notification leads to the top of the site, where no post is marked
+(20.5). Point 11: nothing says before the tap that a tap on a sticker
+sends it at once (20.4). Point 13: a comment whose answer did not come
+can still be sent twice, when the masterpod writes it only after the
+wallet's next read, or when more than twenty newer comments came in
+between (20.2). Point 14: comments that others deleted stay on a screen
+until the comments are read again, and Show older comments can stand
+when every older comment was deleted meanwhile: a tap then brings
+nothing and takes the button away. Point 15: while the comments are
+being read, the send button, the stickers and a reply box's button are
+off, and no line says why. Point 16: a line or a Retry can outlast what
+it was for, where nothing draws it.
+
+**What is not built.** A change of a comment; a like or a picture on a
+comment; a reply by anybody but the site's own pod; a list of who liked
+a post; a report of a single post or comment; anything on Home; a page
+of one post, to which a notification could lead. Paying on a business
+site is the next plan, and the move of pictures to the buckets comes
+after the deploy. Joy: no file of hers is touched. What she has to learn
+of the likes and comments stands in
+`/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until her files are
+brought up to date she answers from files that know no like and no
+comment. The papers outside this program wait for one job after the
+deploy (decision 18). The plan's section 3 has fifteen lines for the
+list of things to do after production, which is the user's to write.
+
+**What was not tried.** A real phone, an iPhone simulator and an Android
+emulator: every page was walked in Google Chrome with no window, at a
+phone's width for its pictures. Safari and Firefox. The pages in Thai in
+a browser, but for the build's own look at the two buttons under a post:
+the walk reads the English. The chat's real stickers: the rig's world
+has none, and the walk makes two small pictures of its own; the word
+"Sticker" in the place of a picture that does not come was not reached.
+A reply whose answer does not come, in a browser: the walk has the
+comment's case, and the component's run in Node has both. A moderator on
+a personal site, and a wallet that does not hold a site's keys: both are
+read in the code. This wallet against a masterpod of before, in a
+browser. Two wallet servers and three masterpod servers: one of each ran
+here. Most orders of taps and answers in a browser: they ran on the
+component's own class in Node, with stand-ins for Angular and for the
+wallet's services, so a fault of the template in one of those orders
+would not have shown. `ng serve`, and a server of any kind. The
+masterpod's own trials of the plan are step 1's. GitHub was not asked.
+
+**For the deploy.** Nothing of this build is deployed alone: it goes out
+with the one update of the series, after the plan that follows it,
+paying on a business site, is built. The likes and comments' part of
+that update, in its order (the plan's section 5). First the masterpod's
+schema file on the leader, which makes 64 tables and widens the check of
+the notifications' kinds to 33; then the masterpod's code on prod1,
+prod2 and prod3; then, with all three on the new code, this wallet, by
+the user's own two lines on wallet1 and then on wallet2. The wallet's
+part needs no `npm ci`, no new setting, no change to nginx and none to
+the wallet's own server. The look on each wallet server is the line of
+the plan's section 5, step 3: it reads the name of the page's script off
+the page that the server hands out, fetches that script, and counts the
+lines of it that hold the words `like-site-post`. It prints `1` or a
+higher number when right, and `0` for the page of before. The same line,
+with the port of the moment in the place of 4300, printed `1` against
+this program's own server on 127.0.0.1 with this build's page, `0` with
+the page of the last commit, and `1` against the wallet of a throwaway
+copy of the rig. Then the user's walk on a phone, with two personal
+wallets and a business wallet, as the plan's section 5 lists it in ten
+parts. Taking it back: the wallet first, in the user's own way, since
+the new page asks routes that the masterpod of before does not have.

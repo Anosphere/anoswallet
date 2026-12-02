@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, REPORT_MAX_CHARS, SITE_ABOUT_MAX_CHARS, SITE_POSTS_PAGE } from '../constants';
 import { countryName } from '../countries';
 import { redrawImage } from '../images';
@@ -74,6 +75,14 @@ interface PickedPicture {
  * In the moderator edition every post has one button more, Take down,
  * which asks once in the confirmation box.
  *
+ * Since the likes and comments (wallet spec 20; masterpod spec 44) every
+ * post that stands has Like and Comments under it, drawn by
+ * post-feedback.component with the three values that the list of posts
+ * brings: how many like the post, how many comments stand under it, and
+ * whether this pod likes it. The site's own business pod deletes every
+ * comment there and replies; while its license is not paid it writes no
+ * comment and no reply, as it writes no post.
+ *
  * A refusal of a post's own button (Save, Delete, Take down) is drawn
  * inside that post, where the person is looking. A read that was on its
  * way while a button's answer came is made again, so it cannot put back
@@ -81,7 +90,7 @@ interface PickedPicture {
  */
 @Component({
   selector: 'app-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, PostFeedbackComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -246,6 +255,9 @@ interface PickedPicture {
                 }
               </div>
             }
+            @if (!post.takenDown && post.likes !== undefined) {
+              <app-post-feedback [postId]="post.postId" [siteId]="s.anopodId" [owner]="own()" [writes]="!own() || s.active" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" (answered)="feedbackAnswered()" />
+            }
           </article>
         } @empty {
           @if (postsLoaded() && !morePosts()) {
@@ -372,6 +384,8 @@ export class SitePage {
   private reads = 0;
   /** How many answers of the page's buttons have come. A read that began before the latest of them holds the site and the posts of before it, and is made again. */
   private answers = 0;
+  /** How many reads of the list of posts the page has drawn. What stands under a post (post-feedback.component) takes the post's three values anew at each of them, also when a read brings the values of the read before. */
+  protected readonly listed = signal(0);
   /** The running number of the oldest post that was read: where Show older goes on. It stays when the posts on the screen are deleted. */
   private oldestSeq: number | null = null;
   /** The page was left: a picture that is still being drawn again is dropped. */
@@ -467,6 +481,7 @@ export class SitePage {
       }
       if (posts.ok) {
         this.posts.set(posts.body.posts);
+        this.listed.update((n) => n + 1);
         this.postsLoaded.set(true);
         this.morePosts.set(posts.body.posts.length >= SITE_POSTS_PAGE);
         this.oldestSeq = posts.body.posts.at(-1)?.seq ?? null;
@@ -479,6 +494,11 @@ export class SitePage {
     } finally {
       if (read === this.reads) this.loadingPosts.set(false);
     }
+  }
+
+  /** An answer of a button under a post has come (post-feedback.component). It counts as an answer of one of the page's own buttons, so a read of the list that was on its way, and that may hold the post's three values of before, is made again. */
+  protected feedbackAnswered(): void {
+    this.answers += 1;
   }
 
   /** Show older: the next SITE_POSTS_PAGE posts below the oldest one that was read, added under the posts on the screen. */

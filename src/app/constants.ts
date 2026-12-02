@@ -67,6 +67,13 @@ export const REPORT_MAX_CHARS = 2000;
 /** The owner of a personal site reads this many of its followers at a time, and Show more as many again (wallet spec 19; masterpod spec 43.4). */
 export const SITE_FOLLOWERS_PAGE = 50;
 
+/** A comment under a post of a site has at most this many characters, as the masterpod takes it (its spec, section 44), and the comments of a post are read this many at a time, with Show older comments as many again (wallet spec 20). */
+export const COMMENT_MAX_CHARS = 1000;
+export const SITE_COMMENTS_PAGE = 20;
+
+/** How long the masterpod has to answer a read of a post's comments (wallet spec 20): past it the read counts as not answered, its line shows with the button Retry, and the reads of comments that wait behind it get their turn. Without a limit one read on a stalled connection could hold them for the proxy's two minutes. */
+export const SITE_COMMENTS_READ_TIMEOUT_MS = 15_000;
+
 /** The anoBox page reads this many posts at a time, of the anoBox or of a folder, and Show older as many again (wallet spec 17.2; masterpod spec 42). */
 export const ANOBOX_PAGE = 20;
 

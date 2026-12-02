@@ -11,6 +11,7 @@ import { NavigationSkipped, NavigationSkippedCode, Router, RouterLink } from '@a
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
+import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { ANOBOX_FOLDER_NAME_MAX_CHARS, ANOBOX_MARK_RESENDS, ANOBOX_PAGE } from '../constants';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
@@ -110,10 +111,17 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  * personal site that the pod no longer follows can still lie in a
  * folder: the masterpod then hands it out without its text and its
  * pictures, and the page says that it cannot be opened any more.
+ *
+ * Since the likes and comments (wallet spec 20; masterpod spec 44) a
+ * post that this pod can open has Like and Comments under its buttons,
+ * drawn by post-feedback.component with the three values that the list
+ * brings, as on the post's own site. A post that came locked has
+ * neither, and so has a personal site's post while this wallet does not
+ * hold that site's keys.
  */
 @Component({
   selector: 'app-anobox-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LockedPictureComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LockedPictureComponent, PostFeedbackComponent],
   template: `
     <section class="page">
       <header class="head">
@@ -293,6 +301,9 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
             }
           </div>
         }
+        @if (feedbackFor(post)) {
+          <app-post-feedback [postId]="post.postId" [siteId]="post.site.anopodId" [personal]="post.site.kind === 'personal'" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" (answered)="feedbackAnswered()" />
+        }
       </article>
     </ng-template>
   `,
@@ -403,6 +414,8 @@ export class AnoBoxPage {
   private folderReads = 0;
   /** How many answers of the page's buttons have come. A read of a list that began before the latest of them may hold what was there before it, and is made again. */
   private answers = 0;
+  /** How many reads of the list of posts the page has drawn. What stands under a post (post-feedback.component) takes the post's three values anew at each of them, also when a read brings the values of the read before. */
+  protected readonly listed = signal(0);
   /** The page was left: no read begins any more, an answer that comes afterwards changes nothing on it, and no mark is sent for it. */
   private left = false;
   /** The page opened on a folder of the last time: when its chips have come, the row is moved so that the folder's chip is in sight. */
@@ -464,6 +477,16 @@ export class AnoBoxPage {
   /** A picture tag could not fetch its picture: a line of words takes its place until the next read of the list. */
   protected pictureFailed(address: string): void {
     this.failed.update((set) => new Set(set).add(address));
+  }
+
+  /** True for a post that has Like and Comments under it (wallet spec 20): one that this pod can open, with the three values of the list. A post that came locked has none, a masterpod of before sends none, and a personal site's comments cannot be read or written while this wallet does not hold that site's keys. */
+  protected feedbackFor(post: AnoBoxPostItem): boolean {
+    return !post.locked && post.likes !== undefined && (post.site.kind !== 'personal' || this.siteKeys.has(post.site.anopodId));
+  }
+
+  /** An answer of a button under a post has come (post-feedback.component). It counts as an answer of one of the page's own buttons, so a read of the list that was on its way, and that may hold the post's three values of before, is made again. */
+  protected feedbackAnswered(): void {
+    this.answers += 1;
   }
 
   /** The number of new posts as the menu draws it: itself, or "99+". */
@@ -590,6 +613,7 @@ export class AnoBoxPage {
       const { seenSeq } = res.body;
       const posts = opened;
       this.posts.set(posts);
+      this.listed.update((n) => n + 1);
       this.loaded.set(true);
       this.more.set(posts.length >= ANOBOX_PAGE);
       this.oldestSeq = posts.at(-1)?.seq ?? null;

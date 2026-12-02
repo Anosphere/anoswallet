@@ -9,6 +9,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
+import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, SITE_ABOUT_MAX_CHARS, SITE_FOLLOWERS_PAGE, SITE_POSTS_PAGE } from '../constants';
 import { redrawImage } from '../images';
 import { CryptoService } from '../services/crypto.service';
@@ -63,6 +64,12 @@ interface PickedPicture {
  * the clear, as a business's do: it has each one checked and then
  * encrypts it to the site's key.
  *
+ * Since the likes and comments (wallet spec 20; masterpod spec 44) every
+ * post has Like and Comments under it for the owner and the followers,
+ * drawn by post-feedback.component while this wallet holds the site's
+ * keys: a comment here is encrypted under the site's text key, as a
+ * post's text is. The owner deletes every comment and replies.
+ *
  * A refusal is drawn where its button stands: of a post's own button
  * inside that post, of Remove under the followers, of Save under the few
  * lines, and of the buttons of the page's top under the Follow row. A
@@ -72,7 +79,7 @@ interface PickedPicture {
  */
 @Component({
   selector: 'app-personal-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, LockedPictureComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, LockedPictureComponent, PostFeedbackComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -252,6 +259,9 @@ interface PickedPicture {
                 <button mat-button type="button" (click)="removePost(post)" [disabled]="busy()">{{ t().site.delete }}</button>
               </div>
             }
+            @if (keysHeld() && post.likes !== undefined) {
+              <app-post-feedback [postId]="post.postId" [siteId]="s.anopodId" [personal]="true" [owner]="own()" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" (answered)="feedbackAnswered()" />
+            }
           </article>
         } @empty {
           @if (reads() && postsLoaded() && !morePosts()) {
@@ -386,6 +396,8 @@ export class PersonalSitePage {
   private peopleReads = 0;
   /** How many answers of the page's buttons have come. A read that began before the latest of them holds what was there before it, and is made again. */
   private answers = 0;
+  /** How many reads of the list of posts the page has drawn. What stands under a post (post-feedback.component) takes the post's three values anew at each of them, also when a read brings the values of the read before. */
+  protected readonly listed = signal(0);
   /** The running number of the oldest post that was read: where Show older goes on. */
   private oldestSeq: number | null = null;
   /** The page was left: a picture that is still being drawn again is dropped. */
@@ -506,6 +518,7 @@ export class PersonalSitePage {
       } else if (posts.ok) {
         const list = opened;
         this.posts.set(list);
+        this.listed.update((n) => n + 1);
         this.postsLoaded.set(true);
         this.morePosts.set(list.length >= SITE_POSTS_PAGE);
         this.oldestSeq = list.at(-1)?.seq ?? null;
@@ -519,6 +532,11 @@ export class PersonalSitePage {
     } finally {
       if (read === this.readCount) this.loadingPosts.set(false);
     }
+  }
+
+  /** An answer of a button under a post has come (post-feedback.component). It counts as an answer of one of the page's own buttons, so a read of the list that was on its way, and that may hold the post's three values of before, is made again. */
+  protected feedbackAnswered(): void {
+    this.answers += 1;
   }
 
   /** The owner's two lists, read side by side: who asks to follow, and the first SITE_FOLLOWERS_PAGE followers. Made again when a button's answer came meanwhile, as the read of the site is. An answer that a later read of the lists overtook, or that comes after the address has moved on, is dropped. */

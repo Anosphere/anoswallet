@@ -395,6 +395,12 @@ export class NotificationsPage {
     if (kind === 'sitePostTakenDown' || kind === 'anoCheckRestarted') return ['/sites', this.session.anopodId() ?? referenceId];
     // The personal sites' three kinds (wallet spec 19) lead to a personal site's page, the reference being the id of the personal anoPod whose site it is: for a request to follow, the owner's own site, where the people who ask stand with Approve and Decline (the masterpod's route, /reject-site-follow, and the kind, siteFollowRejected, keep the word reject); for an answer, the site that was asked.
     if (kind === 'siteFollowRequest' || kind === 'siteFollowApproved' || kind === 'siteFollowRejected') return ['/sites', 'personal', referenceId];
+    // The two kinds of the comments under a post (wallet spec 20). New comments lead to this pod's own site, a business's page or a person's, where the post has its comments under it; the reference is the post's id, which the link does not use. An answer leads to the site that answered, the reference being its pod's id: a business's page, which leads on to a personal site's own page when the id names one.
+    if (kind === 'sitePostCommented') {
+      const own = this.session.anopodId();
+      return own === null ? null : this.session.business() ? ['/sites', own] : ['/sites', 'personal', own];
+    }
+    if (kind === 'siteCommentAnswered') return ['/sites', referenceId];
     return null;
   }
 }
