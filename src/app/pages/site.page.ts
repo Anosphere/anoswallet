@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
+import { millionthsToAnos } from '../amounts';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
@@ -83,6 +84,16 @@ interface PickedPicture {
  * comment there and replies; while its license is not paid it writes no
  * comment and no reply, as it writes no post.
  *
+ * Since paying on a business site (wallet spec 21; masterpod spec 45) a
+ * site that can be paid on has its pay buttons right under the Follow
+ * row, for everybody but the business itself: one for each pay button
+ * that the business made, with its words and its amount, and after them
+ * the open Pay. Each leads to the payment screen, site-pay.page. A site
+ * can be paid on while the masterpod hands out the account that receives
+ * (`payTo`): the business has picked one and its license is paid. The
+ * business itself has one line there in their place, which says whether
+ * people can pay on the site and leads to its Payments page.
+ *
  * A refusal of a post's own button (Save, Delete, Take down) is drawn
  * inside that post, where the person is looking. A read that was on its
  * way while a button's answer came is made again, so it cannot put back
@@ -130,6 +141,17 @@ interface PickedPicture {
             <button mat-flat-button type="button" (click)="follow()" [disabled]="busy()">{{ t().site.follow }}</button>
           }
         </div>
+        @if (!own() && s.payTo) {
+          <div class="pay">
+            @for (button of s.payButtons ?? []; track button.buttonId) {
+              <a mat-stroked-button class="paybutton" [routerLink]="['/sites', s.anopodId, 'pay', button.buttonId]">{{ t().site.payButton(button.what, anos(button.amount)) }}</a>
+            }
+            <a mat-flat-button class="paybutton" [routerLink]="['/sites', s.anopodId, 'pay']">{{ (s.payButtons ?? []).length > 0 ? t().site.payOther : t().site.pay }}</a>
+          </div>
+        }
+        @if (own() && s.active && s.payTo !== undefined) {
+          <p class="muted hint">{{ s.payTo ? t().site.ownPay : t().site.ownNoPay }} <a routerLink="/payments">{{ t().site.toPayments }}</a></p>
+        }
         @if (error(); as text) {
           <p class="error">{{ text }}</p>
         }
@@ -298,6 +320,10 @@ interface PickedPicture {
     .word.checked { color: var(--mat-sys-primary); }
     .inactive { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .follow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 4px; }
+    .pay { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+    /* A pay button's words are the business's own, up to a hundred characters: they wrap inside the button, which grows, and never run out of the page. */
+    /* A pay button's words can run over several lines: the corners are those of a card, not of a pill, so that no line crosses the outline. */
+    .paybutton { height: auto; min-height: 36px; max-width: 100%; padding-top: 6px; padding-bottom: 6px; border-radius: 12px; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; }
     .wide { width: 100%; }
     .hint { margin: 0 0 8px; font-size: 13px; }
     .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -425,6 +451,11 @@ export class SitePage {
   /** A picture tag could not fetch its picture: a line of words takes its place until the next read of the site. */
   protected pictureFailed(address: string): void {
     this.failed.update((set) => new Set(set).add(address));
+  }
+
+  /** An amount in millionths as "3 anos": what a pay button costs. */
+  protected anos(millionths: string): string {
+    return this.t().common.anos(millionthsToAnos(millionths));
   }
 
   /** The country's name in the app's language. */

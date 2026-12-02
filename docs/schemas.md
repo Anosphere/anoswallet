@@ -2668,6 +2668,8 @@ variable and no npm package.
                  that holds one of the three new names too.)
                  (Since 2026-12-01, section 20.5: 1 to 33 of the thirty-three kind names. A masterpod of before refuses a list
                  that holds one of the two new names too.)
+                 (Since 2026-12-01, section 21.5: 1 to 34 of the thirty-four kind names. A masterpod of before refuses a list
+                 that holds the one new name too.)
     answer: 200 { notifications: [ { notificationNumber, kind, referenceId, read, createdAt, seq } ], seq, count,
             unread }
             notifications: the rows that fit, the highest seq first, at most limit of them
@@ -3490,6 +3492,8 @@ signed envelope of every route at level session or above.
   (Since 2026-12-01, section 20.5: `kinds` takes two more names,
   `sitePostCommented` and `siteCommentAnswered`, and there are
   thirty-three kinds.)
+  (Since 2026-12-01, section 21.5: `kinds` takes one more name,
+  `sitePaymentReceived`, and there are thirty-four kinds.)
 
 What the wallet never sends. `/send-vouch-request` for a business pod:
 its page of the approval has no such button, and the masterpod answers
@@ -3673,6 +3677,16 @@ Three forms come back in the answers.
   site's secret, as hex, for the site's owner and for a follower, and
   null for everybody else (19.2). A row of a list of personal sites is
   that form without `about` and `siteKey` (`PersonalSiteRow`).)
+  (Since 2026-12-01, section 21.1: a business's site as `/get-site`
+  hands it out has two values more (masterpod 45.3): `payTo`, the id of
+  the anos account that the business picked to be paid into, and
+  `payButtons`, its pay buttons, each `{ buttonId, what, amount }`, in
+  the order they were made. While nobody can pay on the site, because
+  the business has picked no account or its license is not paid at that
+  moment, `payTo` is null and `payButtons` is empty. A personal site has
+  neither value, and `/list-sites` hands out neither. The wallet's type
+  `SiteItem` takes both as optional: a masterpod of before sends
+  neither, and a site's page then draws no pay button.)
 - A post, as `/list-site-posts` hands it out (masterpod 41.5;
   `SitePostItem`):
 
@@ -4087,6 +4101,12 @@ Two requests that were there:
   id of the site's pod. Each is written only while the pod has no unread
   notification of that kind for that reference, so not for every
   comment. Neither goes out by email or to a phone.)
+  (Since 2026-12-01, section 21.5: `kinds` takes one more name, and
+  there are thirty-four kinds. `sitePaymentReceived` goes to a business
+  pod when a payment on its site is complete; its `referenceId` is the
+  business pod's own id. It is written only while the pod has no unread
+  notification of that kind, so not for every payment. It does not go
+  out by email or to a phone.)
 - `/check-anopod-status` (4.25, 4.26): the `business` of a business
   pod's status keeps its fields. `anoCheck` and `anoCheckedAt` now
   follow the three months as the masterpod counts them since its section
@@ -4429,6 +4449,10 @@ Four requests that were there:
   A comment under a post writes one to the site's own pod, and the
   site's reply one to the comment's writer, each once while it is
   unread.)
+  (Since 2026-12-01, section 21.5: there are thirty-four kinds, and
+  `kinds` takes one more name. A new post still writes no notification.
+  A payment on a business's site that is complete writes one to the
+  business pod, once while it is unread.)
 
 How often the requests travel. Nothing new is read on a timer. Every 5
 seconds the status that the shell reads anyway (8.2, Notifications) has
@@ -5010,6 +5034,9 @@ its own. And the brand reads "Business" in the business edition, 14.1.)
 (Since 2026-11-29, section 15.4, a business pod's menu has one entry
 more, "License", right after Wallet, once its setup is complete and the
 masterpod's status says whether its license is paid.)
+(Since 2026-12-01, section 21.4, a business pod's menu has one entry
+more, "Payments", right after License, for the same sessions as
+License.)
 (Since 2026-11-30, section 16.1, every menu has one entry more, "Sites",
 right after Chat and in front of Joy, once the setup is complete, in
 every edition. And the number on the moderator edition's entry "Business
@@ -8228,6 +8255,9 @@ answers.)
 (Since 2026-12-01, section 20.5, there are thirty-three kinds. A new
 post still writes no notification; the two new kinds are new comments
 under a post of one's own site, and a site's reply to one's comment.)
+(Since 2026-12-01, section 21.5, there are thirty-four kinds. A new post
+still writes no notification; the one new kind is a payment that a
+business received on its site.)
 
 Since 2026-11-25 (section 11; 4.22; the plan is
 forclaude/notifications-page-plan-1.md) the Notifications page has a new
@@ -8290,6 +8320,11 @@ pod and `/sites/personal/<its id>` for a person; a reply leads to
 `/sites/<the id of the site that replied>`, a business's page, which
 leads on to a personal site's page when the id names one. So
 twenty-seven kinds are links, and the other six are not.)
+(Since 2026-12-01, section 21.5, there are thirty-four kinds. The group
+Sites holds one more, sitePaymentReceived, so the five groups hold 5, 6,
+6, 7 and 10 kinds. A row of it is a link, to the business pod's Payments
+page, `/payments`. So twenty-eight kinds are links, and the other six
+are not.)
 
 Since the same day the page marks by itself (4.22). The rows that are
 unread when the page opens stand first, under the heading "New", each
@@ -8519,6 +8554,15 @@ excepted, with the keyholder and anos calls included.
                             moderator's, takeDownSiteComment(commentId); with the type SiteCommentItem. None is quiet, but for
                             the one read of comments that asks for the number alone. SitePostItem and AnoBoxPostItem have
                             `likes`, `comments` and `liked`, all three optional.)
+                            (Since 2026-12-01, sections 21.2 to 21.4: also seven methods for paying on a business site,
+                            masterpod 45.3: setSitePayAccount(accountId), createSitePayButton(what, amount),
+                            editSitePayButton(buttonId, what, amount), deleteSitePayButton(buttonId), startSitePayment(payment),
+                            confirmSitePayment(transactionId, quiet) and listSitePayments({ before, limit }, quiet); with the
+                            types SitePayButton, SitePaymentItem, SitePayments and SitePaymentStart. The read of a post's
+                            comments is no longer the one signed call to the masterpod that passes a time limit: two of the
+                            seven pass one too, startSitePayment, SITE_PAYMENT_START_TIMEOUT_MS, 30 seconds, and
+                            confirmSitePayment, the question whether a payment is complete, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, 15
+                            seconds. And a SiteItem has `payTo` and `payButtons`, both optional (21.1).)
     keyholder-api.service   the keyholder test app's, base path /api/keyholder/<n>
     anos-api.service        the anos test app's account-api.service.ts, base path /api/anos/<the session's
                             validator> (2026-11-10, below; /api/anos/<defaultValidator> until then),
@@ -8644,6 +8688,8 @@ excepted, with the keyholder and anos calls included.
                             (Since 2026-11-30, section 18.1: Home's line is gone. anoBoxCount is what the menu, the heading of
                             Home's anoBox list and the anoBox page draw the count with. The headings of Home's three lists take
                             their numbers from the session, as the entries do.)
+                            (Since 2026-12-01, section 21.4: Payments right after License, with the icon payments and no count,
+                            for a business pod whose status carries `active`.)
     work-badge.service      the numbers on the Attesting and the Moderation entries (2026-11-12, section 11; 8.1):
                             attestingIds and moderationIds, the ids of each page's things, and seen, the ids this
                             device has seen, { attesting, moderation }, kept in localStorage under
@@ -9894,6 +9940,7 @@ section 16.6, there are twenty-eight `labels`. The filter meant there,
 Vouching, is the fifth of six: the sixth, Sites, takes `nav.sites`.)
 (Since 2026-12-01, section 19.6, there are thirty-one `labels`.)
 (Since 2026-12-01, section 20.6, there are thirty-three `labels`.)
+(Since 2026-12-01, section 21.6, there are thirty-four `labels`.)
 The row of filters is named
 `common.filters` for a screen reader, "Loading" is `common.loading`, and
 the day words after 24 hours are the chat list's. The Thai, in the same
@@ -9926,6 +9973,12 @@ them functions; and new words for four sentences that were there,
 `site.yours`, `site.yoursPersonal`, `site.unfollowTextPersonal` and
 `site.removeText`. Each file holds 1,924 entries. Section 20.6 tells
 them.)
+(Since 2026-12-01, section 21.6, the dictionary has the sentences of
+paying on a business site: 79 new entries, 1 in `nav`, 1 in
+`notifications.labels`, so there are thirty-four `labels`, 6 at the end
+of `site`, and two new sections, `pay` with 45 and `payments` with 26;
+seventeen of the 79 are functions. No sentence that was there has other
+words. Each file holds 2,003 entries. Section 21.6 tells them.)
 
 ### 8.9 The confirmation box
 
@@ -10205,6 +10258,18 @@ and the first note speak of a comment or of a reply. The delete of
 somebody else's comment has a second note, "Its writer is not told.",
 and a take-down has the note "Nobody is told. This cannot be taken
 back.")
+(Since 2026-12-01, sections 21.2 and 21.4, two more boxes are opened,
+each with `askConfirm`, on two new pages. The payment screen of a
+business's site (pages/site-pay.page) opens one before a payment. Its
+title is "Pay 6 anos?", with the amount; it has the lines To, For when
+the payment has words, From and "You pay as", and three notes, the last
+of them the passkey line; it keeps Cancel, and its second button reads
+Pay. It gives `passkey`, `approve` and `ready`, as the License page's
+box does (15.2): it too builds a transfer on the account's latest
+transaction id, which is read from the moment the box opens. And a
+business pod's Payments page (pages/payments.page) opens one before the
+Delete of a pay button, with a title, one note and no lines; it gives
+`danger` and no `passkey`.)
 
 Since 2026-11-24 (section 11; 4.19) the conversation opens it too, with
 `askConfirm`, from Delete in the menu of a person's own message (8.2,
@@ -26003,6 +26068,10 @@ masterpod deploy is done"). No new package, no env variable, nothing in
     the filter Sites asks with nine kind names: the four of the business
     sites, the three of the personal sites and the two of the comments
     under a post.)
+    (Since 2026-12-01, section 21.5: there are thirty-four kinds, and
+    the filter Sites asks with ten kind names: the four of the business
+    sites, the three of the personal sites, the two of the comments
+    under a post and the one of a payment on a business's site.)
 - Made-up people with the real page, at random. Three people, each in a
   Chrome of their own, and 2,100 random steps in three rounds with
   three seeds: notifications written one, two or up to 130 at a time
@@ -28779,6 +28848,8 @@ With them there are twenty-four kinds, in four groups of 5, 6, 6 and 7.
 6, 6, 7 and 7.)
 (Since 2026-12-01, section 20.5: thirty-three kinds, in five groups of
 5, 6, 6, 7 and 9.)
+(Since 2026-12-01, section 21.5: thirty-four kinds, in five groups of 5,
+6, 6, 7 and 10.)
 All three are links, to `/vouching`. A business pod gets no row of the
 kind `vouched`, which reads "You are vouched" (decision 67, reading 38).
 
@@ -28837,6 +28908,19 @@ that were asked, a like, the list of comments and a new comment; the
 health page, the status and the notifications still answer. The planning
 chat tried that, and so did the masterpod's build; that a folder's list
 and the other new routes fail there too is read in the code.)
+(Since 2026-12-01, section 21, it also brings what paying on a business
+site needs, the last block of the masterpod's schema file: the three
+tables `site_pay_accounts`, `site_pay_buttons` and `site_payments`, and
+one more counter, `site_payment_seq`, masterpod 45.2. No table of before
+gets a column, an index or a trigger, and the check of the
+notifications' kinds is widened to thirty-four. A masterpod that has the
+site payments, on a database without that block, answers `500` for
+`/get-site` of a business whose license is paid, so for that business's
+site page and for a payment screen of it, and for
+`/confirm-site-payment`; its own clock logs an error at each run and
+runs on; the health page, the status, the notifications, the list of
+sites, the anoBox, a site's posts and a like still answer. The planning
+chat tried that, and so did the masterpod's build.)
 
 With the one name localhost a browser offers both kinds of passkey at
 every address, and the masterpod's check by the kind of pod is never
@@ -29386,6 +29470,10 @@ personal anoPod has no such entry (decision 12), and neither has a
 business pod on a masterpod of before, which sends no such field. Home's
 tiles draw the same list (8.2), so a business pod's Home has a tile
 "License" too.
+(Since 2026-12-01, section 21.4: `navigation.service` puts one entry
+more right after License, "Payments", with the icon `payments`, to
+`/payments`, for the same sessions. So a business pod's Home has a tile
+"Payments" too.)
 
 **Home.** A business pod's first line under "Things to do"
 (`home.page.ts`), in front of the lines that 8.2 lists, with the same
@@ -29624,6 +29712,8 @@ step was built).
     personal anoPod, which has no entry, no line and no page. Each print
     is the planning chat's kept print line for line, but for ids, times
     of day and seconds.
+    (Since 2026-12-01, section 21.4, of the menu that this walk read:
+    Payments stands right after License in a business pod's menu now.)
 - Two second readers, each with none of the build chat's conclusions.
   One held the 56 Thai entries against their English and the glossary.
   It found no wrong and no missing meaning; 49 stood, and 7 were mended:
@@ -30000,6 +30090,11 @@ A site is one frame of at most 720 pixels. Top to bottom:
 - "Report business" (16.4). It stands right under the Follow row, above
   everything the site wrote, so that no site can push it out of reach
   with long posts (reading 48).
+  (Since 2026-12-01, section 21.1: on a site that can be paid on, the
+  business's pay buttons stand between the Follow row and "Report
+  business", for everybody but the business itself, which has one line
+  there with a link to its Payments page. "Report business" stands under
+  them, still above everything the site wrote.)
 - "About" and the few lines the business wrote, as plain text with their
   line breaks; nothing when it wrote none.
 - "Posts", the newest first, a line between two posts. A post is its
@@ -30464,6 +30559,12 @@ so twenty-seven kinds are links and six are not. Their sentences are "A
 post on your site has new comments." and "A site replied to your
 comment."; the first leads to the pod's own site and the second to the
 site that replied. Neither goes out by email or to a phone.)
+(Since 2026-12-01, section 21.5, the group Sites holds one kind more,
+`sitePaymentReceived`. With it there are thirty-four kinds, in five
+groups of 5, 6, 6, 7 and 10. It is a link, so twenty-eight kinds are
+links and six are not. Its sentence is "You received a payment on your
+site.", and it leads to the business pod's Payments page. It does not go
+out by email or to a phone.)
 
 ### 16.7 The sentences a person reads, with the refusals
 
@@ -32640,6 +32741,8 @@ the same words as they do. Both pages look and work as before.
   kinds, the three new ones in the group Sites, added in that file.)
   (Since 2026-12-01, section 20.5: the five groups hold thirty-three
   kinds, the two new ones in the group Sites, added in that file.)
+  (Since 2026-12-01, section 21.5: the five groups hold thirty-four
+  kinds, the one new one in the group Sites, added in that file.)
 
 **The words that depend on the clock.** The rows of Home's Chat list and
 of its anoBox list read `chat.service`'s `today` (4.17), so a time that
@@ -33110,6 +33213,8 @@ left it (masterpodsoftware a75b0af), which this plan does not change.
   the nine.
   (Since 2026-12-01, section 19.1: twenty-five of the thirty-one kinds.)
   (Since 2026-12-01, section 20.5: twenty-seven of the thirty-three
+  kinds.)
+  (Since 2026-12-01, section 21.5: twenty-eight of the thirty-four
   kinds.)
 - Places that the plan does not name, brought in line on the user's
   word. The build searched the code and the two papers for a comment or
@@ -33654,6 +33759,11 @@ twenty-seven kinds are links and six are not; and the filter Sites asks
 with nine kind names. A removal still writes no notification, and
 neither does a new post. A comment under a post and a site's reply to a
 comment each write one, once while it is unread.)
+(Since 2026-12-01, section 21.5: one kind more in the group Sites, a
+payment that a business received on its site. So there are thirty-four
+kinds, in five groups of 5, 6, 6, 7 and 10; twenty-eight kinds are links
+and six are not; and the filter Sites asks with ten kind names. A
+removal still writes no notification, and neither does a new post.)
 
 **The requests, as the wallet sends them.** All are signed requests of a
 pod whose setup is complete, through `/api/masterpod`, and the proxy
@@ -34274,6 +34384,11 @@ labels. `site` has 32 more at its end, from `like` to
 `replySentNotShown`, four of them functions, and so has 115 entries, 22
 of them functions; and three entries of this build have other words,
 `yoursPersonal`, `unfollowTextPersonal` and `removeText`.)
+(Since 2026-12-01, section 21.6, of the rows above:
+`notifications.labels` has one entry more at its end,
+`sitePaymentReceived`, which makes thirty-four labels. `site` has 6 more
+at its end, from `pay` to `toPayments`, one of them a function, and so
+has 121 entries, 23 of them functions.)
 
 The five sentences with new words:
 
@@ -35382,6 +35497,9 @@ list.
 Two kinds more, thirty-three in all (masterpod 44.5; decision 7). Both
 are in the group Sites of `src/app/notifications.ts`, which holds nine
 kinds now; the five groups hold 5, 6, 6, 7 and 9.
+(Since 2026-12-01, section 21.5: one kind more, thirty-four in all,
+`sitePaymentReceived`, in the group Sites, which holds ten kinds now;
+the five groups hold 5, 6, 6, 7 and 10.)
 
     `sitePostCommented`     "A post on your site has new comments." To a site's own pod, a business or a person, when somebody
                             else writes a comment under one of its posts. Its reference is the post's id, which the link does
@@ -35447,6 +35565,11 @@ The new entries, by their section:
                               Four are functions: `like`, `unlike` and `comments` take a number, and `replyLabel` takes a name.
                               One of the 32, `commentGone`, is written and taken away in the same moment, so no page shows it
                               (20.2). The section has 115 entries, 22 of them functions.
+
+(Since 2026-12-01, section 21.6, of the rows above:
+`notifications.labels` has one entry more at its end,
+`sitePaymentReceived`, which makes thirty-four labels. `site` has 6 more
+at its end, and so has 121 entries, 23 of them functions.)
 
 **The numbers in three of them.** `comments`: "0 comments", "1 comment",
 "3 comments". `like`, the Like button's name for a screen reader while
@@ -35854,3 +35977,1315 @@ copy of the rig. Then the user's walk on a phone, with two personal
 wallets and a business wallet, as the plan's section 5 lists it in ten
 parts. Taking it back: the wallet first, in the user's own way, since
 the new page asks routes that the masterpod of before does not have.
+
+## 21. Paying on a business site (2026-12-01)
+
+Design settled 2026-12-01 (`forclaude/site-payments-plan-1.md`, final
+that day on the user's word, "Mark it final."; what it decided is cited
+below by its numbers: the user's decisions 1 to 16, the things 17 to 31
+that the planning chat's four messages told and that were not objected
+to, and the planner's readings 1 to 28; the plan numbers the things 17
+to 31 as decisions too, and they are cited so below, though they are the
+planning chat's words and not the user's own. A fourth list of the plan,
+"Found by the second readers, and left as it is", has fifteen points of
+its own, which are cited by that name). A business pod has a new page,
+Payments. There it picks the account in which payments arrive, and makes
+pay buttons: each has a few words that say what it is for, and an amount
+in anos. The buttons stand on the business's site, under the Follow row,
+with one more button for an amount of the payer's own. A tap opens the
+payment screen, a page of its own: the business, "You pay as" with the
+payer's own picture, name and username, what the payment is for, how
+many, the amount, and the spending account to pay from. Pay opens the
+confirmation box with the passkey, as every send does. The wallet then
+tells the masterpod of the payment, and the masterpod writes it down as
+processing, with the payer, where the business sees it. Only on the
+masterpod's answer "ready" does the wallet send the transfer to a
+validator. The masterpod marks the payment complete when three
+validators say that the transfer is written: the payer's wallet asks it
+to look a few seconds after the send, and the masterpod also looks by
+itself, once a minute. The business is told by one notification. The
+user (decision 14): "1.  John pays.  2.  the seller gets a row that
+john's payment in processing.  3.  the validators process it.  4. the
+seller gets a row that the payment is complete." The masterpod's part of
+this specification is `masterpodsoftware/docs/schemas.md` section 45
+(who can pay and who reads what, the three tables and the counter, the
+seven routes and the two values of `/get-site`, the ask of three
+validators, the payment clock, the kind of notification). This section
+is the wallet's part, both sides of it: what the wallet sends to the
+masterpod and reads from it, and the app. Section 4 has no new part for
+it; the parts of this file have a clause at each place that paying on a
+business site touches. The wallet's own server, `proxy.conf.json` and
+nginx are not changed: the seven requests go the way of every signed
+request of a wallet. Neither are the validators, the doormen, the
+signing servers, the keyholders, the redraw program and the AI server's
+program: a payment is an ordinary transfer, signed and sent as every
+send, and it has no picture. No new setting and no new npm package. One
+build, 21.7.
+
+What it costs, as the plan says first. For these payments the masterpod
+holds in the clear who paid which business, how much, when and what for;
+until now it saw no plain transfer at all (decision 17). Nobody pays by
+a pay button without a name: the business sees the payer's name,
+username and picture, and the payment screen says so before the payment
+(decision 18). A payment cannot be taken back, and the business has no
+refund button (decision 20). The id of the account that receives is
+handed to every reader of the site, so a plain send to it from the
+Wallet page still arrives with no name and no row (decision 19). A line
+stands on the business's page before any anos have moved; everybody
+whose setup is complete can make such lines without paying, up to twenty
+in an hour, and a business that hands something over on Processing may
+never be paid (decisions 21 and 28). A pay button's words are public and
+nothing checks them, as nothing checks a post's words (decision 22).
+"Complete" rests on the word of three validators that agree (masterpod
+45.4). And the payer's screen forgets a payment that is on its way when
+the wallet's page is loaded anew; the masterpod records the payment all
+the same (21.3).
+
+What is left out (decisions 3, 26 and 27): a list of a payer's own
+payments; a refund; sums on the Payments page; a note with a payment
+beyond the few words; a basket of several buttons; a picture on a
+button; an order of the buttons that the business sets; a moderator's
+take-down of a single button; and a way to pay in the anoBox, under a
+post or on a personal site.
+
+### 21.1 What stands on a business's site, for whom, and the business's own line
+
+**The two values.** `/get-site` (4.27; masterpod 45.3) hands a
+business's site out with two values more: `payTo`, the id of the anos
+account that the business picked to be paid into, and `payButtons`, its
+pay buttons, each `{ buttonId, what, amount }`, in the order they were
+made. `what` is what a payment by the button is for, in the business's
+words, and `amount` is what one of it costs, millionths of an anos as a
+decimal string. While nobody can pay on the site, because the business
+has picked no account or its license is not paid at that moment, `payTo`
+is null and `payButtons` is empty, so a wallet cannot build a payment at
+all (reading 17). A personal site has neither value, and `/list-sites`
+hands out neither. The wallet's type `SiteItem` takes both as optional,
+and has the type `SitePayButton` for a button: a masterpod of before
+sends neither value, and the page then draws nothing of this part. The
+two values come with the read that a site's page makes anyway, when it
+opens and by its Refresh. Nothing new travels on a timer (decision 30).
+
+**For everybody but the business itself**, while the site hands out an
+account: a block right under the Follow row of `pages/site.page`, above
+the page's red line and "Report business" (16.2). It holds one outlined
+button for each pay button, with its words and what one costs, "Noodle
+soup · 3 anos" (`site.payButton`, with the amount as `common.anos` words
+it). Behind them stands one filled button for an amount of the payer's
+own (decision 11): "Pay another amount" (`site.payOther`) beside pay
+buttons, and "Pay" (`site.pay`) when the business has none. Each is a
+link and no box over the site (reading 23): a pay button leads to
+`/sites/<the business pod's id>/pay/<the pay button's id>`, and the
+filled button to `/sites/<the business pod's id>/pay`. So the browser's
+Back leads from the payment screen to the site. The block is drawn in
+every edition, for a personal anoPod and for a business pod alike: a
+business pod pays another business as a person does (decision 24).
+
+A pay button's words are the business's own, up to a hundred characters.
+In the block they wrap inside their button, which grows with them, and
+never run out of the page. The block's buttons have the corners of a
+card, 12 pixels, and not of a pill, so that no line of a long button
+crosses the outline (the class `paybutton`).
+
+**A site that cannot be paid on** has no such block: a business that has
+picked no account, a business whose license is not paid, and every site
+that a masterpod of before hands out.
+
+**The business on its own site** has no pay button. While its license is
+paid and the masterpod sends the value, it has one grey line in the
+block's place: "People can pay you on this site. Your pay buttons and
+the payments you received are on the Payments page." (`site.ownPay`)
+while it has picked an account, and "Nobody can pay on your site yet:
+pick the account that receives payments." (`site.ownNoPay`) while it has
+picked none. Behind either stands the link "To the Payments page"
+(`site.toPayments`), to `/payments` (21.4). A business whose license is
+not paid has no such line on its site, where the line of 16.3 says that
+its business is not active; its Payments page says that nobody can pay
+on its site at the moment (21.4).
+
+**The page's own change.** `pages/site.page` is changed at five places:
+the import of `millionthsToAnos`, its head comment, the block, the two
+styles `pay` and `paybutton`, and one method, `anos(millionths)`, which
+words a button's amount. A personal site's page and the anoBox page have
+no pay button (decision 3), and Home shows none.
+
+**Who can read what.** A site's reader: the account that receives, and
+the pay buttons. The business: its payments (21.4). The payer: their own
+payment while it is on its way, and its end (21.3). Nobody else reads a
+payment.
+
+### 21.2 The payment screen: what it reads, what it shows, when Pay is off, the confirmation box, and the order in which a payment is sent
+
+`src/app/pages/site-pay.page.ts`, new: the component `SitePayPage`, with
+the tag `app-site-pay-page`. Two routes of `app.routes.ts` lead to it,
+both behind the session guard, in every edition, with the title "Pay":
+`sites/:anopodId/pay`, the open Pay, where the person types the amount
+and, if they want, what it is for; and `sites/:anopodId/pay/:buttonId`,
+one of the business's pay buttons, whose words and amount are the
+business's and cannot be changed here. It is a page of its own and no
+box over the site (reading 23; the user, decision 1: "a payment screen
+that opens").
+
+**What it reads.** When it opens, at Refresh, at Retry, when its address
+names another site or another button, at every press of Pay, after a
+start that the masterpod refused or did not answer, and at "Make another
+payment": first the pod's accounts, `/list-anos-accounts`, quiet, into
+the session; then, side by side, `/get-site` of the business and the
+balances. A read of the balances that is already running is waited for
+first, for five seconds at the most, since the balances' own refresh
+returns at once while one runs, and the page wants a read that began
+after its own start. The page reads nothing on a timer. The reads are
+counted, and an answer for an address that the page has left is dropped.
+
+- A site whose `kind` is not `personal` is the business's site, and the
+  page shows it.
+- An answer for a personal site, a `404` and a `400` all mean that no
+  business has a site under this id: no pod at all, a business that
+  never paid a license, or a person's site, which nobody pays on. The
+  page reads "There is no business with a site here that can be paid."
+  (`pay.notFound`).
+- Any other failure of that read shows its reason in red and leaves what
+  the page had: alone on the page with Retry while no site is on the
+  screen, and as "The site could not be read just now: (the reason).
+  Nothing was sent." (`pay.notRead`) under the buttons while one is.
+- A failed read of the accounts shows as `/list-anos-accounts:` with its
+  reason, in red at the bottom. While it stands, a pod with no spending
+  account in the session is not told that it has none, and its screen
+  has neither Pay nor Refresh: to read again, the person leaves the
+  screen and opens it anew.
+
+**What it shows, from the top.** "Back to the site" (`pay.back`), a link
+to `/sites/<the business pod's id>`. The title "Pay this business"
+(`pay.title`). The business, from the masterpod's own facts: its
+picture, 56 pixels (the avatar, 8.6), its name, its username and its
+anoCheck word (`sites.pending` or `sites.checked`). A moving bar while
+the page reads, while a payment is being sent and while one is on its
+way. Then the sentence of a send that came to nothing, in red, and the
+end of a payment to another business, in green or in red as its kind is,
+when there is one (below and 21.3). Then one of five things: the lines
+of a payment that is on its way; the line of a payment that is being
+sent; the end of the last wait, when it was a payment to this business
+(21.3 has these three); a sentence why nobody can pay here; or the form.
+Last, in red, a failed read's line and the page's own line of why Pay
+did not open its box.
+
+**A sentence in the place of the form**, with Refresh under it, when
+nobody can pay here with the page as it stands. In this order: "This is
+your own site. Nobody pays their own business here." (`pay.ownSite`),
+for the business itself; "This business is not active at the moment: its
+license is not paid. Nobody can pay it here until the license is paid
+again." (`pay.notActive`), while the site's `active` is false; "This
+business does not take payments on its site at the moment."
+(`pay.noAccount`), while the site hands out no account; and "The
+business has taken this pay button away. Go back to the site and pick
+another." (`pay.buttonGone`), when the address names a pay button that
+the site does not have.
+
+**The form.**
+
+- "You pay this business with anos, from one of your spending accounts.
+  The business is told who paid: it sees your name and your picture
+  beside the payment." (`pay.what`).
+- For a pay button: "For" (`pay.forLabel`) with the button's words, "One
+  costs" (`pay.each`) with its amount, and a number box "How many"
+  (`pay.quantity`), which begins at 1. A quantity that is no whole
+  number from 1 to 99 (`PAY_QUANTITY_MAX`) has "How many is a whole
+  number from 1 to 99." under the box (`pay.quantityRule`). The amount
+  of the payment is the button's amount times the quantity.
+- For the open Pay: a box "What is it for?" (`pay.whatLabel`), which
+  takes 100 characters (`PAY_WHAT_MAX_CHARS`), with "You can leave this
+  empty." under it (`pay.whatHint`), and a box "Amount in anos"
+  (`pay.amountLabel`). An amount that is typed and is none has "An
+  amount is a number above zero with up to six decimals, written with a
+  point, like 1.5." under it (`pay.amountRule`). An amount above what
+  one transfer carries, 9,223,372,036,854,775,807 millionths of an anos,
+  is none either. The open Pay has no quantity (decision 11), and the
+  blanks at both ends of its words are taken off.
+- "You pay as" (`pay.payAs`), with the payer's own picture, 40 pixels,
+  the payer's first and last name and username, as the session has them,
+  and under them "The business sees your name, your username and your
+  picture with this payment." (`pay.seen`; decision 18).
+- "Pay from" (`license.payFrom`, the License page's words): the pod's
+  spending accounts whose keys open, each with its name and what it can
+  spend, as the License page's list words them. Only a spending account
+  sends a plain transfer (decision 24). Until the person picks one or
+  presses Pay, the page takes the first account that can pay the amount,
+  and else the first; a press of Pay makes the account of that moment
+  the picked one. A pod with no such account reads "You have no spending
+  account to pay from yet. Open one on the Wallet page and send anos to
+  it." (`pay.noSpending`), with the link "To the Wallet page"
+  (`license.toWallet`), and has neither Pay nor Refresh.
+- The button "Pay 6 anos" (`license.pay`, the words of the License
+  page's button; "Pay", `license.payWord`, while the form holds no
+  amount), and Refresh beside it.
+
+**When Pay is off.** While the page reads; while the form holds no
+payment that can be sent; and while the picked account cannot pay. For
+the last, a red line under the list says why, in the License page's own
+words but for the fifth: the account is not on the ledger yet
+(`common.notOnLedger`); its balance could not be read
+(`license.accountNotRead`); a transfer of it is waiting
+(`license.accountWaiting`); it sells in an open escrow trade
+(`account.escrowOpen`); or "This account holds less than 6 anos."
+(`pay.notEnough`). The line is drawn only while the form holds an amount
+and the page is not reading. Refresh reads the site and the balances
+again: an account that could not pay a moment ago, because a transfer of
+it was waiting or its balance could not be read, can pay after it.
+
+**Pay**, in this order. A press does nothing while a box is open, a
+payment is being sent or one waits.
+
+1. Everything is read once more, as told above, so that the box shows
+   what holds at that moment. When that read fails, its line shows and
+   no box opens.
+2. No box opens either when the fresh site cannot be paid on, whose
+   sentence then stands in the place of the form; when a pay button no
+   longer has the words and the amount that the form showed, "The
+   business has changed this pay button. Nothing was sent. Look at it
+   again and press Pay once more." (`pay.buttonChanged`); when the form
+   no longer holds what it held at the press, because the person typed
+   on while the read ran, "What you typed changed while the wallet read
+   the site. Press Pay again." (`pay.pressAgain`); or when the picked
+   account can no longer pay, whose line then shows. When the account is
+   no longer among the pod's spending accounts at all, the list falls to
+   another one, and the press ends with no box and no line. The two
+   sentences stand in red under the buttons.
+3. The confirmation box (8.9), opened with `askConfirm`. Its title is
+   "Pay 6 anos?" (`pay.confirmTitle`), with the amount. The business is
+   a line of the box and not a part of its title: a business's name has
+   up to 100 characters, and in the title it pushed the box's two
+   buttons below a small screen (reading 25). Its lines: "To"
+   (`common.to`) with the business's name; "For" with "2 × Noodle soup"
+   for a pay button (`pay.times`) or with the payer's own words for the
+   open Pay, and no such line when there are no words; "From"
+   (`common.from`) with the account's name and its short id; and "You
+   pay as" with the payer's first and last name, or the username when
+   the session has no name. Its notes: the sentence of `pay.seen`; "A
+   payment cannot be taken back. Only the business can send the anos
+   back to you." (`pay.confirmNote`; decision 20); and the passkey line
+   (`passkeyCheck.note`). It keeps Cancel, and its second button reads
+   "Pay". It gives `passkey`, `ready` and `approve`. `ready` is the read
+   of pair one of the paying account and of that account's latest
+   transaction id, started when the box opens. `approve`, the second
+   button's step, builds the payment's transfer: a plain transfer
+   (`anosTransfer`) of the amount, from the paying account to the
+   account that the fresh read named, on that latest transaction id,
+   dated now and signed with pair one (`buildAnosTransferTransaction`);
+   and it asks the device for the passkey that opened the session, for
+   exactly that transfer (`askSigningPasskey`). Nothing is sent until
+   then.
+4. After the box, with the service's `sending` set (21.3): a signing
+   server adds the wallet pair's signature (`signing.sign`), as for
+   every send.
+5. The wallet tells the masterpod, `/start-site-payment`
+   (`startSitePayment`): `anopodIdTo`, the business; `transactionId`,
+   the id of the transfer, which the wallet knows before anything is
+   sent, since it is the SHA-256 of the transfer's payload; `accountId`,
+   the account that pays; `accountIdTo`, the account that receives; and
+   `amount`. For a pay button also `buttonId`, `quantity` and `what`,
+   the button's words as the box showed them: the masterpod refuses a
+   button whose words the business changed meanwhile (reading 15). For
+   the open Pay `what` alone, and only when the payer typed words. The
+   call has a time limit of the wallet's own, 30 seconds
+   (`SITE_PAYMENT_START_TIMEOUT_MS`; reading 20).
+6. ONLY on the answer `{ ready: true }` does the wallet send the
+   transfer to a validator, `/anos-transfer` (decision 1; masterpod
+   45.3). The masterpod has written the payment down by then, as
+   processing, with the caller as the payer, and the business's Payments
+   page lists it from that moment.
+7. What the validator answers. Yes: the wait begins (21.3), with the
+   transfer known as taken. No answer, or a status of 500 or above: the
+   wait begins with the transfer not known as taken, since a validator
+   may have taken it all the same. A refusal is not believed at once: a
+   browser can send one request a second time when its connection
+   breaks, and a validator refuses the second copy of a transfer that it
+   took with the first. So the paying account's waiting list and its
+   newest twenty transactions are read once (`find`, 21.3). The transfer
+   is there: the wait begins. That read fails: the wait begins, with the
+   transfer not known as taken. It is in neither list: the sentence "The
+   payment was refused, and nothing left your account: (the validator's
+   reason)" (`pay.refused`).
+
+When a wait has begun, the form is emptied.
+
+**A start that the masterpod refuses, or does not answer.** Nothing is
+sent to a validator. The site and the balances are read again. When that
+fresh read says why nobody can pay here now, the sentence is that reason
+with "Nothing was sent." behind it (`pay.nothingSent`), and the reason
+stands once: the page's own line of it, in the place of the form, is
+left out while the sentence stands at the top (reading 21). So a pick
+that the business took away, a pay button that it deleted, a license
+that ran out and the person's own site are told by the sentence of the
+place of the form with "Nothing was sent." behind it, whatever the
+masterpod's refusal was. Otherwise, when the fresh read does not say why
+or fails, the sentence is the refusal in the wallet's own words, read
+from the masterpod's with `refusalOf` of `src/app/sites.ts`:
+
+    no answer, also after the 30 seconds  "The wallet got no answer, so nothing was sent to a validator, and nothing left your
+                                          account. The business may see this payment as Processing for some minutes. You can pay
+                                          again." (`pay.startUnanswered`). It does not say that the payment was not started: the
+                                          masterpod may have written it down all the same.
+    `403 business not active`             the sentence of `pay.notActive`
+    `409 pay account changed`             "The business has changed the account it is paid into. Nothing was sent. Press Pay
+                                          once more." (`pay.accountChanged`): the business picked another account after the
+                                          page's read. This sentence comes from the masterpod's refusal alone: an account that
+                                          Pay's own read finds changed is taken into the box and the transfer with no word.
+    `409 pay button changed`              the sentence of `pay.buttonChanged`: the button's words or its amount are others now
+    `429 too many payments this hour`     "You have started as many payments as one anoPod can in an hour. Nothing was sent. Try
+                                          again later." (`pay.tooMany`): twenty in sixty minutes, over all sites (decision 28)
+    `400 your own site`                   the sentence of `pay.ownSite`
+    `404 site not found`                  the sentence of `pay.notFound`
+    every other refusal                   "The payment was not started, and nothing was sent: (the masterpod's reason)"
+                                          (`pay.notStarted`): `403 not your account`, `403 not a spending account`, `409 payment
+                                          already started` and the masterpod's `400` answers, none of which this page brings
+                                          about by itself
+
+**Where a send's sentence stands** (reading 21). A send that did not
+turn into a wait, because the masterpod or a validator refused it or
+something failed on the way, leaves its sentence with the service and
+not with the page (`tell`, 21.3): so a person who left the screen during
+the send and came back reads it. It is drawn in red at the top of the
+screen, above the form, since the screen stands at its top when the line
+"The payment is being sent." goes. On the screen of the business that
+was to be paid it is the sentence itself. Another business's screen,
+when that is the one that is open, says only "Your payment to Som's
+Noodles did not go through, and nothing left your account."
+(`pay.failedElsewhere`), and one such screen alone says it: the sentence
+itself may say what to press, and Pay on that screen pays that business.
+The sentence with its reason waits for the screen of its own business
+("Found by the second readers", point 14). A sentence that its own
+business's screen has drawn is gone the next time a payment screen opens
+or its address changes, at the next press of Pay on that screen, and
+after "Make another payment". An error that is thrown on the way, the
+signing server's for one, is told the same way, in its own words.
+
+**Who can pay** (decision 24). Every anoPod whose setup is complete, a
+business pod too, from a spending account. Nobody pays on their own
+site. The masterpod checks all of it again (masterpod 45.3): the payer
+is the caller of `/start-site-payment` and never a value of its body, so
+nobody pays under another pod's name.
+
+### 21.3 `site-payments.service`: the wait, its looks, its four ends, and what it keeps
+
+`src/app/services/site-payments.service.ts`, new: `SitePaymentsService`,
+one for the whole app. It is built as the License page's service is
+(`license.service`, 15.3), which this build does not change. The payment
+screen sends the payment (21.2). What follows lives here and not in the
+page, so that it goes on while the person is on another page of the
+wallet.
+
+**What it holds**, four signals:
+
+    `sending`       true while the payment screen sends a payment: from Pay in the confirmation box until the wait has begun or
+                    the send has come to nothing. It lives here, so that a payment screen that is left and opened again in that
+                    moment offers no second payment (reading 22).
+    `waiting`       the payment that is waited for, or null: the id of its transfer, the account it leaves, the business's id
+                    and name, the amount, when the wait began by this device's clock, `taken`, which is false while the wallet
+                    does not know that a validator took the transfer, and `written`, which is true once the paying account's
+                    history lists the transfer.
+    `outcome`       how the last wait ended, `complete`, `notWritten`, `notConfirmed` or `notSeen`, with the business, the
+                    amount, and `shown`: whether a payment screen has drawn this end yet.
+    `refusal`       the sentence of the last send that did not turn into a wait, with the id of the transfer that was built for
+                    it, the business it was for, `shown`, whether the screen of that business has drawn it, and `elsewhere`,
+                    whether another business's screen has said its one short line (21.2).
+
+One payment is waited for at a time (reading 22): while one is being
+sent or is on its way, the payment screen of every business says so and
+offers no second one.
+
+**The looks.** `begin(payment, taken)` starts the wait and takes the end
+and the sentence before it away. A first look comes two seconds after
+the send, and one every five seconds counted from the wait's start
+(`ACCOUNT_POLL_MS`): at 2, 5, 10, 15 seconds and so on, only while a
+payment waits. Two looks never run at the same moment. A look reads the
+paying account's waiting list and its newest twenty transactions from a
+validator (`listTransactions`, with pair one of the account, quiet).
+
+- The transfer is in the waiting list: nothing more is asked, and a wait
+  that did not know whether a validator took the transfer knows it now.
+- The account's history lists the transfer: the wait is `written` from
+  then on, and the wallet tells the masterpod that it paid,
+  `/confirm-site-payment` (`confirmSitePayment`, quiet), at this look
+  and at every look after it. The masterpod asks three validators,
+  picked by chance, and answers `{ state: "complete", completedAt }`
+  when all three say that the transfer is written (masterpod 45.4): that
+  ends the wait as complete. Every other answer, and none, is counted,
+  and twelve such looks in a row, one minute, end the wait as written
+  and not confirmed; an answer `written: "before"`, the masterpod's word
+  for a row that it has marked as no payment (masterpod 45.3), is
+  counted like the others.
+- The transfer is in neither list: the look is counted too. After twelve
+  such looks in a row the wallet does not say by itself that the
+  transfer was not written, since an account's history shows its newest
+  twenty transactions and a transfer can stand below them (reading 20).
+  It asks the masterpod, at that look and at each look after it.
+  `complete` ends the wait as complete. `{ state: "processing", checked:
+  true, written: "none" }`, three validators of which not one has the
+  transfer, ends it as not written; and so does `404 payment not found`,
+  a payment that the masterpod no longer has. A `404` with other words,
+  as a masterpod without the route answers, is no such answer. Every
+  other answer, and none, ends nothing, and the next look asks again,
+  until the wait's limit: `written: "some"` is validators that do not
+  agree, as for a moment after every write, when some have the transfer
+  and some have not; `written: "before"` is a row that the masterpod has
+  marked as no payment; `checked: false` is a masterpod that asked no
+  validator, or that fewer than three answered, and it comes with no
+  `written` at all. So a payment that is never sent is asked about at
+  every look from the twelfth on, some hundred times until the wait's
+  limit, where a payment that goes through is asked about once, in most
+  cases.
+- A read of the two lists that fails leaves the wait as it is, and so
+  does a look that finds the account's keys no longer in memory.
+
+The question has a time limit of the wallet's own, 15 seconds
+(`SITE_PAYMENT_CONFIRM_TIMEOUT_MS`): the masterpod asks three validators
+within eight seconds. Past it the question counts as unanswered, and the
+next look asks again. The masterpod takes one payment for a payer's ask
+once in three seconds at the most, and in the payment's first ten
+minutes alone; outside of that it answers from its row, `checked: false`
+(masterpod 45.3; reading 8). The wallet asks every five seconds.
+
+**The limit.** A wait lasts nine minutes at the most. The validators
+drop a transfer that is not approved after five minutes, by a sweep that
+runs once a minute, and a minute of looks follows; so after nine minutes
+the wait has either seen the payment's end or cannot see it. A look that
+finds the wait older than that ends it, after its own reads: as written
+and not confirmed when the account's history has listed the transfer,
+and else as not seen. The look's reads come first, so that a device that
+slept through the limit still finds a payment that is complete.
+
+**The four ends**, each with its line on the payment screen, in green
+for the first two and in red for the others. At an end the balances are
+read again.
+
+    `complete`      "Paid. Som's Noodles sees your payment of 6 anos as complete." (`pay.paid`)
+    `notConfirmed`  "Your payment is written, and the anos have arrived at the business. Its page shows the payment as complete
+                    as soon as that is confirmed. You need to do nothing." (`pay.notConfirmed`): the account's history lists the
+                    transfer, and the masterpod has not said complete within a minute, or within the wait's limit. The
+                    masterpod's own clock completes such a payment.
+    `notWritten`    "The payment was not written, and nothing left your account. You can pay again." (`pay.notWritten`): said
+                    only on the masterpod's word, as told above.
+    `notSeen`       "The wallet could not see what became of the payment. Look for it on the account's page before you pay
+                    again." (`pay.notSeen`): nine minutes without an end.
+
+**What the payment screen draws of it.**
+
+- While a payment is being sent: "The payment is being sent."
+  (`pay.sending`).
+- While one is on its way, on the screen of the business that is paid,
+  one of three lines: "The payment is on its way. This page says so once
+  it is complete. That takes a few seconds." (`pay.waitingSent`); "The
+  wallet got no answer when it sent the payment. It is looking whether a
+  validator took it. That can take a minute." (`pay.waitingUnsure`),
+  while the wait does not know that a validator took the transfer; and
+  "The payment is written. The business is being told."
+  (`pay.waitingWritten`), once the account's history lists it. Under
+  each stands "6 anos to Som's Noodles." (`pay.waitingFor`).
+- While one is on its way, on another business's screen: "Your payment
+  of 6 anos to Som's Noodles is on its way. You can pay here once it has
+  ended." (`pay.waitingElsewhere`), in the place of that business's
+  form.
+- An end (reading 21). On the screen of the business that was paid it
+  stands in the place of the form, so that the person sees the end first
+  and no filled-in form under it, with two buttons: "Back to the site",
+  and "Make another payment" (`pay.another`), which takes the end away
+  and shows the empty form on a fresh read of the site. With the form
+  back under a green line, a person saw a filled-in form with Pay on and
+  "Paid." below the screen's edge: the way to pay twice. On another
+  business's screen the end is one line above that business's form, with
+  the name of the business that was paid in front: "Your payment to
+  Som's Noodles: (the end's sentence)" (`pay.elsewhere`); the sentence
+  of a complete payment names the business itself and stands alone. An
+  end is told on whichever payment screen is open when it comes, or
+  opens next. The business is told apart by the site's own id, as the
+  masterpod answers it, and not by the address's text.
+- An end that a screen has drawn, with its site on the screen and no
+  payment waiting or being sent, is marked as `shown`, and is gone the
+  next time a payment screen opens or its address names another site or
+  another button.
+
+**What it keeps, and for how long.** Nothing beyond the session and the
+page's own memory. Another pod's login, a log-out and Lock clear the
+four signals and stop the looks, and a reload of the wallet's page
+starts the service empty ("Found by the second readers", point 7). After
+a reload the payment screen shows its form again for a payment that is
+still on its way: with Pay off and the line of a waiting transfer while
+the transfer stands in the paying account's waiting list, and with Pay
+on once the transfer is written, or with another account picked. The
+masterpod's clock records the payment all the same, and the paying
+account's history shows the transfer.
+
+**The wait is the fast way and not the only one** (decisions 14 and 29).
+Whatever becomes of this page, this wallet or this phone, the
+masterpod's own clock runs once a minute and asks three validators about
+a payment that is processing and began more than 30 seconds ago: at
+every run in the payment's first ten minutes, once more right after
+them, and then once an hour. It marks the payment complete when its
+transfer is written, and gives the row up after seven days and ten
+minutes, at an ask in which three validators answer and not one has the
+transfer (masterpod 45.5). The business's Refresh reads its list and
+decides nothing.
+
+### 21.4 The Payments page: its one read, its three parts, and what a business sees whose license is not paid
+
+`src/app/pages/payments.page.ts`, new: the component `PaymentsPage`,
+with the tag `app-payments-page`, at `/payments`, with the title
+"Payments". Its route carries the matcher of `/license`
+(`businessPodMatch`, 14.2) and the session guard: it is a business pod's
+page, and for a personal anoPod the path is no page. It is reached from
+the menu, from the business's own site (21.1) and from the notification
+of a payment (21.5).
+
+**The menu's entry.** `navigation.service` puts one entry right after
+License: "Payments" (`nav.payments`), with the icon `payments`, to
+`/payments`. It stands for the sessions that have License (15.4): a
+setup that is complete, and a status that carries `active` in its
+`business`. Home's tiles draw the same list, so a business pod's Home
+has a tile "Payments" too. The entry has no number, and the page does
+not fill by itself: the business presses Refresh, or taps the
+notification.
+
+**Its one read** (reading 24). When the page opens and by Refresh, never
+on a timer: first the pod's accounts, `/list-anos-accounts`, quiet, into
+the session; then, side by side, `/list-site-payments`
+(`listSitePayments`) with `limit` 20 (`SITE_PAYMENTS_PAGE`), and the
+balances, so that the picker knows which accounts are on the ledger. The
+masterpod's one answer, `{ payTo, buttons, payments }`, fills the three
+parts. That read asks no validator and changes nothing (masterpod 45.3).
+At the page's top stand "People pay your business on your site, with
+anos. Here you pick the account that receives, make pay buttons for your
+site, and see who paid, what for and how much." (`payments.what`),
+Refresh, the moving bar while a read or a button's call is on its way,
+and in red a read that failed: a refusal or a lost answer of the
+masterpod as `/list-site-payments:` with its reason, and an error that
+is thrown on the way in its own words. A failed read leaves what the
+page had. A failed read of the accounts shows nothing on this page,
+where the payment screen shows it: the picker then lists the accounts
+that the session had. The three parts are drawn once a first answer has
+come. While a read or a call is on its way, the page's buttons wait.
+
+**The account that receives** (`payments.accountTitle`; decision 6).
+Under the heading: "Every payment on your site arrives in this account
+of your business pod. Until you pick one, nobody can pay on your site."
+(`payments.accountWhat`). Then a list, "Payments arrive in"
+(`payments.arriveIn`): first "No account: nobody can pay on your site"
+(`payments.noAccount`), then the business's own accounts that are on the
+ledger, of any type, by their names (reading 16): a vault or a guarded
+account can receive. An account that is picked and is not among them,
+because its balance could not be read just now, stands in the list too,
+by its name or its short id, so the picker shows what is picked. A
+choice sends `/set-site-pay-account` (`setSitePayAccount`) with the
+account's id, or with null for "No account", which takes the pick away.
+The picker shows the choice while it is on its way, and afterwards what
+the masterpod holds: a pick that was refused, or that got no answer,
+goes back to the one before, with the reason in red under the list. `404
+account not found` reads "This account is not one of your business pod's
+accounts." (`payments.accountGone`). While none is picked, "No account
+is picked, so nobody can pay on your site." stands under the list
+(`payments.noAccountYet`).
+
+**Pay buttons** (`payments.buttonsTitle`; decisions 9 and 26). Under the
+heading: "A pay button stands on your site with what it is for and what
+one costs, for example "Noodle soup" for 3 anos. A person taps it, picks
+how many, and pays. Everyone who opens your site can read your buttons."
+(`payments.buttonsWhat`). Then the buttons, each a row, in the order
+they were made: its words, its amount, and Edit and Delete (`site.edit`,
+`site.delete`). With none: "No pay button yet. Without one, people can
+still pay you an amount that they type themselves."
+(`payments.noButtons`).
+
+- **A new button.** Under the rows, two boxes: "What it is for"
+  (`payments.whatLabel`), which takes 100 characters, and "What one
+  costs, in anos" (`payments.amountLabel`); and "Add the button"
+  (`payments.addButton`), which sends `/create-site-pay-button`
+  (`createSitePayButton`) with the words, the blanks at both ends taken
+  off, and the amount in millionths of an anos. The button is on while
+  the words are not blank and the amount is one that a pay button can
+  cost: above zero, and at most 93,165,374,109,644,200 millionths of an
+  anos, of which 99 still fit one transfer (reading 14). An amount that
+  is typed and is none of that has the payment screen's line under it
+  (`pay.amountRule`), also when it is only too large ("Found by the
+  second readers", point 8). A good answer empties the form.
+- **Edit** puts the button's words and its amount into two boxes in the
+  row's place, with Save and Cancel (`common.save`, `common.cancel`).
+  Save is on as Add is, the same line stands under an amount that is
+  none, and Save sends `/edit-site-pay-button` (`editSitePayButton`)
+  with the words, the blanks at both ends taken off, and the amount. A
+  payment that was made by the button before keeps the words and the
+  amount it was made with.
+- **Delete** asks once in the confirmation box (8.9): the title "Delete
+  this pay button?" (`payments.deleteTitle`), one note, ""Noodle soup"
+  leaves your site. The payments that were made with it stay in your
+  list." (`payments.deleteText`), no lines, the red second button
+  Delete, and no passkey. Then `/delete-site-pay-button`
+  (`deleteSitePayButton`).
+- Each of the three is answered with the business's buttons as they then
+  stand (`buttons`), and the page draws that list.
+- **Twenty.** A business has 20 pay buttons at the most
+  (`PAY_BUTTONS_MAX`). At twenty the form of a new one gives way to "A
+  site has 20 pay buttons at the most. Delete one to make another."
+  (`payments.buttonsFull`).
+
+**A refusal stands where its button was pressed** (reading 24): the
+picker's under the picker, a pay button's in that button's row, and the
+new button's under its form. Four are in the wallet's own words: `403
+license not paid`, the sentence of `payments.buttonsNotActive`; `403 pay
+button limit reached`, that of `payments.buttonsFull`; `404 pay button
+not found`, "This pay button is no longer there."
+(`payments.buttonGone`); and `404 account not found`, that of
+`payments.accountGone`. Every other shows as it came.
+
+**A pay button that is gone behind the page's back.** A Save that is
+answered `404` keeps the button's row, struck through and with no
+buttons, with "This pay button is no longer there." in it, where the
+person pressed, until the masterpod's list of the buttons comes anew: at
+the page's next read, or with the answer of an Add, a Save or a Delete.
+Such a row does not count among the twenty. A Delete that is answered
+`404` takes the row away and shows no line: the button is gone, which is
+what was asked.
+
+**Payments received** (`payments.listTitle`; decisions 2 and 13). Under
+the heading: "A payment shows here as soon as somebody starts it, as
+Processing: it is on its way and NOT paid yet, so hand nothing over for
+it. It reads Complete once the validators have written it. A payment
+that is not complete after ten minutes leaves this list. Press Refresh,
+at the top of this page, to read the list again." (`payments.listWhat`;
+decision 21). Then the payments, the newest first, each a row:
+
+- The payer's picture, 40 pixels, name and username: `from`, which the
+  masterpod reads from the payer's own rows at each read (reading 19).
+  For a business pod that pays, the name is the business's. A tap on the
+  payer opens nothing: the wallet has no page for a person's profile
+  (decision 23).
+- What the payment is for: "2 × Noodle soup" for a payment by a pay
+  button (`pay.times`), and the payer's own words for the open Pay. No
+  such line while `what` is null: a payer who typed nothing, and a
+  payment by the open Pay that is still processing, whose words the
+  masterpod hands out only once it is complete (decision 22).
+- The moment: for a complete payment the moment it was completed, and
+  for a processing one the moment it began, with the word for it, "Began
+  Dec 1, 2026, 4:05:57 PM" (`payments.began`).
+- The id of the payment's transfer in short form, with a copy button
+  (`common.copyTransactionId`): with it the business finds the transfer
+  in its own account's history. The masterpod does not hand out the
+  account that the payer paid from.
+- At the right the amount, and under it "Processing: not paid yet" in
+  red (`payments.processing`), or "Complete" (`payments.complete`).
+
+With no payment: "No payment yet." (`payments.none`). "Show older"
+(`site.showOlder`) stands while the last read came back full: it sends
+`before`, the running number (`seq`) of the oldest payment on the
+screen, and adds the older ones under it, none of them twice. A Show
+older that fails shows its reason under the list.
+
+**The order of the list** is the masterpod's (masterpod 45.3; reading 5,
+to which the user said "Yes."). A complete payment stands where it was
+completed, and a processing one where it began. So a payment that is
+completed late is the first of the list then. A processing payment
+leaves the list ten minutes after it began (decision 14); when its
+transfer is written later, it comes back as complete, as the first row,
+and the business is told. Show older can miss a payment that is
+completed while the business pages down its list; Refresh brings it
+("Found by the second readers", point 10).
+
+**A business whose license is not paid** (reading 16). The page says so
+above its three parts, "Your license is not paid, so nobody can pay on
+your site at the moment." (`payments.notActive`), with the link "To the
+License page" (`sites.toLicense`). Whether the license is paid comes
+from the status that the shell reads (`active` in the session's
+`business`). Such a business is still handed its account, its buttons
+and its payments: `/list-site-payments` hands a business its `payTo` and
+`buttons` also while its license is not paid, when its site hands out
+neither (masterpod 45.3). It can pick an account and take the pick away,
+so that it can tidy up; the pick counts again when the license is paid.
+A button's row has Delete alone, and the form of a new button gives way
+to "A pay button can be made or changed only while your license is paid.
+You can still delete one." (`payments.buttonsNotActive`).
+
+**Who can read what.** The business: every payment on its site that is
+complete, and every one that is processing and began less than ten
+minutes ago, each with who pays, what for, how many, the amount, when,
+the id of the transfer, and where it stands. The payer: their own
+payment, on the payment screen (21.3); `/confirm-site-payment` answers
+for the caller's own payments alone. A site's reader: the account that
+receives, and the pay buttons (21.1). Nobody else: no route hands a
+business's payments to another pod, and a moderator has no read of them.
+The masterpod holds all of it in the clear (decision 17).
+
+### 21.5 The notification, and where it leads
+
+One kind more, thirty-four in all (masterpod 45.6; decision 7):
+`sitePaymentReceived`, "You received a payment on your site."
+(`notifications.labels`). It is in the group Sites of
+`src/app/notifications.ts`, which holds ten kinds now; the five groups
+hold 5, 6, 6, 7 and 10.
+
+It goes to a business pod when a payment on its site is complete. Its
+reference is the business pod's own id, which the link does not use. It
+is written once while it is unread (reading 18): one row until the
+business has opened its Notifications page, whatever the number of
+payments, and not one row for each payment. The wallet marks a pod's
+notifications as read when the pod opens that page (4.22), and the next
+payment that completes then writes a row again. A payment that begins
+tells nobody, and the payer is told nothing by a notification: the
+payer's wallet asks (21.3). The kind does not go out by email or to a
+phone.
+
+**Where the row leads.** To `/payments` (`linkOf` in
+`pages/notifications.page`), the business's Payments page, where the
+payment stands with who paid, what for and how much, as the first of the
+list. With it twenty-eight kinds are links and six are not. Home's list
+of the newest notifications draws it as it draws every kind, and a tap
+there opens the Notifications page (18.3).
+
+**The filter Sites** asks the masterpod with ten kind names. A masterpod
+of before this section refuses a list that holds the new name, `400
+invalid kinds`, so the filter is refused there; the deploy's order rules
+it out (21.7).
+
+**While wallet1 serves this build's page and wallet2 the page of
+before**, a business whose page came from wallet2 can be told of a
+payment. That page shows the kind as the masterpod names it,
+`sitePaymentReceived`, with no link, until the business's page is this
+build's; and a person whose page came from wallet2 sees no pay button on
+a business's site. Both are read in the code of the page of before, and
+were not tried.
+
+A row's time, its icon and its place among the rows are those of every
+notification (8.2).
+
+### 21.6 The sentences, counted
+
+The sentences are in `i18n/en.ts` and `i18n/th.ts` (8.8). Seventy-nine
+entries are new, and no sentence that was there has other words (the
+plan's section 4 has each with where it stands, and 21.1 to 21.5 tell
+them in their places). With them each file holds 2,003 entries, where it
+held 1,924, and 367 of them are functions, where 350 were.
+
+The new entries, by their section:
+
+    nav, 1                    `payments`, between `license` and `cases`: the menu's entry.
+    notifications.labels, 1   `sitePaymentReceived`, at the section's end: thirty-four labels.
+    site, 6                   at the section's end, in this order: `pay`, `payOther`, `payButton`, `ownPay`, `ownNoPay` and
+                              `toPayments`. One is a function: `payButton` takes a button's words and its amount. The section
+                              has 121 entries, 23 of them functions.
+    pay, 45                   a new section behind `license`, in this order: `back`, `title`, `what`, `forLabel`, `each`,
+                              `quantity`, `quantityRule`, `whatLabel`, `whatHint`, `amountLabel`, `amountRule`, `notRead`,
+                              `pressAgain`, `payAs`, `seen`, `noSpending`, `notEnough`, `times`, `confirmTitle`, `confirmNote`,
+                              `ownSite`, `notActive`, `noAccount`, `buttonGone`, `buttonChanged`, `accountChanged`, `tooMany`,
+                              `notFound`, `notStarted`, `refused`, `sending`, `waitingSent`, `waitingUnsure`, `waitingWritten`,
+                              `waitingFor`, `waitingElsewhere`, `elsewhere`, `failedElsewhere`, `nothingSent`,
+                              `startUnanswered`, `paid`, `another`, `notWritten`, `notConfirmed` and `notSeen`. Thirteen are
+                              functions: `quantityRule` takes a number; `notRead`, `notStarted` and `refused` take a reason;
+                              `notEnough` and `confirmTitle` take an amount; `times` takes a number and a button's words;
+                              `waitingFor`, `waitingElsewhere` and `paid` take an amount and a business's name; `elsewhere`
+                              takes a name and a sentence; `failedElsewhere` takes a name; and `nothingSent` takes a sentence.
+    payments, 26              a new section behind `pay` and in front of `common`, in this order: `title`, `what`, `notActive`,
+                              `accountTitle`, `accountWhat`, `arriveIn`, `noAccount`, `noAccountYet`, `accountGone`,
+                              `buttonsTitle`, `buttonsWhat`, `noButtons`, `whatLabel`, `amountLabel`, `addButton`,
+                              `buttonsNotActive`, `buttonsFull`, `buttonGone`, `deleteTitle`, `deleteText`, `listTitle`,
+                              `listWhat`, `none`, `processing`, `began` and `complete`. Three are functions: `buttonsFull` takes
+                              a number, `deleteText` a button's words, and `began` a moment.
+
+**Sentences that are made of other sentences.** `pay.nothingSent` puts
+"Nothing was sent." behind one of the four sentences of the place of the
+form (21.2). `pay.elsewhere` puts "Your payment to Som's Noodles:" in
+front of one of three ends (21.3). So a changed sentence changes there
+too. `pay.waitingUnsure` and `pay.notSeen` have the words of the License
+page's `license.waitingUnsure` and `license.notSeen`, and
+`pay.notWritten` those of `license.notWritten` but for "your account";
+each is an entry of its own here.
+
+**The words of a button or a state inside a sentence.**
+`payments.listWhat` names Processing, Complete and Refresh, and
+`pay.startUnanswered` names Processing: the first word of
+`payments.processing`, the word of `payments.complete` and that of
+`common.refresh`. `pay.buttonChanged`, `pay.accountChanged` and
+`pay.pressAgain` name Pay, the word of `license.payWord`. In the Thai
+each such word stands in double quotes, as the file writes a button's
+name inside a sentence.
+
+**Words that are the wallet's own of before** and are not counted here:
+`common.refresh`, `common.retry`, `common.save`, `common.cancel`,
+`common.to`, `common.from`, `common.anos`, `common.notOnLedger`,
+`common.copyTransactionId`, `common.noLatest`, `common.notMyAccount` and
+`common.noKeyBlobKey`; `site.edit`, `site.delete`, `site.showOlder` and
+`site.loading`; `sites.pending`, `sites.checked` and `sites.toLicense`;
+of the License page `license.pay`, `license.payWord`, `license.payFrom`,
+`license.accountOption`, `license.toWallet`, `license.accountNotRead`
+and `license.accountWaiting`; `account.escrowOpen`; the account kinds'
+words; `passkeyCheck.note`; and `api.noAnswer`, the words of a call that
+got no answer.
+
+**The Thai** is the build chat's (the plan's section 4): the same 79
+keys in the same places as the English, written from the glossary and
+style of `forclaude/wallet-languages-plan-1.md`, its section 1.6.
+"anoBox", "anoSphere" and "anoPod" stay in Latin letters, and so do
+"anos" and "business pod". 21.7 says which words are new to the file and
+what the Thai's second reader found. No Thai reader has read the 79.
+
+### 21.7 The files, what is left as it is, and notes from the build
+
+**The files.** Sixteen: the plan's thirteen of the code (its appendix B:
+three new files and the places of ten), `i18n/th.ts`, and the two
+papers.
+
+    `pages/site-pay.page.ts`                new: the payment screen (21.2)
+    `services/site-payments.service.ts`     new: the wait for a payment (21.3)
+    `pages/payments.page.ts`                new: a business pod's Payments page (21.4)
+    `pages/site.page.ts`                    the pay buttons under the Follow row, and the business's own line (21.1)
+    `services/masterpod-api.service.ts`     the types `SitePayButton`, `SitePaymentItem`, `SitePayments` and `SitePaymentStart`;
+                                            `payTo` and `payButtons` on a `SiteItem`; the seven new calls; and the comment of
+                                            the private call `signed`, which names the calls that pass a time limit
+    `constants.ts`                          `PAY_WHAT_MAX_CHARS`, `PAY_BUTTONS_MAX`, `PAY_QUANTITY_MAX`, `SITE_PAYMENTS_PAGE`,
+                                            `SITE_PAYMENT_START_TIMEOUT_MS` and `SITE_PAYMENT_CONFIRM_TIMEOUT_MS`
+    `app.routes.ts`                         the three routes, and its head comment
+    `services/navigation.service.ts`        the menu's entry Payments, right after License
+    `notifications.ts`, `pages/notifications.page.ts`
+                                            the kind, in the group Sites, and where a tap leads
+    `components/confirm-dialog.component.ts`
+                                            comments alone, at four places, which list the uses of the confirmation box
+    `services/log.service.ts`               its head comment alone, which names the calls that carry a time limit
+    `i18n/en.ts`, `i18n/th.ts`              the sentences (21.6)
+    `README.md`, `docs/schemas.md`          the papers (below)
+
+All but the two papers are under `src/app/`. Not touched: `server/`,
+`proxy.conf.json`, `deploy/`, `joy/`, `pages/license.page.ts` and
+`services/license.service.ts`, whose way of waiting this build copies
+and does not change, `pages/account.page.ts`, `pages/home.page.ts`,
+`pages/personal-site.page.ts` and `pages/anobox.page.ts`.
+
+**Notes of the build** (2026-12-01, one build chat, on top of the commit
+`056d91d`).
+
+- The code. The plan's appendix B gives every place as a pair of blocks,
+  Old and New, and the three new files whole. They were put in by the
+  plan's own tool (`edits.py`), which writes nothing unless every Old
+  stands exactly once in its file: 29 places in 10 files and three new
+  files, first into a scratch copy and then into the working folder. The
+  plan's places are, letter for letter, the planning chat's kept list.
+  No line of code is the build's own.
+- The Thai. It is the build chat's: four places of `i18n/th.ts`, the
+  same 79 keys in the same places as the English, put in by the plan's
+  tool from a list of the build's own, whose old lines a script takes
+  from the last commit's file. No Thai line of before is changed. Where
+  the glossary has no word, the build took the file's own wording of the
+  License page and of the sites. To pay is "ชำระ" and a payment
+  "การชำระเงิน", which is also the name of the Payments page, built as
+  the menu's other words are. A payment that is written is "ถูกเขียน",
+  as the License page says it. On its way and the state Processing are
+  both "กำลังดำเนินการ", and Complete is "เสร็จสมบูรณ์". New to the
+  file: a pay button is "ปุ่มชำระเงิน", "One costs" is "ราคาต่อหน่วย",
+  and "How many" is "จำนวนหน่วย", since the glossary's word for an
+  amount, "จำนวน", is taken. "Nothing was sent." is "ไม่มีสิ่งใดถูกส่ง",
+  with a subject of its own: behind a sentence about the business, the
+  file's shorter form would read as the business sending nothing. Thai
+  has no capital letters, so the weight of NOT in "NOT paid yet" rests
+  on the words alone. A second reader, a helper of the build chat, was
+  first given the Thai alone and wrote down what it says, with a remark
+  wherever a line could be read in two ways; it was then given the
+  English, the glossary and the file's older entries, and none of the
+  build's reasons. It held each of the 79 entries against its English:
+  59 stand, 13 stand with a remark, and 7 needed a change. The seven:
+  `pay.notActive`, where nothing said who has to pay the license, so
+  that a payer could take it for theirs to pay; `pay.buttonGone` and
+  `payments.buttonsFull`, whose second sentence lacked the file's mark
+  of an instruction and leaned on the sentence before it;
+  `pay.buttonChanged`, which said that the business swapped the button,
+  where the file has another word for a change of what a thing says;
+  `pay.startUnanswered`, where "some minutes" had become two or three,
+  and the time could be read with "You can pay again.";
+  `pay.notConfirmed`, whose clause on the confirmation stood between two
+  sentences; and `payments.buttonsWhat`, whose first sentence ended on
+  "anos", where a break does not show. All seven have the reader's lines
+  now, letter for letter, and so has `pay.seen`, the one remark where
+  the reader would change the line. Of the twelve remarks where the
+  reader itself would leave the line, the build took four, each with
+  words that the reader offers: one word in `pay.tooMany`, whose first
+  words otherwise read as the set phrase for paying an amount in full;
+  the word for they in `payments.noButtons`; the file's own word for as
+  long as in `payments.accountWhat`; and in `payments.listWhat` the
+  sentence on Complete with a subject of its own, so that its clause on
+  the validators cannot be read with the warning in front of it. Eight
+  remarks were left as written. That reader is a language model, as its
+  report says first, and no Thai reader has read the 79. The build also
+  looked at the pages in Thai, in a throwaway copy of the rig, on
+  screens of 320, 360 and 390 points: no label of a box is cut, no page
+  is wider than its screen and no button ends past it, only the hundred
+  characters of a long pay button take more than one line, and the
+  confirmation box's two buttons stand on a screen of 320 by 568 points,
+  the second one ending at 523. The words of a payment that is
+  processing were put into a row of the Payments page by hand for it,
+  since the walk leaves no such row: they stand on one line, under the
+  payer's lines.
+- The checks. `git status` first: the commit `056d91d` and a clean
+  working tree. `npx tsc --noEmit -p tsconfig.app.json`: no line,
+  code 0. The two dictionaries: the same 2,003 keys in the same order,
+  each of the same kind. The comparison with the tried copy: `git apply
+  --check` takes the planning chat's patch on the last commit, and of
+  the thirteen files that the patch changes beside `i18n/th.ts`, in
+  which it holds the English, all thirteen are the tried copy's in the
+  working folder, byte for byte (`cmp`); no other file of the working
+  folder differs from the tried copy but the Thai and the two papers.
+  The production build, `ng build` in a scratch copy of the working
+  folder with `node_modules` as a clone and a bare environment, its
+  whole output read, 12 lines: code 0, no warning and no error,
+  `main-HFZ6JGHA.js`, 2,844,825 bytes (2.84 MB, 461.33 kB as it
+  travels), and `styles-HGVKDO6M.css`, 8.56 kB. The last commit's page,
+  built here the same way, is `main-GUAQWTFQ.js`, 2,770,099 bytes. Each
+  copy of the rig built a script of that same name for each of its
+  walks, and the script that a copy's wallet served after the plan's own
+  walk is this build's, byte for byte. The build was made once more with
+  the two papers in the working folder, and gave the same script. No
+  build stopped on Google's fonts. Beyond the plan's checks, and kept
+  nowhere in this repository: the look of the deploy, by the plan's own
+  line, and the build's own look at the pages in Thai.
+- The walk. In two throwaway copies of the rig (`./rig copy` from
+  `/Users/codex/Desktop/Z-local`, each with the business edition by the
+  plan's `rig-copy-business-edition.mjs`), each walk from a fresh world,
+  by the plan's `trials/walk.sh`, with the masterpod of step 1, which
+  the user committed as `4aa219b` while this build ran, and this wallet.
+  One check number over the masterpod's fifteen files of that step, and
+  one over the wallet's fourteen files of code and Thai, were the same
+  before the first of these walks and after the last. The plan's own
+  walk, `pay`: the five steps of the plans before, which make the six
+  people and the business pod with its license and its site, and then
+  `pay-1` and `pay-2`, with real transfers on the copy's five
+  validators; all seven with code 0, from 20:22:08 to 20:36:47. What its
+  two steps showed here: the Payments page before anything is picked;
+  the site with no way to pay, and the payment screen's sentence for it;
+  the account picked and two pay buttons made, one of a hundred
+  characters; a payment of 6 anos by a pay button, "Paid." 2.5 seconds
+  after Pay in the box, with the masterpod's row complete and the five
+  validators holding 6 anos more for the business's account; the end in
+  the place of the form, and "Make another payment"; one notification, a
+  tap to Payments, and the payment there as Complete; the open Pay with
+  words of the payer's own, 7.5 anos, paid in 2.6 seconds; no second
+  notification while the first is unread; a transfer that Chrome did not
+  let out, which the business's page showed as "Processing: not paid
+  yet" with no words and the payer's page told as not written after 56
+  seconds; a payer's page that was sent to an empty page 0.8 seconds
+  after Pay, whose payment the masterpod's own clock marked complete 66
+  seconds later; a pay button changed behind the payer's back, its
+  amount before the box and while it was open, and its words alone; a
+  pick that was not let out, after which the picker read the account of
+  before; the account taken away before the box and while it was open; a
+  license set by hand to have run out, and put back; the business on its
+  own site, a pay button that is not there and a site that is not there;
+  a pay button deleted by hand while its business had it open, which
+  kept its row with its line until Refresh; and pictures at 390 and at
+  320 points, with the box on a screen of 320 by 568 points, also for a
+  business name of a hundred characters. Then the walks of the five
+  plans before on this wallet: `feedback`, nine steps, from 20:37:37 to
+  20:51:32; `anobox`, ten, from 20:51:32 to 21:04:56; `sites`, nine,
+  from 20:22:08 to 20:35:10; `home`, eight, from 20:35:10 to 20:48:39;
+  `personal`, nine, from 20:48:39 to 21:03:09; every step with code 0.
+  Every print is the kept print of the plan's tools line for line, but
+  for what differs from run to run and the comparison makes the same
+  first: ids, times of day, seconds, the ports of a copy, how many
+  minutes ago a notification came, the first three bytes of an encrypted
+  picture, the order in which the answers for a post's two pictures
+  came, and, in the lines of what Chrome itself recorded, how often and
+  in which order it raised a note; and but for one day in three lines of
+  the sites' walk. Its third step sets a business pod's approval two
+  months back by hand and prints that day in UTC; the database counts
+  the two months in this Mac's own time zone, where October has summer
+  time; so a walk that reaches the step after 17:00 prints 2026-10-02,
+  where the kept print, made at about 16:20, has 2026-10-01. The day
+  that the page itself shows is the same in both. The walks `pay`,
+  `feedback` and `sites` had gone through once before, on the first
+  draft of the Thai, with the same prints. The copy's masterpod runs its
+  own clock as on a server: the first line of that kind in its log names
+  3 validators, picked from the 5 of the copy. What a step does by hand
+  in the copy's own database or in Chrome is said by the step: a
+  payment's row made eleven minutes old, a license's date, a business's
+  name, a pay button's row deleted, two requests not let out, and a page
+  sent away.
+- The papers. This section, and in this file 26 clauses that begin with
+  the word Since, the build's day and this section's number, in round
+  brackets, and that name the part of this section which tells more,
+  each beside the old words: no old line of this file was changed. They
+  stand at the 26 places that the plan's list
+  (`site-payments-plan-1-tools/own-papers-places.md`, its part 2.2)
+  names in this file: eighteen where the file counts thirty-three kinds
+  or labels, four where it tells a business pod's menu, and one each for
+  the call that passes a time limit, the form of a site, what stands
+  under the Follow row, and the boxes that give `ready`. A clause stands
+  behind the paragraph, the point or the row that holds its place;
+  nearer to the words it is about, it would cut an old line in two.
+  Section 4 has no new part: the plan's section 2 names section 21
+  alone. `README.md` has three places: the row of the confirmation box
+  and the row of `pages/` lengthened in place, and one new row, for
+  `services/site-payments.service.ts`. The list's fourth entry there,
+  the row of `log.service.ts`, is named for a look alone: the row says
+  nothing that this build changes, and it is as it was. Every piece in
+  double quotes of what the two papers got was held against its source
+  by a script: the dictionary, the plan, the code and the last commit's
+  papers.
+- The papers' second reader. A second reader, a helper of the build chat
+  that was given a scratch copy of the two papers, the code, the plan,
+  the list of places and the masterpod's section 45, and none of the
+  build's conclusions, read the papers as they stood before the last
+  walks, with these notes of the build not yet written. It counted the
+  dictionaries, the kinds, the groups and the links anew and found the
+  papers' counts right, every quoted sentence the dictionary's, letter
+  for letter and under its right entry, every constant and limit right,
+  and every cross-reference leading to a part or a numbered point that
+  tells that thing. It found fourteen things: one wrong, three where the
+  papers said more or less than the code, two unclear, seven small, and
+  one doubt. Wrong: 21.2 said that the end of a payment to another
+  business is drawn in red, where a complete end and a written one are
+  green. More or less: that the masterpod's clock asks about every
+  processing payment once a minute, where it does so in a payment's
+  first ten minutes and then once an hour; that a pod with no spending
+  account has no Pay button, where it has no Refresh either; and the
+  list of when the payment screen reads, which lacked two. Unclear: two
+  notes of the table of a refused start, which named cases that the
+  page's fresh read tells before the table's sentence can; and a clause
+  of 8.9 that read as two new boxes. The doubt was the sentence that the
+  screen shows its form with Pay on after a reload: by the code Pay is
+  off while the payment's transfer waits in the picked account. All
+  fourteen are mended in the sources. It also searched for what the
+  build had not touched, and for where the plan's text and its code
+  differ; the lists below hold what it found beside what the build had
+  found. What was written after its read, these notes among it, was read
+  by the build alone.
+
+**Where the plan's text and its code differ.** The build follows the
+code. Nine places; the papers' second reader found the first six and
+half of the ninth, the build the others, and the fifth both. (1) The
+plan says in three places that a payer is told that a payment was not
+written only when the masterpod answers that not one of its three
+validators has the transfer: its reading 20, its part "What a person
+sees" and its section 4. By the code the wait ends so on `404 payment
+not found` too, a payment that the masterpod no longer has (21.3). (2)
+The plan's reading 20 says that twelve looks without the transfer bring
+the wait to its end. By the code they bring the question to the
+masterpod, and the wait ends on its word or at its nine minutes. (3) The
+plan's part "How much travels, and how often" says that
+`/confirm-site-payment` is repeated twelve times at the most. That holds
+for a payment whose transfer is written. For one that is never sent the
+wallet asks at every look from the twelfth on, some hundred times in the
+wait's nine minutes; the masterpod asks its validators for it once in
+three seconds at the most (21.3). (4) The plan's section 4 says of two
+sentences, a changed pay button and a changed account, that they also
+stand under the buttons when Pay's own read finds the change before the
+box opens. By the code the first does. An account that Pay's own read
+finds changed is taken into the box and the transfer with no word, and
+the sentence `pay.accountChanged` comes from the masterpod's refusal
+alone (21.2). (5) The plan's part "What a person sees" gives the
+business a line on its own site in the place of the pay buttons, with no
+word of the license. By the code the line stands only while the license
+is paid (21.1). (6) The same part says that a send which does not turn
+into a wait leaves a red sentence "which says that nothing was sent or
+that nothing left the account". An error that is thrown on the way, a
+signing server's for one, is shown in its own words (21.2). (7) The
+plan's part "What it does not do", point 10, says that after a reload
+the screen shows its form "with Pay on". By the code Pay is off, with
+the line of a waiting transfer, while the payment's transfer stands in
+the picked account's waiting list (21.3); that is read in the code and
+was not tried. (8) The plan's part "What a person sees" says that an end
+on another business's screen has the name of the business that was paid
+in front. By the code a complete end has no such front: its own sentence
+names the business (21.3). (9) Two comments of the plan's own new code
+say other than the code does, and both are put in letter for letter. The
+comment of `saveEdit` in `pages/payments.page.ts` says "A button that is
+gone leaves the list."; by the code such a button keeps its row, struck
+through, as that file's head comment says. And the head comment of
+`services/site-payments.service.ts` says that the masterpod's own clock
+asks the validators about every payment that is not complete "once a
+minute"; the clock asks so in a payment's first ten minutes, and then
+once an hour (masterpod 45.5).
+
+**Left as they stand.** By the user's word of 2026-12-01 (the plan's
+decision 16), a comment of the code or a sentence of the papers that
+this build makes untrue or short and that the plan does not name is not
+asked about: it is listed and left, for the one job on the papers after
+the deploy. The build and the papers' second reader searched the code
+and the two papers for such lines, and found these.
+
+Comments of the code:
+
+    `passkey-check.ts`                    the head comment's list of the boxes that ask the passkey for what was built ends with
+                                          "the Pay box of a business pod's License page"; the Pay box of the payment screen asks
+                                          it too
+    `components/confirm-dialog.component.ts`
+                                          the head comment's sentence on `ready`, "The Send box of the account page, the Start
+                                          box of the marketplace chat's card and the Pay box of a business pod's License page
+                                          give it": the Pay box of the payment screen gives it too. The plan's four places of
+                                          that file do not hold this sentence
+    `components/avatar.component.ts`      the head comment's list of the places that draw a face lacks the payment screen, where
+                                          the business has a face of 56 pixels and the payer one of 40, and the rows of the
+                                          Payments page, 40 pixels
+    `sites.ts`                            the head comment names the anoBox's page as the one that takes "the masterpod's own
+                                          words of a refusal (refusalOf)" from the file beside the sites' pages; the payment
+                                          screen, the Payments page and the wait's service take them too
+    `business.match.ts`                   the head comment says "One route carries a matcher with no personal route behind it:
+                                          /license"; `/payments` is a second one
+    `app.routes.ts`                       the head comment's older sentence, "One route more carries that matcher, with no
+                                          personal route behind it: /license", stands beside the plan's new sentence at the
+                                          comment's end, which says that `/payments` carries it too
+    `pages/site.page.ts`                  the head comment's older sentence says that Report business "stands right under the
+                                          Follow row"; on a site that can be paid on, the pay buttons stand between, as the
+                                          plan's new paragraph of the same comment says
+    `pages/notifications.page.ts`         the head comment counts the kinds whose row is a link up to the business sites' four
+                                          and says "the other six kinds are no link", and the comment of `linkOf` names no kind
+                                          of a site; both lack this build's kind, as they lacked the personal sites' three and
+                                          the comments' two
+    `constants.ts`                        the comment over the three polls names for `ACCOUNT_POLL_MS` "an account waiting for
+                                          the ledger"; the wait for a payment on a site looks at that beat too, as the License
+                                          page's wait does
+    `account-names.ts`, `short-id.ts`, `components/copy-button.component.ts`
+                                          each head comment lists the pages that use the file; the three lists were short before
+                                          this build, and lack the payment screen and the Payments page too
+
+Sentences of the dictionary that say less than what happens now. The
+plan gives no sentence of before other words, so these read as before;
+they are the user's to change:
+
+    `license.whatActive`                  "While the license is paid, the business can post there. When the license runs out,
+                                          the site stays up and says that the business is not active, and nothing new can be
+                                          posted.": while the license is paid, people can also pay the business on its site, and
+                                          once it runs out nobody can
+    `site.notActive`                      "It cannot post until the license is paid.": nobody can pay it on its site either
+    `site.notActiveOwn`                   "Until the license is paid you cannot post, change a post or change the lines about
+                                          your business. You can still delete a post.": nobody can pay on the site either, and a
+                                          pay button can be deleted and not made or changed
+    `sites.yourSiteWhat`, `sites.businessesWhat`, `sites.noSiteYet`
+                                          "Your site is the page of your business that every anoPod can read and follow.",
+                                          "Everyone can read a business's site and follow it." and "Every anoPod can then read
+                                          it and follow it.": no word that a person can pay a business on its site
+
+And in the two papers, with the lines as the commit `056d91d` has them:
+
+    `docs/schemas.md`, the head of section 4
+                                          each plan since the business pods has a clause there that says where its changes at
+                                          the masterpod are told (lines 579 to 602); none says so for section 21
+    `docs/schemas.md` 4.18                "What leaves the wallet" (from line 1679) counts the texts that reach the masterpod in
+                                          the clear; a pay button's words and the words that a payer types with the open Pay are
+                                          two more, and the masterpod now holds in the clear who paid which business, how much
+                                          and when
+    `docs/schemas.md` 8.1                 the list of the wallet's pages, with its clauses on the pages "which the list above
+                                          does not hold" (lines 4950 to 4975): no word of `/payments` and of the payment
+                                          screen's two addresses
+    `docs/schemas.md` 8.2, 8.3, 8.5 and 8.6
+                                          the screens, the services, where the copy button sits and where a face is drawn: each
+                                          part has clauses for the plans before, and none for the payment screen, the Payments
+                                          page, `site-payments.service`, the copy button beside a transfer's id and the faces on
+                                          the two pages
+    `docs/schemas.md` 14.6 and 15.6       "A payments tab of a business pod, and paying for Joy: later plans." (line 28856),
+                                          with two clauses that say "later plans still", and in 15.6 "A payments tab of a
+                                          business pod, and other purposes of a payment to the fund, such as paying for Joy:
+                                          later plans." (line 29529): a business pod has a Payments page now, for the payments
+                                          on its site. And 15.6's point "What an inactive business pod loses" (line 29467) has
+                                          no word that nobody can pay on its site and that it can make or change no pay button
+    `docs/schemas.md` 16.1 and 19.1       the routes under `/sites` (lines 29788 to 29802 and 33313 to 33320) lack the payment
+                                          screen's two
+    `docs/schemas.md` 16.8, 17.6, 18.6, 18.7, 19.7 and 20.7
+                                          the sentences that call paying on a business site a later plan, the next plan or not
+                                          built yet (lines 30578, 30583, 31709, 32866, 33167, 33206, 34739, 34785, 34811, 35808
+                                          and 35838)
+    `docs/schemas.md` 20.2                the row of `listSiteComments` says "It is the one signed call to the masterpod that
+                                          passes a time limit." (line 35083); two calls of this build pass one too, as the
+                                          clause of 8.3 says at the other place
+    `README.md`                           the row of `constants.ts` (line 115) names the constants of the builds before and
+                                          lacks this build's six
+
+The parts of `docs/schemas.md` outside section 21 were searched with the
+list's words and with the reader's, and not read whole.
+
+**What the plan's readers found and left**, as far as it is the wallet's
+("Found by the second readers, and left as it is"). Point 7: nothing of
+a waiting payment outlasts a reload of the wallet's page, Lock or a new
+login (21.3). Point 8: an amount that the business's own box would not
+take, such as one above what a transfer carries, turns the button off
+with the line for an amount of the wrong form (21.2 and 21.4). Point 14:
+on another business's screen a send that came to nothing is told without
+its reason, which stands on the screen of the business that was to be
+paid when that is opened (21.2). Point 15: neither reader tried the
+confirmation box at the heights that a phone's browser really leaves.
+And of the masterpod's points, three that a person meets on these pages:
+Show older can miss a payment that is completed between two pages (point
+10 and 21.4); three validators that lie together are enough to make a
+payment complete that was never written (point 2); and a row is given up
+after seven days and ten minutes, so a transfer that the validators
+write later than that arrives with no row (point 1).
+
+**What this build's reader saw in the code, and what stays as it is.**
+The code is the plan's, and the build changes none of it. Three things
+of it are told here, since a person can meet them. On the payment
+screen, a pod whose list of accounts could not be read and whose session
+holds no spending account has the red line of that read and neither Pay
+nor Refresh: to read again it leaves the screen and opens it anew
+(21.2). The Payments page shows nothing of a failed read of the accounts
+(21.4). And for a payment whose transfer is never sent, the wallet asks
+the masterpod at every look from the twelfth on, some hundred times in
+the wait's nine minutes, where the plan's text counts twelve (21.3).
+
+**What is not built.** A list of a payer's own payments; a refund
+button; sums on the Payments page; a note with a payment beyond the few
+words; a basket of several buttons; a picture on a button; an order of
+the buttons that the business sets; a moderator's take-down of a single
+button; a way to pay in the anoBox, under a post or on a personal site;
+a number on the menu's entry Payments; and a wait that outlasts a
+reload. The move of pictures to the buckets comes after the deploy. Joy:
+no file of hers is touched. What she has to learn of paying on a
+business site stands in
+`/Users/codex/Desktop/Z-TestNet/to_update_joy.md`; until her files are
+brought up to date she answers from files that know no pay button. The
+papers outside this program wait for one job after the deploy (decision
+16). The plan's section 3 has fifteen lines for the list of things to do
+after production, which is the user's to write.
+
+**What was not tried.** A real phone, an iPhone simulator and an Android
+emulator: every page was walked in Google Chrome with no window, at a
+phone's width for its pictures. The confirmation box at the heights that
+a phone's browser really leaves, and the wallet from the Home Screen.
+Safari and Firefox. The 25 real validators and their doormen: the walk's
+payments are real transfers on the five validators of a copy of the rig,
+behind its doormen, with the rig's own limits. Twenty-one of the 79
+sentences were read off no page in this build's walk: the amount's rule,
+a read of the site that fails, the form that changed during Pay's read,
+a pod with no spending account, an account that holds too little, a
+changed account, the twenty payments of an hour, the two sentences with
+a reason of the masterpod's or of a validator's, a start with no answer,
+the line of a payment that is being sent and the line of one that is
+written, which stand for a moment each, the two lines and the short line
+of another business's screen, the end of a payment that is written and
+not confirmed and the end that was not seen, an account that is not the
+business's, the twenty buttons, and the box before a delete with its two
+sentences. The plan's own reader tried most of them in a browser against
+stand-ins; this build read them in the code. A wait that runs into its
+nine minutes, and a device that sleeps through it. A reload while a
+payment is on its way. A browser that sends one request twice. The pages
+in Thai, beyond the build's own look at the three pages and the
+confirmation box: the walk reads the English, and no Thai reader has
+read the 79. This wallet against a masterpod of before, in a browser.
+Two wallet servers and three masterpod servers: one of each ran here.
+`ng serve`, and a server of any kind. The masterpod's own trials of the
+plan are step 1's. GitHub was not asked.
+
+**For the deploy.** Nothing of this build is deployed alone: it goes out
+with the one update of the series, of which this build is the last
+(decision 5). Its part of that update, in its order (the plan's section
+5). First the masterpod's schema file on the leader, which makes 67
+tables and widens the check of the notifications' kinds to 34; then the
+masterpod's code on prod1, prod2 and prod3, whose list of validators has
+to name three or more; then, with all three on the new code, this
+wallet, by the user's own two lines on wallet1 and then on wallet2. The
+wallet's part needs no `npm ci`, no new setting, no change to nginx and
+none to the wallet's own server. The look on each wallet server is the
+line of the plan's section 5, step 3: it reads the name of the page's
+script off the page that the server hands out, fetches that script, and
+counts the lines of it that hold the words `start-site-payment`. It
+prints `1` or a higher number when right, and `0` for the page of
+before. The same line, with the port of the moment in the place of 4300,
+printed `1` against this program's own server on 127.0.0.1 with this
+build's page, `0` with the page of the last commit, and `1` against the
+business edition of the wallet in a throwaway copy of the rig, which
+serves this build's page. Then the user's walk on a phone, with one
+personal wallet and the business wallet of a business pod whose license
+is paid, as the plan's section 5 lists it in nine parts; its anos are
+real anos of the two wallets, so its amounts are small. Taking it back:
+the wallet first, in the user's own way, since the new pages ask routes
+that the masterpod of before does not have.

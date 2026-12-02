@@ -26,7 +26,7 @@ export function anoBoxCount(anoBoxNew: number): number | string {
  * entry reads Approval: the moderators approve it and no seed vouches for
  * it, wallet spec 14.3); identity and setup until
  * setup is complete; Home first, then wallet, for a business pod License
- * (wallet spec 15), cases, chat, anoBox (where the posts of the sites a
+ * (wallet spec 15) and Payments (wallet spec 21), cases, chat, anoBox (where the posts of the sites a
  * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
  * wallet spec 16, and since wallet spec 19 the personal sites), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
@@ -58,6 +58,8 @@ export class NavigationService {
         { path: '/wallet', label: nav.wallet, icon: 'account_balance_wallet' },
         // A business pod's license, right after Wallet (wallet spec 15). A personal anoPod has no such entry, and neither has a business pod while the masterpod's status says nothing of a license (a masterpod of before).
         ...(this.session.business()?.active !== undefined ? [{ path: '/license', label: nav.license, icon: 'card_membership' }] : []),
+        // A business pod's payments, right after License (wallet spec 21): who paid it on its site, the account it is paid into, and its pay buttons. A personal anoPod has no such entry.
+        ...(this.session.business()?.active !== undefined ? [{ path: '/payments', label: nav.payments, icon: 'payments' }] : []),
         { path: '/cases', label: nav.cases, icon: 'folder_shared' },
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
         { path: '/anobox', label: nav.anobox, icon: 'inbox', badge: anoBoxCount(this.session.anoBoxNew()) },

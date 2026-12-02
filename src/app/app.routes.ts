@@ -52,6 +52,8 @@ import { RecoverOpenPage } from './pages/recover-open.page';
 import { RecoverPage } from './pages/recover.page';
 import { SeedPage } from './pages/seed.page';
 import { SetupPage } from './pages/setup.page';
+import { PaymentsPage } from './pages/payments.page';
+import { SitePayPage } from './pages/site-pay.page';
 import { SitePage } from './pages/site.page';
 import { SitesPage } from './pages/sites.page';
 import { TransactionHistoryPage } from './pages/transaction-history.page';
@@ -81,7 +83,13 @@ import { sessionGuard } from './session.guard';
  * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
  * a session and are the same in every edition. So does /anobox, the
  * anoBox (wallet spec 17), and so does the page of a personal site
- * (wallet spec 19), /sites/personal/<the personal anoPod's id>.
+ * (wallet spec 19), /sites/personal/<the personal anoPod's id>. Since
+ * paying on a business site (wallet spec 21) a business's site has the
+ * payment screen under it, /sites/<the business pod's id>/pay for the
+ * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
+ * for a pay button, in every edition; and /payments, a business pod's
+ * Payments page, carries the matcher of /license and is no page for a
+ * personal anoPod.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -107,6 +115,7 @@ export const routes: Routes = [
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },
   { path: 'wallet', component: WalletPage, canActivate: [sessionGuard], title: 'Wallet' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
+  { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },
   { path: 'wallet/:accountId', component: AccountPage, canActivate: [sessionGuard], title: 'Account' },
   { path: 'wallet/:accountId/escrow/:transactionId', component: EscrowTradePage, canActivate: [sessionGuard], title: 'Escrow trade' },
@@ -127,6 +136,8 @@ export const routes: Routes = [
   { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
   { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
+  { path: 'sites/:anopodId/pay', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
+  { path: 'sites/:anopodId/pay/:buttonId', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },
   { path: 'marketplace', component: MarketplacePage, canActivate: [sessionGuard], title: 'Marketplace' },

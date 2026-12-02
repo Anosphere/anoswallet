@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS } from '../constants';
+import { JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, SITE_PAYMENT_START_TIMEOUT_MS } from '../constants';
 import { AttestationPayload, Envelope, EscrowVerdictPayload, FollowUp, HybridPublicKey, SignOffMessage, Signatures, Verdict } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead, LogService } from './log.service';
@@ -279,6 +279,46 @@ export interface BusinessVouchRequestItem {
   declinedBefore: { username: string; at: string } | null;
 }
 
+/** A pay button of a business's site (masterpod spec 45; wallet spec 21): what a payment by it is for, in the business's words, and what one of it costs, millionths of an anos as a decimal string. */
+export interface SitePayButton {
+  buttonId: string;
+  what: string;
+  amount: string;
+}
+
+/** A payment on a business's site as the business is handed it (masterpod spec 45; wallet spec 21): the id of the payment's transfer, its running number, `state` ("processing" from the moment the payer's wallet told the masterpod, "complete" once three validators said that the transfer is written), the amount, what it is for, how many, whether it was made by a pay button, when it began and when it was complete, and `from`, the pod that paid. `what` is null for a payment by the open Pay whose payer typed nothing, and for one whose payer typed something while it is still processing: the payer's own words come with a payment that went through. */
+export interface SitePaymentItem {
+  transactionId: string;
+  seq: number;
+  state: 'processing' | 'complete';
+  amount: string;
+  what: string | null;
+  quantity: number;
+  byButton: boolean;
+  createdAt: string;
+  completedAt: string | null;
+  from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
+}
+
+/** Everything a business's Payments page shows, as /list-site-payments answers it: the account the business picked to be paid into, or null; its pay buttons; and its payments, the newest first. */
+export interface SitePayments {
+  payTo: string | null;
+  buttons: SitePayButton[];
+  payments: SitePaymentItem[];
+}
+
+/** What the payer's wallet tells the masterpod before it sends a payment's transfer (/start-site-payment): the business, the transfer's id, the account it leaves, the account it arrives in and its amount, and either the pay button with the quantity and the button's words as the payment screen showed them, or, for the open Pay, the payer's own words, if any. */
+export interface SitePaymentStart {
+  anopodIdTo: string;
+  transactionId: string;
+  accountId: string;
+  accountIdTo: string;
+  amount: string;
+  buttonId?: string;
+  quantity?: number;
+  what?: string;
+}
+
 /** A business pod's site as /list-sites and /get-site hand it out (masterpod spec 41.3; wallet spec 4.27; a personal site has a form of its own, PersonalSiteItem below): the business pod's id and username, the business's name, kind and country, when two moderators approved it, `anoCheck` (pending, and checked from `anoCheckedAt` on, which a report that a moderator upheld sets to three months after the moment it was upheld), `active` (whether its license is paid at this moment), the few lines the business wrote about itself, how many pods follow it and whether this pod does. It holds no registration number and no person behind the business. `anoCheckedAt` is null once the business is checked: a site hands that day out only while the business is pending. `approvedAt` and `anoCheck` are null only for a row that was changed by hand. */
 export interface SiteItem {
   anopodId: string;
@@ -293,6 +333,10 @@ export interface SiteItem {
   about: string;
   followers: number;
   following: boolean;
+  /** The anos account that the business picked to be paid into (masterpod spec 45; wallet spec 21), or null while nobody can pay on the site: the business has picked none, or its license is not paid. A masterpod of before sends no such field. */
+  payTo?: string | null;
+  /** The business's pay buttons, in the order they were made; empty while nobody can pay on the site. A masterpod of before sends no such field. */
+  payButtons?: SitePayButton[];
 }
 
 /** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw. */
@@ -1354,6 +1398,43 @@ export class MasterpodApiService {
     return this.signed('/delete-site-comment', { commentId });
   }
 
+  // --- level setup: paying on a business site (masterpod spec 45) ---------------
+
+  /** A business pod picks the anos account it is paid into on its site, one of its own; null takes the pick away, and then nobody can pay there. 403 not a business pod, 404 account not found. */
+  setSitePayAccount(accountId: string | null): Promise<ApiResponse<{ anopodId: string; payTo: string | null }>> {
+    return this.signed('/set-site-pay-account', { accountId });
+  }
+
+  /** A business pod makes a pay button: what a payment by it is for and what one of it costs, millionths of an anos as a decimal string. `buttons` is the business's buttons as they then stand. 403 license not paid, 403 pay button limit reached. */
+  createSitePayButton(what: string, amount: string): Promise<ApiResponse<{ buttonId: string; buttons: SitePayButton[] }>> {
+    return this.signed('/create-site-pay-button', { what, amount });
+  }
+
+  /** New words and a new amount for one of this business pod's pay buttons. 403 license not paid, 404 pay button not found. */
+  editSitePayButton(buttonId: string, what: string, amount: string): Promise<ApiResponse<{ buttonId: string; buttons: SitePayButton[] }>> {
+    return this.signed('/edit-site-pay-button', { buttonId, what, amount });
+  }
+
+  /** Deletes one of this business pod's pay buttons, also while its license is not paid. 404 pay button not found. */
+  deleteSitePayButton(buttonId: string): Promise<ApiResponse<{ buttonId: string; deleted: boolean; buttons: SitePayButton[] }>> {
+    return this.signed('/delete-site-pay-button', { buttonId });
+  }
+
+  /** The payer's wallet tells the masterpod of a payment before it sends the payment's transfer to a validator: the masterpod writes the payment as processing, the business sees it from then on, and the answer is ready. Without that answer the wallet sends nothing. 404 site not found, 400 your own site, 403 business not active, 403 not your account, 403 not a spending account, 409 pay account changed, 409 pay button changed, 409 payment already started, 429 too many payments this hour. */
+  startSitePayment(payment: SitePaymentStart): Promise<ApiResponse<{ ready: boolean }>> {
+    return this.signed('/start-site-payment', payment, false, SITE_PAYMENT_START_TIMEOUT_MS);
+  }
+
+  /** The payer's wallet asks whether its payment is complete, once it has seen the payment's transfer in its account's history. For a payment that is still processing the masterpod asks three validators now, which can take some seconds, so the call has a time limit of its own; `checked` is false when fewer than three answered, and when the masterpod asked none: it asks about one payment once in a few seconds at the most, and in the payment's first ten minutes alone. When `checked` is true, `written` says what the three said: "none", not one of them has the transfer; "some", at least one has it and they do not all agree, as for a moment after every write; "before", it was written before the payment began. 404 payment not found. */
+  confirmSitePayment(transactionId: string, quiet = false): Promise<ApiResponse<{ state: 'processing' | 'complete'; completedAt?: string; checked?: boolean; written?: 'none' | 'some' | 'before' }>> {
+    return this.signed('/confirm-site-payment', { transactionId }, quiet, SITE_PAYMENT_CONFIRM_TIMEOUT_MS);
+  }
+
+  /** Everything a business pod's Payments page shows: the account it is paid into, its pay buttons, and its payments, the newest first; with `before`, the running number of a payment, the ones older than it. This read asks no validator. 403 not a business pod. */
+  listSitePayments(query: { before?: number; limit?: number } = {}, quiet = false): Promise<ApiResponse<SitePayments>> {
+    return this.signed('/list-site-payments', query, quiet);
+  }
+
   // --- level setup: the anoBox (masterpod spec 42) ---------------------------
 
   /** The posts of this pod's anoBox, the newest first: what the sites it follows wrote since it began to follow each. With `folderId`, the posts this pod moved into that folder. With `before`, the number of a post, the ones older than it. `seenSeq` is this pod's mark: a post with a higher number arrived since the pod last opened its anoBox. `siteKeys` (masterpod spec 43.6) is this pod's wrapped copy of the secret of each personal site among the posts, once for a site; a caller hands the answer to site-keys.service, which opens those posts' texts. 404 folder not found. */
@@ -1958,7 +2039,7 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; only the read of a post's comments passes one. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site and the question whether it is complete. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

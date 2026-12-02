@@ -131,6 +131,24 @@ export const LOG_STRING_MAX = 120;
 /** Google's Advanced Protection page, opened in a new tab by the Protect your passkey pane and page (wallet spec 8.2). */
 export const ADVANCED_PROTECTION_URL = 'https://landing.google.com/advancedprotection/';
 
+/** What a payment on a business's site is for has at most this many characters (wallet spec 21): a pay button's words, and what a payer types with the open Pay. The masterpod's limit (its spec, section 45). */
+export const PAY_WHAT_MAX_CHARS = 100;
+
+/** A business has at most this many pay buttons (wallet spec 21): the masterpod's limit. */
+export const PAY_BUTTONS_MAX = 20;
+
+/** A payer picks at most this many of what a pay button names (wallet spec 21): the masterpod's limit. */
+export const PAY_QUANTITY_MAX = 99;
+
+/** A business's Payments page reads this many payments at a time (wallet spec 21). */
+export const SITE_PAYMENTS_PAGE = 20;
+
+/** How long the masterpod may take to answer the start of a payment on a site, in milliseconds (wallet spec 21). Past it the payment screen says that the wallet got no answer, and that nothing was sent to a validator; the masterpod may have written the payment down all the same. */
+export const SITE_PAYMENT_START_TIMEOUT_MS = 30_000;
+
+/** How long the question whether a payment on a site is complete may take, in milliseconds (wallet spec 21): the masterpod asks three validators within eight seconds. Past it the wait for the payment takes the question for unanswered and asks again at its next look. */
+export const SITE_PAYMENT_CONFIRM_TIMEOUT_MS = 15_000;
+
 /** Millionths of an anos in one anos: every amount on the wire is millionths as a decimal string. */
 export const MILLIONTHS_PER_ANOS = 1_000_000n;
 

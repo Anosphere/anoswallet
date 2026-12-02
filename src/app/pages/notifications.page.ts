@@ -401,6 +401,8 @@ export class NotificationsPage {
       return own === null ? null : this.session.business() ? ['/sites', own] : ['/sites', 'personal', own];
     }
     if (kind === 'siteCommentAnswered') return ['/sites', referenceId];
+    // A payment on this business's site is complete (wallet spec 21): the business's Payments page, where the payment stands with who paid, what for and how much. The reference is the business pod's own id, which the link does not use.
+    if (kind === 'sitePaymentReceived') return ['/payments'];
     return null;
   }
 }
