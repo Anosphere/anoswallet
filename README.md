@@ -38,7 +38,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 
 | Route | Who may call it | What it does |
 | --- | --- | --- |
-| `GET /api/config` | anybody | Tells the browser how many validators, keyholders and signing servers there are, the edition, the passkeys' name and the numbers of the deposit and of the locks. |
+| `GET /api/config` | anybody | Tells the browser how many validators, keyholders and signing servers there are, the edition, the passkeys' name, and the deposit, lock and reminder numbers. |
 | `GET /api/health` | anybody | Answers that the proxy runs: the balancer's check. It asks no backend. |
 | `/api/masterpod/<path>` | anybody | Forwards the call to the masterpod as `/<path>`; the answer to a message for Joy goes back as a stream. |
 | `/api/anos/<n>/<path>` | anybody | Forwards the call to validator `<n>` as `/<path>`, on a connection that is kept open. |
@@ -67,6 +67,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 | `GUARDED_LOCK_MINUTES` | `1` | The time lock on a guarded account's transfer, in minutes: the validators' number, which the browser dates a transfer by. |
 | `VAULT_LOCK_MINUTES` | `2` | The time lock on a vault account's transfer, in minutes: the validators' number. |
 | `LOCK_OFFSET_MINUTES` | `1` | The validators' offset, in minutes, which the browser adds to a lock when it dates a transfer. |
+| `SPENDING_REMINDER_ANOS` | `5000` | The limit of the spending account reminder, in whole anos: at a login the wallet tells a person when their spending accounts hold more than this. |
 | `DIST_DIR` | `dist/wallet/browser` | The folder of the Angular build that the proxy serves. |
 
 ## Pages
@@ -91,7 +92,7 @@ Who sees a page:
 | `/vouching` | a pod with a session | Until vouched: find a seed and ask for a vouch. A business pod asks the moderators here and sees where its request stands. |
 | `/identity` | a pod with a session | The birth record: nine answers that make the public ledger id and the lookup id on the device; the answers are sent nowhere. |
 | `/setup` | a pod with a session | Setup: deposits the backup code with the keyholders and stores the pod's keys and blobs on the masterpod. |
-| `/account` | a pod with a session | The Account list: Account recovery, Passkeys, Public ledger id, the sound's switch and Security alerts. |
+| `/account` | a pod with a session | The Account list: Account recovery, Passkeys, Public ledger id, the sound's switch, Security alerts and Reminders. |
 | `/account/recovery` | a pod with a session | The way back to the recovery walkthrough: Recovery selfie and Recovery details, each with how many are on file. |
 | `/account/recovery/selfie` | a pod with a session | The account recovery walkthrough, opened at the selfie, which goes to security bucket one. |
 | `/account/recovery/details` | a pod with a session | The same walkthrough, opened at the ID: the ID, an email, a phone, a contact and more, which go to security bucket two. |
@@ -99,10 +100,11 @@ Who sees a page:
 | `/account/passkeys` | a pod with a session | The pod's passkeys by name, and the three taps that add one. |
 | `/account/ledger-id` | a pod with a session | The person types the birth record again and sees whether it gives their pod's public ledger id; nothing is sent. |
 | `/account/alerts` | a pod with a session | Security alerts: the emails and the phones that are told when a transfer starts to wait, a recovery starts or this list changes. |
+| `/account/reminders` | a pod with a session | Reminders: a tick box for each thing the wallet reminds a person of; for now the spending account reminder. |
 | `/security/bucket-one` | a pod with a session | An old address: it forwards to the walkthrough at the selfie. |
 | `/security/bucket-two` | a pod with a session | An old address: it forwards to the walkthrough at the ID. |
-| `/home` | a pod with a session | Home, where a login lands once setup is complete: things to do, three short lists of what is new (anoBox, Chat, Notifications) and the tiles. |
-| `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account. |
+| `/home` | a pod with a session | Home, where a login lands once setup is complete: things to do, three short lists of what is new, the tiles and, at a login, the spending account reminder's box. |
+| `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account, with a line on each account type. |
 | `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
 | `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |
 | `/wallet/notes` | a pod with a session | Noted transactions: the pod's notes over every account, with the totals per currency and a download as CSV. |
@@ -200,7 +202,7 @@ The wallet runs on two Hetzner servers, wallet1 and wallet2, behind the balancer
 
 - The code is the clone of this repository at `/opt/wallet/web_app`, owned by the system user `wallet`, home `/opt/wallet`. The Angular build is made there with `npx ng build`; `dist/` stays out of git.
 - Four units from `deploy/`: `wallet.service` (EDITION wallet, port 4300), `wallet-attestor.service` (attestor, 4301), `wallet-moderator.service` (moderator, 4302) and `wallet-business.service` (business, 4303). Each runs `node --env-file=network/wallet.env server/index.js` as `wallet`.
-- The environment is the committed `network/wallet.env`: the masterpod, the validators and the keyholders in registry order, the signing servers, the threshold, the default validator, RP_ID and the three lock numbers, equal to the validators'. Nothing in it is secret and both servers hold it byte for byte; EDITION and PORT come from the unit. The business unit sets RP_ID too, `business.wallet.anocloud.com`: a business pod's passkeys are tied to that address's own name, and a variable of the unit wins over the same line of the file. No `.env` exists on the servers.
+- The environment is the committed `network/wallet.env`: the masterpod, the validators and the keyholders in registry order, the signing servers, the threshold, the default validator, RP_ID, the three lock numbers, equal to the validators', and the limit of the spending account reminder. Nothing in it is secret and both servers hold it byte for byte; EDITION and PORT come from the unit. The business unit sets RP_ID too, `business.wallet.anocloud.com`: a business pod's passkeys are tied to that address's own name, and a variable of the unit wins over the same line of the file. No `.env` exists on the servers.
 - nginx ends TLS for https://wallet.anocloud.com, https://attestor.wallet.anocloud.com, https://moderator.wallet.anocloud.com and https://business.wallet.anocloud.com with the site `deploy/nginx/wallet.conf`, each name to its edition's port on loopback. The certificate is the operator's, at `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a renewal hook that ends in `systemctl reload nginx`. The site adds `Strict-Transport-Security: max-age=31536000` to every answer under the four names: a browser that has seen it uses https only for that name for a year, and shows an error with no way past it if the certificate ever runs out.
 - The site sends the build's script and style files gzip-compressed to a browser that asks for it, so the script of close to 3 MB travels as about 0.5 MB. HTML is compressed already, by nginx's own default. The answers under `/api` are not compressed.
 - The closed page, `deploy/nginx/closed.html`: nginx shows it in place of the wallet, on all four names, while the file `/etc/wallet/closed` exists, and whenever the wallet proxy does not answer. The four units keep running behind it and the balancer's `/api/health` check is let through, so both servers stay in the rotation. Closing the wallet is `touch /etc/wallet/closed` as root on each server, opening it is `rm /etc/wallet/closed`; neither needs a restart or a reload. The page asks every two minutes whether the wallet is open, every 15 seconds once the launch hour has passed, and loads the wallet as soon as it answers, so a phone left on it shows the wallet once it opens. In its last five minutes before the launch hour the page plays a show, by `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and its music are the one thing nginx serves while the wallet is closed, from `/var/www/wallet/launch` under `/launch/` on all four names. The folder is copied onto each server by hand, is removed after the launch, and is in no repository.

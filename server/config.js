@@ -8,7 +8,8 @@
  * browser's two passkey ceremonies, which the business edition's unit sets
  * to its own address's name. The three lock numbers are the validators' (anossoftware's
  * network/testnet.env on the testnet) and reach the browser through
- * /api/config.
+ * /api/config. SPENDING_REMINDER_ANOS is the limit of the spending account
+ * reminder, in whole anos, and reaches the browser the same way.
  */
 
 function list(name, fallback) {
@@ -75,6 +76,8 @@ export const config = Object.freeze({
   guardedLockMinutes: integer('GUARDED_LOCK_MINUTES', 1),
   vaultLockMinutes: integer('VAULT_LOCK_MINUTES', 2),
   lockOffsetMinutes: integer('LOCK_OFFSET_MINUTES', 1),
+  /** The limit of the spending account reminder, in whole anos, answered to the browser by /api/config: after a login the wallet tells a person once when their spending accounts hold more than this many anos that are free to send. */
+  spendingReminderAnos: integer('SPENDING_REMINDER_ANOS', 5000),
   distDir: process.env.DIST_DIR ?? 'dist/wallet/browser',
   /** How long a backend has to answer, in milliseconds. */
   proxyTimeoutMs: 120_000,

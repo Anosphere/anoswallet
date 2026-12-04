@@ -24,3 +24,9 @@ export function millionthsToAnos(millionths: string | bigint): string {
   const fraction = (abs % MILLIONTHS_PER_ANOS).toString().padStart(6, '0').replace(/0+$/, '');
   return `${sign}${whole}${fraction ? '.' + fraction : ''}`;
 }
+
+/** Millionths as anos for a sentence that names a large number of them, "12,400" or "12,400.5": millionthsToAnos with a comma between the thousands. The marks are the same in English and in Thai and do not follow the phone's region, since every other number of anos in the wallet has a dot before its decimals. The box of the spending account reminder and the Reminders page write a number so. The cards and the forms do not group. */
+export function groupedAnos(millionths: string | bigint): string {
+  const [whole, fraction] = millionthsToAnos(millionths).split('.');
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? '.' + fraction : ''}`;
+}

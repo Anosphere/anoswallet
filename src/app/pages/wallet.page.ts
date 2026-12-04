@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -17,12 +17,14 @@ import { CopyButtonComponent } from '../components/copy-button.component';
 import { ACCOUNT_POLL_MS } from '../constants';
 import { AccountCreationService, CreationStepState } from '../services/account-creation.service';
 import { AccountBalance, BalancesService } from '../services/balances.service';
+import { ConfigService } from '../services/config.service';
 import { ACCOUNT_TYPES, AccountType, CreateAccountTransaction } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
 import { AnosAccountItem, SessionService } from '../services/session.service';
 import { DepositError } from '../services/shares.service';
+import { SpendingReminderService } from '../services/spending-reminder.service';
 import { shortId } from '../short-id';
 
 interface Step {
@@ -40,7 +42,15 @@ interface Step {
  * ledger, what is available and held while something is held, its state
  * while it is not on the ledger, the id in short form with a copy button
  * (8.5) and Resubmit for a creation that never reached the validator; then
- * Open a new account, the six-step progress list over
+ * Open a new account: the box "Type", whose four entries are the account
+ * types' full names ("Guarded account"), the buttons, the six-step
+ * progress list and, as the last thing of the page, one line for each
+ * account type that says what the type is for and how long a transfer
+ * out of it waits, the two locks worded from the lock numbers of
+ * /api/config. When the box of the spending account reminder sent the
+ * person here to open an account (spending-reminder.service,
+ * takeNewAccount), the page opens with "Guarded account" picked and
+ * with this part brought onto the screen. The six steps run in
  * account-creation.service (since 2026-11-08 the steps run there, so the
  * recovery's finish opens accounts the same way; this page keeps the
  * stepper through the service's step callback). Create anos account, and
@@ -120,13 +130,13 @@ interface Step {
           }
         </div>
 
-        <h3>{{ t().wallet.openTitle }}</h3>
+        <h3 #openTitle>{{ t().wallet.openTitle }}</h3>
         <div class="row">
           <mat-form-field appearance="outline">
             <mat-label>{{ t().common.type }}</mat-label>
             <mat-select [value]="accountType()" (valueChange)="accountType.set($event)" [disabled]="busy()">
               @for (type of accountTypes; track type) {
-                <mat-option [value]="type">{{ t().wallet.typeOption(type) }}</mat-option>
+                <mat-option [value]="type">{{ t().accountKinds[type] }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -149,6 +159,13 @@ interface Step {
         @if (error(); as text) {
           <p class="error">{{ text }}</p>
         }
+        @if (kindLines(); as lines) {
+          <div class="kinds">
+            @for (line of lines; track line.type) {
+              <p><strong>{{ t().wallet.kindHead(t().accountKinds[line.type]) }}</strong> {{ line.words }}</p>
+            }
+          </div>
+        }
       </mat-card-content>
     </mat-card>
   `,
@@ -165,6 +182,10 @@ interface Step {
     .muted { color: var(--mat-sys-on-surface-variant); }
     .error { color: var(--mat-sys-error); }
     code { font-size: 12px; }
+    h3 { scroll-margin-top: 8px; }
+    .kinds { margin-top: 16px; color: var(--mat-sys-on-surface-variant); }
+    .kinds p { margin: 0 0 8px; }
+    .kinds strong { font-weight: 500; color: var(--mat-sys-on-surface); }
   `,
 })
 export class WalletPage {
@@ -173,8 +194,13 @@ export class WalletPage {
   private readonly masterpod = inject(MasterpodApiService);
   private readonly creation = inject(AccountCreationService);
   private readonly dialog = inject(MatDialog);
+  private readonly config = inject(ConfigService);
+  private readonly reminder = inject(SpendingReminderService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
+
+  /** The heading "Open a new account": the page is brought to it when the box of the spending account reminder sent the person here to open an account. */
+  private readonly openTitle = viewChild<ElementRef<HTMLElement>>('openTitle');
 
   protected readonly accountTypes = ACCOUNT_TYPES;
   protected readonly millionthsToAnos = millionthsToAnos;
@@ -189,7 +215,23 @@ export class WalletPage {
   /** The accounts' names by id, "Spending account 1" and so on (account-names.ts). */
   protected readonly names = computed(() => accountNames(this.session.accounts(), this.t().accountKinds));
 
+  /** The four lines under "Open a new account", one for each account type in the order of the box "Type": what the type is for and how long a transfer out of it waits. The two locks are worded from the lock numbers of the configuration, "7 days" and "30 days" on the network, so a line never names a time that the validators do not keep. Null until the configuration has the two numbers; the lines are not drawn then. */
+  protected readonly kindLines = computed((): { type: AccountType; words: string }[] | null => {
+    const c = this.config.config();
+    const guarded = c?.guardedLockMinutes;
+    const vault = c?.vaultLockMinutes;
+    if (typeof guarded !== 'number' || typeof vault !== 'number') return null;
+    const lines = this.t().wallet.kindLines;
+    const words: Record<AccountType, string> = { spending: lines.spending, guarded: lines.guarded(this.t().minutes(guarded)), vault: lines.vault(this.t().minutes(vault)), assisted: lines.assisted };
+    return ACCOUNT_TYPES.map((type) => ({ type, words: words[type] }));
+  });
+
   constructor() {
+    // The box of the spending account reminder sent the person here to open an account: "Guarded account" is picked, and once the page is drawn its part "Open a new account" is brought onto the screen. Asked once: a later opening of the page picks nothing and moves nothing.
+    if (this.reminder.takeNewAccount()) {
+      this.accountType.set('guarded');
+      afterNextRender(() => this.openTitle()?.nativeElement.scrollIntoView());
+    }
     void this.load();
     // Every 5 seconds while an account is not on the ledger yet or any anos
     // are held or pending, those accounts are read again: the ones that are

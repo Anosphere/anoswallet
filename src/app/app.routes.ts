@@ -7,6 +7,7 @@ import { AccountPasskeysPage } from './pages/account-passkeys.page';
 import { AccountProtectPage } from './pages/account-protect.page';
 import { AccountRecoveryHomePage } from './pages/account-recovery-home.page';
 import { AccountRecoveryPage } from './pages/account-recovery.page';
+import { AccountRemindersPage } from './pages/account-reminders.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
 import { AttestingDisputeCasePage } from './pages/attesting-dispute-case.page';
@@ -110,6 +111,7 @@ export const routes: Routes = [
   { path: 'account/passkeys', component: AccountPasskeysPage, canActivate: [sessionGuard], title: 'Passkeys' },
   { path: 'account/ledger-id', component: AccountLedgerIdPage, canActivate: [sessionGuard], title: 'Public ledger id' },
   { path: 'account/alerts', component: AccountAlertsPage, canActivate: [sessionGuard], title: 'Security alerts' },
+  { path: 'account/reminders', component: AccountRemindersPage, canActivate: [sessionGuard], title: 'Reminders' },
   { path: 'security/bucket-one', redirectTo: 'account/recovery/selfie', pathMatch: 'full' },
   { path: 'security/bucket-two', redirectTo: 'account/recovery/details', pathMatch: 'full' },
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },

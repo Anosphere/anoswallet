@@ -95,6 +95,9 @@ export const HOME_LISTS_WAIT_MS = 1_500;
 /** Home's read of the anoBox's lines that got no answer, or an error of a server, is made again this many times in a row at the most, each time after the shell has read the status (wallet spec 18.2). */
 export const HOME_LIST_RETRIES = 3;
 
+/** The spending account reminder comes at most once in this long for an anoPod, on all its devices together: a wallet reads the balances for it only when the time of the last such read, which the wallet settings hold, is this old or older, or missing (spending-reminder.service). */
+export const SPENDING_REMINDER_EVERY_MS = 86_400_000;
+
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;
 

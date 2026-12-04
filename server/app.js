@@ -9,8 +9,8 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * The wallet's proxy (wallet spec section 2): the one origin the browser
  * talks to. /api/config tells the browser how many validators, keyholders
  * and signing servers there are, which edition this is (12.1), the
- * relying-party id, the three lock numbers and the deposit floor (wallet
- * spec 2); everything else under
+ * relying-party id, the three lock numbers, the deposit floor (wallet
+ * spec 2) and the limit of the spending account reminder; everything else under
  * /api is forwarded to a backend with its prefix stripped, bodies
  * streamed, the backend's status and body returned unchanged; the rest is
  * the Angular build. Nothing is logged but 502s.
@@ -357,6 +357,7 @@ export function createApp(config) {
       guardedLockMinutes: config.guardedLockMinutes,
       vaultLockMinutes: config.vaultLockMinutes,
       lockOffsetMinutes: config.lockOffsetMinutes,
+      spendingReminderAnos: config.spendingReminderAnos,
     });
   });
   app.get('/api/health', (req, res) => {
