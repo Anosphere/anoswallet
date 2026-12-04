@@ -96,9 +96,10 @@ export interface ConfirmData {
  * moving bar shows under the notes; when it fails, its reason shows
  * under the notes in red and the button stays off, so the first button
  * is the way out. The Send box of the account page, the Start box of
- * the marketplace chat's card and the Pay box of a business pod's License
- * page give it: the read of the account's latest transaction id, started
- * when the box opens.
+ * the marketplace chat's card, the Pay box of a business pod's License
+ * page and the Pay box of the payment screen of a business's site give
+ * it: the read of the account's latest transaction id, started when the
+ * box opens.
  * And a red second button (danger): it carries the class `danger`, the
  * global rule in src/styles.css. A caller that gives neither keeps the box
  * as it was. Since 2026-11-22 a caller can ask for a box with one button

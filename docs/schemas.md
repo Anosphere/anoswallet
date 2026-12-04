@@ -1,3 +1,5 @@
+> FROZEN on 2026-12-02. Nothing is added to this file and nobody keeps it up. It tells what was planned and built until that day. Where it and the code differ, the code is right: read the code, its comments and README.md.
+
 # The wallet web app: what gets built
 
 One Angular app with a small Express proxy, at wallet.masterpod.com one

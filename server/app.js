@@ -9,8 +9,8 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * The wallet's proxy (wallet spec section 2): the one origin the browser
  * talks to. /api/config tells the browser how many validators, keyholders
  * and signing servers there are, which edition this is (12.1), the
- * relying-party id, the three lock numbers and the deposit floor (wallet
- * spec 2); everything else under
+ * relying-party id, the three lock numbers, the deposit floor (wallet
+ * spec 2) and the limit of the spending account reminder; everything else under
  * /api is forwarded to a backend with its prefix stripped, bodies
  * streamed, the backend's status and body returned unchanged; the rest is
  * the Angular build. Nothing is logged but 502s.
@@ -50,11 +50,11 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * masterpod, the keyholders and the signing servers get a new connection
  * for every call.
  *
- * One address outside /api is asked of a backend too (2026-11-23, wallet
- * spec 4.16): GET /stickers/<set>/<number>, the picture of a sticker of
- * the wallet's chat. It is asked of the masterpod and handed to the
- * browser as a picture that the browser keeps; the lines are where
- * createApp mounts it.
+ * One address outside /api is asked of a backend too:
+ * GET /stickers/<set>/<number>, the picture of a sticker, which a person
+ * sends in a chat or as a comment under a post of a site. It is asked of
+ * the masterpod and handed to the browser as a picture that the browser
+ * keeps; the lines are where createApp mounts it.
  *
  * One answer under /api goes to the browser as a stream and with a type of
  * its own (2026-11-24, wallet spec 4.18): the masterpod's answer to
@@ -357,6 +357,7 @@ export function createApp(config) {
       guardedLockMinutes: config.guardedLockMinutes,
       vaultLockMinutes: config.vaultLockMinutes,
       lockOffsetMinutes: config.lockOffsetMinutes,
+      spendingReminderAnos: config.spendingReminderAnos,
     });
   });
   app.get('/api/health', (req, res) => {
@@ -450,9 +451,11 @@ export function createApp(config) {
   // (of a personal site's post: gets its encrypted bytes, which only a
   // wallet that holds the site's key opens);
   // the address holds the post's id, which the masterpod hands out only
-  // inside a signed request: wallet spec 4.27 names where, and since the
-  // anoBox the list of a pod's anoBox and of its folders is one more
-  // place (4.28). None of the browser's headers goes with the
+  // inside a signed request: in the list of a site's posts, in its
+  // answer to the owner's own new post, in the list of a pod's anoBox
+  // and of its folders, and as the reference of two notifications, the
+  // one that tells a business of a take-down and the one that tells a
+  // site's own pod of new comments. None of the browser's headers goes with the
   // ask. Whatever is under /site-pictures and is not a 200 under one of
   // the four types of SITE_PICTURE_TYPES is marked "no-store": an answer
   // of the masterpod's of another kind (ownSitePictureHeaders), a masterpod

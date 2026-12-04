@@ -12,8 +12,12 @@ import { ApiError, ApiResponse } from './services/log.service';
  * This file holds what the pages share and what needs no service: the
  * address of a post's picture, and the words for a picture that the
  * masterpod refused. The anoBox's page (wallet spec 17) draws the same
- * posts and takes the address from here too, and with it the masterpod's
- * own words of a refusal (refusalOf).
+ * posts and takes the address from here too. The masterpod's own words
+ * of a refusal (refusalOf) are taken from here by every page of the
+ * sites and of the anoBox, by what stands under a post
+ * (components/post-feedback.component.ts), and by the payment screen, a
+ * business pod's Payments page and the wait for a payment
+ * (services/site-payments.service.ts).
  *
  * Since the personal sites (wallet spec 19; masterpod spec 43) a personal
  * anoPod can have a site too, once it has made one: a person's own page,

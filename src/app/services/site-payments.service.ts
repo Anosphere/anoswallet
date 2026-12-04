@@ -89,8 +89,10 @@ export interface SitePaymentRefusal {
  *
  * The wait is the fast way and not the only one. Whatever becomes of
  * this page, this wallet or this phone, the masterpod's own clock asks
- * the validators about every payment that is not complete, once a
- * minute, and marks it complete when its transfer is written.
+ * the validators about every payment that is not complete, and marks it
+ * complete when its transfer is written: once a minute in a payment's
+ * first ten minutes, once more right after them, and then once an hour
+ * for seven more days.
  *
  * One payment is waited for at a time: while one is on its way, or is
  * being sent, the payment screen offers no second one. The end of a

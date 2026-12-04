@@ -1,16 +1,19 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { accountNames } from '../account-names';
 import { AvatarComponent } from '../components/avatar.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
+import { askSpendingReminder } from '../components/spending-reminder.component';
 import { HOME_LISTS_WAIT_MS, HOME_LIST_LINES, HOME_LIST_RETRIES, NOTIFICATIONS_PAGE } from '../constants';
 import { notificationGroupOf, notificationIconOf, notificationWhen } from '../notifications';
 import { AnosApiService, FundProposalItem } from '../services/anos-api.service';
 import { BalancesService } from '../services/balances.service';
 import { ChatService, NO_PREVIEWS, RoomPreviews, withPreviews } from '../services/chat.service';
+import { JoyService } from '../services/joy.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { AnoBoxPostItem, MasterpodApiService, RoomItem } from '../services/masterpod-api.service';
@@ -18,6 +21,7 @@ import { NavigationService, anoBoxCount } from '../services/navigation.service';
 import { NotificationItem, SessionService } from '../services/session.service';
 import { SettingsService } from '../services/settings.service';
 import { SiteKeysService } from '../services/site-keys.service';
+import { SpendingReminderService } from '../services/spending-reminder.service';
 
 /** A business pod's license has a line under Things to do while fewer than this many days are left of it (wallet spec 15). */
 const LICENSE_SOON_DAYS = 14;
@@ -82,15 +86,21 @@ function dropKept(): void {
  * stands in their place. A pod whose setup is not complete has no lists,
  * and its tiles are drawn at once.
  *
- * Until the Home screen's change the balance card stood under the
- * greeting (balance-card.component, which the Wallet page keeps), and
- * Home read every account's balance from a validator when it opened and
- * again every 5 seconds while something waited. Home shows no anos now
- * and reads no balance, with one exception: while a fund proposal is open
- * the balances are read once, quietly, because the line "A fund proposal
- * is open for your vote" goes by the guardian votes of the pod's accounts
- * (guardianVotes in a balance entry; 2026-11-08, the Guardians plan's
- * 4.2).
+ * Home shows no anos: the balance card is on the Wallet page
+ * (balance-card.component). Home reads the balances from a validator in
+ * two cases only, each time once and quietly. While a fund proposal is
+ * open: the line "A fund proposal is open for your vote" goes by the
+ * guardian votes of the pod's accounts (guardianVotes in a balance
+ * entry). And for the spending account reminder, at the first opening of
+ * Home after a login and at most once in 24 hours for an anoPod: Home
+ * reads the wallet settings each time it opens (/get-wallet-settings,
+ * quiet), which hold the reminder's switch and the time of the last such
+ * read, and then asks spending-reminder.service for its look. When the
+ * pod's spending accounts hold more than the limit of /api/config that
+ * is free to send, the reminder's box comes up over Home
+ * (spending-reminder.component), with three buttons and one link: to the
+ * Wallet page, to Joy with a question put into her message box, "Not
+ * now", and to the Reminders page, where the reminder is turned off.
  *
  * The three lists. The anoBox: the newest posts of the pod's anoBox, one
  * line each, the business's picture and name, the start of the text and
@@ -308,6 +318,10 @@ export class HomePage {
   private readonly masterpod = inject(MasterpodApiService);
   private readonly anos = inject(AnosApiService);
   private readonly settings = inject(SettingsService);
+  private readonly reminder = inject(SpendingReminderService);
+  private readonly joy = inject(JoyService);
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
   private readonly siteKeys = inject(SiteKeysService);
   protected readonly chat = inject(ChatService);
   protected readonly lang = inject(LanguageService);
@@ -342,7 +356,7 @@ export class HomePage {
   private resends = 0;
   /** The status's number of new posts as the effect below last saw it; -1 until it has run with a finished setup, so the first run reads. */
   private newSeen = -1;
-  /** Home was left: an answer for the anoBox's lines or for a chat's preview that comes afterwards changes nothing, and the balances are not read. */
+  /** Home was left: an answer for the anoBox's lines or for a chat's preview that comes afterwards changes nothing, the balances are not read, and the box of the spending account reminder is not opened. */
   private left = false;
   /** The newest messages of the chats on the Chat list that this page has opened for its rows (RoomPreviews in chat.service), kept for as long as Home is open, as the Chat page keeps its own. */
   protected readonly opened = signal<RoomPreviews>(NO_PREVIEWS);
@@ -553,7 +567,7 @@ export class HomePage {
     if (res.ok && this.session.notifications() === null && this.session.anopodId() === me) this.session.putNotifications(res.body);
   }
 
-  /** The accounts from the masterpod into the session (a refusal shown in red); beside them the open DAO proposals for the open-votes line and the open fund proposal for the fund line (both quiet, a refusal shows nothing). The balances are read only while a fund proposal is open: once, quietly, after the accounts are there, for that one line. */
+  /** The accounts from the masterpod into the session (a refusal shown in red); beside them the open DAO proposals for the open-votes line and the open fund proposal for the fund line (both quiet, a refusal shows nothing). After the accounts the wallet settings are read and the spending account reminder gets its look (readSettings). For the fund line the balances are read only while a fund proposal is open: once, quietly, after the accounts are there. */
   private async load(): Promise<void> {
     this.listError.set(null);
     void this.masterpod.listDaoProposals({ status: 'open', limit: 100 }, true).then((open) => {
@@ -567,12 +581,50 @@ export class HomePage {
     } else {
       this.listError.set(`/list-anos-accounts: ${reasonOf(res)}`);
     }
-    void this.settings.load();
+    void this.readSettings(res.ok);
     const open = await fund;
     if (!open.ok) return;
     const proposal = open.body.proposals[0] ?? null;
     this.openFund.set(proposal);
     if (proposal?.status === 'open' && this.session.accounts().length > 0 && !this.left) await this.balances.refresh(true);
+  }
+
+  /**
+   * The wallet settings, read each time Home opens (/get-wallet-settings,
+   * quiet): the line "Protect your passkey" goes by them, and so does the
+   * spending account reminder, whose look follows the read when the
+   * accounts were listed (spending-reminder.service says when a look is
+   * made and how it ends). When the look found more than the limit and
+   * Home is still the page on the screen, the reminder's box comes up
+   * (spending-reminder.component), and the service is told so in the
+   * same moment, which starts the day until the next box. No box is
+   * opened over another box. Three of the box's four ways out lead
+   * somewhere. "To the Wallet page" opens the Wallet page and nothing
+   * more. "Ask Joy" opens Joy's page with the box's question in her
+   * message box, in front of what the box holds, not sent; the question
+   * is put in after the page has opened, because Joy's page empties the
+   * message box the first time it opens in a login (joy.service, open).
+   * "Don't remind me again" opens the Reminders page, where the person
+   * unticks the reminder. "Not now" and a step back in the browser close
+   * the box and do nothing more.
+   */
+  private async readSettings(listed: boolean): Promise<void> {
+    await this.settings.load();
+    if (!listed || this.left) return;
+    const found = await this.reminder.look();
+    if (found === null || this.left || this.dialog.openDialogs.length > 0) return;
+    this.reminder.shown();
+    const choice = await askSpendingReminder(this.dialog, found);
+    if (choice === 'wallet') {
+      this.reminder.toWallet();
+      await this.router.navigateByUrl('/wallet');
+    } else if (choice === 'joy') {
+      await this.router.navigateByUrl('/joy');
+      const question = this.t().spendingReminder.joyQuestion;
+      this.joy.draft.update((draft) => (draft.trim() === '' ? question : `${question}\n${draft}`));
+    } else if (choice === 'reminders') {
+      await this.router.navigateByUrl('/account/reminders');
+    }
   }
 }
 

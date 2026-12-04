@@ -5,7 +5,7 @@
 /** The PRF salt label: SHA-256 of it is the 32-byte prf.eval.first at every passkey ceremony. Public; it only labels the key. */
 export const PRF_SALT_LABEL = 'masterpod/prf-salt/v1';
 
-/** The polls: notifications (and the status with them), chat messages, an account waiting for the ledger, the seed's Vouch requests page (it re-reads its list this often while open). */
+/** The polls: notifications (and the status with them), chat messages, an account waiting for the ledger and every other look at an account that is made again and again (the Wallet page, the account page, the escrow trade page, the assisted transfer page, the pinned card of a marketplace chat, the wait after a new account, the wait for a license payment and the wait for a payment on a business's site), the seed's Vouch requests page (it re-reads its list this often while open). */
 export const NOTIFICATIONS_POLL_MS = 5_000;
 export const MESSAGES_POLL_MS = 3_000;
 export const ACCOUNT_POLL_MS = 5_000;
@@ -94,6 +94,9 @@ export const HOME_LISTS_WAIT_MS = 1_500;
 
 /** Home's read of the anoBox's lines that got no answer, or an error of a server, is made again this many times in a row at the most, each time after the shell has read the status (wallet spec 18.2). */
 export const HOME_LIST_RETRIES = 3;
+
+/** The spending account reminder comes at most once in this long for an anoPod, on all its devices together: a wallet reads the balances for it only when the time of the last such read, which the wallet settings hold, is this old or older, or missing (spending-reminder.service). */
+export const SPENDING_REMINDER_EVERY_MS = 86_400_000;
 
 /** The transaction history opens with this many of the newest rows and Show more loads as many (wallet spec 8.2, Transaction history). */
 export const HISTORY_PAGE = 20;

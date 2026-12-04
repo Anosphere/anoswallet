@@ -4,7 +4,7 @@ import { LogService, reasonOf } from './log.service';
 /** The four editions of the app (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, or the business edition, where a business pod is made and used. */
 export type Edition = 'wallet' | 'moderator' | 'attestor' | 'business';
 
-/** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id and the three lock numbers; the browser never sees an address. */
+/** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id, the three lock numbers and the limit of the spending account reminder; the browser never sees an address. */
 export interface WalletConfig {
   validators: number;
   keyholders: number;
@@ -22,6 +22,8 @@ export interface WalletConfig {
   guardedLockMinutes?: number;
   vaultLockMinutes?: number;
   lockOffsetMinutes?: number;
+  /** The limit of the spending account reminder, in whole anos: the proxy's SPENDING_REMINDER_ANOS. Optional: a proxy that does not send it has no such reminder, and the wallet then reads no balance for it and shows neither its box nor the row Reminders of the Account page. */
+  spendingReminderAnos?: number;
 }
 
 /** The wallet's configuration, fetched from the proxy once (wallet spec 8.3). */

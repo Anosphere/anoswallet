@@ -192,7 +192,8 @@ const REST_CHECK_MS = 40;
  * wallet has the list of the sets; where the picture cannot be fetched,
  * the word "Sticker" stands in a bubble in its place, until the
  * conversation is opened again. The list of the sets is asked of the
- * masterpod once after each login, when a conversation is first opened
+ * masterpod once after each login, when a conversation or the comments
+ * under a post are first opened, whichever comes first
  * (stickers.service.ts). While that list holds at least one set, a
  * stickers button, a smiling face, stands in front of the message box.
  * It opens a panel under the message box, or closes it. At the panel's

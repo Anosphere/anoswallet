@@ -19,8 +19,9 @@
  * button, inside the step the page gives them (`approve`): the Send box
  * and the cancel of a locked transfer on the account page, Release,
  * Dispute and Cancel of an escrow trade, the Start box of "Put the
- * anos in escrow" in the chat's card, and the Pay box of a business pod's
- * License page (wallet spec 15.2). The buttons that sign without a box
+ * anos in escrow" in the chat's card, the Pay box of a business pod's
+ * License page, and the Pay box of the payment screen of a business's
+ * site. The buttons that sign without a box
  * call it once the thing is built: the cancel of an assisted transfer, a
  * guardian's fund proposal and vote, and the attestors' three sign-offs.
  * The sentences of both come from the dictionary (wallet spec 8.8, the

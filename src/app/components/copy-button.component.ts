@@ -8,8 +8,11 @@ import { LanguageService } from '../services/language.service';
  * the clipboard and shows "copied" next to the icon for two seconds, or
  * "could not copy" when the browser refuses. Next to account ids on the
  * wallet list, the account page and in chat, but not for the two traders
- * of a marketplace chat (2026-11-19); the case pages keep their own copy
- * code.
+ * of a marketplace chat; next to the ids in the details of a row on the
+ * history page and on the Noted transactions page; next to the ids on
+ * the Guardians page and on a fund proposal's page; and next to the id
+ * of a payment's transfer on a business pod's Payments page. The case
+ * pages keep their own copy code.
  */
 @Component({
   selector: 'app-copy-button',

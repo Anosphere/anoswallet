@@ -8,9 +8,10 @@ import { SessionService } from './services/session.service';
  * carries one stands in front of the personal route with the same path in
  * app.routes.ts, and the router takes it when its matcher says yes; when it
  * says no, the router goes on to the personal route. So the personal pages
- * are the ones they were. One route carries a matcher with no personal
- * route behind it: /license, a business pod's License page (wallet spec
- * 15.1). When its matcher says no, the path is no page.
+ * are the ones they were. Two routes carry a matcher with no personal
+ * route behind them: /license, a business pod's License page, and
+ * /payments, its Payments page. When the matcher says no, the path is
+ * no page.
  */
 
 /**

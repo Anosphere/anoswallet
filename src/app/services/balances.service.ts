@@ -85,7 +85,8 @@ export interface MoveState {
  * the Home screen's change (wallet spec 18) Home showed the same card and
  * read them as the Wallet page does; since then Home reads them only
  * while a fund proposal is open, once and quietly, for its line of the
- * fund proposal. One entry per account from /get-account,
+ * fund proposal, and for the spending account reminder, at most once in
+ * 24 hours for an anoPod (spending-reminder.service). One entry per account from /get-account,
  * /list-transactions (the pending row only), /list-escrows and, by the
  * account's type, /get-assisted-transfer or /get-locked-transfer, every
  * read signed by pair one, opened from the account's keyBlob with the

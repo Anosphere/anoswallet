@@ -112,7 +112,10 @@ type Found = 'open' | 'released' | 'elsewhere' | 'none' | 'unread';
  * Yes of the Release box: an open trade
  * from /list-escrows, else a released one from /list-transactions since the
  * room was made, on the seller's spending accounts and this pod's accounts
- * named in the chat. Which trade is the chat's, the masterpod says
+ * named in the chat. The check runs at each of those moments, and it
+ * reads the validators only once this chat holds the id of a trade, or
+ * another marketplace chat of the same two people does (check, below).
+ * Which trade is the chat's, the masterpod says
  * (forclaude/marketplace-chat-trade-plan-1.md): the chat's entry of the
  * chat list carries `trades`, the transaction ids that the chat's seller
  * stored there, each before its transfer was sent (start). A trade is the

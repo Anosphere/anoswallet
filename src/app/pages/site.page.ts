@@ -59,9 +59,11 @@ interface PickedPicture {
  * picture that could not be fetched has a line of words in its place, and
  * Refresh asks for it again.
  *
- * Report business, for everybody but the business itself, stands right
- * under the Follow row, above everything the site wrote, so that no site
- * can push it out of reach. It opens a box in place: what the moderators
+ * Report business, for everybody but the business itself, stands under
+ * the Follow row and, on a site that can be paid on, under its pay
+ * buttons, and above the lines and the posts that the site wrote, so
+ * that no line and no post of a site can push it out of reach. It opens
+ * a box in place: what the moderators
  * do with a report, a text box, Send the report. The report goes to the
  * moderators (/report-business).
  *

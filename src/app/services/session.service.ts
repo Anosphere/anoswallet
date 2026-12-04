@@ -141,7 +141,7 @@ export class SessionService {
   readonly chatRooms = signal<RoomsAnswer | null>(null);
   /** The number of that list (2026-11-24, masterpod spec 29): the `seq` of the answer of /list-chat-rooms that was last put into it, which the next read of what is new sends as `since`. Null while there is no list, and after an answer that carried no number (a masterpod of before): the next read then asks for the whole list. */
   chatRoomsSeq: number | null = null;
-  /** The stickers of the wallet's chat as /list-stickers answered them for this login (wallet spec 4.16; 2026-11-23): the sets in the order of their row. Null until that answer has arrived; stickers.service asks for it when a conversation is first opened, once after each login. */
+  /** The wallet's stickers, for a chat and for a comment under a post, as /list-stickers answered them for this login: the sets in the order of their row. Null until that answer has arrived; stickers.service asks for it once after each login, when a conversation or the comments under a post are first opened, whichever comes first. */
   readonly stickerSets = signal<StickerSet[] | null>(null);
   /** The last message position seen in each room on this device (wallet spec 8.2, Chat), kept in localStorage per pod. */
   readonly seenPositions = signal<Record<string, number>>({});

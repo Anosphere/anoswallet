@@ -34,10 +34,12 @@ interface OpenedSite {
  * site's keys are then held until the session ends.
  *
  * With the keys it opens a post's text (openPosts, which a page calls
- * right after a list of posts came), opens a picture's bytes
- * (openPicture, for locked-picture.component), and, for a site's owner,
- * seals a new text, makes the keys of a new site, and wraps the secret
- * for a pod whose request the owner approves.
+ * right after a list of posts came), opens the text of a comment under
+ * a post (openText), opens a picture's bytes (openPicture, for
+ * locked-picture.component), and seals a new text (seal): a post's for
+ * the site's owner, and a comment's for the owner or a follower. For a
+ * site's owner it also makes the keys of a new site and wraps the
+ * secret for a pod whose request the owner approves.
  */
 @Injectable({ providedIn: 'root' })
 export class SiteKeysService {
@@ -161,7 +163,7 @@ export class SiteKeysService {
     }
   }
 
-  /** A text as ciphertext in base64, under the site's text key: what the owner's wallet sends for a new post and for a changed one. Throws when this wallet does not hold the site's keys. */
+  /** A text as ciphertext in base64, under the site's text key: what the owner's wallet sends for a new post and for a changed one, and what the owner's or a follower's wallet sends for a comment under a post. Throws when this wallet does not hold the site's keys. */
   async seal(siteId: string, text: string): Promise<string> {
     const site = this.held().get(siteId);
     if (!site) throw new Error(this.lang.words().site.noSiteKeyOwn);

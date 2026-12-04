@@ -374,6 +374,13 @@ export const en = {
     retryFresh: (message: string) => `${message}. Retry starts over with fresh keys.`,
     notOnLedgerYet: (seconds: number) => `The account is not on the ledger yet after ${seconds} seconds. It may still land: refresh in a moment.`,
     accountLimit: 'This anoPod has reached the limit for new anos accounts. Try again later.',
+    kindHead: (name: string) => `${name}.`,
+    kindLines: {
+      spending: 'For anos you plan to move soon. A transfer leaves at once and cannot be taken back.',
+      guarded: (time: string) => `For anos you keep. A transfer waits ${time}, and you can cancel it in that time.`,
+      vault: (time: string) => `For anos you keep for long. A transfer waits ${time}, and you can cancel it in that time.`,
+      assisted: 'For anos you keep. A transfer waits until two attestors have checked that it is really you.',
+    },
   },
   accountHome: {
     recoveryLine: 'Your recovery selfie and details',
@@ -386,6 +393,8 @@ export const en = {
     soundLine: 'A short sound when a chat message or a chat request arrives while the wallet is open. Tap to turn it on or off on this phone or computer.',
     alertsTitle: 'Security alerts',
     alertsLine: 'An email and a notification on your phone when a transfer starts to wait',
+    remindersTitle: 'Reminders',
+    remindersLine: 'Choose what the wallet reminds you of',
   },
   accountPasskeys: {
     title: 'Passkeys',
@@ -476,6 +485,22 @@ export const en = {
     phoneLabels: { iphone: 'iPhone', ipad: 'iPad', android: 'Android phone', computer: 'Computer', other: 'Another device' } as Record<string, string>,
     textHeading: 'Text message',
     textSoon: 'Coming soon.',
+  },
+  accountReminders: {
+    title: 'Reminders',
+    intro: 'The wallet reminds you of things that help keep your anos safe. Untick a reminder you do not want.',
+    spendingTitle: 'Spending account reminder',
+    spendingLine: (anos: string) => `At most once a day, after you log in, a box tells you when more than ${anos} anos are in your spending accounts.`,
+  },
+  spendingReminder: {
+    title: (anos: string, accounts: number) => `${anos} anos are in your spending account${accounts === 1 ? '' : 's'}`,
+    risk: 'A spending account is for anos you plan to move soon. If someone gets into your phone, they can send these anos at once, and a sent transfer cannot be taken back.',
+    advice: 'Keep the anos you want to save in a guarded, vault or assisted account. A transfer out of one of those has to wait, so you can stop one that is not yours. Joy can help you choose.',
+    toWallet: 'To the Wallet page',
+    askJoy: 'Ask Joy',
+    notNow: 'Not now',
+    turnOff: "Don't remind me again",
+    joyQuestion: 'Which account should I keep my anos in, and how do I move them there?',
   },
   accountRecoveryHome: {
     intro: 'These are what a moderator would use to give your account back if you were ever locked out. The more you add, the easier it will be to recover your account.',
