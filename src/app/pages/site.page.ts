@@ -10,7 +10,7 @@ import { millionthsToAnos } from '../amounts';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
-import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, REPORT_MAX_CHARS, SITE_ABOUT_MAX_CHARS, SITE_POSTS_PAGE } from '../constants';
+import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, REPORT_MAX_CHARS, SITE_POSTS_PAGE } from '../constants';
 import { countryName } from '../countries';
 import { redrawImage } from '../images';
 import { ConfigService } from '../services/config.service';
@@ -67,12 +67,15 @@ interface PickedPicture {
  * do with a report, a text box, Send the report. The report goes to the
  * moderators (/report-business).
  *
- * The site's own business pod has three things more, while its license is
- * paid: a box for the few lines about the business, a box for a new post
+ * The site's own business pod has the button About beside the number of
+ * its followers. It opens the About page (site-about.page), where the
+ * sentences on what the site is stand and where the business writes the
+ * few lines about itself; its own site page does not draw those lines.
+ * While its license is paid it has two things more: a box for a new post
  * (a text, and up to POST_MAX_PICTURES pictures, each redrawn by this
  * wallet to at most POST_PICTURE_SIDE pixels on its longer side before it
  * is sent), and Edit and Delete on each post. While the license is not
- * paid, the two boxes are gone and a post keeps Delete alone. A post that
+ * paid, the box is gone and a post keeps Delete alone. A post that
  * a moderator took down is still shown to its owner, marked so.
  *
  * In the moderator edition every post has one button more, Take down,
@@ -135,7 +138,7 @@ interface PickedPicture {
         <div class="follow">
           <span>{{ t().sites.followers(s.followers) }}</span>
           @if (own()) {
-            <span class="muted">{{ t().site.yours }}</span>
+            <a mat-stroked-button [routerLink]="['/sites', s.anopodId, 'about']">{{ t().site.about }}</a>
           } @else if (s.following) {
             <span class="muted">{{ t().site.youFollow }}</span>
             <button mat-stroked-button type="button" (click)="unfollow()" [disabled]="busy()">{{ t().site.unfollow }}</button>
@@ -183,19 +186,6 @@ interface PickedPicture {
         }
 
         @if (own() && s.active) {
-          <h2>{{ t().site.about }}</h2>
-          <p class="muted hint">{{ t().site.aboutHint }}</p>
-          <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
-            <mat-label>{{ t().site.aboutLabel }}</mat-label>
-            <textarea matInput rows="4" [maxlength]="aboutMax" [ngModel]="aboutText()" (ngModelChange)="aboutTyped($event)"></textarea>
-          </mat-form-field>
-          <div class="buttons">
-            <button mat-stroked-button type="button" (click)="saveAbout()" [disabled]="busy() || aboutText() === s.about">{{ t().common.save }}</button>
-            @if (aboutSaved()) {
-              <span class="muted">{{ t().site.saved }}</span>
-            }
-          </div>
-
           <h2>{{ t().site.newPost }}</h2>
           <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
             <mat-label>{{ t().site.postLabel }}</mat-label>
@@ -227,7 +217,7 @@ interface PickedPicture {
           @if (postError(); as text) {
             <p class="error">{{ text }}</p>
           }
-        } @else if (s.about) {
+        } @else if (!own() && s.about) {
           <h2>{{ t().site.about }}</h2>
           <p class="text">{{ s.about }}</p>
         }
@@ -361,7 +351,6 @@ export class SitePage {
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
-  protected readonly aboutMax = SITE_ABOUT_MAX_CHARS;
   protected readonly postMax = POST_MAX_CHARS;
   protected readonly reportMax = REPORT_MAX_CHARS;
   protected readonly picturesMax = POST_MAX_PICTURES;
@@ -370,7 +359,7 @@ export class SitePage {
   protected readonly site = signal<SiteItem | null>(null);
   /** The masterpod has no site for this id. */
   protected readonly notFound = signal(false);
-  /** The reason of a read of the site that failed, or of Follow, Unfollow and Save of the few lines. */
+  /** The reason of a read of the site that failed, or of Follow and Unfollow. */
   protected readonly error = signal<string | null>(null);
   /** The posts on the screen, the newest first. */
   protected readonly posts = signal<SitePostItem[]>([]);
@@ -389,11 +378,6 @@ export class SitePage {
   /** True when the site is this pod's own. */
   protected readonly own = computed(() => this.site()?.anopodId === this.session.anopodId());
 
-  /** The owner's few lines as the box holds them, and whether the box holds what the last Save sent. */
-  protected readonly aboutText = signal('');
-  protected readonly aboutSaved = signal(false);
-  /** True while the box holds lines that the owner typed and has not saved: a read of the site then leaves the box as it is. */
-  private aboutTypedIn = false;
   /** The owner's new post: its text, the pictures picked for it, whether picked files are still being drawn again, whether the post is on its way, and why it was refused. */
   protected readonly postText = signal('');
   protected readonly picked = signal<PickedPicture[]>([]);
@@ -434,8 +418,6 @@ export class SitePage {
         this.reportNote.set(null);
         this.reportError.set(null);
         this.editing.set(null);
-        this.aboutSaved.set(false);
-        this.aboutTypedIn = false;
         void this.load();
       });
     });
@@ -504,7 +486,6 @@ export class SitePage {
       }
       if (found !== null) {
         this.site.set(found);
-        if (!this.aboutTypedIn) this.aboutText.set(found.about);
       } else if (site.status === 404 || site.status === 400) {
         this.site.set(null);
         this.notFound.set(true);
@@ -577,30 +558,6 @@ export class SitePage {
   private followed(res: ApiResponse<{ anopodId: string; following: boolean; followers: number }>): ApiResponse<unknown> {
     if (res.ok) this.site.update((site) => (site && site.anopodId === res.body.anopodId ? { ...site, following: res.body.following, followers: res.body.followers } : site));
     return res;
-  }
-
-  /** The owner typed in the box of the few lines: the "Saved." of before goes. */
-  protected aboutTyped(text: string): void {
-    this.aboutText.set(text);
-    this.aboutSaved.set(false);
-    this.aboutTypedIn = true;
-  }
-
-  /** The owner's few lines, saved: /set-site-about. "Saved." stands only while the box holds what was sent: a person may type on while the call runs. The refusal for a license that is not paid is told in a sentence. */
-  protected saveAbout(): Promise<void> {
-    return this.act(async () => {
-      const sent = this.aboutText();
-      const res = await this.api.setSiteAbout(sent);
-      if (res.ok) {
-        this.site.update((site) => (site && site.anopodId === res.body.anopodId ? { ...site, about: res.body.about } : site));
-        const same = this.aboutText() === sent;
-        this.aboutSaved.set(same);
-        this.aboutTypedIn = !same;
-      } else if (refusalOf(res) === 'license not paid') {
-        throw new Error(this.t().site.licenseNotPaid);
-      }
-      return res;
-    });
   }
 
   /**

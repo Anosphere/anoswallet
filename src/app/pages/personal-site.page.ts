@@ -10,12 +10,12 @@ import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
-import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, SITE_ABOUT_MAX_CHARS, SITE_FOLLOWERS_PAGE, SITE_POSTS_PAGE } from '../constants';
+import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, SITE_POSTS_PAGE } from '../constants';
 import { redrawImage } from '../images';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
-import { Image, MasterpodApiService, PersonalSiteItem, SiteFollowRequestItem, SiteFollowerItem, SiteItem, SitePostItem } from '../services/masterpod-api.service';
+import { Image, MasterpodApiService, PersonalSiteItem, SiteItem, SitePostItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 import { SiteKeysService } from '../services/site-keys.service';
 import { postPictureSentence, refusalOf } from '../sites';
@@ -51,18 +51,21 @@ interface PickedPicture {
  * and after it the line that the owner has not answered yet. A follower
  * sees Unfollow, which asks once, as on a business's site.
  *
- * The site's owner has more, in this order under the page's head: while
- * somebody asks to follow, who asks, each with Approve and Decline
- * (Approve wraps the site's secret to the asker's chat key and sends it
- * with /approve-site-follow; Decline is /reject-site-follow); a box for a
- * new post, a text and up to POST_MAX_PICTURES pictures, each redrawn by
- * this wallet first; a box for the few lines; the followers, each with
- * Remove, which asks once; and Edit and Delete on each post. The box of a
- * new post stands first because posting is what an owner comes for; the
- * followers stand under it, since their list grows. A text is encrypted
- * by this wallet before it is sent. The pictures go to the masterpod in
- * the clear, as a business's do: it has each one checked and then
- * encrypts it to the site's key.
+ * The site's owner has more. In the place of the number of followers
+ * stand two buttons: the number itself, which opens the followers page
+ * (site-followers.page), where the owner approves and declines who asks
+ * to follow and removes a follower; and About, which opens the About
+ * page (site-about.page), where the sentences on what the site is stand
+ * and where the owner reads and writes the few lines, which the owner's
+ * own page does not draw. While somebody asks to follow, one line under
+ * the two buttons says how many ask and leads to the followers page:
+ * the page reads /list-site-follow-requests for that number alone, when
+ * it opens and at Refresh, and draws no row of it. Then a box for a new
+ * post, a text and up to POST_MAX_PICTURES pictures, each redrawn by
+ * this wallet first; and Edit and Delete on each post. A text is
+ * encrypted by this wallet before it is sent. The pictures go to the
+ * masterpod in the clear, as a business's do: it has each one checked
+ * and then encrypts it to the site's key.
  *
  * Since the likes and comments (wallet spec 20; masterpod spec 44) every
  * post has Like and Comments under it for the owner and the followers,
@@ -71,11 +74,11 @@ interface PickedPicture {
  * post's text is. The owner deletes every comment and replies.
  *
  * A refusal is drawn where its button stands: of a post's own button
- * inside that post, of Remove under the followers, of Save under the few
- * lines, and of the buttons of the page's top under the Follow row. A
- * read that was on its way while a button's answer came is made again,
- * as on a business's site. An answer that comes after the address has
- * moved on to another site changes nothing on that site's page.
+ * inside that post, and of the buttons of the page's top under the
+ * Follow row. A read that was on its way while a button's answer came
+ * is made again, as on a business's site. An answer that comes after
+ * the address has moved on to another site changes nothing on that
+ * site's page.
  */
 @Component({
   selector: 'app-personal-site-page',
@@ -92,10 +95,15 @@ interface PickedPicture {
             <div class="line">{{ t().sites.personal }}</div>
           </div>
         </header>
-        <p class="what">{{ own() ? t().site.yoursPersonal : t().site.personalWhat(s.name) }}</p>
+        @if (!own()) {
+          <p class="what">{{ t().site.personalWhat(s.name) }}</p>
+        }
         <div class="follow">
-          <span>{{ t().sites.followers(s.followers) }}</span>
-          @if (!own()) {
+          @if (own()) {
+            <a mat-stroked-button [routerLink]="['/sites', 'personal', s.anopodId, 'followers']">{{ t().sites.followers(s.followers) }}</a>
+            <a mat-stroked-button [routerLink]="['/sites', 'personal', s.anopodId, 'about']">{{ t().site.about }}</a>
+          } @else {
+            <span>{{ t().sites.followers(s.followers) }}</span>
             @if (s.following) {
               <span class="muted">{{ t().site.youFollow }}</span>
               <button mat-stroked-button type="button" (click)="unfollow()" [disabled]="busy()">{{ t().site.unfollow }}</button>
@@ -114,28 +122,15 @@ interface PickedPicture {
         }
 
         @if (own()) {
-          @if (requests().length > 0 || openRequests() > 0) {
-            <h2>{{ t().site.requestsTitle }}</h2>
-            <p class="muted hint">{{ t().site.requestsWhat }}</p>
-            @for (request of requests(); track request.requestId) {
-              <div class="person">
-                <app-avatar [anopodId]="request.from.anopodId" [username]="request.from.username" [size]="40" />
-                <span class="texts">
-                  <span class="name">{{ nameOf(request.from) }}</span>
-                  <code>{{ request.from.username }}</code>
-                  @if (request.from.business) {
-                    <span class="line">{{ t().site.business }}</span>
-                  }
-                </span>
-                <span class="buttons">
-                  <button mat-flat-button type="button" (click)="approve(request)" [disabled]="busy() || !keysHeld()">{{ t().common.approve }}</button>
-                  <button mat-button type="button" (click)="reject(request)" [disabled]="busy()">{{ t().common.decline }}</button>
-                </span>
-              </div>
-            }
-            @if (openRequests() > requests().length) {
-              <p class="muted hint">{{ t().site.requestsMore(openRequests() - requests().length) }}</p>
-            }
+          @if (openRequests() > 0) {
+            <a class="asks" [routerLink]="['/sites', 'personal', s.anopodId, 'followers']">
+              <mat-icon>person_add</mat-icon>
+              <span class="words">{{ t().site.asks(openRequests()) }}</span>
+              <mat-icon>chevron_right</mat-icon>
+            </a>
+          }
+          @if (asksError(); as text) {
+            <p class="error">{{ text }}</p>
           }
 
           <h2>{{ t().site.newPost }}</h2>
@@ -168,49 +163,6 @@ interface PickedPicture {
           }
           @if (postError(); as text) {
             <p class="error">{{ text }}</p>
-          }
-
-          <h2>{{ t().site.about }}</h2>
-          <p class="muted hint">{{ t().site.aboutHintPersonal }}</p>
-          <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
-            <mat-label>{{ t().site.aboutLabelPersonal }}</mat-label>
-            <textarea matInput rows="4" [maxlength]="aboutMax" [ngModel]="aboutText()" (ngModelChange)="aboutTyped($event)"></textarea>
-          </mat-form-field>
-          <div class="buttons">
-            <button mat-stroked-button type="button" (click)="saveAbout()" [disabled]="busy() || aboutText() === s.about">{{ t().common.save }}</button>
-            @if (aboutSaved()) {
-              <span class="muted">{{ t().site.saved }}</span>
-            }
-          </div>
-          @if (aboutError(); as text) {
-            <p class="error">{{ text }}</p>
-          }
-
-          <h2>{{ t().site.followersTitle }}</h2>
-          @for (follower of followers(); track follower.anopodId) {
-            <div class="person">
-              <app-avatar [anopodId]="follower.anopodId" [username]="follower.username" [size]="40" />
-              <span class="texts">
-                <span class="name">{{ nameOf(follower) }}</span>
-                <code>{{ follower.username }}</code>
-                @if (follower.business) {
-                  <span class="line">{{ t().site.business }}</span>
-                }
-              </span>
-              <span class="buttons">
-                <button mat-button type="button" (click)="remove(follower)" [disabled]="busy()">{{ t().site.removeFollower }}</button>
-              </span>
-            </div>
-          } @empty {
-            @if (peopleLoaded()) {
-              <p class="muted">{{ t().site.noFollowers }}</p>
-            }
-          }
-          @if (peopleError(); as text) {
-            <p class="error">{{ text }}</p>
-          }
-          @if (moreFollowers()) {
-            <button mat-button type="button" (click)="loadMoreFollowers()" [disabled]="busy()">{{ t().sites.showMore }}</button>
           }
         } @else if (s.about) {
           <h2>{{ t().site.about }}</h2>
@@ -299,13 +251,11 @@ interface PickedPicture {
     .line { color: var(--mat-sys-on-surface-variant); }
     .what { margin: 12px 0 4px; }
     .follow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 4px; }
-    .person { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0; }
-    .person .texts { flex: 1; min-width: 120px; }
-    .name { font-weight: 500; overflow-wrap: anywhere; }
+    .asks { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); text-decoration: none; }
+    .asks .words { flex: 1; min-width: 0; font-weight: 500; }
     .wide { width: 100%; }
     .hint { margin: 0 0 8px; font-size: 13px; }
     .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-    .person .buttons { margin: 0; }
     .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 8px; }
     .post { border-top: 1px solid var(--mat-sys-outline-variant); padding: 12px 0 4px; }
     .when { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
@@ -333,7 +283,6 @@ export class PersonalSitePage {
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
-  protected readonly aboutMax = SITE_ABOUT_MAX_CHARS;
   protected readonly postMax = POST_MAX_CHARS;
   protected readonly picturesMax = POST_MAX_PICTURES;
 
@@ -347,7 +296,7 @@ export class PersonalSitePage {
   protected readonly own = computed(() => this.site()?.anopodId === this.session.anopodId());
   /** True when this pod is handed the site's posts: its owner, or a follower. */
   protected readonly reads = computed(() => this.own() || (this.site()?.following ?? false));
-  /** This wallet holds the site's keys: it opened its wrapped copy of the site's secret. Without them no post opens, and the owner can neither post nor approve. */
+  /** This wallet holds the site's keys: it opened its wrapped copy of the site's secret. Without them no post opens, and the owner cannot post. */
   protected readonly keysHeld = signal(false);
   /** The posts on the screen, the newest first, their texts opened. */
   protected readonly posts = signal<SitePostItem[]>([]);
@@ -364,23 +313,10 @@ export class PersonalSitePage {
   /** A button's call is on its way: the page's other buttons wait. */
   protected readonly busy = signal(false);
 
-  /** The owner's lists: who asks to follow, the oldest first, with how many ask in all, and the followers, the one approved last first. */
-  protected readonly requests = signal<SiteFollowRequestItem[]>([]);
+  /** For the owner: how many pods ask to follow the site. While it is above 0, one line under the page's head says so and leads to the followers page. */
   protected readonly openRequests = signal(0);
-  protected readonly followers = signal<SiteFollowerItem[]>([]);
-  /** The last read of followers came back full, so more may be there. */
-  protected readonly moreFollowers = signal(false);
-  /** A read of the two lists has come back, so the lines for empty lists may show. */
-  protected readonly peopleLoaded = signal(false);
-  protected readonly peopleError = signal<string | null>(null);
-
-  /** The owner's few lines as the box holds them, and whether the box holds what the last Save sent. */
-  protected readonly aboutText = signal('');
-  protected readonly aboutSaved = signal(false);
-  /** The refusal of Save under the few lines, drawn there. */
-  protected readonly aboutError = signal<string | null>(null);
-  /** True while the box holds lines that the owner typed and has not saved: a read of the site then leaves the box as it is. */
-  private aboutTypedIn = false;
+  /** The reason of a read of that number that failed, drawn where the line would stand. */
+  protected readonly asksError = signal<string | null>(null);
   /** The owner's new post: its text, the pictures picked for it, whether picked files are still being drawn again, whether the post is on its way, and why it was refused. */
   protected readonly postText = signal('');
   protected readonly picked = signal<PickedPicture[]>([]);
@@ -392,8 +328,8 @@ export class PersonalSitePage {
   protected readonly editText = signal('');
   /** The reads counted, so an answer for a site that the page has left is dropped. */
   private readCount = 0;
-  /** The reads of the owner's two lists of people counted by themselves: a read of the site that leaves those lists alone, as the one after a new post does, drops no read of them that is on its way. */
-  private peopleReads = 0;
+  /** The reads of the number of requests counted by themselves, so that an answer which a later read of it overtook is dropped. */
+  private asksReads = 0;
   /** How many answers of the page's buttons have come. A read that began before the latest of them holds what was there before it, and is made again. */
   private answers = 0;
   /** How many reads of the list of posts the page has drawn. What stands under a post (post-feedback.component) takes the post's three values anew at each of them, also when a read brings the values of the read before. */
@@ -415,16 +351,9 @@ export class PersonalSitePage {
         this.morePosts.set(false);
         this.oldestSeq = null;
         this.postActionError.set(null);
-        this.requests.set([]);
         this.openRequests.set(0);
-        this.followers.set([]);
-        this.moreFollowers.set(false);
-        this.peopleLoaded.set(false);
-        this.peopleError.set(null);
+        this.asksError.set(null);
         this.editing.set(null);
-        this.aboutSaved.set(false);
-        this.aboutTypedIn = false;
-        this.aboutError.set(null);
         this.error.set(null);
         this.postText.set('');
         this.postError.set(null);
@@ -436,11 +365,6 @@ export class PersonalSitePage {
       this.gone = true;
       this.dropPicked();
     });
-  }
-
-  /** A person's name as a row draws it: first and last; a business pod that follows has its name in the first of the two. */
-  protected nameOf(person: { firstName: string; lastName: string }): string {
-    return `${person.firstName} ${person.lastName}`.trim();
   }
 
   /**
@@ -456,13 +380,15 @@ export class PersonalSitePage {
    * hold the site and the posts of before that answer. When the posts are
    * refused although the site said that this pod follows, the owner took
    * it out between the two answers: the site is read once more and then
-   * says so. The owner's two lists of people are read with it unless
-   * `people` is false: the read after a new post leaves them as they
-   * stand, with the followers that Show more has brought.
+   * says so. For the owner the number of requests to follow is read
+   * beside it, from the same moment on, so that the line on who asks
+   * stands when the page is first drawn; not when `asks` is false: the
+   * read after a new post leaves the number as it stands.
    */
-  protected async load(people = true): Promise<void> {
+  protected async load(asks = true): Promise<void> {
     const read = ++this.readCount;
     const anopodId = this.anopodId();
+    if (asks && anopodId === this.session.anopodId()) void this.loadAsks();
     this.error.set(null);
     this.notFound.set(false);
     this.loadingPosts.set(true);
@@ -509,7 +435,6 @@ export class PersonalSitePage {
       }
       this.site.set(found);
       this.keysHeld.set(held);
-      if (!this.aboutTypedIn) this.aboutText.set(found.about);
       if (posts === null) {
         this.posts.set([]);
         this.postsLoaded.set(false);
@@ -526,7 +451,6 @@ export class PersonalSitePage {
       } else {
         this.postsError.set(reasonOf(posts));
       }
-      if (people && found.anopodId === this.session.anopodId()) void this.loadPeople();
     } catch (err) {
       if (read === this.readCount) this.error.set(err instanceof Error ? err.message : String(err));
     } finally {
@@ -539,55 +463,18 @@ export class PersonalSitePage {
     this.answers += 1;
   }
 
-  /** The owner's two lists, read side by side: who asks to follow, and the first SITE_FOLLOWERS_PAGE followers. Made again when a button's answer came meanwhile, as the read of the site is. An answer that a later read of the lists overtook, or that comes after the address has moved on, is dropped. */
-  private async loadPeople(): Promise<void> {
-    const read = ++this.peopleReads;
+  /** For the owner: how many pods ask to follow, from /list-site-follow-requests. The page takes the number of that answer and draws no row of it: the people who ask stand on the followers page. An answer that a later read of the number overtook, or that comes after the address has moved on, is dropped. */
+  private async loadAsks(): Promise<void> {
+    const read = ++this.asksReads;
     const mine = this.anopodId();
-    this.peopleError.set(null);
+    this.asksError.set(null);
     try {
-      let before: number;
-      let asking: ApiResponse<{ open: number; requests: SiteFollowRequestItem[] }>;
-      let following: ApiResponse<{ followers: SiteFollowerItem[] }>;
-      do {
-        before = this.answers;
-        [asking, following] = await Promise.all([this.api.listSiteFollowRequests(), this.api.listSiteFollowers({ limit: SITE_FOLLOWERS_PAGE })]);
-        if (read !== this.peopleReads || this.anopodId() !== mine) return;
-      } while (before !== this.answers);
-      if (asking.ok) {
-        this.requests.set(asking.body.requests);
-        this.openRequests.set(asking.body.open);
-      }
-      if (following.ok) {
-        this.followers.set(following.body.followers);
-        this.moreFollowers.set(following.body.followers.length >= SITE_FOLLOWERS_PAGE);
-      }
-      if (asking.ok && following.ok) this.peopleLoaded.set(true);
-      else this.peopleError.set(reasonOf(asking.ok ? following : asking));
+      const res = await this.api.listSiteFollowRequests();
+      if (read !== this.asksReads || this.anopodId() !== mine) return;
+      if (res.ok) this.openRequests.set(res.body.open);
+      else this.asksError.set(reasonOf(res));
     } catch (err) {
-      if (read === this.peopleReads && this.anopodId() === mine) this.peopleError.set(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /** Show more under the followers: the next SITE_FOLLOWERS_PAGE, from where the list on the screen ends. A follower already shown is left out: the list can move between two reads. It is a read and no button's answer, so it is not counted as one; its refusal is drawn under the list. */
-  protected async loadMoreFollowers(): Promise<void> {
-    if (this.busy()) return;
-    const mine = this.anopodId();
-    this.busy.set(true);
-    this.peopleError.set(null);
-    try {
-      const res = await this.api.listSiteFollowers({ limit: SITE_FOLLOWERS_PAGE, offset: this.followers().length });
-      if (this.anopodId() !== mine) return;
-      if (res.ok) {
-        const shown = new Set(this.followers().map((one) => one.anopodId));
-        this.followers.update((list) => [...list, ...res.body.followers.filter((one) => !shown.has(one.anopodId))]);
-        this.moreFollowers.set(res.body.followers.length >= SITE_FOLLOWERS_PAGE);
-      } else {
-        this.peopleError.set(reasonOf(res));
-      }
-    } catch (err) {
-      if (this.anopodId() === mine) this.peopleError.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      this.busy.set(false);
+      if (read === this.asksReads && this.anopodId() === mine) this.asksError.set(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -657,94 +544,6 @@ export class PersonalSitePage {
       }
       return res;
     });
-  }
-
-  /** Approve on a request: the site's secret is wrapped to the asker's chat key by this wallet and goes with /approve-site-follow. The request leaves the list and the person stands among the followers. A request that is gone already (404: answered in another window) leaves the list too. */
-  protected approve(request: SiteFollowRequestItem): Promise<void> {
-    return this.act(async () => {
-      const mine = this.anopodId();
-      const siteKey = await this.siteKeys.wrapFor(mine, request.from.anopodId);
-      const res = await this.api.approveSiteFollow(request.requestId, siteKey);
-      if (this.anopodId() !== mine) return null;
-      if (res.ok) {
-        this.answered(request);
-        this.site.update((site) => (site ? { ...site, followers: res.body.followers } : site));
-        this.followers.update((list) => [{ ...request.from, since: new Date().toISOString() }, ...list.filter((one) => one.anopodId !== request.from.anopodId)]);
-        return res;
-      }
-      return this.gone404(request, res);
-    });
-  }
-
-  /** Decline on a request: /reject-site-follow. The request leaves the list; the person is notified and can ask again. The button says Decline, the wallet's word for a no to a request; the route keeps its name. */
-  protected reject(request: SiteFollowRequestItem): Promise<void> {
-    return this.act(async () => {
-      const mine = this.anopodId();
-      const res = await this.api.rejectSiteFollow(request.requestId);
-      if (this.anopodId() !== mine) return null;
-      if (res.ok) {
-        this.answered(request);
-        return res;
-      }
-      return this.gone404(request, res);
-    });
-  }
-
-  /** A request that was answered leaves the list, and the number of open ones goes down by one. The masterpod hands out a hundred requests at a time: when the ones on the screen are all answered and more wait, the next ones are read. */
-  private answered(request: SiteFollowRequestItem): void {
-    this.requests.update((list) => list.filter((one) => one.requestId !== request.requestId));
-    this.openRequests.update((n) => Math.max(n - 1, 0));
-    if (this.requests().length === 0 && this.openRequests() > 0) void this.loadPeople();
-  }
-
-  /** A request that the masterpod no longer has was answered elsewhere: it leaves the list with no word, and the two lists are read again. Any other refusal is handed back to be shown. */
-  private gone404(request: SiteFollowRequestItem, res: ApiResponse<unknown>): ApiResponse<unknown> | null {
-    if (res.status !== 404) return res;
-    this.answered(request);
-    void this.loadPeople();
-    return null;
-  }
-
-  /** Remove on a follower: the confirmation box first, then /remove-site-follower. The person leaves the list; nobody is told. A person who no longer follows (404) leaves the list too. */
-  protected async remove(follower: SiteFollowerItem): Promise<void> {
-    const words = this.t().site;
-    const yes = await askConfirm(this.dialog, { title: words.removeTitle, lines: [], notes: [words.removeText(this.nameOf(follower))], confirmLabel: words.removeFollower, danger: true });
-    if (!yes) return;
-    await this.act(async () => {
-      const mine = this.anopodId();
-      const res = await this.api.removeSiteFollower(follower.anopodId);
-      if (this.anopodId() !== mine) return null;
-      if (res.ok || res.status === 404) {
-        this.followers.update((list) => list.filter((one) => one.anopodId !== follower.anopodId));
-        if (res.ok) this.site.update((site) => (site ? { ...site, followers: res.body.followers } : site));
-        return null;
-      }
-      return res;
-    }, 'people');
-  }
-
-  /** The owner typed in the box of the few lines: the "Saved." of before goes. */
-  protected aboutTyped(text: string): void {
-    this.aboutText.set(text);
-    this.aboutSaved.set(false);
-    this.aboutTypedIn = true;
-  }
-
-  /** The owner's few lines, saved: /set-site-about, the business sites' own request. "Saved." stands only while the box holds what was sent. */
-  protected saveAbout(): Promise<void> {
-    return this.act(async () => {
-      const mine = this.anopodId();
-      const sent = this.aboutText();
-      const res = await this.api.setSiteAbout(sent);
-      if (this.anopodId() !== mine) return null;
-      if (res.ok) {
-        this.site.update((site) => (site && site.anopodId === res.body.anopodId ? { ...site, about: res.body.about } : site));
-        const same = this.aboutText() === sent;
-        this.aboutSaved.set(same);
-        this.aboutTypedIn = !same;
-      }
-      return res;
-    }, 'about');
   }
 
   /** Pictures picked for the new post: each is redrawn to at most POST_PICTURE_SIDE pixels on its longer side, as a fresh JPEG, and shown small until the post is sent, as on a business's site (site.page). */
@@ -872,26 +671,21 @@ export class PersonalSitePage {
    * One button's call: the page's buttons wait while it runs. A refusal
    * shows as its reason, a thrown error as its message, where the button
    * stands (`where`): inside the post when the button was a post's own,
-   * under the followers for Remove, under the few lines for Save, and
-   * under the Follow row otherwise, which is where Ask to follow,
-   * Unfollow, Approve and Decline stand. Every answer is counted, so
-   * that a read which began before it is made again (load). When the
-   * address has moved on to another site meanwhile, nothing is drawn: a
-   * call's own body leaves that site's page alone in the same way.
+   * and under the Follow row otherwise, which is where Ask to follow and
+   * Unfollow stand. Every answer is counted, so that a read which began
+   * before it is made again (load). When the address has moved on to
+   * another site meanwhile, nothing is drawn: a call's own body leaves
+   * that site's page alone in the same way.
    */
-  private async act(call: () => Promise<ApiResponse<unknown> | null>, where: 'top' | 'people' | 'about' | { postId: string } = 'top'): Promise<void> {
+  private async act(call: () => Promise<ApiResponse<unknown> | null>, where: 'top' | { postId: string } = 'top'): Promise<void> {
     if (this.busy()) return;
     const site = this.anopodId();
     this.busy.set(true);
     this.error.set(null);
-    this.peopleError.set(null);
-    this.aboutError.set(null);
     this.postActionError.set(null);
     const fail = (text: string): void => {
       if (this.anopodId() !== site) return;
       if (where === 'top') this.error.set(text);
-      else if (where === 'people') this.peopleError.set(text);
-      else if (where === 'about') this.aboutError.set(text);
       else this.postActionError.set({ postId: where.postId, text });
     };
     try {

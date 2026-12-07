@@ -127,10 +127,11 @@ export interface ConfirmData {
  * site's page (site.page.ts). Since the personal sites (wallet spec 19)
  * four more, none with the passkey: before Create your site on the
  * Sites page (sites.page.ts), with the theme's colour, since it makes
- * something; and on a personal site's page (personal-site.page.ts)
- * before the owner deletes a post, before the owner removes a follower
- * and before a follower's unfollow, all three with the red second
- * button. The unfollow of a personal site on the anoBox page is the
+ * something; on a personal site's page (personal-site.page.ts) before
+ * the owner deletes a post and before a follower's unfollow; and on
+ * the site's followers page (site-followers.page.ts) before the owner
+ * removes a follower, all three with the red second button. The
+ * unfollow of a personal site on the anoBox page is the
  * anoBox's own box with another sentence. Since the likes and comments
  * (wallet spec 20) two more, each with the red second button and none
  * with the passkey, both under a post (post-feedback.component.ts):

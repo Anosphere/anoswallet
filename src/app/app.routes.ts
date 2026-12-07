@@ -54,6 +54,8 @@ import { RecoverPage } from './pages/recover.page';
 import { SeedPage } from './pages/seed.page';
 import { SetupPage } from './pages/setup.page';
 import { PaymentsPage } from './pages/payments.page';
+import { SiteAboutPage } from './pages/site-about.page';
+import { SiteFollowersPage } from './pages/site-followers.page';
 import { SitePayPage } from './pages/site-pay.page';
 import { SitePage } from './pages/site.page';
 import { SitesPage } from './pages/sites.page';
@@ -84,7 +86,13 @@ import { sessionGuard } from './session.guard';
  * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
  * a session and are the same in every edition. So does /anobox, the
  * anoBox (wallet spec 17), and so does the page of a personal site
- * (wallet spec 19), /sites/personal/<the personal anoPod's id>. Since
+ * (wallet spec 19), /sites/personal/<the personal anoPod's id>. A site's
+ * owner has two pages more under the site's own address, which lead
+ * everybody else on to the site: /sites/personal/<the personal anoPod's
+ * id>/followers, the followers page of a personal site, and the About
+ * page, at /sites/personal/<the personal anoPod's id>/about for a
+ * person and at /sites/<the business pod's id>/about for a business;
+ * the personal one tells the page so with its data. Since
  * paying on a business site (wallet spec 21) a business's site has the
  * payment screen under it, /sites/<the business pod's id>/pay for the
  * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
@@ -137,7 +145,10 @@ export const routes: Routes = [
   { path: 'anobox', component: AnoBoxPage, canActivate: [sessionGuard], title: 'anoBox' },
   { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
   { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },
+  { path: 'sites/personal/:anopodId/followers', component: SiteFollowersPage, canActivate: [sessionGuard], title: 'Followers' },
+  { path: 'sites/personal/:anopodId/about', component: SiteAboutPage, canActivate: [sessionGuard], data: { personal: true }, title: 'About' },
   { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
+  { path: 'sites/:anopodId/about', component: SiteAboutPage, canActivate: [sessionGuard], title: 'About' },
   { path: 'sites/:anopodId/pay', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'sites/:anopodId/pay/:buttonId', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },

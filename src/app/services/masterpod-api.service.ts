@@ -387,7 +387,7 @@ export interface SitePostItem {
 export interface SiteFollowRequestItem {
   requestId: string;
   createdAt: string;
-  /** `business` says that a business pod asks: the owner's page then says "Business" under its name. */
+  /** `business` says that a business pod asks: the site's followers page then says "Business" under its name. */
   from: { anopodId: string; username: string; firstName: string; lastName: string; business: boolean };
 }
 

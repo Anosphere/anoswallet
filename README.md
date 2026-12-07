@@ -79,6 +79,7 @@ Who sees a page:
 - everybody: no login is needed.
 - a pod with a session: an anoPod that is logged in in this tab. Anybody else is sent to `/`. Which of these pages the menu offers follows the pod's status: vouched or not, setup finished or not, a seed, a business pod.
 - a business pod: a session of a business pod. For a personal anoPod the address is no page.
+- the site's owner: a session of the pod whose site the address names. Anybody else with a session is led on to that site's own page.
 - a moderator, an attestor: a session in the moderator edition or in the attestor edition. Whether the pod is a moderator or an attestor is the masterpod's call, and the page says so when it is not.
 - a recovery session: a person who opened or continued a recovery case in this tab. Anybody else is sent to `/recover`.
 
@@ -118,8 +119,11 @@ Who sees a page:
 | `/chat/:chatRoomId` | a pod with a session | One conversation; a marketplace chat shows its two traders the pinned card of their trade. |
 | `/anobox` | a pod with a session | The anoBox: where the posts of the sites that a pod follows arrive, with the pod's own folders. |
 | `/sites` | a pod with a session | Sites: the businesses' sites, the personal sites and the ones this pod follows; a personal anoPod makes its own site here. |
-| `/sites/personal/:anopodId` | a pod with a session | One personal site: whose it is and, for its owner and its followers, its posts; the owner answers who asks to follow. |
+| `/sites/personal/:anopodId` | a pod with a session | One personal site: whose it is and, for its owner and its followers, its posts; its owner has the buttons to the two pages below. |
+| `/sites/personal/:anopodId/followers` | the site's owner | A person's own site: who asks to follow, each with Approve and Decline, and the followers, 20 at a time, each with Remove. |
+| `/sites/personal/:anopodId/about` | the site's owner | About, for a person's own site: what the site is and the few lines about the person, which the owner changes here. |
 | `/sites/:anopodId` | a pod with a session | One business's site: what the business is, its posts, Follow, Report business and its pay buttons; the business writes its posts here. |
+| `/sites/:anopodId/about` | the site's owner | About, for a business's own site: what the site is and the few lines about the business, which it changes here while its license is paid. |
 | `/sites/:anopodId/pay` | a pod with a session | The payment screen for an amount of the payer's own: whom they pay and as whom, Pay, and where the payment stands. |
 | `/sites/:anopodId/pay/:buttonId` | a pod with a session | The payment screen for one of the business's pay buttons: the payer picks how many. |
 | `/joy` | a pod with a session | The chat with Joy, the wallet's AI. |

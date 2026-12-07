@@ -173,11 +173,10 @@ An address of no site says "There is no such site. A business has a site once tw
 
 On the Sites page a business pod has the part "Your site" above the tabs, with the button "Open your site" [เปิดไซต์ของคุณ], or before its first paid license "To the License page" [ไปที่หน้าใบอนุญาต].
 
-On its own site the business has, while its license is paid:
+On its own site the business has the button "About" [เกี่ยวกับ]. It opens the About page: what the site is, the business's few lines, and "Edit" [แก้ไข], which opens a box of up to 1,000 characters with "Save" [บันทึก]: what the business sells or does, where it is and when it is open. While its license is paid, its site also has:
 
-- The box "A few lines about your business" with "Save" [บันทึก], up to 1,000 characters: what the business sells or does, where it is and when it is open.
 - "New post": a text of up to 5,000 characters and, with "Add pictures" [เพิ่มรูปภาพ], up to 4 pictures, then "Post" [โพสต์]. A site takes at most 100 posts in 24 hours.
-- "Edit" [แก้ไข] and "Delete" [ลบ] on each post. The first changes the text, not the pictures. The second asks once, and nobody can read the post any more.
+- "Edit" and "Delete" [ลบ] on each post. The first changes the text, not the pictures. The second asks once, and nobody can read the post any more.
 
 The picture check: a program looks at every picture of a post before the post is saved, as it looks at the picture of a public chat room. The page says which picture the check stopped, and mostly why: nudity or sex, violence or a bad injury, or a hate sign. The member takes it off or picks another. When the check does not answer, the post is not saved, and the page asks to try again in a few minutes.
 
@@ -198,15 +197,19 @@ Everyone in the anoSphere finds it under "People" [บุคคล] on the Sites
 
 For the owner the site's page has, in this order:
 
-- "People who ask to follow", while someone asks: each person with "Approve" [อนุมัติ] and "Decline" [ปฏิเสธ]. An approved person can read every post, the earlier ones too, and gets the new posts in their anoBox. A declined person is told and can ask again.
+- Two buttons under the name. The number of followers opens the followers page. "About" [เกี่ยวกับ] opens the About page: what the site is, the owner's few lines, which everyone who opens the site can read, and "Edit" [แก้ไข], which opens a box with "Save" [บันทึก].
+- While someone asks to follow, a line such as "3 people ask to follow your site." It opens the followers page.
 - "New post": a text and up to 4 pictures, then "Post" [โพสต์], at most 100 posts in 24 hours. The picture check looks at every picture first.
-- "About": the box "A few lines about you" with "Save" [บันทึก]. Everyone who opens the site can read these lines.
-- "Your followers": each follower with "Remove" [ลบ], which asks once. A removed follower can no longer read the posts, also not the ones kept in a folder, gets no message about it, and can ask again. Their likes and comments stay: they can no longer delete them, and the owner can delete the comments.
-- The posts, each with "Edit" [แก้ไข] and "Delete" [ลบ].
+- The posts, each with "Edit" and "Delete" [ลบ].
+
+The followers page, which only the owner sees, has:
+
+- "People who ask to follow", while someone asks: each person with "Approve" [อนุมัติ] and "Decline" [ปฏิเสธ]. An approved person can read every post, the earlier ones too, and gets the new posts in their anoBox. A declined person is told and can ask again.
+- "Your followers", 20 at a time with "Show more" [แสดงเพิ่มเติม]: each follower with "Remove" [ลบ], which asks once. A removed follower can no longer read the posts, also not the ones kept in a folder, gets no message about it, and can ask again. Their likes and comments stay: they can no longer delete them, and the owner can delete the comments.
 
 A post's words and pictures are stored encrypted, and only the owner and the approved followers get the key. So a page can say that this wallet cannot read something: "The text of this post cannot be read." "This picture cannot be shown." And in red, to a follower: "This wallet cannot read the posts of this site. Unfollow the site and ask to follow it again: a new approval lets you read them again." For "No chat keys in this tab: unlock again." see the FAQ.
 
-Three notifications, in the group "Sites", each a link to the site: "Someone asked to follow your site." "Your request to follow a site was approved." "Your request to follow a site was declined. You can ask again."
+Three notifications, in the group "Sites": "Someone asked to follow your site." It is a link to the followers page. "Your request to follow a site was approved." "Your request to follow a site was declined. You can ask again." Each is a link to the site.
 
 Every edition of the wallet has the tab "People" and the personal site's page.
 
@@ -677,7 +680,7 @@ The kinds by group, and where a row leads:
 - "Chat": an invite to a chat room and a request to join the member's room lead to the page "Requests" [คำขอ]. An accepted or declined invite and an approved join request lead to the chat. A declined join request is no link.
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
-- "Sites", ten kinds, each of which leads to a site but for the last. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
+- "Sites", ten kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
 
 ## The Log page
 

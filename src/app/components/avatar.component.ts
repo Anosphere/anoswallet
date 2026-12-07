@@ -23,8 +23,9 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * Home's anoBox list and of its Chat list. Since the personal sites
  * (wallet spec 19) in the rows of people on the Sites page (its tab
  * People, and the two lists of people under Following), at the top of a
- * personal site and, on its owner's page, beside each pod that asks to
- * follow or follows; and for a post of a personal site the face is the
+ * personal site and, on its owner's followers page
+ * (site-followers.page.ts), beside each pod that asks to follow or
+ * follows; and for a post of a personal site the face is the
  * person's whose site it is, above the post on the anoBox page and at
  * the left of its line on Home. Beside each comment under a post
  * (post-feedback.component.ts): the comment's writer. On the payment
