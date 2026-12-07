@@ -64,8 +64,8 @@ export const POST_MAX_CHARS = 5000;
 export const SITE_ABOUT_MAX_CHARS = 1000;
 export const REPORT_MAX_CHARS = 2000;
 
-/** The owner of a personal site reads this many of its followers at a time, and Show more as many again (wallet spec 19; masterpod spec 43.4). */
-export const SITE_FOLLOWERS_PAGE = 50;
+/** The followers page of a personal site reads this many of the site's followers at a time, and Show more as many again. */
+export const SITE_FOLLOWERS_PAGE = 20;
 
 /** A comment under a post of a site has at most this many characters, as the masterpod takes it (its spec, section 44), and the comments of a post are read this many at a time, with Show older comments as many again (wallet spec 20). */
 export const COMMENT_MAX_CHARS = 1000;
