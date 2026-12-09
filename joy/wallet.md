@@ -2,12 +2,12 @@
 
 This file describes how the wallet works, part by part: what each thing is for, its stages, who can do what in each stage, where it shows, its waits and limits, and what cannot be undone. Its last part is a short list of known troubles.
 
-How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO, anoPod and anoBox read the same in Thai, and so do the two words of a business, pending anoCheck and anoChecked. In a quoted name the letter N stands for a number.
+How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO, anoPod, anoBox and keeper read the same in Thai, and so do the two words of a business, pending anoCheck and anoChecked. In a quoted name the letter N stands for a number.
 
 ## The wallet in short
 
-- The wallet is the web app in which a member uses their anoPod. Each person gets an anoPod. It has a public profile (a username, a first and a last name, and a selfie), one or more passkeys, anos accounts, chats, marketplace listings and cases, the sites it follows, its anoBox with its folders, and one site of its own when the person created one.
-- A business pod is an anoPod for a business, at an address of its own with a passkey of its own. Two moderators approve it: no seed vouches for it. It has what a personal anoPod has, and besides a license, a site, pay buttons with the account that receives, and the payments made on its site.
+- The wallet is the web app in which a member uses their anoPod. Each person gets an anoPod. It has a public profile (a username, a first and a last name, and a selfie), one or more passkeys, anos accounts, chats, marketplace listings and cases, the sites it follows, its anoBox with its folders, its keepers, and one site of its own when the person created one.
+- A business pod is an anoPod for a business, at an address of its own with a passkey of its own. Two moderators approve it: no seed vouches for it. It has what a personal anoPod has but for keepers, and besides a license, a site, pay buttons with the account that receives, and the payments made on its site.
 - There is no password. A member logs in with a passkey.
 - Anos are counted on the ledger, which the validators keep. A member's anos are in anos accounts. Everything that moves anos goes to the validators and is signed with the account's keys, which the member's passkey opens. After a lost passkey a recovery moves the anos another way.
 - Chats, listings, cases, the votes of the DAO and the profile are kept by the masterPod. None of them holds anos. A chat or a listing can go away while anos stay where the ledger has them.
@@ -25,6 +25,7 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 
 - "Home" [หน้าหลัก]
 - "Wallet" [กระเป๋าเงิน]: the anos accounts
+- "anoPod", only for a personal anoPod: what the anoPod keeps for the member, for now keepers
 - "License" [ใบอนุญาต] and "Payments" [การชำระเงิน], only for a business pod
 - "Cases" [เคส]: the member's side of the cases that attestors work on
 - "Chat" [แชท], with the number of unread chats
@@ -88,7 +89,7 @@ A new member goes through five things in a fixed order. A login brings the membe
 
 ## A business pod
 
-A business pod is an anoPod for a business: a person who runs a business as themselves, such as a freelancer, a coach, a blogger or a shop owner, or a business registered with a government. It has its own passkey, username and anos accounts, and is separate from the person's personal anoPod. The business's name shows where a person's first and last name show. Once set up, its wallet has everything a personal wallet has, and besides the menu entries "License" [ใบอนุญาต] and "Payments" [การชำระเงิน] and a site of its own, which the next parts tell. It has no personal site.
+A business pod is an anoPod for a business: a person who runs a business as themselves, such as a freelancer, a coach, a blogger or a shop owner, or a business registered with a government. It has its own passkey, username and anos accounts, and is separate from the person's personal anoPod. The business's name shows where a person's first and last name show. Once set up, its wallet has everything a personal wallet has but the anoPod page with its keepers, and besides the menu entries "License" [ใบอนุญาต] and "Payments" [การชำระเงิน] and a site of its own, which the next parts tell. It has no personal site.
 
 It is used at the business address, business.wallet.anocloud.com, never at the personal wallet's address. The business address has passkeys of its own: the business pod's passkey does not show at the personal wallet, and a personal anoPod's passkey does not work at the business address. The first page there has the buttons "Log in" [เข้าสู่ระบบ] and "Create business pod" [สร้าง business pod].
 
@@ -309,6 +310,43 @@ A post in a folder that cannot go back to the anoBox: the member no longer follo
 "Delete folder" asks once. The folder's posts go back to the anoBox, and the box says how many posts cannot go back and are gone with the folder. Every post stays on its site.
 
 A post that its site deletes or a moderator takes down is gone from every anoBox and every folder. The site is not told what a member does with a post: a move, a delete or a like. Of a comment the site's own anoPod is told, once for a post until it has read that.
+
+## The anoPod page and keepers
+
+The anoPod page shows what a member's anoPod keeps for them. For now that is one kind of thing, keepers, and the page says what they are: "A keeper is a photo you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
+
+- The menu entry "anoPod" stands right after "Wallet" [กระเป๋าเงิน], and Home has a tile of the same name. A business pod has neither.
+- The page has the part "Keepers" with two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
+- A keeper is a photo: the wallet keeps no video. For now a keeper cannot be deleted, its tags cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
+- Keepers are kept by the anoPod and not on the phone: they show wherever the member logs in, and after a recovery too.
+
+### Uploading
+
+- "Pick photos" [เลือกรูปถ่าย] opens the phone's own photo picker. The page names two limits, such as "You can save 4 photos at one time, and 40 in 24 hours." A pick of more photos than one upload takes, or than the member can still save, is not taken, and the page says so.
+- Under "Tags" the member puts tags on the picked photos, for example the names of the people in them: with a tap on one of their own tags under "Your tags", or with a new one typed into "New tag" and "Add" [เพิ่ม]. The tags go on every picked photo. A photo takes 10 tags at the most, each of 40 characters at the most, and can be saved with none.
+- "Save N keepers" [บันทึก keeper N รูป] sends the photos one after the other, and each takes some seconds. The wallet has to stay open on the screen until all are saved. A saved photo shows small with a tick. A photo that could not be saved at that moment has a line with "Try again" [ลองอีกครั้ง], and a file that the browser cannot read as a picture has a line that says so: a HEIC photo on an Android phone is such a file. At the end stand "See your keepers" [ดู keeper ของคุณ] and "Upload more" [อัปโหลดเพิ่ม], which brings the page back to its start.
+- The wallet does not notice a photo that is a keeper already: saved a second time, it is a second keeper.
+- A member who has saved as many keepers as 24 hours allow reads so, and in about how long more can be saved, such as "You can save more in about 3 hours." Until then the page has no "Pick photos". A keeper counts for the 24 hours after it was saved.
+- What is kept is the picture and not the photo's own file: the wallet draws it anew as a JPEG, and a photo whose longer side has more than 4,096 pixels is made smaller to that. With it are kept the day and the time it was taken and, when the photo's file names one, the place. Nothing else of the file is kept. A photo whose file names no day is kept under the day of its upload. An iPhone hands the place over unless the member switches it off under Options in the photo picker. An Android phone hands over no place.
+
+### Your keepers and one keeper
+
+- "Your keepers" shows the keepers as small pictures, the newest first by the day each photo was taken, and says how many there are. More of them load as the member scrolls down. A small picture that could not be loaded is a grey square.
+- A tap on a small picture opens that keeper on a page of its own: the photo at 720 pixels, its day, its tags and "Download" [ดาวน์โหลด]. "Back to your keepers" [กลับไปที่ keeper ของคุณ] leads back. When the page cannot load a photo, it says "This photo could not be loaded."
+- "Download" fetches the picture as it is kept, in its full size. The file has the day and the time in its name and holds no place. On an iPhone or an iPad the button opens the share sheet, whose Save Image puts the photo into Photos. When the photo takes more than a few seconds to arrive, no sheet opens, and the page says "The photo is ready. Tap Download again." A second tap on the button opens the sheet at once. Elsewhere the photo is saved as a file.
+
+### Searching
+
+- In the box over the small pictures the member describes the photo they are looking for in their own words, in Thai or in English, and taps "Search" [ค้นหา]. The answer takes a few seconds. While keepers are left to look through, "Show more" [แสดงเพิ่มเติม] stands under the answer and has the next ones looked through. "Show all keepers" [แสดง keeper ทั้งหมด] ends the search.
+- A search that names a time, such as last year, shows keepers of that time only, by the day each is kept under: a photo that is kept under the day of its upload is not found under the time it was taken. A place is found through a tag or through what the picture shows: nothing reads where a photo was taken. A person's name is found through a tag alone: the search does not know who is in a photo.
+- An AI service outside turns the sentence into English search words first. When it does not answer, the sentence is searched as it was typed: the search then finds less, and does not go by a time that the sentence names.
+- "No keeper fits these words." says that no keeper among the ones looked through fits. "The search is not answering right now. Try again in a few minutes." says that the search could not be made at that moment.
+
+### Who can open a keeper
+
+The photo travels to the masterPod, which has a program on the anoSphere's own servers look at it and write a few words about it, for the search, and then encrypts the photo to the anoPod's own key. From then on only the member's wallet opens it: the masterPod cannot. The encrypted photo is kept at two storage companies outside, which cannot open it either.
+
+What the masterPod keeps and can read of a keeper: the member's tags, the day and the time, the place, and the program's words and numbers for the search. No page of the wallet shows the place or the program's words. A search's sentence goes with the member's tags and the phone's date to an AI service outside, which turns the sentence into English search words and says which of the tags it means. No photo goes there, and the masterPod does not keep the sentence.
 
 ## Anos accounts
 
@@ -702,7 +740,7 @@ The last menu entry, "Log" [บันทึก], lists the newest 40 calls the w
 - An unfollow: the posts that left the anoBox do not come back. A post deleted from the anoBox, and a kept post that went with its folder.
 - A deleted post, and a deleted comment with the replies under it.
 - A recovery: the passkey made for the case takes the place of the old one.
-- A vouch, a recovery selfie or detail on file, and an added passkey: the wallet has nothing that removes them.
+- A vouch, a recovery selfie or detail on file, an added passkey and a saved keeper: the wallet has nothing that removes them.
 
 ## FAQ: known troubles
 

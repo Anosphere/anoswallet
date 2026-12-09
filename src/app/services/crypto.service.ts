@@ -360,6 +360,9 @@ const INFO = {
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
 const SITE_PICTURE_LABEL = 'masterpod/site-picture/v1';
 
+/** The label of a keeper's encryption: the HKDF info of its key, and what stands in front of the authenticated data of each of its sizes; the masterpod, which encrypts a keeper, uses the same bytes. */
+const KEEPER_LABEL = 'masterpod/keeper/v1';
+
 const P256_PUBLIC_BYTES = 33;
 const X25519_PUBLIC_BYTES = 32;
 const KEM_CIPHERTEXT_BYTES = 1568;
@@ -383,8 +386,10 @@ const CASE_WRAP_BYTES = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES + IV_BYTES + CA
  * the attestation additions of masterpod 13.6 (a case secret wrapped to a
  * chat key, a content key), and the personal sites' of masterpod 43 (a
  * site's secret wrapped to a chat key, the key of its texts, and the
- * opening of a picture that the masterpod encrypted to the site). The
- * public ledger id is beside this file, in public-ledger-id.ts.
+ * opening of a picture that the masterpod encrypted to the site), and
+ * the opening of a keeper, a photo that the masterpod encrypted to the
+ * pod's own chat key. The public ledger id is beside this file, in
+ * public-ledger-id.ts.
  */
 @Injectable({ providedIn: 'root' })
 export class CryptoService {
@@ -1171,5 +1176,36 @@ export class CryptoService {
   /** One picture of a personal site's post, as the picture's address hands it out, opened with the site's pair: the masterpod encrypted it to the site's public halves right after the picture check (decryptFromHybrid). Throws when the pair is not the site's or the bytes are not that post's picture of that number. */
   openSitePicture(keys: HybridKeys, postIdHex: string, number: number, locked: Uint8Array): Promise<Bytes> {
     return this.decryptFromHybrid(keys, locked, this.sitePictureAad(postIdHex, number));
+  }
+
+  /**
+   * One size of a keeper, a photo that a member keeps on their anoPod, as
+   * the masterpod hands it out, opened with the pod's chat keys. The
+   * masterpod encrypted the picture to the pod's chat public key, in the
+   * form of the room key wrap (wrapRoomKey) with a label of the keeper's
+   * own and with authenticated data: e.public (33) || ct (1568) || iv (12)
+   * || the picture under the key || tag (16), which is 1629 bytes more
+   * than the picture, whatever its length. The key is HKDF(ss1 || ss2,
+   * 'masterpod/keeper/v1', 32). The authenticated data is that label, the
+   * keeper's id (32 bytes) and the size's number (one byte: 1 the small
+   * picture of the list, 2 the picture of the keeper's own page, 3 the
+   * original), so bytes that are handed out as another keeper's, or as
+   * another size, do not open. Throws when the keys are not the pod's or
+   * the bytes are not that keeper's picture of that size.
+   */
+  async openKeeper(locked: Uint8Array, chat: ChatKeys, keeperIdHex: string, size: 1 | 2 | 3): Promise<Bytes> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`keeper too short: ${locked.length} bytes`);
+    const ephemeralPublic = locked.subarray(0, P256_PUBLIC_BYTES);
+    const cipherText = locked.subarray(P256_PUBLIC_BYTES, head);
+    const iv = locked.subarray(head, head + IV_BYTES);
+    const sealed = locked.subarray(head + IV_BYTES);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, ephemeralPublic, true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(cipherText, chat.kemSecret);
+    const key = await this.hkdf(concatBytes(ss1, ss2), KEEPER_LABEL, 32);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(KEEPER_LABEL), hexToBytes(keeperIdHex), new Uint8Array([size]));
+    const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
+    return new Uint8Array(plaintext);
   }
 }

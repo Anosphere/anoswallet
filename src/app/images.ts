@@ -14,7 +14,7 @@ export const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 /**
  * Decrypted bytes as an object URL, for an <img> and the link that opens the
  * picture in a new tab; null when the type the masterpod named is not one of
- * the three. (For a picture of a personal site's post nobody names a type:
+ * the three. (For a picture of a personal site's post, and for a keeper, nobody names a type:
  * the caller reads it off the bytes, pictureTypeOf below.) A Blob opens as
  * what its type says, and the page it opens as
  * has the wallet's own address: bytes named text/html would run there as a
@@ -29,8 +29,8 @@ export function imageObjectUrl(bytes: Uint8Array, contentType: string): string |
 /**
  * The type of a picture by its own first bytes: one of the wallet's three,
  * or null for anything else. For a picture of a personal site's post
- * (wallet spec 19), which reaches the page as bytes that the wallet
- * decrypted, with no type named by anybody: a JPEG begins FF D8 FF, a PNG
+ * (wallet spec 19) and for a keeper, which reach the page as bytes that
+ * the wallet decrypted, with no type named by anybody: a JPEG begins FF D8 FF, a PNG
  * with its eight signature bytes, and a WebP with "RIFF", four bytes of
  * length and "WEBP". Nothing else is read here; the browser decodes the
  * picture, or shows nothing.
@@ -49,7 +49,9 @@ export function pictureTypeOf(bytes: Uint8Array): string | null {
  * `limit` pixels when it is longer (the aspect kept), and encoded as a fresh
  * JPEG at the factor `jpeg`. What comes out is pixels only: the file's own
  * bytes, and whatever else it carried (the place a photo was taken, for
- * one), are not sent. Null when the browser cannot decode the file or the
+ * one), are not in it. The upload of a keeper reads the day and the place
+ * from the file first and sends them beside the pictures (photo-notes.ts).
+ * Null when the browser cannot decode the file or the
  * canvas cannot encode it: such a file is refused, never sent as it is.
  */
 export async function redrawImage(file: Blob, limit: number, jpeg: number): Promise<Blob | null> {
