@@ -1149,6 +1149,64 @@ export interface NotificationsQuery {
   kinds?: string[];
 }
 
+/** What /list-keeper-tags answers: the pod's own tags as they were typed, the most used first, 100 at the most; `perUpload`, how many photos one upload takes, which the wallet holds itself; `perDay`, how many keepers a pod saves in any 24 hours, which the masterpod holds; `left`, how many the pod can still save now; and `nextAt`, the moment at which it can save one more than that, null for a pod that saved none in the last 24 hours. */
+export interface KeeperTags {
+  tags: string[];
+  perUpload: number;
+  perDay: number;
+  left: number;
+  nextAt: string | null;
+}
+
+/** The three sizes in which a keeper is kept, by the names that /add-keeper and /get-keeper use: the small picture of the list, the picture of the keeper's own page, and the original. */
+export type KeeperSize = 'thumbnail' | 'medium' | 'original';
+
+/** One photo as /add-keeper takes it: the id that the wallet makes for it, 32 random bytes as hex; the three sizes, each a JPEG as base64, in the clear; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; the place when the file named one; and the member's own tags, 10 at the most, each of 1 to 40 characters and each once. */
+export interface KeeperUpload {
+  keeperId: string;
+  thumbnail: string;
+  medium: string;
+  original: string;
+  takenAt: string;
+  takenKnown: boolean;
+  place: { latitude: number; longitude: number } | null;
+  tags: string[];
+}
+
+/** A keeper in a list or in a search's answer: its id, its day and time as /add-keeper took them, the member's tags, and its small picture, encrypted to the pod's own key, as base64. `thumbnail` is null when the bucket that the masterpod reads does not have the keeper's file. */
+export interface KeeperItem {
+  keeperId: string;
+  takenAt: string;
+  takenKnown: boolean;
+  tags: string[];
+  thumbnail: string | null;
+}
+
+/** Where a page of /list-keepers ended: the answer hands it out as `next`, and the read of the keepers after it sends it back as `after`. */
+export interface KeepersNext {
+  takenAt: string;
+  keeperId: string;
+}
+
+/** What /get-keeper answers: one size of one keeper, encrypted to the pod's own key, as base64, with the keeper's day and the member's tags. */
+export interface KeeperPicture {
+  keeperId: string;
+  size: KeeperSize;
+  takenAt: string;
+  takenKnown: boolean;
+  tags: string[];
+  picture: string;
+}
+
+/** What an answer of /search-keepers hands out as `more` while rows are left to read: the words, the days and the tags that the masterpod made of the sentence, and how far its reading came. "Show more" sends it back as it came. */
+export interface KeeperSearchMore {
+  words: string;
+  firstDay: string;
+  lastDay: string;
+  tags: string[];
+  after: number;
+}
+
 /**
  * All HTTP calls to the masterpod live here, one method per route (the
  * keyholder test app's api.service.ts, base path /api/masterpod, the two
@@ -2047,9 +2105,40 @@ export class MasterpodApiService {
     return this.signed('/list-dao-votes', { proposalId, stage, limit, offset });
   }
 
+  // --- level setup: keepers, the photos that a member keeps on their anoPod ---
+  //
+  // All five are for a personal anoPod: a business pod is answered 403 not
+  // for a business pod. While the masterpod's settings for keepers are not
+  // there, each answers 503 keepers are off.
+
+  /** What the Upload keepers page needs before a photo is picked: the pod's own tags, the two limits, how many keepers the pod can still save now, and when the next one becomes free. */
+  listKeeperTags(): Promise<ApiResponse<KeeperTags>> {
+    return this.signed('/list-keeper-tags', {});
+  }
+
+  /** Saves one photo as a keeper: 201 { keeperId }, or 200 { keeperId } when this pod has a keeper with that id already, which is how a photo that was sent a second time is answered. The masterpod has the three sizes drawn again and described, encrypts them to the pod's own key and writes them to its two buckets, so the answer takes some seconds; `timeoutMs` is how long the wallet waits for it, the photo's way up included. The refusals: 400 invalid and the field's name, 409 keeper id taken, 429 too many keepers today, which carries `nextAt` beside `error`, 503 keepers busy and 503 keepers unavailable. */
+  addKeeper(keeper: KeeperUpload, timeoutMs: number): Promise<ApiResponse<{ keeperId: string }>> {
+    return this.signed('/add-keeper', keeper, false, timeoutMs);
+  }
+
+  /** The pod's keepers, the newest first by the day and time each photo was taken, 30 at a time: with null the newest, and with what the answer before handed out as `next` the ones after those. `total` is how many keepers the pod has in all, and `next` is null when no keeper is left. 400 invalid after, 503 keepers unavailable. */
+  listKeepers(after: KeepersNext | null): Promise<ApiResponse<{ keepers: KeeperItem[]; total: number; next: KeepersNext | null }>> {
+    return this.signed('/list-keepers', { after });
+  }
+
+  /** One size of one keeper of this pod. 404 keeper not found, 400 invalid keeperId, 400 invalid size, 503 keepers unavailable. */
+  getKeeper(keeperId: string, size: KeeperSize): Promise<ApiResponse<KeeperPicture>> {
+    return this.signed('/get-keeper', { keeperId, size });
+  }
+
+  /** A search of the pod's keepers. At "Search" the body is the sentence as the member typed it, 1 to 1,000 characters, and the phone's own date, YYYY-MM-DD; at "Show more" it is `more`, what the answer before handed out under that name, unchanged. The answer holds the keepers that fit, in the form of /list-keepers, and `more`, which is null when no row is left to read. `keepers` can be empty while `more` is not. 400 invalid sentence, 400 invalid today, 400 invalid more, 503 keepers busy, 503 keepers unavailable. */
+  searchKeepers(query: { sentence: string; today: string } | { more: KeeperSearchMore }): Promise<ApiResponse<{ keepers: KeeperItem[]; more: KeeperSearchMore | null }>> {
+    return this.signed('/search-keepers', query);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site and the question whether it is complete. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, and the save of a keeper. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

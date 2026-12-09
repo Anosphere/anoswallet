@@ -1,6 +1,6 @@
 # wallet
 
-The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
+The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them, saves photos as keepers and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
 
 The browser talks to one address only, the proxy's. The proxy passes each call on to the masterpod, a validator, a keyholder or a signing server. Everything secret lives in the page's memory and dies with the tab; the part "What the browser keeps" names what is written down, and how.
 
@@ -106,6 +106,10 @@ Who sees a page:
 | `/security/bucket-two` | a pod with a session | An old address: it forwards to the walkthrough at the ID. |
 | `/home` | a pod with a session | Home, where a login lands once setup is complete: things to do, three short lists of what is new, the tiles and, at a login, the spending account reminder's box. |
 | `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account, with a line on each account type. |
+| `/anopod` | a pod with a session | The anoPod page, for a personal anoPod: what the pod keeps for its person, for now keepers, the photos that a person keeps for a long time. |
+| `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, puts tags on them and saves them as keepers; the page shows the upload until its end. |
+| `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
+| `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download, which fetches the original. |
 | `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
 | `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |
 | `/wallet/notes` | a pod with a session | Noted transactions: the pod's notes over every account, with the totals per currency and a download as CSV. |

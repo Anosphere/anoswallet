@@ -173,3 +173,11 @@ export const JOY_SILENCE_MS = 60_000;
 /** A picture that a member sends Joy with a message goes out redrawn (wallet spec 4.23; 2026-11-26): its longer side at most this many pixels, a fresh JPEG at this factor (redrawImage in images.ts). The masterpod takes a picture of at most as many pixels wide and high (its spec, section 37). */
 export const JOY_UPLOAD_SIDE = 1568;
 export const JOY_UPLOAD_JPEG = 0.85;
+
+/** A keeper, a photo that a member keeps on their anoPod for a long time, goes to the masterpod in three sizes, each drawn by the wallet from the picked file (redrawImage in images.ts): its longer side at most this many pixels, a fresh JPEG at this factor. The largest is the one that is kept as the original, the middle one is what the page of one keeper shows, and the small one stands in the list of keepers. The masterpod takes each size at most as many pixels wide and high. */
+export const KEEPER_ORIGINAL_SIDE = 4096;
+export const KEEPER_ORIGINAL_JPEG = 0.92;
+export const KEEPER_MEDIUM_SIDE = 720;
+export const KEEPER_MEDIUM_JPEG = 0.85;
+export const KEEPER_THUMBNAIL_SIDE = 320;
+export const KEEPER_THUMBNAIL_JPEG = 0.8;

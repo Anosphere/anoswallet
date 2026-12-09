@@ -9,6 +9,7 @@ import { AccountRecoveryHomePage } from './pages/account-recovery-home.page';
 import { AccountRecoveryPage } from './pages/account-recovery.page';
 import { AccountRemindersPage } from './pages/account-reminders.page';
 import { AnoBoxPage } from './pages/anobox.page';
+import { AnoPodPage } from './pages/anopod.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
 import { AttestingDisputeCasePage } from './pages/attesting-dispute-case.page';
 import { AttestingRecoveryCasePage } from './pages/attesting-recovery-case.page';
@@ -34,6 +35,9 @@ import { HomePage } from './pages/home.page';
 import { IdentityPage } from './pages/identity.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
 import { JoyPage } from './pages/joy.page';
+import { KeeperPage } from './pages/keeper.page';
+import { KeepersPage } from './pages/keepers.page';
+import { KeepersUploadPage } from './pages/keepers-upload.page';
 import { LicensePage } from './pages/license.page';
 import { LandingPage } from './pages/landing.page';
 import { ListingNewPage } from './pages/listing-new.page';
@@ -98,7 +102,13 @@ import { sessionGuard } from './session.guard';
  * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
  * for a pay button, in every edition; and /payments, a business pod's
  * Payments page, carries the matcher of /license and is no page for a
- * personal anoPod.
+ * personal anoPod. The four pages of the anoPod tab need a session and
+ * are the same in every edition: /anopod, what a person's anoPod keeps
+ * for them, and under it the three pages of keepers, the photos that a
+ * person keeps for a long time: /anopod/upload, /anopod/keepers and
+ * /anopod/keepers/<a keeper's id>. The menu offers them to a personal
+ * anoPod alone; the masterpod refuses a business pod every request of
+ * theirs.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -124,6 +134,10 @@ export const routes: Routes = [
   { path: 'security/bucket-two', redirectTo: 'account/recovery/details', pathMatch: 'full' },
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },
   { path: 'wallet', component: WalletPage, canActivate: [sessionGuard], title: 'Wallet' },
+  { path: 'anopod', component: AnoPodPage, canActivate: [sessionGuard], title: 'anoPod' },
+  { path: 'anopod/upload', component: KeepersUploadPage, canActivate: [sessionGuard], title: 'Upload keepers' },
+  { path: 'anopod/keepers', component: KeepersPage, canActivate: [sessionGuard], title: 'Your keepers' },
+  { path: 'anopod/keepers/:keeperId', component: KeeperPage, canActivate: [sessionGuard], title: 'Keeper' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
   { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },

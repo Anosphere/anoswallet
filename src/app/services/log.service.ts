@@ -41,7 +41,8 @@ export interface LogEntry {
  * both signing calls, since the likes and comments (wallet spec 20) a
  * read of a post's comments, and since the site payments (wallet spec 21)
  * the start of a payment on a site and the question whether it is
- * complete): past it the call answers like a network error,
+ * complete, and the save of a keeper): past it the call answers like a
+ * network error,
  * status 0, with api.noAnswer as its reason. Since 2026-11-24 (wallet spec
  * 4.18) one kind of call is read while it is still arriving, postLines:
  * the answer of /ask-joy, which the masterpod writes line by line.
