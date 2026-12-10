@@ -110,6 +110,8 @@ Who sees a page:
 | `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, puts tags on them and saves them as keepers; the page shows the upload until its end. |
 | `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
 | `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download, which fetches the original. |
+| `/anopod/tools` | a pod with a session | anoTools: the pod's small apps as icons on coloured squares. Apart from the page of one anoTool, no page of the wallet leads here. |
+| `/anopod/tools/:toolId` | a pod with a session | One anoTool: its page of HTML and CSS in a frame of the wallet's own, with buttons that save, find, change and delete its entries. |
 | `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
 | `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |
 | `/wallet/notes` | a pod with a session | Noted transactions: the pod's notes over every account, with the totals per currency and a download as CSV. |

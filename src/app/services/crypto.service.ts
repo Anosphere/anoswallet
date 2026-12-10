@@ -355,6 +355,8 @@ const INFO = {
   breakGlassMldsa: 'anos/break-glass-mldsa/v1',
   /** The key that the texts of a personal site's posts are under, from the site's 96 secret bytes (masterpod spec section 43). */
   siteText: 'masterpod/site-text/v1',
+  /** The first part of the info of an anoTool's key, from the anoPod encryption key: the tool's id follows it, as 64 small hex characters (toolKey). */
+  toolKey: 'masterpod/tool-key/v1/',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -388,8 +390,10 @@ const CASE_WRAP_BYTES = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES + IV_BYTES + CA
  * site's secret wrapped to a chat key, the key of its texts, and the
  * opening of a picture that the masterpod encrypted to the site), and
  * the opening of a keeper, a photo that the masterpod encrypted to the
- * pod's own chat key. The public ledger id is beside this file, in
- * public-ledger-id.ts.
+ * pod's own chat key, and the key of an anoTool, which the wallet works
+ * out from the anoPod encryption key and hands the masterpod with each
+ * press of a button of that tool. The public ledger id is beside this
+ * file, in public-ledger-id.ts.
  */
 @Injectable({ providedIn: 'root' })
 export class CryptoService {
@@ -1207,5 +1211,25 @@ export class CryptoService {
     const aad = concatBytes(utf8ToBytes(KEEPER_LABEL), hexToBytes(keeperIdHex), new Uint8Array([size]));
     const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
     return new Uint8Array(plaintext);
+  }
+
+  /**
+   * The key of one anoTool, 32 bytes: HKDF-SHA-256 over the anoPod
+   * encryption key, with an empty salt, with the text
+   * 'masterpod/tool-key/v1/' followed by the tool's id as the info. The
+   * masterpod encrypts every entry of that tool with it, and opens the
+   * entries with it during a press that carries it; it is given no other
+   * key. Nothing of the anoPod encryption key can be worked out from it,
+   * and the key of one tool says nothing about the key of another.
+   *
+   * The id is the text that the masterpod answers a tool under, 64 small
+   * hex characters, and any other text throws. The same id in capital
+   * letters would give another key, and the masterpod cannot tell a
+   * wrong key at a save: an entry that is saved under another key makes
+   * every later read of that tool's entries fail.
+   */
+  toolKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
+    if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
+    return this.hkdf(encryptionKey, INFO.toolKey + toolIdHex, 32);
   }
 }

@@ -1207,6 +1207,78 @@ export interface KeeperSearchMore {
   after: number;
 }
 
+/** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. */
+export interface AnoToolItem {
+  toolId: string;
+  title: string;
+  icon: string;
+  colour: string;
+}
+
+/** One field of an anoTool: what one value of an entry is. `name` is what the page's boxes and a list's places carry, `label` is what the member reads, `kind` is text, number, day, choice or tags, and `choices` holds a choice field's choices and is empty for every other kind. */
+export interface AnoToolField {
+  name: string;
+  label: string;
+  kind: string;
+  choices: string[];
+}
+
+/** The row of one button of an anoTool's page: `name` is what the button carries in the page (data-button), `skill` is the anoSkill that the masterpod runs for it, and the ten other keys are that anoSkill's settings. A key that the anoSkill does not use is null, an empty list or false. The three anoSkills for entries use these: save_entry `form`, the form whose boxes are saved; find_entries `list`, the list it fills, `form`, the form whose boxes are the filter, or null for no filter, and `sort_by` and `newest_first`, by which the masterpod puts the list in order; change_entries `list`, the list whose ticked entries it works on, and either `form`, whose boxes hold the new values, or `delete` true. */
+export interface AnoToolButton {
+  name: string;
+  skill: string;
+  form: string | null;
+  list: string | null;
+  instruction: string | null;
+  fills: string[];
+  answer: string | null;
+  web_search: boolean;
+  with_photo: boolean;
+  sort_by: string | null;
+  newest_first: boolean;
+  delete: boolean;
+}
+
+/** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, and its page as two texts, the HTML and the CSS. */
+export interface AnoTool {
+  title: string;
+  icon: string;
+  colour: string;
+  keeps: string;
+  full_photo: boolean;
+  fields: AnoToolField[];
+  buttons: AnoToolButton[];
+  html: string;
+  css: string;
+}
+
+/** One value of an entry of an anoTool on the wire: a text for a field of the kind text or choice; the digits as they were typed for a number, as a text; YYYY-MM-DD for a day; a list of texts for tags. */
+export type AnoToolValue = string | string[];
+
+/** One entry as a press of find_entries answers it: its id, the moment at which it was saved, as toISOString() writes one, and the values that it holds, by the field's name. */
+export interface AnoToolEntry {
+  entryId: string;
+  savedAt: string;
+  values: Record<string, AnoToolValue>;
+}
+
+/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. */
+export interface AnoToolFound {
+  entries: AnoToolEntry[];
+  found: number;
+  sums: Record<string, string>;
+  kinds: Record<string, number>;
+  more: boolean;
+}
+
+/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, the tool's key as 64 hex characters, and with them what the button's anoSkill takes. */
+export interface AnoToolPress {
+  toolId: string;
+  button: string;
+  toolKey: string;
+  [taken: string]: unknown;
+}
+
 /**
  * All HTTP calls to the masterpod live here, one method per route (the
  * keyholder test app's api.service.ts, base path /api/masterpod, the two
@@ -2134,6 +2206,57 @@ export class MasterpodApiService {
   /** A search of the pod's keepers. At "Search" the body is the sentence as the member typed it, 1 to 1,000 characters, and the phone's own date, YYYY-MM-DD; at "Show more" it is `more`, what the answer before handed out under that name, unchanged. The answer holds the keepers that fit, in the form of /list-keepers, and `more`, which is null when no row is left to read. `keepers` can be empty while `more` is not. 400 invalid sentence, 400 invalid today, 400 invalid more, 503 keepers busy, 503 keepers unavailable. */
   searchKeepers(query: { sentence: string; today: string } | { more: KeeperSearchMore }): Promise<ApiResponse<{ keepers: KeeperItem[]; more: KeeperSearchMore | null }>> {
     return this.signed('/search-keepers', query);
+  }
+
+  // --- level setup: anoTools, the small apps that a member has in their anoPod ---
+  //
+  // All three are for a personal anoPod: a business pod is answered 403 not
+  // for a business pod. When the masterpod's database gives no answer, each
+  // answers 503 anotools unavailable.
+
+  /** The pod's tools in the order in which they were made, the oldest first: what the anoTools screen draws. */
+  listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
+    return this.signed('/list-anotools', {});
+  }
+
+  /** One tool of this pod, whole. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
+  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool }>> {
+    return this.signed('/get-anotool', { toolId });
+  }
+
+  /**
+   * One press of a button of a tool's page. The masterpod reads the
+   * button's row and runs the anoSkill that it names, with the tool's key
+   * that the press carries. What else the press holds, and what is
+   * answered, is the anoSkill's:
+   *
+   * - save_entry takes { entryId, values }: an id that the wallet makes
+   *   for the entry, 32 random bytes as hex, and the values of the
+   *   form's boxes by the field's name. 201 { entryId, savedAt }, or 200
+   *   with the same two when this tool has an entry with that id
+   *   already, which is how a save that was sent a second time is
+   *   answered.
+   * - find_entries takes { filter, offset, kinds }, all three each time:
+   *   the filter boxes that the member filled in, each a text by the
+   *   box's name; where the page begins among the found entries; and
+   *   the fields whose different values the page counts. 200, an
+   *   AnoToolFound.
+   * - change_entries takes { entryIds, values }, 1 to 100 ids, and
+   *   answers 200 { changed }. A row that deletes takes { entryIds } and
+   *   answers 200 { deleted }; an id that names no entry is passed over.
+   *
+   * The refusals: 400 invalid toolId, invalid button, anoskill not
+   * built, invalid toolKey, invalid entryId, invalid values, invalid
+   * filter, invalid offset, invalid kinds and invalid entryIds; 400
+   * invalid value: and a field's name, for a value that is not of its
+   * field's kind; 400 invalid filter: and a box's name; 400 nothing to
+   * save, nothing to change and entry too long; 404 tool not found,
+   * button not found and entry not found; 409 entry id taken, tool is
+   * full and wrong tool key. `timeoutMs` is how long the wallet waits
+   * for the answer.
+   */
+  pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number): Promise<ApiResponse<T>> {
+    return this.signed('/press-anotool-button', press, false, timeoutMs);
   }
 
   // --- plumbing -----------------------------------------------------------
