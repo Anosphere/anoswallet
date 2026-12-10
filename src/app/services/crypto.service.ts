@@ -365,6 +365,9 @@ const SITE_PICTURE_LABEL = 'masterpod/site-picture/v1';
 /** The label of a keeper's encryption: the HKDF info of its key, and what stands in front of the authenticated data of each of its sizes; the masterpod, which encrypts a keeper, uses the same bytes. */
 const KEEPER_LABEL = 'masterpod/keeper/v1';
 
+/** The label of the encryption of an anoTool's photo: the HKDF info of the key of each of its sizes, and what stands in front of the authenticated data of each size; the masterpod, which encrypts a tool's photo, uses the same bytes. */
+const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
+
 const P256_PUBLIC_BYTES = 33;
 const X25519_PUBLIC_BYTES = 32;
 const KEM_CIPHERTEXT_BYTES = 1568;
@@ -392,8 +395,12 @@ const CASE_WRAP_BYTES = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES + IV_BYTES + CA
  * the opening of a keeper, a photo that the masterpod encrypted to the
  * pod's own chat key, and the key of an anoTool, which the wallet works
  * out from the anoPod encryption key and hands the masterpod with each
- * press of a button of that tool. The public ledger id is beside this
- * file, in public-ledger-id.ts.
+ * press of a button of that tool, and the opening of a photo that an
+ * anoTool saved, which the masterpod encrypted to the pod's own chat key
+ * as it encrypts a keeper, with the key of one size of such a photo,
+ * which the wallet works out from the size's head and hands the
+ * masterpod when a member makes the photo a keeper. The public ledger id
+ * is beside this file, in public-ledger-id.ts.
  */
 @Injectable({ providedIn: 'root' })
 export class CryptoService {
@@ -1231,5 +1238,54 @@ export class CryptoService {
   toolKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
     if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
     return this.hkdf(encryptionKey, INFO.toolKey + toolIdHex, 32);
+  }
+
+  /**
+   * The key of one size of an anoTool's photo, 32 bytes, from the head of
+   * that encrypted size and the pod's chat keys. An entry of a tool can
+   * hold one photo, in two or three sizes, and the masterpod encrypted
+   * each size to the pod's chat public key in the form of a keeper's size
+   * (openKeeper), with the label of a tool's photo. The head of a size is
+   * its first 1601 bytes: e.public (33) || ct (1568). The key is
+   * HKDF(ss1 || ss2, 'masterpod/tool-photo/v1', 32), and it opens that
+   * one size of that one photo and nothing else.
+   *
+   * The wallet works it out for two things. It opens a size itself with
+   * it (openToolPhoto). And when a member makes a tool's photo a keeper,
+   * the wallet hands the masterpod the key of each size of that photo, in
+   * the press: the masterpod cannot open a size without it, and it is
+   * never handed the private half of the pod's key. Throws when the head
+   * has not its 1601 bytes.
+   */
+  async toolPhotoKey(head: Uint8Array, chat: ChatKeys): Promise<Bytes> {
+    const length = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (head.length !== length) throw new Error(`the head of a size must be ${length} bytes, got ${head.length}`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
+    return this.hkdf(concatBytes(ss1, ss2), TOOL_PHOTO_LABEL, 32);
+  }
+
+  /**
+   * One size of an anoTool's photo, as the masterpod hands it out, opened
+   * with the pod's chat keys: e.public (33) || ct (1568) || iv (12) ||
+   * the picture under the key || tag (16), which is 1629 bytes more than
+   * the picture. The key is the one of toolPhotoKey. The authenticated
+   * data is the label 'masterpod/tool-photo/v1', the entry's id (32
+   * bytes) and the size's number (one byte: 1 the small picture of a
+   * list, 2 the picture of 720 pixels, 3 the full photo), so bytes that
+   * are handed out as another entry's, as another size or as a keeper's
+   * do not open. Throws when the keys are not the pod's or the bytes are
+   * not that entry's picture of that size.
+   */
+  async openToolPhoto(locked: Uint8Array, chat: ChatKeys, entryIdHex: string, size: 1 | 2 | 3): Promise<Bytes> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`photo too short: ${locked.length} bytes`);
+    const key = await this.toolPhotoKey(locked.subarray(0, head), chat);
+    const iv = locked.subarray(head, head + IV_BYTES);
+    const sealed = locked.subarray(head + IV_BYTES);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(TOOL_PHOTO_LABEL), hexToBytes(entryIdHex), new Uint8Array([size]));
+    const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
+    return new Uint8Array(plaintext);
   }
 }

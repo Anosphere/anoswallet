@@ -38,7 +38,10 @@ export interface ConfirmData {
 }
 
 /**
- * The confirmation box (wallet spec 8.9), the wallet's one pop-up box, opened
+ * The confirmation box (wallet spec 8.9), the wallet's pop-up box for a
+ * question (the box for one photo of an anoTool, photo-dialog.component,
+ * and the reminder of a spending account, spending-reminder.component,
+ * are pop-up boxes of their own), opened
  * with MatDialog by askConfirm or askChoice below: before a send on the
  * account page, before a new anos account on the Wallet page, since
  * 2026-11-11 before the cancel of a locked transfer on the account page

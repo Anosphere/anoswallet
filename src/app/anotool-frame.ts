@@ -1,6 +1,6 @@
 import type { Words } from './i18n/en';
 import type { ApiResponse } from './services/log.service';
-import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, AnoToolValue } from './services/masterpod-api.service';
+import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, AnoToolPhoto, AnoToolPhotoSize, AnoToolSearchMore, AnoToolValue } from './services/masterpod-api.service';
 
 /**
  * An anoTool's page inside the wallet: the frame that shows it, the press
@@ -54,6 +54,10 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  *                                 textarea, a select, radio inputs or
  *                                 check boxes, each with a name, inside
  *                                 a form
+ *   the photo box                 <input type="file" name="photo"> inside
+ *                                 a form: a tap opens the phone's own
+ *                                 photo picker, and the picked photo is
+ *                                 saved with the form's entry
  *   data-button="NAME"            a button: NAME is a row of the tool's
  *                                 buttons, which names the anoSkill
  *   data-list="NAME"              a list, with one <template> right
@@ -63,8 +67,9 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  *                                 value, data-day the day on which the
  *                                 entry was saved, <input type="checkbox"
  *                                 data-tick> lets the member tick the
- *                                 entry, and a button there works on
- *                                 that one entry
+ *                                 entry, <img data-photo> shows the
+ *                                 entry's photo as a small picture, and
+ *                                 a button there works on that one entry
  *   outside a template            data-count="LIST" is how many entries
  *                                 the list's last filter found,
  *                                 data-sum="FIELD" data-of="LIST" a
@@ -74,8 +79,33 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  *                                 among them
  *
  * Tabs are the browser's own work: hidden radio inputs, a label for each,
- * and CSS. A file box is no box here, and a button whose anoSkill is none
- * of the three for entries does nothing.
+ * and CSS. The photo box is no box that gives a value: its photo goes out
+ * with a save. A button whose anoSkill is none of the four that this
+ * file makes work does nothing: they are the three for entries and "Make
+ * it a keeper".
+ *
+ * A photo. An entry can hold one photo. The answer that fills a list
+ * holds no picture: it says of each entry whether it has a photo. The
+ * small pictures are asked for after the list is filled, 30 at a time,
+ * and only those that this file does not hold; each is opened with the
+ * pod's own key and shown as an address of the browser's own. The opened
+ * pictures are held here by the entry's id while the tool's page stands,
+ * so a photo that stands in two lists is asked for once, and after a
+ * save the small picture that was drawn for the save is put under the
+ * new entry's id and nothing is asked for. A tap on a small picture
+ * opens the wallet's own box with the picture of 720 pixels. When a
+ * request for pictures fails, the pictures stay empty and the line says
+ * the sentence of that failure. The full photo is never handed to the
+ * wallet.
+ *
+ * A filter form can hold a box named sentence. When the member has typed
+ * into it, the press of that form's button is a search of the tool's
+ * photos by that sentence. Its answer has no count, no sum and no count
+ * of kinds, and "Show more" sends back what the last answer handed out.
+ * A list that such a search filled is not searched again by itself after
+ * a save, a change or a delete: the deleted entries are taken out of it,
+ * and changed values are written into its rows, from what the press
+ * sent.
  *
  * Which row of a list belongs to which entry, and which buttons are the
  * wallet's own "Show more", is kept in this file's memory and never in an
@@ -94,6 +124,18 @@ export interface ToolOwner {
   newEntryId(): string;
   /** The wallet's own box before a delete of `count` entries: true when the member chose Delete. */
   confirmDelete(count: number): Promise<boolean>;
+  /** Makes the photo of a form's photo box ready for a save: the sizes that the tool keeps, each drawn anew, with the day, the time and the place that the file names. `small` is the small picture as it was drawn. Null when the browser cannot draw the file. */
+  photo(file: Blob): Promise<{ photo: AnoToolPhoto; small: Blob } | null>;
+  /** One size of the photos of some entries of this tool, at most 30, opened: `res` is the answer to the request, and `opened` holds for each entry the picture as an address of the browser's own, which this file hands back to the browser, or null for an entry whose picture did not come or did not open. `opened` is null when the request failed. */
+  pictures(entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: string | null }[] | null }>;
+  /** The keys of the sizes of one entry's photo, for a press of "Make it a keeper": `res` is the answer to the request for the heads of the sizes, and `keys` holds one key for each size, as hex, or is null when they could not be worked out. */
+  photoKeys(entryId: string): Promise<{ res: ApiResponse<unknown>; keys: string[] | null }>;
+  /** The wallet's own box before a photo is made a keeper: true when the member chose "Make it a keeper". */
+  confirmKeeper(): Promise<boolean>;
+  /** A photo of this tool was made a keeper: the wallet's list of keepers is of before it. */
+  keeperMade(): void;
+  /** Opens the wallet's own box for one photo. The box shows the picture once `picture` hands out its address, and says that the photo could not be loaded when it hands out null. */
+  showPhoto(picture: Promise<string | null>): void;
   /** Shows the line at the bottom of the screen; null takes it away. */
   line(line: ToolLine | null): void;
   /** The wallet's words in the language on screen. */
@@ -112,10 +154,24 @@ const OWN_CSS = 'html{background:#fff;color:#1c1b1f}[hidden]{display:none!import
 const TAKEN_OUT = 'script, iframe, frame, object, embed, link, meta, base';
 
 /** The anoSkills whose buttons this file makes work. */
-const SKILLS = new Set(['save_entry', 'find_entries', 'change_entries']);
+const SKILLS = new Set(['save_entry', 'find_entries', 'change_entries', 'make_keeper']);
 
 /** How many entries one answer of find_entries holds: the masterpod's number. The next page begins that many entries further on. */
 const PAGE_ENTRIES = 30;
+
+/** How many small pictures one request asks for at the most: the masterpod's number. */
+const PICTURES_AT_A_TIME = 30;
+
+/** The filter box that holds a sentence to search a tool's photos by. No field of a tool has this name. */
+const SENTENCE = 'sentence';
+
+/** A press that the masterpod could not take at that moment is sent again after this long, this many times at the most: a save, with the id that it has, and a search by a sentence. */
+const RESEND_WAIT_MS = 5_000;
+const RESENDS = 2;
+
+/** How many photos a pod saves into its tools in any 24 hours, and how many keepers it saves in any 24 hours: the masterpod's two settings as production has them. Each stands in its sentence of the limit when the masterpod's refusal names no number. */
+const PHOTOS_PER_DAY = 100;
+const KEEPERS_PER_DAY = 40;
 
 /** How many entries one press changes or deletes at the most: the masterpod's number. */
 const PRESS_ENTRIES_MAX = 100;
@@ -142,15 +198,19 @@ interface ToolList {
   rows: ToolRow[];
   /** The press of find_entries that the list is filled with: its button's name and its filter. Null for a list that no button fills. */
   last: ToolFind | null;
-  /** Where the next page begins among the found entries; null when none is left. */
+  /** Where the next page begins among the found entries; null when none is left, and for a list that a search by a sentence filled. */
   next: number | null;
+  /** For a list that a search by a sentence filled: what the last answer handed out for "Show more" to send back, as it came; null when no entry is left to look through, and for every other list. */
+  search: AnoToolSearchMore | null;
   /** The wallet's own button "Show more" under the list; null while there is none. */
   more: HTMLButtonElement | null;
 }
 
-/** One row of a list: the entry that it shows, and the nodes that the wallet put into the page for it. */
+/** One row of a list: the entry that it shows, whether that entry holds a photo, its values as the row shows them, and the nodes that the wallet put into the page for it. */
 interface ToolRow {
   entryId: string;
+  photo: boolean;
+  values: Record<string, AnoToolValue>;
   nodes: ChildNode[];
 }
 
@@ -167,7 +227,8 @@ function isElement(node: unknown): node is Element {
 
 /**
  * What the browser itself answers for an element of the frame's page:
- * its parent, and for a form its emptying and its look at its own boxes.
+ * its parent, whether it fits a selector and what under it fits one, and
+ * for a form its emptying and its look at its own boxes.
  * They are taken from the frame's window and called on the element, and
  * never read off the element: a box inside a form shadows the form's
  * own property of the same name. With a box named reset, `form.reset`
@@ -176,6 +237,8 @@ function isElement(node: unknown): node is Element {
  */
 interface OwnAnswers {
   parent(element: Element): Element | null;
+  matches(element: Element, selector: string): boolean;
+  all(element: Element, selector: string): Element[];
   reset(form: HTMLFormElement): void;
   reportValidity(form: HTMLFormElement): boolean;
 }
@@ -183,9 +246,12 @@ interface OwnAnswers {
 function ownAnswers(view: Window & typeof globalThis): OwnAnswers {
   const parent = Object.getOwnPropertyDescriptor(view.Node.prototype, 'parentElement')?.get;
   const form = view.HTMLFormElement.prototype;
+  const element = view.Element.prototype;
   if (parent === undefined) throw new Error('this browser has no parentElement of a node');
   return {
     parent: (element) => parent.call(element) as Element | null,
+    matches: (one, selector) => element.matches.call(one, selector),
+    all: (one, selector) => Array.from(element.querySelectorAll.call(one, selector)),
     reset: (one) => form.reset.call(one),
     reportValidity: (one) => form.reportValidity.call(one),
   };
@@ -342,13 +408,53 @@ function errorOf(res: ApiResponse<unknown>): string {
   return typeof body?.error === 'string' ? body.error : '';
 }
 
+/** True for a filter that makes its press a search by a sentence: its box sentence holds more than spaces, which is how the masterpod tells such a press. */
+function bySentence(filter: Record<string, string>): boolean {
+  return Object.hasOwn(filter, SENTENCE) && filter[SENTENCE].trim() !== '';
+}
+
+/** A moment as the phone's own day, YYYY-MM-DD. A search by a sentence carries it, so that "yesterday" in a sentence is the member's yesterday. */
+function ownDay(moment: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${String(moment.getFullYear()).padStart(4, '0')}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`;
+}
+
+/** The photo that a form's photo box holds: the file of the first <input type="file" name="photo"> of the form that holds one. Null when the form has no such box, and when none holds a file. */
+function photoIn(form: HTMLFormElement): File | null {
+  for (const box of Array.from(form.querySelectorAll('input[name="photo"]'))) {
+    const input = box as HTMLInputElement;
+    if (input.type === 'file' && input.files !== null && input.files.length > 0) return input.files[0];
+  }
+  return null;
+}
+
+/** The sentence of a limit of 24 hours with, when the masterpod named the moment at which the next one becomes free, in about how long that is: in whole hours, or in minutes when it is under an hour. The second sentence is the keepers' own, and it is worded as the Upload keepers page words it. */
+function withWhen(reached: string, nextAt: unknown, words: Words): string {
+  const left = typeof nextAt === 'string' ? Date.parse(nextAt) - Date.now() : Number.NaN;
+  if (Number.isNaN(left)) return reached;
+  const minutes = Math.max(1, Math.ceil(left / 60_000));
+  return `${reached} ${minutes < 60 ? words.keepers.moreInMinutes(minutes) : words.keepers.moreInHours(Math.round(minutes / 60))}`;
+}
+
+/** True for the answer to a save that the masterpod could not take at that moment, or that did not come from the masterpod at all: no answer, the wallet server's own 502 for a masterpod that did not answer it, a 504, and a 503, which is the masterpod's `anotools busy` or `anotools unavailable` or the word of a server on the way. Such a save is sent again. `503 photos are off` is not: sending again changes nothing there. */
+function saveAgain(res: ApiResponse<unknown>): boolean {
+  return res.status === 0 || res.status === 502 || res.status === 504 || (res.status === 503 && errorOf(res) !== 'photos are off');
+}
+
+/** True for the answer to a search by a sentence that the masterpod was too busy to take at that moment (503 anotools busy): such a search is sent again. */
+function searchAgain(res: ApiResponse<unknown>): boolean {
+  return res.status === 503 && errorOf(res) === 'anotools busy';
+}
+
 /**
  * One tool's page in its frame. `open` builds it in `place` and fills its
  * lists; `close` takes it away. Everything it holds is in this object and
- * in the frame, for as long as the page of the tool stands: it keeps
- * nothing of a tool between two openings. What the masterpod answered is
- * also in the wallet's activity log, in the page's memory, among the
- * newest calls, as every call's answer is.
+ * in the frame, for as long as the page of the tool stands, the pictures
+ * that it opened among them: it keeps nothing of a tool between two
+ * openings, and `close` hands every opened picture's address back to the
+ * browser. What the masterpod answered is also in the wallet's activity
+ * log, in the page's memory, among the newest calls, as every call's
+ * answer is.
  */
 export class ToolFrame {
   private readonly frame: HTMLIFrameElement;
@@ -364,9 +470,21 @@ export class ToolFrame {
   private readonly rowOf = new WeakMap<Element, ToolRow>();
   /** For each "Show more" button that the wallet put under a list: that list. */
   private readonly listOfMore = new WeakMap<Element, ToolList>();
-  /** For a save that may have reached the masterpod although no answer said whether the entry is saved (no answer at all, or a status from 500 on): the id that went out, by the button's name and the values as one text. The same button with the same values goes out with that id again, so that the entry is saved once; the id is kept until an answer says yes or no to those values. */
+  /** For a save that may have reached the masterpod although no answer said whether the entry is saved (no answer at all, or a status from 500 on): the id that went out, by the button's name, the values and, when the form's photo box held a photo, that file's name, size and time, as one text. The same button with the same values and the same photo goes out with that id again, so that the entry is saved once; the id is kept until an answer says yes or no to those values, or until the entry of that id was deleted on this page. */
   private readonly unanswered = new Map<string, string>();
-  /** A press of this tool is under way: another tap does nothing. */
+  /** The small pictures that this file holds, by the entry's id, each as an address of the browser's own: the ones that were asked for and opened, and for an entry that was saved here the one that was drawn for the save. */
+  private readonly small = new Map<string, string>();
+  /** The pictures of 720 pixels that were opened for the box for one photo, by the entry's id. */
+  private readonly medium = new Map<string, string>();
+  /** The entries whose small picture is asked for at this moment: no second request names them. */
+  private readonly asking = new Set<string>();
+  /** The entries whose small picture was asked for and did not come or did not open: they are not asked for again while the page stands. */
+  private readonly without = new Set<string>();
+  /** The sentence of a request for small pictures that failed while a press was under way: it is shown when that press is over and has no sentence of its own. */
+  private picturesLine: ToolLine | null = null;
+  /** The last press ended with a sentence of its own: a request for small pictures that fails after it says nothing, so that what the press did stays in the line. */
+  private answered = false;
+  /** A press of this tool is under way: another tap on a button does nothing. A tap on a small picture opens its box all the same. */
   private busy = false;
   /** The page of the tool was left: an answer that comes now changes nothing. */
   private closed = false;
@@ -407,12 +525,15 @@ export class ToolFrame {
     await this.work(() => this.fillFirst());
   }
 
-  /** Takes the frame away. An answer that is still on its way changes nothing afterwards. */
+  /** Takes the frame away, and hands the address of every picture that was opened back to the browser. An answer that is still on its way changes nothing afterwards. */
   close(): void {
     this.closed = true;
     this.left?.();
     this.watcher?.disconnect();
     this.frame.remove();
+    for (const address of [...this.small.values(), ...this.medium.values()]) URL.revokeObjectURL(address);
+    this.small.clear();
+    this.medium.clear();
   }
 
   // --- the page ----------------------------------------------------------------
@@ -435,7 +556,7 @@ export class ToolFrame {
       const name = element.getAttribute('data-list') ?? '';
       const template = Array.from(element.children).find((child) => child.localName === 'template' && 'content' in child);
       if (name === '' || template === undefined || this.lists.has(name)) continue;
-      this.lists.set(name, { name, element, template: template as HTMLTemplateElement, rows: [], last: null, next: null, more: null });
+      this.lists.set(name, { name, element, template: template as HTMLTemplateElement, rows: [], last: null, next: null, search: null, more: null });
     }
     this.widen(page);
     // The frame is as tall as its page and stays so: the tool's page scrolls with the wallet's page, never inside a box of its own.
@@ -483,7 +604,7 @@ export class ToolFrame {
 
   // --- a tap ---------------------------------------------------------------------
 
-  /** A tap anywhere in the frame's page: on one of the wallet's own "Show more" buttons, on a button of the tool's, or on something else, which is the browser's own matter. */
+  /** A tap anywhere in the frame's page: on one of the wallet's own "Show more" buttons, on a button of the tool's, on the small picture of an entry's photo, or on something else, which is the browser's own matter. */
   private tapped(event: Event): void {
     const target = event.target;
     if (!isElement(target)) return;
@@ -495,9 +616,16 @@ export class ToolFrame {
       return;
     }
     const button = target.closest('[data-button]');
-    if (button === null) return;
+    if (button !== null) {
+      event.preventDefault();
+      void this.press(button);
+      return;
+    }
+    const picture = target.closest('img[data-photo]');
+    const row = picture === null ? null : this.rowAround(picture);
+    if (row === null || !row.photo) return;
     event.preventDefault();
-    void this.press(button);
+    this.owner.showPhoto(this.mediumOf(row.entryId));
   }
 
   /**
@@ -516,28 +644,31 @@ export class ToolFrame {
     if (row === undefined || !SKILLS.has(row.skill) || this.busy) return;
     const cursor = this.page?.activeElement;
     if (isElement(cursor) && (cursor.localName === 'textarea' || cursor.localName === 'select' || (cursor.localName === 'input' && TEXT_INPUTS.has((cursor as HTMLInputElement).type)))) (cursor as HTMLElement).blur();
-    await this.work(() => (row.skill === 'save_entry' ? this.save(row) : row.skill === 'find_entries' ? this.find(row) : this.change(row, button)));
+    await this.work(() => (row.skill === 'save_entry' ? this.save(row) : row.skill === 'find_entries' ? this.find(row) : row.skill === 'change_entries' ? this.change(row, button) : this.keep(row, button)));
   }
 
-  /** "Show more" under a list: the next entries of the find that filled it, put under the ones that stand there. */
+  /** "Show more" under a list: the next entries of the find that filled it, put under the ones that stand there. Under a list that a search by a sentence filled, it sends back what the last answer handed out, and the masterpod looks through the next entries. */
   private async showMore(list: ToolList): Promise<void> {
-    const { last, next } = list;
-    if (this.busy || last === null || next === null) return;
+    const { last, next, search } = list;
+    if (this.busy || last === null || (next === null && search === null)) return;
     await this.work(async () => {
-      const res = await this.fill(list, last, next);
-      return res !== null && res.ok ? null : this.refused(res);
+      const res = await this.fill(list, last, next ?? 0, search);
+      return res !== null && res.ok ? this.noneFit(list) : this.refused(res);
     });
   }
 
   /**
-   * One piece of work for a tap, or the first fill of the lists: taps do
-   * nothing until it has ended. The sentence of the press before goes
-   * away at its start, and at its end the line shows what `run` returned:
-   * a sentence, or nothing. Work that throws ends with the sentence of a
-   * press that failed.
+   * One piece of work for a tap, or the first fill of the lists: taps on
+   * buttons do nothing until it has ended. The sentence of the press
+   * before goes away at its start, and at its end the line shows what
+   * `run` returned: a sentence, or nothing. Work that throws ends with
+   * the sentence of a press that failed. A request for small pictures
+   * that failed while the work was under way is told at its end, when
+   * the work has no sentence of its own and a picture is still missing.
    */
   private async work(run: () => Promise<ToolLine | null>): Promise<void> {
     this.busy = true;
+    this.picturesLine = null;
     this.owner.line(null);
     let line: ToolLine | null;
     try {
@@ -546,7 +677,19 @@ export class ToolFrame {
       line = this.failed(this.owner.words().anotools.failed);
     }
     this.busy = false;
-    if (!this.closed) this.owner.line(line);
+    this.answered = line !== null;
+    if (!this.closed) this.owner.line(line ?? (this.picturesMissing() ? this.picturesLine : null));
+    this.picturesLine = null;
+  }
+
+  /** True while a row of a list holds a photo whose small picture is not there and is not on its way. A request that failed during a press is told at the press's end only then: the press's own fill may have fetched the pictures meanwhile. */
+  private picturesMissing(): boolean {
+    for (const list of this.lists.values()) {
+      for (const row of list.rows) {
+        if (row.photo && !this.small.has(row.entryId) && !this.without.has(row.entryId) && !this.asking.has(row.entryId)) return true;
+      }
+    }
+    return false;
   }
 
   /** Sends one press, with the moving bar in the line while it is under way. */
@@ -555,11 +698,27 @@ export class ToolFrame {
     return this.owner.press(button, taken);
   }
 
+  /**
+   * Sends one press, and sends the same press again after RESEND_WAIT_MS,
+   * RESENDS times at the most, while `again` says of its answer that the
+   * masterpod could not take the press at that moment. The bar moves the
+   * whole time. Returns the last answer; null when the anoPod encryption
+   * key is not in the wallet's memory, so that nothing was sent.
+   */
+  private async sendAgain(button: string, taken: Record<string, unknown>, again: (res: ApiResponse<unknown>) => boolean): Promise<ApiResponse<unknown> | null> {
+    for (let sent = 0; ; sent += 1) {
+      const res = await this.send(button, taken);
+      if (res === null || res.ok || this.closed || sent >= RESENDS || !again(res)) return res;
+      await new Promise((resolve) => setTimeout(resolve, RESEND_WAIT_MS));
+      if (this.closed) return res;
+    }
+  }
+
   private failed(text: string): ToolLine {
     return { kind: 'failed', text };
   }
 
-  /** The sentence for a press that the masterpod refused, that got no answer, or that was not sent because the anoPod encryption key is not in the wallet's memory (`res` null). */
+  /** The sentence for a press, or a request for a photo's keys, that the masterpod refused, that got no answer, or that was not sent because the anoPod encryption key is not in the wallet's memory (`res` null). */
   private refused(res: ApiResponse<unknown> | null): ToolLine {
     const words = this.owner.words();
     if (res === null) return this.failed(words.common.noKeyInRamSentence);
@@ -570,10 +729,30 @@ export class ToolFrame {
     }
     if (res.status === 400 && reason === 'entry too long') return this.failed(words.anotools.tooLong);
     if (res.status === 409 && reason === 'tool is full') return this.failed(words.anotools.full(grouped(TOOL_ENTRIES_MAX)));
+    // The tool was deleted while its page stood open, in this wallet or by a request that was on its way.
+    if (res.status === 404 && reason === 'tool not found') return this.failed(words.anotools.notYours);
+    // A size of the photo that the masterpod, or the server that draws it again, could not read as a picture.
+    if (res.status === 400 && (reason === 'invalid thumbnail' || reason === 'invalid medium' || reason === 'invalid original')) return this.failed(words.camera.unreadable);
+    if (res.status === 429 && (reason === 'too many photos today' || reason === 'too many keepers today')) {
+      const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
+      const limit = (fallback: number) => (typeof perDay === 'number' ? perDay : fallback);
+      return this.failed(withWhen(reason === 'too many photos today' ? words.anotools.photosLimit(limit(PHOTOS_PER_DAY)) : words.keepers.limitReached(limit(KEEPERS_PER_DAY)), nextAt, words));
+    }
     return this.failed(words.anotools.failed);
   }
 
-  // --- the three anoSkills -----------------------------------------------------------
+  /** The sentence for a request for pictures that failed. Null for the two answers that say the request itself was shaped wrong: the pictures stay empty then, and nothing is said. */
+  private picturesRefused(res: ApiResponse<unknown>): ToolLine | null {
+    const reason = errorOf(res);
+    return res.status === 400 && (reason === 'invalid entryIds' || reason === 'invalid size') ? null : this.refused(res);
+  }
+
+  /** The sentence for a list that a search by a sentence filled with nothing and that has nothing left to look through; null for any other list. It stays in the line until the next press, as the list under it stays empty. */
+  private noneFit(list: ToolList): ToolLine | null {
+    return list.last !== null && bySentence(list.last.filter) && list.rows.length === 0 && list.search === null ? this.failed(this.owner.words().anotools.noneFit) : null;
+  }
+
+  // --- the four anoSkills ------------------------------------------------------------
 
   /**
    * "Save an entry". The browser is asked first whether the form's boxes
@@ -581,27 +760,56 @@ export class ToolFrame {
    * they are not, it marks the box and nothing is sent. Then the values
    * of the form's boxes go out with an id that the wallet makes for the
    * entry. After the masterpod's yes the form is emptied and the page's
-   * lists are filled again.
+   * lists are filled again, as fillAgain says.
    *
-   * A press that got no answer, or an answer with a status from 500 on,
-   * may have saved the entry all the same. So the id of such a press is
-   * kept, and the same values go out with it again: the masterpod then
-   * answers that it has the entry, and nothing is saved twice. Other
-   * values are another entry and get an id of their own: the masterpod
-   * does not look at the values of an id that it has, so a correction
-   * that went out with the first id would be lost without a word.
+   * When the form's photo box holds a photo, the photo goes out with the
+   * values: the day, the time and the place are read from its file, and
+   * the sizes that the tool keeps are drawn, before anything is sent. A
+   * file that the browser cannot draw is not sent, and the line says so.
+   * A photo alone is a save: such a press carries no value. After the
+   * save, the small picture that was drawn stands under the new entry's
+   * id, so the lists show it and it is not asked for.
+   *
+   * A save that the masterpod could not take at that moment, or whose
+   * answer did not come, is sent again by itself (sendAgain, saveAgain),
+   * with the same id, so that an entry and its photo are saved once: the
+   * masterpod answers a second arrival of an id that it has with the
+   * entry it has.
+   *
+   * A press that still got no answer, or an answer with a status from
+   * 500 on, may have saved the entry all the same. So the id of such a
+   * press is kept, and the same values with the same photo go out with
+   * it again at the member's next tap: the masterpod then answers that
+   * it has the entry, and nothing is saved twice. Other values, or
+   * another photo, are another entry and get an id of their own: the
+   * masterpod does not look at the values of an id that it has, so a
+   * correction that went out with the first id would be lost without a
+   * word.
    */
   private async save(row: AnoToolButton): Promise<ToolLine | null> {
-    const words = this.owner.words().anotools;
+    const words = this.owner.words();
     const form = this.formOf(row.form);
     const own = this.own;
-    if (form === null || own === null) return this.failed(words.failed);
-    if (!own.reportValidity(form)) return this.failed(words.boxMarked);
+    if (form === null || own === null) return this.failed(words.anotools.failed);
+    if (!own.reportValidity(form)) return this.failed(words.anotools.boxMarked);
     const values = valuesOf(form, this.tool.fields);
-    if (Object.keys(values).length === 0) return this.failed(words.nothing);
-    const tried = `${row.name}\n${JSON.stringify(values)}`;
+    const file = photoIn(form);
+    if (Object.keys(values).length === 0 && file === null) return this.failed(words.anotools.nothing);
+    let made: { photo: AnoToolPhoto; small: Blob } | null = null;
+    if (file !== null) {
+      // Drawing a photo takes a moment on a phone: the bar moves from here on.
+      this.owner.line({ kind: 'working' });
+      try {
+        made = await this.owner.photo(file);
+      } catch {
+        made = null;
+      }
+      if (this.closed) return null;
+      if (made === null) return this.failed(words.camera.unreadable);
+    }
+    const tried = `${row.name}\n${JSON.stringify(values)}${file === null ? '' : `\n${file.name}\n${file.size}\n${file.lastModified}`}`;
     const entryId = this.unanswered.get(tried) ?? this.owner.newEntryId();
-    const res = await this.send(row.name, { entryId, values });
+    const res = await this.sendAgain(row.name, made === null ? { entryId, values } : { entryId, values, photo: made.photo }, saveAgain);
     if (this.closed) return null;
     if (res === null) return this.refused(res);
     if (!res.ok) {
@@ -610,22 +818,23 @@ export class ToolFrame {
       return this.refused(res);
     }
     this.unanswered.delete(tried);
+    if (made !== null && !this.small.has(entryId)) this.small.set(entryId, URL.createObjectURL(made.small));
     own.reset(form);
     await this.fillAgain();
-    return { kind: 'done', text: words.saved };
+    return { kind: 'done', text: words.anotools.saved };
   }
 
-  /** "Find entries": the list that the button's row names is filled with what the boxes of its filter form find, from the first entry on. */
+  /** "Find entries": the list that the button's row names is filled with what the boxes of its filter form find, from the first entry on. With a sentence in the form's box sentence, it is a search of the tool's photos by that sentence; when it finds none and has none left to look through, the line says so. */
   private async find(row: AnoToolButton): Promise<ToolLine | null> {
     const list = row.list === null ? undefined : this.lists.get(row.list);
     if (list === undefined) return null;
     const filter = this.filterFor(row);
     if (filter === null) return this.failed(this.owner.words().anotools.failed);
     const find = { button: row.name, filter };
-    const res = await this.fill(list, find, 0);
+    const res = await this.fill(list, find);
     if (res === null || !res.ok) return this.refused(res);
     list.last = find;
-    return null;
+    return this.noneFit(list);
   }
 
   /**
@@ -634,8 +843,8 @@ export class ToolFrame {
    * of the list that its row names. A row that deletes asks first, with
    * the wallet's own box. Any other row writes the values of its form's
    * boxes into the entries; a box that the member left empty changes
-   * nothing. Afterwards the page's lists are filled again, also when the
-   * masterpod found one of the entries gone.
+   * nothing. Afterwards the page's lists are filled again, as fillAgain
+   * says, also when the masterpod found one of the entries gone.
    */
   private async change(row: AnoToolButton, button: Element): Promise<ToolLine | null> {
     const words = this.owner.words().anotools;
@@ -651,7 +860,11 @@ export class ToolFrame {
       if (this.closed) return null;
       if (res === null || !res.ok) return this.refused(res);
       const deleted = (res.body as { deleted?: unknown } | null)?.deleted;
-      await this.fillAgain();
+      // The id of a save that got no answer is kept for a second try (unanswered). Once its entry was deleted here it is forgotten: the masterpod would answer that second try with the entry that it had, and nothing would be saved.
+      for (const [tried, id] of this.unanswered) {
+        if (entryIds.includes(id)) this.unanswered.delete(tried);
+      }
+      await this.fillAgain({ deleted: entryIds });
       return { kind: 'done', text: words.deleted(typeof deleted === 'number' ? deleted : entryIds.length) };
     }
 
@@ -666,8 +879,47 @@ export class ToolFrame {
       return this.refused(res);
     }
     const changed = (res.body as { changed?: unknown } | null)?.changed;
-    await this.fillAgain();
+    await this.fillAgain({ changed: entryIds, values });
     return { kind: 'done', text: words.changed(typeof changed === 'number' ? changed : entryIds.length) };
+  }
+
+  /**
+   * "Make it a keeper": the photo of one entry becomes a keeper, a photo
+   * that the pod keeps for a long time. The button stands inside a row of
+   * a list and works on that row's entry. For an entry without a photo
+   * the line says so, and nothing is sent. The wallet's own box asks
+   * first. Then the heads of the photo's sizes are read, the key of each
+   * size is worked out from its head, and the press carries those keys:
+   * with them the masterpod opens that one photo and saves it as a
+   * keeper. The keys are not held after the press. A photo that is a
+   * keeper already is not made one a second time: the masterpod answers
+   * with the keeper that is there, and the line says so. The entry stays
+   * as it is.
+   */
+  private async keep(row: AnoToolButton, button: Element): Promise<ToolLine | null> {
+    const words = this.owner.words().anotools;
+    const own = this.rowAround(button);
+    if (own === null) return null;
+    if (!own.photo) return this.failed(words.noPhoto);
+    if (!(await this.owner.confirmKeeper()) || this.closed) return null;
+    this.owner.line({ kind: 'working' });
+    const found = await this.owner.photoKeys(own.entryId);
+    if (this.closed) return null;
+    if (!found.res.ok) return this.refused(found.res);
+    if (found.keys === null) {
+      // The entry is gone, or its photo's file is not there to read: the lists that the masterpod fills are read again. A list that a search by a sentence filled keeps its row.
+      await this.fillAgain();
+      return this.failed(words.failed);
+    }
+    const res = await this.send(row.name, { entryId: own.entryId, keys: found.keys });
+    if (this.closed) return null;
+    if (res === null || !res.ok) {
+      // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
+      if (res !== null && res.status === 404 && errorOf(res) === 'entry not found') await this.fillAgain({ deleted: [own.entryId] });
+      return this.refused(res);
+    }
+    this.owner.keeperMade();
+    return { kind: 'done', text: res.status === 201 ? words.keeperMade : words.keeperAlready };
   }
 
   // --- the lists -----------------------------------------------------------------------
@@ -702,12 +954,23 @@ export class ToolFrame {
     return line;
   }
 
-  /** After a save, a change or a delete: every list is filled again with the find that it was filled with last, from the first entry on. A fill that fails now leaves its list as it stood; the line says what the press itself did. */
-  private async fillAgain(): Promise<void> {
+  /**
+   * After a save, a change or a delete: every list is filled again with
+   * the find that it was filled with last, from the first entry on. A
+   * fill that fails now leaves its list as it stood; the line says what
+   * the press itself did. A list that a search by a sentence filled is
+   * not searched again: `sent` says what the press deleted or changed,
+   * and the list is mended from it (mend).
+   */
+  private async fillAgain(sent: { deleted?: string[]; changed?: string[]; values?: Record<string, AnoToolValue> } = {}): Promise<void> {
     for (const list of this.lists.values()) {
       if (list.last === null || this.closed) continue;
+      if (bySentence(list.last.filter)) {
+        this.mend(list, sent);
+        continue;
+      }
       try {
-        await this.fill(list, list.last, 0);
+        await this.fill(list, list.last);
       } catch {
         // The list stays as it stood.
       }
@@ -715,18 +978,64 @@ export class ToolFrame {
   }
 
   /**
+   * A list that a search by a sentence filled, after a press that deleted
+   * or changed entries: the deleted entries' rows are taken out of it,
+   * and the values that the press sent are written into the rows of the
+   * changed entries, whose ticks are taken off, as a list that is filled
+   * again has them. Nothing is asked of the masterpod for it. The place
+   * for the list's count then says how many entries the list shows.
+   */
+  private mend(list: ToolList, sent: { deleted?: string[]; changed?: string[]; values?: Record<string, AnoToolValue> }): void {
+    if (this.page === null) return;
+    if (sent.deleted !== undefined) {
+      const gone = new Set(sent.deleted);
+      for (const row of list.rows) {
+        if (gone.has(row.entryId)) for (const node of row.nodes) node.remove();
+      }
+      list.rows = list.rows.filter((row) => !gone.has(row.entryId));
+    }
+    if (sent.changed !== undefined && sent.values !== undefined) {
+      const changed = new Set(sent.changed);
+      const tag = this.owner.tag();
+      for (const row of list.rows) {
+        if (!changed.has(row.entryId)) continue;
+        row.values = { ...row.values, ...sent.values };
+        for (const node of row.nodes) {
+          if (!isElement(node)) continue;
+          for (const place of this.within(node, '[data-field]')) place.textContent = this.shown(place.getAttribute('data-field') ?? '', row.values, tag);
+          // In a list that is filled again a changed entry's row is a new one and is not ticked: here the tick is taken off.
+          for (const tick of this.within(node, 'input[data-tick]')) (tick as HTMLInputElement).checked = false;
+        }
+      }
+    }
+    this.writeCounts(this.page, list, null);
+  }
+
+  /**
    * One press of find_entries for a list, and its answer written into
    * the page. With `offset` 0 the rows that stood in the list are taken
    * out first; with any other the new rows go under them. An entry that
    * stands in the list already is not put in a second time. Then the
-   * counts of the list are written, and the wallet's own "Show more"
-   * stands under the list while entries are left.
+   * counts of the list are written, the wallet's own "Show more" stands
+   * under the list while entries are left, and the small pictures of
+   * the list's photos are asked for.
+   *
+   * A filter that holds a sentence makes the press a search by that
+   * sentence. It carries the phone's own date and no offset. With
+   * `more`, which is what the answer before handed out, it is "Show
+   * more": it carries `more` in the place of the date, and its entries
+   * go under the ones that stand in the list. A search that the
+   * masterpod was too busy for is sent again by itself.
    */
-  private async fill(list: ToolList, find: ToolFind, offset: number): Promise<ApiResponse<unknown> | null> {
-    const res = await this.send(find.button, { filter: find.filter, offset, kinds: this.kindsCounted(list) });
+  private async fill(list: ToolList, find: ToolFind, offset = 0, more: AnoToolSearchMore | null = null): Promise<ApiResponse<unknown> | null> {
+    const search = bySentence(find.filter);
+    const fresh = search ? more === null : offset === 0;
+    const res = !search
+      ? await this.send(find.button, { filter: find.filter, offset, kinds: this.kindsCounted(list) })
+      : await this.sendAgain(find.button, more === null ? { filter: find.filter, today: ownDay(new Date()) } : { filter: find.filter, search: more }, searchAgain);
     if (res === null || !res.ok || this.closed || this.page === null) return res;
     const found = res.body as AnoToolFound;
-    if (offset === 0) {
+    if (fresh) {
       for (const row of list.rows) for (const node of row.nodes) node.remove();
       list.rows = [];
     }
@@ -735,24 +1044,136 @@ export class ToolFrame {
       if (!held.has(entry.entryId)) this.addRow(list, entry);
     }
     this.widen(list.element);
-    list.next = found.more ? offset + PAGE_ENTRIES : null;
+    list.next = !search && found.more ? offset + PAGE_ENTRIES : null;
+    list.search = search ? (found.search ?? null) : null;
     this.placeMore(this.page, list);
-    this.writeCounts(this.page, list, found);
+    this.writeCounts(this.page, list, search ? null : found);
+    void this.askPictures();
     return res;
   }
 
-  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text. */
+  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text, and with the entry's small picture in its places for a photo when this file holds it. */
   private addRow(list: ToolList, entry: AnoToolEntry): void {
     const tag = this.owner.tag();
     const copy = list.template.content.cloneNode(true) as DocumentFragment;
     for (const place of Array.from(copy.querySelectorAll('[data-field]'))) place.textContent = this.shown(place.getAttribute('data-field') ?? '', entry.values, tag);
     for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(entry.savedAt, tag);
-    const row: ToolRow = { entryId: entry.entryId, nodes: Array.from(copy.childNodes) };
+    const row: ToolRow = { entryId: entry.entryId, photo: entry.photo === true, values: entry.values, nodes: Array.from(copy.childNodes) };
     for (const node of row.nodes) {
       if (isElement(node)) this.rowOf.set(node, row);
     }
+    const picture = row.photo ? this.small.get(row.entryId) : undefined;
+    if (picture !== undefined) this.showSmall(row, picture);
     list.element.append(copy);
     list.rows.push(row);
+  }
+
+  /** The elements of a row's node that fit a selector, the node itself among them when it fits. The browser itself is asked (ownAnswers): a row can be a form, and a box of a form shadows the form's own property of its name. */
+  private within(node: Element, selector: string): Element[] {
+    const own = this.own;
+    return own === null ? [] : [...(own.matches(node, selector) ? [node] : []), ...own.all(node, selector)];
+  }
+
+  // --- the pictures ----------------------------------------------------------------------
+
+  /** Puts a small picture into the places for a photo of one row: every <img data-photo> of it. */
+  private showSmall(row: ToolRow, address: string): void {
+    for (const node of row.nodes) {
+      if (!isElement(node)) continue;
+      for (const image of this.within(node, 'img[data-photo]')) (image as HTMLImageElement).src = address;
+    }
+  }
+
+  /**
+   * Asks for the small pictures of the entries on the page's lists that
+   * hold a photo and whose small picture this file does not hold, 30 in
+   * a request at the most, and shows each in every row of every list
+   * that shows its entry. It is no press: no bar moves for it, and a tap
+   * works meanwhile. An entry that is asked for at this moment is not
+   * asked for by a second call, so a photo that stands in two lists is
+   * asked for once. After a request that failed, its pictures stay empty
+   * and are asked for again when a list is filled next, and the line says
+   * the sentence of that failure (picturesRefused); a press's own
+   * sentence is not painted over by it. A picture that did not come, or
+   * did not open, stays empty while the page stands.
+   */
+  private async askPictures(): Promise<void> {
+    const wanted = new Set<string>();
+    for (const list of this.lists.values()) {
+      for (const row of list.rows) {
+        if (row.photo && !this.small.has(row.entryId) && !this.asking.has(row.entryId) && !this.without.has(row.entryId)) wanted.add(row.entryId);
+      }
+    }
+    const ids = [...wanted];
+    for (const id of ids) this.asking.add(id);
+    for (let from = 0; from < ids.length; from += PICTURES_AT_A_TIME) {
+      const some = ids.slice(from, from + PICTURES_AT_A_TIME);
+      let opened: { entryId: string; picture: string | null }[] | null = null;
+      let line: ToolLine | null = null;
+      try {
+        if (!this.closed) {
+          const got = await this.owner.pictures(some, 'thumbnail');
+          opened = got.opened;
+          if (opened === null) line = this.picturesRefused(got.res);
+        }
+      } catch {
+        line = this.failed(this.owner.words().anotools.failed);
+      }
+      for (const id of some) this.asking.delete(id);
+      if (line !== null && !this.closed) {
+        // While a press is under way the sentence waits for its end (work); after a press that said something it is left out.
+        if (this.busy) this.picturesLine = line;
+        else if (!this.answered) this.owner.line(line);
+      }
+      for (const one of opened ?? []) {
+        if (one.picture === null) {
+          this.without.add(one.entryId);
+        } else if (this.closed || this.small.has(one.entryId)) {
+          // The page was left meanwhile, or a save put its own small picture under this id: this one goes back to the browser.
+          URL.revokeObjectURL(one.picture);
+        } else {
+          this.small.set(one.entryId, one.picture);
+          for (const list of this.lists.values()) {
+            for (const row of list.rows) {
+              if (row.entryId === one.entryId) this.showSmall(row, one.picture);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * An entry's picture of 720 pixels, for the box for one photo, as an
+   * address of the browser's own: asked for at the first tap on that
+   * entry's small picture, opened, and held while the page stands. Null
+   * when it did not come or did not open. When the request itself
+   * failed, the line says the sentence of that failure, unless a press
+   * is under way, whose bar stays.
+   */
+  private async mediumOf(entryId: string): Promise<string | null> {
+    const held = this.medium.get(entryId);
+    if (held !== undefined) return held;
+    let opened: { entryId: string; picture: string | null }[] | null = null;
+    let line: ToolLine | null = null;
+    try {
+      const got = await this.owner.pictures([entryId], 'medium');
+      opened = got.opened;
+      if (opened === null) line = this.picturesRefused(got.res);
+    } catch {
+      line = this.failed(this.owner.words().anotools.failed);
+    }
+    if (line !== null && !this.closed && !this.busy) this.owner.line(line);
+    const picture = opened?.find((one) => one.entryId === entryId)?.picture ?? null;
+    if (picture === null) return null;
+    // The page was left meanwhile, or a second tap for the same entry was the faster one: this one goes back to the browser.
+    const first = this.medium.get(entryId);
+    if (this.closed || first !== undefined) {
+      URL.revokeObjectURL(picture);
+      return first ?? null;
+    }
+    this.medium.set(entryId, picture);
+    return picture;
   }
 
   /** A field's value of an entry as a list shows it: a text and a choice as they were saved, a number with its digits grouped, a day as the wallet writes every date, tags with a comma between them. Nothing for a field that the entry has no value for, and for a name that is no field of the tool. */
@@ -765,9 +1186,9 @@ export class ToolFrame {
     return field.kind === 'number' ? grouped(value) : field.kind === 'day' ? dayShown(value, tag) : value;
   }
 
-  /** The wallet's own button "Show more" under a list: there while entries are left after the ones that stand in it. Under a list that is a part of a table it stands under the table. */
+  /** The wallet's own button "Show more" under a list: there while entries are left after the ones that stand in it, or, for a list that a search by a sentence filled, while entries are left to look through. Under a list that is a part of a table it stands under the table. */
   private placeMore(page: Document, list: ToolList): void {
-    if (list.next === null) {
+    if (list.next === null && list.search === null) {
       list.more?.remove();
       list.more = null;
       return;
@@ -782,18 +1203,18 @@ export class ToolFrame {
     list.more = button;
   }
 
-  /** The counts of a list, written into their places outside every row: how many entries the find found, the sum of a number field over them, and how many different values a field has among them. */
-  private writeCounts(page: Document, list: ToolList, found: AnoToolFound): void {
+  /** The counts of a list, written into their places outside every row: how many entries the find found, the sum of a number field over them, and how many different values a field has among them. With `found` null the list is one that a search by a sentence filled, which counts nothing: the place for the count says how many entries the list shows, and the places for a sum and for a count of kinds stay empty. */
+  private writeCounts(page: Document, list: ToolList, found: AnoToolFound | null): void {
     const places = (attribute: string, named: string) =>
       Array.from(page.querySelectorAll(`[${attribute}]`)).filter((place) => place.getAttribute(named) === list.name && this.rowAround(place) === null);
-    for (const place of places('data-count', 'data-count')) place.textContent = grouped(found.found);
+    for (const place of places('data-count', 'data-count')) place.textContent = grouped(found?.found ?? list.rows.length);
     for (const place of places('data-sum', 'data-of')) {
       const name = place.getAttribute('data-sum') ?? '';
-      place.textContent = Object.hasOwn(found.sums, name) ? grouped(found.sums[name]) : '';
+      place.textContent = found !== null && Object.hasOwn(found.sums, name) ? grouped(found.sums[name]) : '';
     }
     for (const place of places('data-kinds', 'data-of')) {
       const name = place.getAttribute('data-kinds') ?? '';
-      place.textContent = Object.hasOwn(found.kinds, name) ? grouped(found.kinds[name]) : '';
+      place.textContent = found !== null && Object.hasOwn(found.kinds, name) ? grouped(found.kinds[name]) : '';
     }
   }
 

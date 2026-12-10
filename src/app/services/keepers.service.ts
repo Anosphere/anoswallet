@@ -243,6 +243,12 @@ export class KeepersService {
     this.forgetList();
   }
 
+  /** A keeper was saved by something other than this service's own upload: a photo of an anoTool was made a keeper. The list that is held is of before it, so the Your keepers page begins anew at its next opening. */
+  savedElsewhere(): void {
+    this.own();
+    this.stale = true;
+  }
+
   /** The Your keepers page hands over how far it is scrolled, when a keeper is opened from it. */
   keepPlace(place: number): void {
     this.place = place;

@@ -1255,21 +1255,44 @@ export interface AnoTool {
 /** One value of an entry of an anoTool on the wire: a text for a field of the kind text or choice; the digits as they were typed for a number, as a text; YYYY-MM-DD for a day; a list of texts for tags. */
 export type AnoToolValue = string | string[];
 
-/** One entry as a press of find_entries answers it: its id, the moment at which it was saved, as toISOString() writes one, and the values that it holds, by the field's name. */
+/** One entry as a press of find_entries answers it: its id, the moment at which it was saved, as toISOString() writes one, the values that it holds, by the field's name, and `photo`, whether the entry holds a photo. */
 export interface AnoToolEntry {
   entryId: string;
   savedAt: string;
   values: Record<string, AnoToolValue>;
+  photo: boolean;
 }
 
-/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. */
+/** What the answer of a search by a sentence hands out as `search` while entries are left to look through: the words and the days that the masterpod made of the sentence, and how far its reading came. "Show more" sends it back as it came. */
+export interface AnoToolSearchMore {
+  words: string;
+  firstDay: string;
+  lastDay: string;
+  after: number;
+}
+
+/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. A search by a sentence answers in the same form: `entries` are the entries whose photo fits, the closest first; `found` is null, and `sums` and `kinds` are empty; `more` says whether entries are left to look through; and `search` is what "Show more" sends back, or null when none is left. `entries` can be empty while `more` is true. */
 export interface AnoToolFound {
   entries: AnoToolEntry[];
-  found: number;
+  found: number | null;
   sums: Record<string, string>;
   kinds: Record<string, number>;
   more: boolean;
+  search?: AnoToolSearchMore | null;
 }
+
+/** The photo of an entry as a press of save_entry carries it: the small picture and the picture of 720 pixels, and for a tool that keeps the full photo also `original`, each a JPEG as base64, in the clear; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; and the place when the file named one. A tool that keeps small pictures is sent no `original`. */
+export interface AnoToolPhoto {
+  thumbnail: string;
+  medium: string;
+  original?: string;
+  takenAt: string;
+  takenKnown: boolean;
+  place: { latitude: number; longitude: number } | null;
+}
+
+/** The two sizes of a tool's photo that the masterpod hands a wallet, by the names of a keeper's sizes: the small picture of a list and the picture of 720 pixels. The full photo is handed out by no route. */
+export type AnoToolPhotoSize = 'thumbnail' | 'medium';
 
 /** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, the tool's key as 64 hex characters, and with them what the button's anoSkill takes. */
 export interface AnoToolPress {
@@ -2210,9 +2233,11 @@ export class MasterpodApiService {
 
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---
   //
-  // All three are for a personal anoPod: a business pod is answered 403 not
+  // All six are for a personal anoPod: a business pod is answered 403 not
   // for a business pod. When the masterpod's database gives no answer, each
-  // answers 503 anotools unavailable.
+  // answers 503 anotools unavailable; a press and the two requests for a
+  // tool's photos answer so too when the server that draws a photo again,
+  // the AI server or a bucket gives no usable answer.
 
   /** The pod's tools in the order in which they were made, the oldest first: what the anoTools screen draws. */
   listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
@@ -2230,20 +2255,34 @@ export class MasterpodApiService {
    * that the press carries. What else the press holds, and what is
    * answered, is the anoSkill's:
    *
-   * - save_entry takes { entryId, values }: an id that the wallet makes
-   *   for the entry, 32 random bytes as hex, and the values of the
-   *   form's boxes by the field's name. 201 { entryId, savedAt }, or 200
-   *   with the same two when this tool has an entry with that id
-   *   already, which is how a save that was sent a second time is
-   *   answered.
+   * - save_entry takes { entryId, values, photo }: an id that the wallet
+   *   makes for the entry, 32 random bytes as hex; the values of the
+   *   form's boxes by the field's name; and, when the form's photo box
+   *   holds a photo, that photo (AnoToolPhoto). A photo alone is a save,
+   *   with no value. 201 { entryId, savedAt }, or 200 with the same two
+   *   when this tool has an entry with that id already, which is how a
+   *   save that was sent a second time is answered. The masterpod has a
+   *   photo's sizes drawn again and described, encrypts them to the
+   *   pod's own key and writes them to its two buckets, so the answer
+   *   to a save with a photo takes some seconds.
    * - find_entries takes { filter, offset, kinds }, all three each time:
    *   the filter boxes that the member filled in, each a text by the
    *   box's name; where the page begins among the found entries; and
    *   the fields whose different values the page counts. 200, an
-   *   AnoToolFound.
+   *   AnoToolFound. A filter whose box `sentence` holds more than spaces
+   *   makes the press a search of the tool's photos by that sentence.
+   *   Such a press takes { filter, today }, the phone's own date,
+   *   YYYY-MM-DD, or at "Show more" { filter, search }, what the answer
+   *   before handed out as `search`, unchanged.
    * - change_entries takes { entryIds, values }, 1 to 100 ids, and
    *   answers 200 { changed }. A row that deletes takes { entryIds } and
    *   answers 200 { deleted }; an id that names no entry is passed over.
+   *   A deleted entry is gone from every read at once.
+   * - make_keeper takes { entryId, keys }: the entry whose photo becomes
+   *   a keeper, and the key of each size of that photo, each 32 bytes
+   *   as hex, in the order of the sizes (getAnoToolPhotoHeads). 201
+   *   { keeperId }, or 200 { keeperId } when the photo is a keeper
+   *   already.
    *
    * The refusals: 400 invalid toolId, invalid button, anoskill not
    * built, invalid toolKey, invalid entryId, invalid values, invalid
@@ -2252,16 +2291,39 @@ export class MasterpodApiService {
    * field's kind; 400 invalid filter: and a box's name; 400 nothing to
    * save, nothing to change and entry too long; 404 tool not found,
    * button not found and entry not found; 409 entry id taken, tool is
-   * full and wrong tool key. `timeoutMs` is how long the wallet waits
-   * for the answer.
+   * full and wrong tool key. With a photo also: 503 photos are off; 400
+   * invalid photo, invalid thumbnail, invalid medium, invalid original,
+   * invalid takenAt, invalid takenKnown and invalid place; 429 too many
+   * photos today, which carries `nextAt` and `perDay` beside `error`;
+   * 503 anotools busy. A search by a sentence: 400 invalid today and
+   * invalid search, 503 anotools busy. make_keeper: 503 photos are off
+   * and keepers are off, 400 invalid keys and entry has no photo, 409
+   * keeper id taken and wrong photo key, and 429 too many keepers
+   * today, with `nextAt` and `perDay`. `timeoutMs` is how long the
+   * wallet waits for the answer.
    */
   pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number): Promise<ApiResponse<T>> {
     return this.signed('/press-anotool-button', press, false, timeoutMs);
   }
 
+  /** One size of the photos of some entries of a tool: the ids of 1 to 30 entries, each once, and `thumbnail`, or `medium` for one entry. The answer holds one for each id, in the order of the ids: that size as it lies in the photo's file, encrypted to the pod's own key, as base64 (CryptoService.openToolPhoto opens it); `picture` is null for an entry that has no photo, that is not there or has ended, and when the masterpod's bucket does not have the file. The request carries no tool's key. 503 photos are off, 400 invalid toolId, invalid entryIds and invalid size, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolPhotos(toolId: string, entryIds: string[], size: AnoToolPhotoSize, timeoutMs: number): Promise<ApiResponse<{ photos: { entryId: string; picture: string | null }[] }>> {
+    return this.signed('/get-anotool-photos', { toolId, entryIds, size }, false, timeoutMs);
+  }
+
+  /** The heads of the sizes of the photos of some entries of a tool, 1 to 30 ids, each once. The answer holds one for each id, in the order of the ids: `heads`, the first 1,601 bytes of each encrypted size of the entry's photo, in the order of the sizes, each as base64; null as `picture` is null in getAnoToolPhotos. From a head the wallet works out the key of that size (CryptoService.toolPhotoKey), which a press of make_keeper carries. 503 photos are off, 400 invalid toolId and invalid entryIds, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolPhotoHeads(toolId: string, entryIds: string[], timeoutMs: number): Promise<ApiResponse<{ photos: { entryId: string; heads: string[] | null }[] }>> {
+    return this.signed('/get-anotool-photo-heads', { toolId, entryIds }, false, timeoutMs);
+  }
+
+  /** Deletes a tool of this pod, with everything that it saved: 200 { toolId }. From then on every request for that tool is answered 404 tool not found. 400 invalid toolId, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
+  deleteAnoTool(toolId: string, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
+    return this.signed('/delete-anotool', { toolId }, false, timeoutMs);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, and the save of a keeper. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos and the delete of an anoTool. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
