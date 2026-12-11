@@ -33,19 +33,22 @@ const DONE_LINE_MS = 4000;
  * Under that row is the tool's own page, in a frame. The tool's words,
  * its language and its look are the tool's. The page reads the tool
  * (/get-anotool) and hands it to anotool-frame.ts, which builds the
- * frame, makes the tool's buttons work, fills its lists and shows the
- * small pictures of its photos; that file's head says how a tool's page
- * gets into the frame and what keeps a script out of it. This page makes
- * neither the frame nor anything in it through its template.
+ * frame, makes the tool's buttons work, fills its lists, shows the small
+ * pictures of its photos and writes an AI model's answer into the page;
+ * that file's head says how a tool's page gets into the frame and what
+ * keeps a script out of it. This page makes neither the frame nor
+ * anything in it through its template.
  *
  * Five more things on the screen are the wallet's own, in the wallet's
  * language. The line at the bottom of the screen shows a thin moving bar
  * while a press is under way, and then one sentence: what was done,
  * which goes away after DONE_LINE_MS, or what went wrong, which stays
- * until the next press. It stands at the bottom of the screen wherever
- * the page is scrolled to, as wide as the page's own column, and the
- * page is that much longer at its end while the line shows, so that a
- * button at the end of a tool's page can be scrolled out from under it.
+ * until the next press. While an AI model that a button asked searches
+ * the web, the line says so under the bar. It stands at the bottom of
+ * the screen wherever the page is scrolled to, as wide as the page's
+ * own column, and the page is that much longer at its end while the
+ * line shows, so that a button at the end of a tool's page can be
+ * scrolled out from under it.
  * The box that asks before a delete of entries is the wallet's
  * confirmation box, with the red second button. The box that asks
  * before a photo is made a keeper is the confirmation box too; for a
@@ -96,6 +99,9 @@ const DONE_LINE_MS = 4000;
       @if (line(); as now) {
         @if (now.kind === 'working') {
           <mat-progress-bar mode="indeterminate" [attr.aria-label]="t().anotools.working" />
+          @if (now.text; as under) {
+            <p>{{ under }}</p>
+          }
         } @else {
           <p>{{ now.text }}</p>
         }
@@ -207,6 +213,8 @@ export class AnoToolPage {
     this.shownId = toolId;
     const frame = new ToolFrame(this.place().nativeElement, tool, {
       press: (button, taken) => this.anotools.press(toolId, button, taken),
+      ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
+      picture: (file) => this.anotools.questionPicture(file),
       newEntryId: () => this.anotools.newEntryId(),
       confirmDelete: (count) => {
         const words = this.t().anotools;

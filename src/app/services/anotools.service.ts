@@ -1,13 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE, KEEPER_ORIGINAL_JPEG, KEEPER_ORIGINAL_SIDE, KEEPER_THUMBNAIL_JPEG, KEEPER_THUMBNAIL_SIDE } from '../constants';
+import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE, KEEPER_ORIGINAL_JPEG, KEEPER_ORIGINAL_SIDE, KEEPER_THUMBNAIL_JPEG, KEEPER_THUMBNAIL_SIDE } from '../constants';
 import { imageObjectUrl, pictureTypeOf, redrawImage } from '../images';
 import { readPhotoNotes } from '../photo-notes';
 import { CryptoService } from './crypto.service';
-import { ApiResponse } from './log.service';
+import { ApiResponse, LinesRead } from './log.service';
 import { AnoTool, AnoToolItem, AnoToolPhoto, AnoToolPhotoSize, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** How long the wallet waits for the masterpod's answer to one press of a tool's button, to the request for the heads of a photo's sizes, and to the delete of a tool. Past it the call is answered like a request that got no answer. */
+/** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, and to the delete of a tool. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
 const PRESS_TIMEOUT_MS = 30_000;
 
 /** And how long it waits for the answer to a press that saves an entry with a photo, as for a keeper: the masterpod gives such a press 25 seconds, and the photo's own way up the line counts too. */
@@ -80,9 +80,10 @@ export function toolIcon(name: string): string | null {
  *
  * What a tool saved is encrypted at the masterpod with the tool's key,
  * 32 bytes that this wallet works out from the anoPod encryption key and
- * the tool's id (CryptoService.toolKey). Every press carries that key,
- * inside its signed request, so a tool works only while the wallet is
- * logged in and holds the anoPod encryption key.
+ * the tool's id (CryptoService.toolKey). Every press that reads or
+ * writes what the tool saved carries that key, inside its signed
+ * request, so a tool works only while the wallet is logged in and holds
+ * the anoPod encryption key.
  *
  * An entry of a tool can hold one photo. Before a save, the day, the
  * time and the place are read from the picked file (photo-notes.ts), and
@@ -95,9 +96,22 @@ export function toolIcon(name: string): string | null {
  * login (CryptoService.openToolPhoto). When a member makes a tool's
  * photo a keeper, the masterpod has to open that one photo: the wallet
  * then works out the key of each of its sizes (CryptoService.toolPhotoKey)
- * and the press carries those beside the tool's key, as every press
- * does. The masterpod is given no other key, and never the private half
- * of the pod's key.
+ * and the press carries those beside the tool's key.
+ *
+ * A button of a tool can ask an AI model. Its press carries the text of
+ * the boxes of a form and one photo at the most, in the clear, and the
+ * masterpod hands them to the company whose model the button's row
+ * names: Anthropic or OpenAI. Such a press reads nothing that the tool
+ * saved, so it carries no tool's key. A photo that the member just
+ * picked goes as one picture, drawn as a picture for Joy is drawn. Of a
+ * photo that is saved already, the press names the entry and carries the
+ * key of the photo's 720-pixel size, with which the masterpod opens that
+ * one size. The answer comes as a stream of lines and is read while it
+ * arrives.
+ *
+ * The tool's key and the keys of a photo's sizes are the only keys that
+ * the masterpod is given for a tool, each for the one press that carries
+ * it, and never the private half of the pod's key.
  *
  * The service holds nothing: a tool is read again at every opening, and
  * nothing of a tool is written to the phone. The pictures that it opens
@@ -121,9 +135,10 @@ export class AnoToolsService {
   }
 
   /**
-   * One press of a button of a tool's page: works out the tool's key,
-   * signs the request and sends it, with what the button's anoSkill
-   * takes in `taken`. `toolId` is the id that the masterpod answered the
+   * One press of a button of a tool's page whose anoSkill reads or
+   * writes what the tool saved: works out the tool's key, signs the
+   * request and sends it, with what the button's anoSkill takes in
+   * `taken`. `toolId` is the id that the masterpod answered the
    * tool under. Null when the anoPod encryption key is not in the
    * wallet's memory: nothing is sent then. A press that got no answer in
    * PRESS_TIMEOUT_MS, or in PHOTO_SAVE_TIMEOUT_MS when it carries a
@@ -135,6 +150,33 @@ export class AnoToolsService {
     const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
     const carriesPhoto = taken['photo'] !== undefined && taken['photo'] !== null;
     return this.api.pressAnoToolButton<T>({ ...taken, toolId, button, toolKey }, carriesPhoto ? PHOTO_SAVE_TIMEOUT_MS : PRESS_TIMEOUT_MS);
+  }
+
+  /**
+   * One press of a button that asks an AI model: signs the request and
+   * sends it, with the boxes' text and the photo in `taken`, and hands
+   * each line of the answer to `onLine` while the answer arrives
+   * (MasterpodApiService.askAnoToolModel says what the lines are). Such
+   * a press carries no tool's key. `toolId` is the id that the masterpod
+   * answered the tool under. The call is given up when nothing arrives
+   * for JOY_SILENCE_MS: before the answer began it is then answered
+   * like a request that never arrived, with status 0, and in the middle
+   * of an answer the reading ends.
+   */
+  ask(toolId: string, button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
+    return this.api.askAnoToolModel({ ...taken, toolId, button }, onLine);
+  }
+
+  /**
+   * Makes a photo that the member just picked ready for a question to an
+   * AI model: one fresh JPEG with its longer side at JOY_UPLOAD_SIDE
+   * pixels at the most, drawn as a picture for Joy is drawn, as base64.
+   * The drawing keeps the pixels and nothing else of the file. Null when
+   * the browser cannot draw the file.
+   */
+  async questionPicture(file: Blob): Promise<string | null> {
+    const picture = await redrawImage(file, JOY_UPLOAD_SIDE, JOY_UPLOAD_JPEG);
+    return picture === null ? null : this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
   }
 
   /** A new id for an entry that a tool saves: 32 random bytes as hex. The wallet makes it, so that a save which is sent a second time is saved once. */
@@ -207,8 +249,10 @@ export class AnoToolsService {
 
   /**
    * The keys of the sizes of one entry's photo, for a press of "Make it
-   * a keeper": reads the heads of the photo's sizes and works out the
-   * key of each from its head, with the pod's chat keys. `res` is the
+   * a keeper", which carries all of them, and for a question to an AI
+   * model about that photo, which carries the second, the key of the
+   * 720-pixel size: reads the heads of the photo's sizes and works out
+   * the key of each from its head, with the pod's chat keys. `res` is the
    * answer to the request for the heads; `keys` holds one key for each
    * size, in the order of the sizes, each as 64 hex characters, or is
    * null when the request failed, when the entry has no photo to read or

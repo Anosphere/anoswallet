@@ -1294,11 +1294,11 @@ export interface AnoToolPhoto {
 /** The two sizes of a tool's photo that the masterpod hands a wallet, by the names of a keeper's sizes: the small picture of a list and the picture of 720 pixels. The full photo is handed out by no route. */
 export type AnoToolPhotoSize = 'thumbnail' | 'medium';
 
-/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, the tool's key as 64 hex characters, and with them what the button's anoSkill takes. */
+/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, and with them what the button's anoSkill takes. A press of an anoSkill that reads or writes what the tool saved (save_entry, find_entries, change_entries, make_keeper) also carries the tool's key, as 64 hex characters. A press of an anoSkill that asks an AI model (ask_small_model, ask_large_model) carries no tool's key. */
 export interface AnoToolPress {
   toolId: string;
   button: string;
-  toolKey: string;
+  toolKey?: string;
   [taken: string]: unknown;
 }
 
@@ -2250,10 +2250,14 @@ export class MasterpodApiService {
   }
 
   /**
-   * One press of a button of a tool's page. The masterpod reads the
-   * button's row and runs the anoSkill that it names, with the tool's key
-   * that the press carries. What else the press holds, and what is
-   * answered, is the anoSkill's:
+   * One press of a button of a tool's page whose anoSkill reads or
+   * writes what the tool saved: save_entry, find_entries, change_entries
+   * or make_keeper. The masterpod reads the button's row and runs the
+   * anoSkill that it names, with the tool's key that the press carries.
+   * A press of a button whose anoSkill asks an AI model carries no
+   * tool's key and is answered as a stream: askAnoToolModel sends that
+   * one. What else the press holds, and what is answered, is the
+   * anoSkill's:
    *
    * - save_entry takes { entryId, values, photo }: an id that the wallet
    *   makes for the entry, 32 random bytes as hex; the values of the
@@ -2304,6 +2308,60 @@ export class MasterpodApiService {
    */
   pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number): Promise<ApiResponse<T>> {
     return this.signed('/press-anotool-button', press, false, timeoutMs);
+  }
+
+  /**
+   * One press of a button of a tool's page whose anoSkill asks an AI
+   * model: ask_small_model, Claude Haiku at Anthropic, or
+   * ask_large_model, the model of OpenAI that the masterpod's setting
+   * names. Such a press reads nothing that the tool saved, so it carries
+   * no tool's key. It takes { values }, and for a row whose `with_photo`
+   * is true one photo beside them, picked or saved:
+   *
+   * - `values` is the text of the boxes of the row's form, each under
+   *   its box's name, and an empty object when no box holds a text: at
+   *   most 20 boxes, and 20,000 characters together.
+   * - `picture` is a photo that the member just picked: a JPEG as
+   *   base64, each side at 1,568 pixels at the most.
+   * - `entryId` and `photoKey` name a photo that is saved already: the
+   *   entry, and the key of the 720-pixel size of its photo, 32 bytes as
+   *   hex, which the wallet works out from the head of that size
+   *   (getAnoToolPhotoHeads). With it the masterpod opens that one size
+   *   in its memory.
+   *
+   * The masterpod hands the row's instruction, the boxes' text and the
+   * photo to the company whose model the row names, in the clear, and
+   * keeps nothing of them.
+   *
+   * The answer is read while it arrives (LogService.postLines), each
+   * line handed to `onLine` as it comes: `{ text }` for a piece of an
+   * answer that is plain text; `{ searching: true }` each time the large
+   * model starts a step of a web search; then one last line,
+   * `{ done: true, stop, values }` for an answer that ended, or
+   * `{ error }` for one that failed: `anotools busy`, `anotools
+   * unavailable` or `answer cut off`. `stop` is `end`, `length` when the
+   * model reached its longest answer, or `refused` when the model or
+   * its company's filter declined. For a row that fills boxes, an
+   * answer that ended with `end` comes whole in that last line:
+   * `values` holds one text for each box that the row's `fills` names.
+   * In every other last line `values` is null.
+   *
+   * A refusal comes with its status in place of the lines: those of
+   * every press before its anoSkill runs (400 invalid toolId and invalid
+   * button, 404 tool not found and button not found, 400 anoskill not
+   * built); 503 small model is off and large model is off; 400 invalid
+   * values and question too long; 400 invalid picture; for a saved
+   * photo 400 invalid entryId and invalid photoKey, 503 photos are off,
+   * 404 entry not found, 400 entry has no photo, 503 anotools
+   * unavailable and 409 wrong photo key; 400 nothing to ask; and 429
+   * too many questions today, which carries `nextAt`, the moment at
+   * which the masterpod's day ends, and `perDay` beside `error`. The
+   * wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
+   */
+  askAnoToolModel(press: AnoToolPress, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
+    const envelope = this.session.sign('/press-anotool-button', press);
+    if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
+    return this.log.postLines(BASE + '/press-anotool-button', envelope, onLine, JOY_SILENCE_MS);
   }
 
   /** One size of the photos of some entries of a tool: the ids of 1 to 30 entries, each once, and `thumbnail`, or `medium` for one entry. The answer holds one for each id, in the order of the ids: that size as it lies in the photo's file, encrypted to the pod's own key, as base64 (CryptoService.openToolPhoto opens it); `picture` is null for an entry that has no photo, that is not there or has ended, and when the masterpod's bucket does not have the file. The request carries no tool's key. 503 photos are off, 400 invalid toolId, invalid entryIds and invalid size, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */

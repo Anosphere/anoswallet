@@ -45,7 +45,9 @@ export interface LogEntry {
  * network error,
  * status 0, with api.noAnswer as its reason. Since 2026-11-24 (wallet spec
  * 4.18) one kind of call is read while it is still arriving, postLines:
- * the answer of /ask-joy, which the masterpod writes line by line.
+ * an answer that the masterpod writes line by line, which is the answer
+ * of /ask-joy and the answer to a press of an anoTool's button that asks
+ * an AI model.
  */
 @Injectable({ providedIn: 'root' })
 export class LogService {

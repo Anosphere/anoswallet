@@ -1,5 +1,5 @@
 import type { Words } from './i18n/en';
-import type { ApiResponse } from './services/log.service';
+import type { ApiResponse, LinesRead } from './services/log.service';
 import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, AnoToolPhoto, AnoToolPhotoSize, AnoToolSearchMore, AnoToolValue } from './services/masterpod-api.service';
 
 /**
@@ -57,9 +57,13 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  *   the photo box                 <input type="file" name="photo"> inside
  *                                 a form: a tap opens the phone's own
  *                                 photo picker, and the picked photo is
- *                                 saved with the form's entry
+ *                                 saved with the form's entry, or goes
+ *                                 to an AI model with a question
  *   data-button="NAME"            a button: NAME is a row of the tool's
  *                                 buttons, which names the anoSkill
+ *   data-answer="NAME"            a place for an answer: what an AI model
+ *                                 answers to a press is written into it,
+ *                                 as text, while it arrives
  *   data-list="NAME"              a list, with one <template> right
  *                                 inside it: what stands in the template
  *                                 is repeated once for each entry
@@ -80,9 +84,10 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  *
  * Tabs are the browser's own work: hidden radio inputs, a label for each,
  * and CSS. The photo box is no box that gives a value: its photo goes out
- * with a save. A button whose anoSkill is none of the four that this
- * file makes work does nothing: they are the three for entries and "Make
- * it a keeper".
+ * with a save, or with a question to an AI model. A button whose anoSkill
+ * is none of the six that this file makes work does nothing: they are the
+ * three for entries, "Make it a keeper", and the two that ask an AI
+ * model.
  *
  * A photo. An entry can hold one photo. The answer that fills a list
  * holds no picture: it says of each entry whether it has a photo. The
@@ -107,19 +112,44 @@ import type { AnoTool, AnoToolButton, AnoToolEntry, AnoToolField, AnoToolFound, 
  * and changed values are written into its rows, from what the press
  * sent.
  *
+ * A question. A button can ask an AI model: the small one or the large
+ * one, by its row. Its press carries the text of the boxes of the row's
+ * form, each under its box's name, and for a row whose with_photo is true
+ * one photo: of a button outside every list's row the photo that the
+ * member picked in the form's photo box, drawn anew as one picture, and
+ * of a button inside a row of a list the photo of that row's entry, which
+ * is saved already. Of a saved photo the press carries the entry's id
+ * and the key of the photo's 720-pixel size, which is worked out from
+ * that size's head. Such a press carries no tool's key. The masterpod
+ * hands the instruction of the button's row, the text and the photo to
+ * the model's company, and its answer comes as a stream of lines, which
+ * is read while it arrives. The answer goes one of two ways. For a row
+ * that names boxes in fills, it is one text for each of those boxes, and
+ * each is put into its box of the row's form when the last line has
+ * come; an empty text leaves its box as it is. For any other row it is
+ * plain text, which is written into the place that carries
+ * data-answer="NAME", NAME being the row's answer, piece by piece as it
+ * arrives: for a button inside a row of a list the place of that same
+ * row, and otherwise the place outside every row. Nothing is saved by a
+ * question: the member reads what came, and taps Save.
+ *
  * Which row of a list belongs to which entry, and which buttons are the
  * wallet's own "Show more", is kept in this file's memory and never in an
  * attribute of the page: a tool's page cannot name an entry or pose as
  * one of the wallet's buttons.
  */
 
-/** The line at the bottom of the screen, which is the wallet's own: the moving bar while a press is under way, a sentence that says what was done, or a sentence that says what went wrong. */
-export type ToolLine = { kind: 'working' } | { kind: 'done' | 'failed'; text: string };
+/** The line at the bottom of the screen, which is the wallet's own: the moving bar while a press is under way, with a sentence under it while that press has one to say ("Searching the web…"); a sentence that says what was done; or a sentence that says what went wrong. */
+export type ToolLine = { kind: 'working'; text?: string } | { kind: 'done' | 'failed'; text: string };
 
 /** What the page of one tool gives this file: everything that needs one of the wallet's services. */
 export interface ToolOwner {
   /** Sends one press of the button `button` of this tool, with what its anoSkill takes. Null when the anoPod encryption key is not in the wallet's memory, so that nothing was sent. */
   press(button: string, taken: Record<string, unknown>): Promise<ApiResponse<unknown> | null>;
+  /** Sends one press of the button `button` whose anoSkill asks an AI model, with the boxes' text and the photo in `taken`, and hands each line of the answer to `onLine` while the answer arrives. Such a press carries no tool's key. */
+  ask(button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>>;
+  /** Makes the photo of a form's photo box ready for a question to an AI model: one picture, drawn anew, as base64. Null when the browser cannot draw the file. */
+  picture(file: Blob): Promise<string | null>;
   /** A new id for an entry, 32 random bytes as hex. */
   newEntryId(): string;
   /** The wallet's own box before a delete of `count` entries: true when the member chose Delete. */
@@ -128,7 +158,7 @@ export interface ToolOwner {
   photo(file: Blob): Promise<{ photo: AnoToolPhoto; small: Blob } | null>;
   /** One size of the photos of some entries of this tool, at most 30, opened: `res` is the answer to the request, and `opened` holds for each entry the picture as an address of the browser's own, which this file hands back to the browser, or null for an entry whose picture did not come or did not open. `opened` is null when the request failed. */
   pictures(entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: string | null }[] | null }>;
-  /** The keys of the sizes of one entry's photo, for a press of "Make it a keeper": `res` is the answer to the request for the heads of the sizes, and `keys` holds one key for each size, as hex, or is null when they could not be worked out. */
+  /** The keys of the sizes of one entry's photo, for a press of "Make it a keeper" and for a question about that photo: `res` is the answer to the request for the heads of the sizes, and `keys` holds one key for each size, as hex, the small picture's first and the 720-pixel picture's second, or is null when they could not be worked out. */
   photoKeys(entryId: string): Promise<{ res: ApiResponse<unknown>; keys: string[] | null }>;
   /** The wallet's own box before a photo is made a keeper: true when the member chose "Make it a keeper". */
   confirmKeeper(): Promise<boolean>;
@@ -154,7 +184,7 @@ const OWN_CSS = 'html{background:#fff;color:#1c1b1f}[hidden]{display:none!import
 const TAKEN_OUT = 'script, iframe, frame, object, embed, link, meta, base';
 
 /** The anoSkills whose buttons this file makes work. */
-const SKILLS = new Set(['save_entry', 'find_entries', 'change_entries', 'make_keeper']);
+const SKILLS = new Set(['save_entry', 'find_entries', 'change_entries', 'make_keeper', 'ask_small_model', 'ask_large_model']);
 
 /** How many entries one answer of find_entries holds: the masterpod's number. The next page begins that many entries further on. */
 const PAGE_ENTRIES = 30;
@@ -172,6 +202,10 @@ const RESENDS = 2;
 /** How many photos a pod saves into its tools in any 24 hours, and how many keepers it saves in any 24 hours: the masterpod's two settings as production has them. Each stands in its sentence of the limit when the masterpod's refusal names no number. */
 const PHOTOS_PER_DAY = 100;
 const KEEPERS_PER_DAY = 40;
+
+/** How many questions a pod's tools ask the small AI model on one day, and how many the large one: the masterpod's two settings as production has them. Each stands in the sentence of the day's questions when the masterpod's refusal names no number. */
+const SMALL_QUESTIONS_PER_DAY = 200;
+const LARGE_QUESTIONS_PER_DAY = 50;
 
 /** How many entries one press changes or deletes at the most: the masterpod's number. */
 const PRESS_ENTRIES_MAX = 100;
@@ -454,7 +488,8 @@ function searchAgain(res: ApiResponse<unknown>): boolean {
  * openings, and `close` hands every opened picture's address back to the
  * browser. What the masterpod answered is also in the wallet's activity
  * log, in the page's memory, among the newest calls, as every call's
- * answer is.
+ * answer is. Of an AI model's answer the log holds the status and how
+ * many lines came, and none of its words.
  */
 export class ToolFrame {
   private readonly frame: HTMLIFrameElement;
@@ -644,7 +679,9 @@ export class ToolFrame {
     if (row === undefined || !SKILLS.has(row.skill) || this.busy) return;
     const cursor = this.page?.activeElement;
     if (isElement(cursor) && (cursor.localName === 'textarea' || cursor.localName === 'select' || (cursor.localName === 'input' && TEXT_INPUTS.has((cursor as HTMLInputElement).type)))) (cursor as HTMLElement).blur();
-    await this.work(() => (row.skill === 'save_entry' ? this.save(row) : row.skill === 'find_entries' ? this.find(row) : row.skill === 'change_entries' ? this.change(row, button) : this.keep(row, button)));
+    await this.work(() =>
+      row.skill === 'save_entry' ? this.save(row) : row.skill === 'find_entries' ? this.find(row) : row.skill === 'change_entries' ? this.change(row, button) : row.skill === 'make_keeper' ? this.keep(row, button) : this.ask(row, button),
+    );
   }
 
   /** "Show more" under a list: the next entries of the find that filled it, put under the ones that stand there. Under a list that a search by a sentence filled, it sends back what the last answer handed out, and the masterpod looks through the next entries. */
@@ -752,7 +789,7 @@ export class ToolFrame {
     return list.last !== null && bySentence(list.last.filter) && list.rows.length === 0 && list.search === null ? this.failed(this.owner.words().anotools.noneFit) : null;
   }
 
-  // --- the four anoSkills ------------------------------------------------------------
+  // --- the six anoSkills -------------------------------------------------------------
 
   /**
    * "Save an entry". The browser is asked first whether the form's boxes
@@ -920,6 +957,195 @@ export class ToolFrame {
     }
     this.owner.keeperMade();
     return { kind: 'done', text: res.status === 201 ? words.keeperMade : words.keeperAlready };
+  }
+
+  /**
+   * "Ask the small model" and "Ask the large model": one question to an
+   * AI model, and its answer. The press carries the text of the boxes of
+   * the row's form, each under its box's name; several boxes of one
+   * name, such as ticked check boxes, are joined with a comma. The
+   * browser is not asked whether the boxes are filled in as the page
+   * asks: a box that a save requires can be the very box that the model
+   * fills.
+   *
+   * For a row whose with_photo is true, one photo goes along. A button
+   * outside every row of a list sends the photo of the form's photo box,
+   * drawn anew as one picture; with none picked the line says so, and a
+   * file that the browser cannot draw is not sent. A button inside a row
+   * of a list sends that row's saved photo: the heads of its sizes are
+   * read, the key of the 720-pixel size is worked out, and the press
+   * carries the entry's id and that key. For an entry without a photo
+   * the line says so. With no text and no photo, the line asks for one,
+   * and nothing is sent.
+   *
+   * The answer is read line by line while it arrives. The bar moves the
+   * whole time, and while the model searches the web the line says so
+   * under the bar. An answer that is plain text is written into its
+   * places (answerPlaces), which are emptied when the press goes out. An
+   * answer that fills boxes comes whole in the last line and is put into
+   * the boxes then (put); an answer that did not end leaves every box as
+   * it is. When the model reached its longest answer, a plain text stays
+   * as far as it came. An answer that ended and holds no text at all is
+   * told as one that the model did not give. A stream that breaks off
+   * with no last line is an answer that was cut off. A question is sent
+   * once: it is not sent again by itself.
+   */
+  private async ask(row: AnoToolButton, button: Element): Promise<ToolLine | null> {
+    const words = this.owner.words();
+    const form = this.formOf(row.form);
+    if (form === null || this.own === null) return this.failed(words.anotools.failed);
+    const around = this.rowAround(button);
+    const fills = row.fills.length > 0;
+    const values: Record<string, string> = {};
+    for (const [name, texts] of givenByName(form)) values[name] = texts.join(', ');
+    const taken: Record<string, unknown> = { values };
+
+    if (row.with_photo && around !== null) {
+      if (!around.photo) return this.failed(words.anotools.noPhoto);
+      this.owner.line({ kind: 'working' });
+      const found = await this.owner.photoKeys(around.entryId);
+      if (this.closed) return null;
+      if (!found.res.ok) return this.refused(found.res);
+      if (found.keys === null || found.keys.length < 2) {
+        // The entry is gone, or its photo's file is not there to read: the lists that the masterpod fills are read again.
+        await this.fillAgain();
+        return this.failed(words.anotools.failed);
+      }
+      taken['entryId'] = around.entryId;
+      taken['photoKey'] = found.keys[1];
+    } else if (row.with_photo) {
+      const file = photoIn(form);
+      if (file === null) return this.failed(words.anotools.pickPhoto);
+      // Drawing a photo takes a moment on a phone: the bar moves from here on.
+      this.owner.line({ kind: 'working' });
+      let picture: string | null;
+      try {
+        picture = await this.owner.picture(file);
+      } catch {
+        picture = null;
+      }
+      if (this.closed) return null;
+      if (picture === null) return this.failed(words.camera.unreadable);
+      taken['picture'] = picture;
+    } else if (Object.keys(values).length === 0) {
+      return this.failed(words.anotools.nothing);
+    }
+
+    const places = fills || row.answer === null ? [] : this.answerPlaces(row.answer, around);
+    for (const place of places) place.textContent = '';
+    let written = '';
+    let searching = false;
+    let last: { stop: 'end' | 'length' | 'refused'; values: unknown } | { error: string } | null = null;
+    this.owner.line({ kind: 'working' });
+    const res = await this.owner.ask(row.name, taken, (line) => {
+      if (this.closed || typeof line !== 'object' || line === null) return;
+      const piece = line as { text?: unknown; searching?: unknown; done?: unknown; stop?: unknown; values?: unknown; error?: unknown };
+      if (typeof piece.text === 'string') {
+        // The next piece of the answer takes the words on a search away.
+        if (searching) this.owner.line({ kind: 'working' });
+        searching = false;
+        written += piece.text;
+        for (const place of places) place.textContent = written;
+      } else if (piece.searching === true) {
+        searching = true;
+        this.owner.line({ kind: 'working', text: words.anotools.searching });
+      } else if (piece.done === true) {
+        last = { stop: piece.stop === 'length' || piece.stop === 'refused' ? piece.stop : 'end', values: piece.values };
+      } else if (typeof piece.error === 'string') {
+        last = { error: piece.error };
+      }
+    });
+    if (this.closed) return null;
+    if (!res.ok) {
+      // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
+      if (around !== null && res.status === 404 && errorOf(res) === 'entry not found') await this.fillAgain({ deleted: [around.entryId] });
+      return this.questionRefused(res, row);
+    }
+    const ended = last as { stop: 'end' | 'length' | 'refused'; values: unknown } | { error: string } | null;
+    if (ended === null) return this.failed(words.anotools.answerCut);
+    if ('error' in ended) return this.failed(ended.error === 'anotools busy' ? words.anotools.modelBusy : ended.error === 'answer cut off' ? words.anotools.answerCut : words.anotools.failed);
+    if (ended.stop === 'refused') return this.failed(words.anotools.declined);
+    if (ended.stop === 'length') return this.failed(fills ? words.anotools.answerLongBoxes : words.anotools.answerLong);
+    if (!fills) return written.trim() === '' ? this.failed(words.anotools.declined) : null;
+    if (typeof ended.values !== 'object' || ended.values === null) return this.failed(words.anotools.answerCut);
+    const answers = ended.values as Record<string, unknown>;
+    let given = false;
+    for (const name of row.fills) {
+      const text = Object.hasOwn(answers, name) ? answers[name] : null;
+      // An empty text leaves its box as it is.
+      if (typeof text !== 'string' || text.trim() === '') continue;
+      given = true;
+      this.put(form, name, text);
+    }
+    return given ? { kind: 'done', text: words.anotools.filled } : this.failed(words.anotools.declined);
+  }
+
+  /** The places for the plain-text answer of a button: every element that carries data-answer="name" in the row of a list that the button stands in, or, for a button outside every row, outside every row. */
+  private answerPlaces(name: string, row: ToolRow | null): Element[] {
+    if (this.page === null) return [];
+    const named = (place: Element) => place.getAttribute('data-answer') === name;
+    if (row !== null) return row.nodes.flatMap((node) => (isElement(node) ? this.within(node, '[data-answer]') : [])).filter(named);
+    return Array.from(this.page.querySelectorAll('[data-answer]')).filter((place) => named(place) && this.rowAround(place) === null);
+  }
+
+  /**
+   * Puts one text of an answer into the boxes of `form` that carry
+   * `name`, each by its kind. A text, number, date or search box and a
+   * textarea get the text; a number box or a date box takes only what
+   * the browser takes as a number or a date, and stays as it was for any
+   * other text. A select picks the option whose value is the text, or
+   * else the one whose words are the text; with no such option it stays
+   * as it is. Of radio inputs the one whose value is the text is ticked.
+   * Check boxes: the text is cut at commas, and a box is ticked when its
+   * value is among the pieces and unticked otherwise. Any other input,
+   * the photo box among them, is left alone. The browser itself is asked
+   * for the form's boxes (ownAnswers), and the text goes in as a box's
+   * value, never as HTML.
+   */
+  private put(form: HTMLFormElement, name: string, text: string): void {
+    const own = this.own;
+    if (own === null) return;
+    const pieces = text.split(',').map((piece) => piece.trim()).filter((piece) => piece !== '');
+    for (const box of own.all(form, 'input[name], textarea[name], select[name]')) {
+      if (box.getAttribute('name') !== name) continue;
+      if (box.localName === 'select') {
+        const options = own.all(box, 'option') as HTMLOptionElement[];
+        const option = options.find((one) => one.value === text) ?? options.find((one) => one.text === text);
+        if (option !== undefined) option.selected = true;
+      } else if (box.localName === 'textarea') {
+        (box as HTMLTextAreaElement).value = text;
+      } else {
+        const input = box as HTMLInputElement;
+        if (input.type === 'radio') {
+          if (input.value === text) input.checked = true;
+        } else if (input.type === 'checkbox') {
+          input.checked = pieces.includes(input.value);
+        } else if (TEXT_INPUTS.has(input.type)) {
+          const before = input.value;
+          input.value = text;
+          if (input.value === '') input.value = before;
+        }
+      }
+    }
+  }
+
+  /** The sentence for a question that the masterpod refused or that got no answer: a model that is switched off, a question that is too long, a picture that the masterpod could not read as one, and the day's questions, with the limit and with the phone's own time of the moment at which the masterpod's day ends. Everything else as every press (refused). */
+  private questionRefused(res: ApiResponse<unknown>, row: AnoToolButton): ToolLine {
+    const words = this.owner.words();
+    const reason = errorOf(res);
+    if (res.status === 503 && (reason === 'small model is off' || reason === 'large model is off')) return this.failed(words.anotools.modelOff);
+    if (res.status === 400 && reason === 'question too long') return this.failed(words.anotools.questionTooLong);
+    if (res.status === 400 && reason === 'invalid picture') return this.failed(words.camera.unreadable);
+    if (res.status === 429 && reason === 'too many questions today') {
+      const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
+      const limit = typeof perDay === 'number' ? perDay : row.skill === 'ask_large_model' ? LARGE_QUESTIONS_PER_DAY : SMALL_QUESTIONS_PER_DAY;
+      // The masterpod's day is a day of UTC: when the refusal names no moment, it ends at the next midnight of UTC.
+      const now = new Date();
+      const named = typeof nextAt === 'string' ? new Date(nextAt) : new Date(Number.NaN);
+      const end = Number.isNaN(named.getTime()) ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)) : named;
+      return this.failed(words.anotools.questionsLimit(limit, end.toLocaleTimeString(this.owner.tag(), { hour: 'numeric', minute: '2-digit' })));
+    }
+    return this.refused(res);
   }
 
   // --- the lists -----------------------------------------------------------------------
