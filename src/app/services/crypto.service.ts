@@ -357,6 +357,8 @@ const INFO = {
   siteText: 'masterpod/site-text/v1',
   /** The first part of the info of an anoTool's key, from the anoPod encryption key: the tool's id follows it, as 64 small hex characters (toolKey). */
   toolKey: 'masterpod/tool-key/v1/',
+  /** The first part of the info of the key of an anoTool's typed words, from the anoPod encryption key: the tool's id follows it, as 64 small hex characters (toolTypedKey). The same text stands in front of the authenticated data of each row of typed words (sealToolTyped). */
+  toolTyped: 'masterpod/tool-typed/v1/',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -367,6 +369,12 @@ const KEEPER_LABEL = 'masterpod/keeper/v1';
 
 /** The label of the encryption of an anoTool's photo: the HKDF info of the key of each of its sizes, and what stands in front of the authenticated data of each size; the masterpod, which encrypts a tool's photo, uses the same bytes. */
 const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
+
+/** The authenticated data of one row of an anoTool's typed words: the label of typed words, the row's kind, a stroke and its name, as UTF-8, and behind them the tool's id, 32 bytes. The kind is one of two words and the id has a fixed length at the end, so no two rows have the same bytes. */
+function toolTypedAad(kind: 'form' | 'list', name: string, toolIdHex: string): Uint8Array {
+  if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
+  return concatBytes(utf8ToBytes(`${INFO.toolTyped}${kind}/${name}`), hexToBytes(toolIdHex));
+}
 
 const P256_PUBLIC_BYTES = 33;
 const X25519_PUBLIC_BYTES = 32;
@@ -399,8 +407,12 @@ const CASE_WRAP_BYTES = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES + IV_BYTES + CA
  * anoTool saved, which the masterpod encrypted to the pod's own chat key
  * as it encrypts a keeper, with the key of one size of such a photo,
  * which the wallet works out from the size's head and hands the
- * masterpod when a member makes the photo a keeper. The public ledger id
- * is beside this file, in public-ledger-id.ts.
+ * masterpod when a member makes the photo a keeper, and the key of an
+ * anoTool's typed words, which the wallet works out from the anoPod
+ * encryption key as it works out the tool's key, with a label of its
+ * own, and hands to nobody, with the encryption of one row of typed
+ * words under it. The public ledger id is beside this file, in
+ * public-ledger-id.ts.
  */
 @Injectable({ providedIn: 'root' })
 export class CryptoService {
@@ -1238,6 +1250,52 @@ export class CryptoService {
   toolKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
     if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
     return this.hkdf(encryptionKey, INFO.toolKey + toolIdHex, 32);
+  }
+
+  /**
+   * The key of one anoTool's typed words, 32 bytes: worked out as the
+   * tool's key is (toolKey), with the text 'masterpod/tool-typed/v1/'
+   * in the place of that key's own, so it is another key. Typed words
+   * are what stands in the boxes of a tool's page, and which entries of
+   * a list are ticked, before a button was pressed: the wallet saves
+   * them at the masterpod while a member types, encrypted with this key
+   * (sealToolTyped), and reads them back with the tool. The key never
+   * leaves the wallet: the masterpod keeps bytes that it cannot open.
+   * The id is the text that the masterpod answers a tool under, and any
+   * other text throws.
+   */
+  toolTypedKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
+    if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
+    return this.hkdf(encryptionKey, INFO.toolTyped + toolIdHex, 32);
+  }
+
+  /**
+   * One row of an anoTool's typed words, encrypted with the key of that
+   * tool's typed words: AES-256-GCM with a fresh random iv of 12 bytes,
+   * iv || ciphertext || tag, which is 28 bytes more than `plain`. Bound
+   * into it, as authenticated data, are the label
+   * 'masterpod/tool-typed/v1/', whether the row is a form's or a
+   * list's, that form's or list's name, and the tool's id (32 bytes): so
+   * bytes that are handed back as another tool's row, as another form's
+   * or as a list's do not open.
+   */
+  async sealToolTyped(key: Uint8Array, kind: 'form' | 'list', name: string, toolIdHex: string, plain: Uint8Array): Promise<Bytes> {
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['encrypt']);
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const sealed = await this.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: toBuffer(toolTypedAad(kind, name, toolIdHex)) }, aesKey, toBuffer(plain));
+    return toBuffer(concatBytes(iv, new Uint8Array(sealed)));
+  }
+
+  /** The reverse of sealToolTyped. Throws when the key is not that tool's key of typed words, and when the bytes are not that tool's row of that kind and name. */
+  async openToolTyped(key: Uint8Array, kind: 'form' | 'list', name: string, toolIdHex: string, locked: Uint8Array): Promise<Bytes> {
+    if (locked.length < IV_BYTES + TAG_BYTES) throw new Error(`typed words too short: ${locked.length} bytes`);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const plain = await this.subtle.decrypt(
+      { name: 'AES-GCM', iv: toBuffer(locked.subarray(0, IV_BYTES)), additionalData: toBuffer(toolTypedAad(kind, name, toolIdHex)) },
+      aesKey,
+      toBuffer(locked.subarray(IV_BYTES)),
+    );
+    return new Uint8Array(plain);
   }
 
   /**

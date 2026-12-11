@@ -3,11 +3,12 @@ import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SID
 import { imageObjectUrl, pictureTypeOf, redrawImage } from '../images';
 import { readPhotoNotes } from '../photo-notes';
 import { CryptoService } from './crypto.service';
+import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead } from './log.service';
-import { AnoTool, AnoToolItem, AnoToolPhoto, AnoToolPhotoSize, MasterpodApiService } from './masterpod-api.service';
+import { AnoTool, AnoToolDocument, AnoToolItem, AnoToolPhoto, AnoToolPhotoSize, AnoToolTyped, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, and to the delete of a tool. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
+/** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, to the delete of a tool or of a document, to the request for the tool's own pictures, and to a save of typed words. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
 const PRESS_TIMEOUT_MS = 30_000;
 
 /** And how long it waits for the answer to a press that saves an entry with a photo, as for a keeper: the masterpod gives such a press 25 seconds, and the photo's own way up the line counts too. */
@@ -16,8 +17,38 @@ const PHOTO_SAVE_TIMEOUT_MS = 90_000;
 /** And for the answer to a request for a tool's photos: up to 30 small pictures come down the line in one answer, about a megabyte, which a slow phone line does not carry in the 30 seconds of a press. */
 const PICTURES_TIMEOUT_MS = 90_000;
 
+/** And for the answer to the read of one document: a document with the longest texts and a hundred entries is up to a megabyte, as an answer with 30 small pictures is. */
+const DOCUMENT_TIMEOUT_MS = 90_000;
+
+/** And for the answer to the download of a document's Word file: the masterpod builds the file within 25 seconds, and then the file comes down the phone's line. A file with 100 photos is about 11.5 MB, which takes a minute and a half on a line of one megabit a second. */
+const DOWNLOAD_TIMEOUT_MS = 180_000;
+
 /** The number of each size as the masterpod binds it into the encryption of a tool's photo. */
 const SIZE_NUMBER: Record<AnoToolPhotoSize, 1 | 2> = { thumbnail: 1, medium: 2 };
+
+/** How many entries one request for the heads of photos names at the most: the masterpod's number. */
+const HEADS_AT_A_TIME = 30;
+
+/** The type of a Word file. */
+const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** The first byte of a row of typed words under its encryption: what follows is the row's text as UTF-8, or that text compressed with the browser's own CompressionStream (deflate with no header). A browser that cannot compress writes the first; one that cannot decompress does not read a row of the second. */
+const TYPED_AS_TEXT = 0;
+const TYPED_DEFLATED = 1;
+
+/** One row of typed words, opened: whether it is a form's or a list's, that form's or list's name, and what the row says, as it was parsed from the row's JSON. */
+export interface OpenedTyped {
+  kind: 'form' | 'list';
+  name: string;
+  value: unknown;
+}
+
+/** One picture of a tool's own as the wallet holds it: its name; the small picture as an address of the browser's own, or null when it did not come or did not open; and the head of its 720-pixel size, from which the key of that size is worked out for a download, or null when it did not come. */
+export interface OwnPicture {
+  name: string;
+  small: string | null;
+  head: Uint8Array | null;
+}
 
 /** The colours of the square behind a tool's icon, by the names that a tool carries. */
 const COLOURS: Record<string, string> = {
@@ -109,9 +140,39 @@ export function toolIcon(name: string): string | null {
  * one size. The answer comes as a stream of lines and is read while it
  * arrives.
  *
- * The tool's key and the keys of a photo's sizes are the only keys that
- * the masterpod is given for a tool, each for the one press that carries
- * it, and never the private half of the pod's key.
+ * A tool can make documents. A document is what the member typed into
+ * the boxes of a form, the entries that go with it, and a layout, which
+ * says as HTML and CSS what the document looks like. The masterpod
+ * encrypts a document with the tool's key, so the press that makes one,
+ * the press that lists the tool's documents and the read of one document
+ * carry that key. The wallet's own box shows a document
+ * (document-dialog.component, anotool-frame.ts). Its Word file is built
+ * by the masterpod's AI server at each download: the download carries
+ * the tool's key, the key of the 720-pixel size of each photo of the
+ * document, and the key of that size of each picture of the tool's own
+ * that the layout names. A layout is part of the tool, readable at the
+ * masterpod as the tool's page is: the press that has one made carries
+ * a description and no key.
+ *
+ * A picture of the tool's own, such as a logo, is uploaded by the member
+ * through a button of the tool: the wallet draws it in the two sizes of
+ * a tool's photo, and the masterpod encrypts it to the pod's own key, as
+ * a photo, under an id of the picture's own. The wallet opens the small
+ * size for the screen as it opens a photo's.
+ *
+ * Typed words are what stands in the boxes of a tool's page, and which
+ * entries of a list are ticked, before a button was pressed. The wallet
+ * saves them at the masterpod while a member types and reads them back
+ * with the tool, so they are there after the wallet was closed and on
+ * another device. They are encrypted here, with a key of their own that
+ * is worked out from the anoPod encryption key and the tool's id
+ * (CryptoService.toolTypedKey) and that is handed to nobody: the
+ * masterpod keeps bytes that it cannot open.
+ *
+ * The tool's key and the keys of the sizes of a photo and of a picture
+ * of the tool's own are the only keys that the masterpod is given for a
+ * tool, each for the one request that carries it, and never the private
+ * half of the pod's key.
  *
  * The service holds nothing: a tool is read again at every opening, and
  * nothing of a tool is written to the phone. The pictures that it opens
@@ -122,6 +183,7 @@ export function toolIcon(name: string): string | null {
 export class AnoToolsService {
   private readonly api = inject(MasterpodApiService);
   private readonly crypto = inject(CryptoService);
+  private readonly lang = inject(LanguageService);
   private readonly session = inject(SessionService);
 
   /** The pod's tools, in the order in which they were made. */
@@ -129,8 +191,8 @@ export class AnoToolsService {
     return this.api.listAnoTools();
   }
 
-  /** One tool of this pod, whole, with its id as the masterpod writes it. */
-  get(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool }>> {
+  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts and its rows of typed words. */
+  get(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[] }>> {
     return this.api.getAnoTool(toolId);
   }
 
@@ -153,10 +215,25 @@ export class AnoToolsService {
   }
 
   /**
-   * One press of a button that asks an AI model: signs the request and
-   * sends it, with the boxes' text and the photo in `taken`, and hands
-   * each line of the answer to `onLine` while the answer arrives
-   * (MasterpodApiService.askAnoToolModel says what the lines are). Such
+   * One press of a button that saves a picture of the tool's own: signs
+   * the request and sends it, with the picture's two sizes in `taken`.
+   * Such a press carries no tool's key: the masterpod encrypts the
+   * picture to the pod's own key, which it has. `toolId` is the id that
+   * the masterpod answered the tool under. A press that got no answer
+   * in PHOTO_SAVE_TIMEOUT_MS is answered like a request that never
+   * arrived, with status 0.
+   */
+  savePicture<T>(toolId: string, button: string, taken: Record<string, unknown>): Promise<ApiResponse<T>> {
+    return this.api.pressAnoToolButton<T>({ ...taken, toolId, button }, PHOTO_SAVE_TIMEOUT_MS);
+  }
+
+  /**
+   * One press of a button that asks an AI model, or that has a layout
+   * made: signs the request and sends it, with the boxes' text and the
+   * photo, or with the description, the name and the page's names, in
+   * `taken`, and hands each line of the answer to `onLine` while the
+   * answer arrives (MasterpodApiService.askAnoToolModel says what the
+   * lines are). Such
    * a press carries no tool's key. `toolId` is the id that the masterpod
    * answered the tool under. The call is given up when nothing arrives
    * for JOY_SILENCE_MS: before the answer began it is then answered
@@ -281,6 +358,223 @@ export class AnoToolsService {
   /** Deletes a tool of this pod, with everything that it saved. */
   delete(toolId: string): Promise<ApiResponse<{ toolId: string }>> {
     return this.api.deleteAnoTool(toolId, PRESS_TIMEOUT_MS);
+  }
+
+  // --- documents ------------------------------------------------------------------
+
+  /** A new id for a document that a tool makes: 32 random bytes as hex. The wallet makes it, so that a press which is sent a second time makes one document. */
+  newDocumentId(): string {
+    return this.crypto.randomHex(32);
+  }
+
+  /** One document of a tool, for the wallet's box: works out the tool's key, signs the request and sends it. Null when the anoPod encryption key is not in the wallet's memory: nothing is sent then. */
+  async document(toolId: string, documentId: string): Promise<ApiResponse<AnoToolDocument> | null> {
+    const encryptionKey = this.session.getEncryptionKey();
+    if (encryptionKey === null) return null;
+    const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
+    return this.api.getAnoToolDocument(toolId, documentId, toolKey, DOCUMENT_TIMEOUT_MS);
+  }
+
+  /**
+   * The Word file of one document. `entryIds` names the entries of the
+   * document that have a photo, and `pictures` the pictures of the
+   * tool's own that the document's layout names, each with the head of
+   * its 720-pixel size. The heads of the photos are read, 30 entries a
+   * request, and the key of each photo's 720-pixel size is worked out
+   * from its second head, with the pod's chat keys; the key of each
+   * picture is worked out from its head the same way. The download
+   * carries the tool's key, those keys, the phone's time zone and the
+   * wallet's language, in which the masterpod writes the document's
+   * days and numbers. The answer is made into a file under the name
+   * that the masterpod gave it.
+   *
+   * `res` is the answer to the download, or to the request for heads
+   * that failed before it; `file` is null when no file came. Null when
+   * the anoPod encryption key is not in the wallet's memory: nothing is
+   * sent then. No key is held after the request: each key's bytes are
+   * written over once the key stands in the request as hex. A photo
+   * whose head did not come, and every photo when this tab holds no
+   * chat keys, goes without a key, and the masterpod then refuses the
+   * download.
+   */
+  async downloadDocument(toolId: string, documentId: string, entryIds: string[], pictures: { name: string; head: Uint8Array }[]): Promise<{ res: ApiResponse<unknown>; file: File | null } | null> {
+    const encryptionKey = this.session.getEncryptionKey();
+    if (encryptionKey === null) return null;
+    const chat = this.session.getChatKeys();
+    const keyOf = async (head: Uint8Array): Promise<string | null> => {
+      if (chat === null) return null;
+      try {
+        const key = await this.crypto.toolPhotoKey(head, chat);
+        const hex = this.crypto.toHex(key);
+        key.fill(0);
+        return hex;
+      } catch {
+        return null;
+      }
+    };
+    const photoKeys: { entryId: string; key: string }[] = [];
+    for (let from = 0; from < entryIds.length; from += HEADS_AT_A_TIME) {
+      const res = await this.api.getAnoToolPhotoHeads(toolId, entryIds.slice(from, from + HEADS_AT_A_TIME), PRESS_TIMEOUT_MS);
+      if (!res.ok) return { res, file: null };
+      for (const one of Array.isArray(res.body?.photos) ? res.body.photos : []) {
+        const head = Array.isArray(one?.heads) ? one.heads[SIZE_NUMBER.medium - 1] : null;
+        const key = typeof one?.entryId === 'string' && typeof head === 'string' ? await keyOf(this.crypto.fromBase64(head)) : null;
+        if (key !== null) photoKeys.push({ entryId: one.entryId, key });
+      }
+    }
+    const pictureKeys: { name: string; key: string }[] = [];
+    for (const picture of pictures) {
+      const key = await keyOf(picture.head);
+      if (key !== null) pictureKeys.push({ name: picture.name, key });
+    }
+    const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const res = await this.api.downloadAnoToolDocument({ toolId, documentId, toolKey, photoKeys, pictureKeys, timeZone, language: this.lang.language() }, DOWNLOAD_TIMEOUT_MS);
+    if (!res.ok || typeof res.body?.docx !== 'string' || typeof res.body.fileName !== 'string') return { res, file: null };
+    try {
+      // The name is the masterpod's, made from the document's title. Whatever it holds, the file is handed over under a name with no stroke in it that ends as a Word file's does.
+      const named = res.body.fileName.replace(/[\\/]/g, '-');
+      const name = /\.docx$/i.test(named) ? named : `${named}.docx`;
+      return { res, file: new File([this.crypto.fromBase64(res.body.docx) as BlobPart], name, { type: WORD_TYPE }) };
+    } catch {
+      return { res, file: null };
+    }
+  }
+
+  /** Deletes one document of a tool. Its entries and their photos stay. */
+  deleteDocument(toolId: string, documentId: string): Promise<ApiResponse<{ documentId: string }>> {
+    return this.api.deleteAnoToolDocument(toolId, documentId, PRESS_TIMEOUT_MS);
+  }
+
+  // --- a picture of the tool's own -----------------------------------------------
+
+  /**
+   * Makes the photo of a form's photo box ready to be saved as a picture
+   * of the tool's own: the small picture and the picture of 720 pixels,
+   * each drawn anew as a fresh JPEG, as base64. The drawing keeps the
+   * pixels and nothing else of the file. `small` is the small picture
+   * as it was drawn, which the tool's page shows once the picture is
+   * saved. Null when the browser cannot draw the file.
+   */
+  async ownPictureOf(file: Blob): Promise<{ thumbnail: string; medium: string; small: Blob } | null> {
+    const thumbnail = await redrawImage(file, KEEPER_THUMBNAIL_SIDE, KEEPER_THUMBNAIL_JPEG);
+    if (thumbnail === null) return null;
+    const medium = await redrawImage(file, KEEPER_MEDIUM_SIDE, KEEPER_MEDIUM_JPEG);
+    if (medium === null) return null;
+    const base64 = async (picture: Blob) => this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
+    return { thumbnail: await base64(thumbnail), medium: await base64(medium), small: thumbnail };
+  }
+
+  /**
+   * The pictures of a tool's own, read and opened: for each picture its
+   * name, the small picture as an address of the browser's own, opened
+   * with the pod's chat keys as the small size of a photo is, with the
+   * picture's id in the place of an entry's, and the head of its
+   * 720-pixel size. `small` is null when the masterpod's bucket does not
+   * have the file, when this tab holds no chat keys, and when the bytes
+   * do not open as that picture. Whoever asks owns the addresses and
+   * hands them back to the browser. `res` is the answer to the request,
+   * and `pictures` is null when the request failed.
+   */
+  async ownPictures(toolId: string): Promise<{ res: ApiResponse<unknown>; pictures: OwnPicture[] | null }> {
+    const res = await this.api.getAnoToolPictures(toolId, PRESS_TIMEOUT_MS);
+    if (!res.ok || !Array.isArray(res.body?.pictures)) return { res, pictures: null };
+    const chat = this.session.getChatKeys();
+    const pictures: OwnPicture[] = [];
+    for (const one of res.body.pictures) {
+      if (typeof one?.name !== 'string' || typeof one.pictureId !== 'string') continue;
+      let small: string | null = null;
+      let head: Uint8Array | null = null;
+      try {
+        if (typeof one.head === 'string') head = this.crypto.fromBase64(one.head);
+        if (chat !== null && typeof one.thumbnail === 'string') {
+          const bytes = await this.crypto.openToolPhoto(this.crypto.fromBase64(one.thumbnail), chat, one.pictureId, SIZE_NUMBER.thumbnail);
+          const type = pictureTypeOf(bytes);
+          small = type === null ? null : imageObjectUrl(bytes, type);
+        }
+      } catch {
+        small = null;
+      }
+      pictures.push({ name: one.name, small, head });
+    }
+    return { res, pictures };
+  }
+
+  // --- typed words ----------------------------------------------------------------
+
+  /**
+   * The rows of a tool's typed words, as /get-anotool handed them out,
+   * opened: each row is decrypted with the tool's key of typed words,
+   * unpacked when it was compressed, and read as JSON. A row that does
+   * not open is left out, and nothing says so: the bytes are not this
+   * tool's row of that kind and name, the browser cannot unpack it, or
+   * its text is no JSON. An empty list when the anoPod encryption key is
+   * not in the wallet's memory.
+   */
+  async typedOpen(toolId: string, rows: AnoToolTyped[]): Promise<OpenedTyped[]> {
+    const encryptionKey = this.session.getEncryptionKey();
+    if (encryptionKey === null || rows.length === 0) return [];
+    const key = await this.crypto.toolTypedKey(encryptionKey, toolId);
+    const opened: OpenedTyped[] = [];
+    for (const row of rows) {
+      if ((row?.kind !== 'form' && row?.kind !== 'list') || typeof row.name !== 'string' || typeof row.bytes !== 'string') continue;
+      try {
+        const plain = await this.crypto.openToolTyped(key, row.kind, row.name, toolId, this.crypto.fromBase64(row.bytes));
+        const text = plain[0] === TYPED_DEFLATED ? await unpacked(plain.subarray(1)) : plain[0] === TYPED_AS_TEXT ? plain.subarray(1) : null;
+        if (text !== null) opened.push({ kind: row.kind, name: row.name, value: JSON.parse(this.crypto.fromUtf8(text)) as unknown });
+      } catch {
+        // The row is left aside.
+      }
+    }
+    key.fill(0);
+    return opened;
+  }
+
+  /**
+   * Saves the typed words of one form, or the ticks of one list, of a
+   * tool's page at the masterpod: `text` is what the form's boxes give,
+   * or the list's ticked entries, as JSON. It is compressed with the
+   * browser's own CompressionStream where the browser has it and where
+   * that makes it shorter, encrypted with the tool's key of typed words
+   * (CryptoService.sealToolTyped), and sent as the row of that tool,
+   * kind and name. With `text` null the masterpod deletes the row.
+   * Null when the anoPod encryption key is not in the wallet's memory
+   * and there is something to encrypt: nothing is sent then.
+   */
+  async typedSave(toolId: string, kind: 'form' | 'list', name: string, text: string | null): Promise<ApiResponse<unknown> | null> {
+    if (text === null) return this.api.saveAnoToolTyped(toolId, kind, name, null, PRESS_TIMEOUT_MS);
+    const encryptionKey = this.session.getEncryptionKey();
+    if (encryptionKey === null) return null;
+    const bytes = this.crypto.utf8(text);
+    const packed = await packedOf(bytes);
+    const plain = new Uint8Array(1 + (packed ?? bytes).length);
+    plain[0] = packed === null ? TYPED_AS_TEXT : TYPED_DEFLATED;
+    plain.set(packed ?? bytes, 1);
+    const key = await this.crypto.toolTypedKey(encryptionKey, toolId);
+    const sealed = await this.crypto.sealToolTyped(key, kind, name, toolId, plain);
+    key.fill(0);
+    return this.api.saveAnoToolTyped(toolId, kind, name, this.crypto.toBase64(sealed), PRESS_TIMEOUT_MS);
+  }
+}
+
+/** Bytes compressed with the browser's own CompressionStream, as deflate with no header. Null when the browser has no such stream, or not for this form, and when the compressed bytes are no shorter. */
+async function packedOf(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof CompressionStream !== 'function') return null;
+  try {
+    const packed = new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    return packed.length < bytes.length ? packed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The reverse of packedOf. Null when the browser has no DecompressionStream, or not for this form, and when the bytes are no deflate. */
+async function unpacked(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof DecompressionStream !== 'function') return null;
+  try {
+    return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  } catch {
+    return null;
   }
 }
 

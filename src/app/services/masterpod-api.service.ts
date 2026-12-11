@@ -1223,7 +1223,7 @@ export interface AnoToolField {
   choices: string[];
 }
 
-/** The row of one button of an anoTool's page: `name` is what the button carries in the page (data-button), `skill` is the anoSkill that the masterpod runs for it, and the ten other keys are that anoSkill's settings. A key that the anoSkill does not use is null, an empty list or false. The three anoSkills for entries use these: save_entry `form`, the form whose boxes are saved; find_entries `list`, the list it fills, `form`, the form whose boxes are the filter, or null for no filter, and `sort_by` and `newest_first`, by which the masterpod puts the list in order; change_entries `list`, the list whose ticked entries it works on, and either `form`, whose boxes hold the new values, or `delete` true. */
+/** The row of one button of an anoTool's page: `name` is what the button carries in the page (data-button), `skill` is the anoSkill that the masterpod runs for it, and the fourteen other keys are that anoSkill's settings. A key that the anoSkill does not use is null, an empty list or false. The three anoSkills for entries use these: save_entry `form`, the form whose boxes are saved, and `keeps_form`; find_entries `list`, the list it fills, `form`, the form whose boxes are the filter, or null for no filter, and `sort_by` and `newest_first`, by which the masterpod puts the list in order; change_entries `list`, the list whose ticked entries it works on, and either `form`, whose boxes hold the new values, or `delete` true. The four anoSkills for documents use these: make_document `form`, whose boxes are the document's texts, `list`, whose ticked entries go with it, `layout`, the name of the layout that its documents are made with, or null when the member picks one in the form's list of layouts, `stays`, whether a finished document stays as it was made or follows later changes of its layout and its entries, and `keeps_form`; list_documents `list`, the list it fills; make_layout `form`, which holds the boxes description and name; save_picture `form`, which holds the photo box, and `picture`, the name under which the picture is kept. `keeps_form` true leaves the row's form as it is after the button's work; false, which a row of before these keys is taken as, empties it. */
 export interface AnoToolButton {
   name: string;
   skill: string;
@@ -1237,6 +1237,10 @@ export interface AnoToolButton {
   sort_by: string | null;
   newest_first: boolean;
   delete: boolean;
+  layout: string | null;
+  stays: boolean;
+  picture: string | null;
+  keeps_form: boolean;
 }
 
 /** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, and its page as two texts, the HTML and the CSS. */
@@ -1294,7 +1298,80 @@ export interface AnoToolPhoto {
 /** The two sizes of a tool's photo that the masterpod hands a wallet, by the names of a keeper's sizes: the small picture of a list and the picture of 720 pixels. The full photo is handed out by no route. */
 export type AnoToolPhotoSize = 'thumbnail' | 'medium';
 
-/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, and with them what the button's anoSkill takes. A press of an anoSkill that reads or writes what the tool saved (save_entry, find_entries, change_entries, make_keeper) also carries the tool's key, as 64 hex characters. A press of an anoSkill that asks an AI model (ask_small_model, ask_large_model) carries no tool's key. */
+/** One row of an anoTool's typed words as /get-anotool hands it out: what stands in the boxes of one form of the tool's page, or which entries of one list are ticked, before a button was pressed. `kind` is form or list, `name` that form's or list's name, and `bytes` what this wallet encrypted, as base64: the masterpod cannot open it (CryptoService.openToolTyped). */
+export interface AnoToolTyped {
+  kind: 'form' | 'list';
+  name: string;
+  bytes: string;
+}
+
+/** One document of an anoTool as a press of list_documents answers it: its id, its title and the moment of its save. */
+export interface AnoToolDocumentItem {
+  documentId: string;
+  title: string;
+  savedAt: string;
+}
+
+/** What a press of list_documents answers: one page of at most 30 documents, the newest first, and `more`, whether documents are left after this page. */
+export interface AnoToolDocuments {
+  documents: AnoToolDocumentItem[];
+  more: boolean;
+}
+
+/** A layout: what a document looks like, as HTML and CSS under a name. */
+export interface AnoToolLayout {
+  name: string;
+  html: string;
+  css: string;
+}
+
+/**
+ * One document as /get-anotool-document answers it: its title; the
+ * moments of its save and of its end, the second null for a document
+ * with no end; `stays`, whether it stays as it was made; `boxes`, the
+ * texts that the member typed, by the box's name; `list`, the name of
+ * the list whose entries go with it, or null; `layout`, the document's
+ * own copy for one that stays, and for one that follows the tool's
+ * layout of that name as it is now; `entries`, in the document's order,
+ * each with its id, the moment of its save, its values as a press of
+ * find_entries hands them out, and whether it has a photo; `sums`, for
+ * every number field of the tool its sum over those entries, a number
+ * as a text; and `count`, how many entries those are.
+ */
+export interface AnoToolDocument {
+  documentId: string;
+  title: string;
+  savedAt: string;
+  endsAt: string | null;
+  stays: boolean;
+  boxes: Record<string, string>;
+  list: string | null;
+  layout: AnoToolLayout;
+  entries: AnoToolEntry[];
+  sums: Record<string, string>;
+  count: number;
+}
+
+/** What /download-anotool-document takes beside the tool and the document: the tool's key; for each entry of the document that has a photo, the key of the 720-pixel size of that photo; for each picture of the tool's own that the layout names, the key of its 720-pixel size; the phone's time zone by its name; and the wallet's language. Each key is 32 bytes as hex. */
+export interface AnoToolDownload {
+  toolId: string;
+  documentId: string;
+  toolKey: string;
+  photoKeys: { entryId: string; key: string }[];
+  pictureKeys: { name: string; key: string }[];
+  timeZone: string;
+  language: 'en' | 'th';
+}
+
+/** One picture of an anoTool's own as /get-anotool-pictures answers it: its name, its id, `thumbnail`, the small size as it lies in the picture's file, encrypted to the pod's own key, as base64, and `head`, the first 1,601 bytes of the encrypted 720-pixel size, as base64. Both are null for a picture whose file the masterpod's bucket does not have. */
+export interface AnoToolPicture {
+  name: string;
+  pictureId: string;
+  thumbnail: string | null;
+  head: string | null;
+}
+
+/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, and with them what the button's anoSkill takes. A press of an anoSkill that reads or writes what the tool saved (save_entry, find_entries, change_entries, make_keeper, make_document, list_documents) also carries the tool's key, as 64 hex characters. A press of an anoSkill that asks an AI model (ask_small_model, ask_large_model), that makes a layout (make_layout) or that saves a picture of the tool's own (save_picture) carries no tool's key. */
 export interface AnoToolPress {
   toolId: string;
   button: string;
@@ -2233,31 +2310,33 @@ export class MasterpodApiService {
 
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---
   //
-  // All six are for a personal anoPod: a business pod is answered 403 not
-  // for a business pod. When the masterpod's database gives no answer, each
-  // answers 503 anotools unavailable; a press and the two requests for a
-  // tool's photos answer so too when the server that draws a photo again,
-  // the AI server or a bucket gives no usable answer.
+  // All eleven are for a personal anoPod: a business pod is answered 403
+  // not for a business pod. When the masterpod's database gives no answer,
+  // each answers 503 anotools unavailable; a press, the two requests for a
+  // tool's photos, the request for its own pictures and the download of a
+  // document answer so too when the server that draws a photo again, the
+  // AI server or a bucket gives no usable answer.
 
   /** The pod's tools in the order in which they were made, the oldest first: what the anoTools screen draws. */
   listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
     return this.signed('/list-anotools', {});
   }
 
-  /** One tool of this pod, whole. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
-  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool }>> {
+  /** One tool of this pod, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, and `typed`, the tool's rows of typed words. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
+  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[] }>> {
     return this.signed('/get-anotool', { toolId });
   }
 
   /**
-   * One press of a button of a tool's page whose anoSkill reads or
-   * writes what the tool saved: save_entry, find_entries, change_entries
-   * or make_keeper. The masterpod reads the button's row and runs the
-   * anoSkill that it names, with the tool's key that the press carries.
-   * A press of a button whose anoSkill asks an AI model carries no
-   * tool's key and is answered as a stream: askAnoToolModel sends that
-   * one. What else the press holds, and what is answered, is the
-   * anoSkill's:
+   * One press of a button of a tool's page that is answered as JSON:
+   * save_entry, find_entries, change_entries, make_keeper, make_document,
+   * list_documents or save_picture. The masterpod reads the button's row
+   * and runs the anoSkill that it names. A press of an anoSkill that
+   * reads or writes what the tool saved carries the tool's key; a press
+   * of save_picture carries none. A press of a button whose anoSkill
+   * asks an AI model or makes a layout carries no tool's key and is
+   * answered as a stream: askAnoToolModel sends that one. What else the
+   * press holds, and what is answered, is the anoSkill's:
    *
    * - save_entry takes { entryId, values, photo }: an id that the wallet
    *   makes for the entry, 32 random bytes as hex; the values of the
@@ -2287,6 +2366,23 @@ export class MasterpodApiService {
    *   as hex, in the order of the sizes (getAnoToolPhotoHeads). 201
    *   { keeperId }, or 200 { keeperId } when the photo is a keeper
    *   already.
+   * - make_document takes { documentId, boxes, entryIds, layout }: an id
+   *   that the wallet makes for the document, 32 random bytes as hex;
+   *   the text of each box of the row's form under the box's name, the
+   *   box title among them; the ids of the ticked entries of the row's
+   *   list, in the list's order, at most 100; and the name of the layout
+   *   that the member picked in the form's list of layouts, left out
+   *   when the form has none. 201 { documentId, savedAt }, or 200 with
+   *   the same two when this tool has a document with that id already.
+   *   In the same transaction the masterpod deletes the typed words of
+   *   the row's form and of its list, unless the row keeps its form; a
+   *   press of save_entry deletes those of its form the same way.
+   * - list_documents takes { offset }: where the page begins, 0 for the
+   *   newest 30. 200, an AnoToolDocuments.
+   * - save_picture takes { thumbnail, medium }: the picture as the small
+   *   picture and as the picture of 720 pixels, each a JPEG as base64,
+   *   in the clear. 201 { name, pictureId, savedAt }. A picture that is
+   *   saved under a name takes the place of the one of that name.
    *
    * The refusals: 400 invalid toolId, invalid button, anoskill not
    * built, invalid toolKey, invalid entryId, invalid values, invalid
@@ -2303,8 +2399,15 @@ export class MasterpodApiService {
    * invalid search, 503 anotools busy. make_keeper: 503 photos are off
    * and keepers are off, 400 invalid keys and entry has no photo, 409
    * keeper id taken and wrong photo key, and 429 too many keepers
-   * today, with `nextAt` and `perDay`. `timeoutMs` is how long the
-   * wallet waits for the answer.
+   * today, with `nextAt` and `perDay`. make_document: 400 invalid
+   * documentId, invalid boxes, invalid title, document too long, invalid
+   * entryIds and invalid layout; 404 layout not found and entry not
+   * found; 409 document id taken, too many documents and wrong tool
+   * key. list_documents: 400 invalid offset, 409 wrong tool key.
+   * save_picture: 503 photos are off, 400 invalid thumbnail and invalid
+   * medium, 409 too many pictures, and 429 too many photos today, with
+   * `nextAt` and `perDay`. `timeoutMs` is how long the wallet waits for
+   * the answer.
    */
   pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number): Promise<ApiResponse<T>> {
     return this.signed('/press-anotool-button', press, false, timeoutMs);
@@ -2357,6 +2460,22 @@ export class MasterpodApiService {
    * too many questions today, which carries `nextAt`, the moment at
    * which the masterpod's day ends, and `perDay` beside `error`. The
    * wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
+   *
+   * A press of make_layout goes the same way: the masterpod has the
+   * large model write a layout from a description, has the AI server
+   * check it, and keeps it in the tool under its name. It takes
+   * { values, names }: `values` holds the two boxes of the row's form,
+   * `description`, at most 4,000 characters, and `name`, at most 40;
+   * `names` is { boxes, lists }, the names of the boxes and of the lists
+   * of the tool's buttons that make documents, as the page has them. It
+   * counts as one of the day's questions to the large model. Its answer
+   * has no line of text: after the empty lines comes one last line,
+   * `{ done: true, name, note }`, where `note` is what the model wrote
+   * about a thing that it left out and is empty when it left nothing
+   * out, or `{ error }`, which is `layout not made` when nothing is
+   * kept, or one of the three of a question. Its refusals: 503 large
+   * model is off and documents are off, 400 invalid values and invalid
+   * names, 409 too many layouts, and 429 too many questions today.
    */
   askAnoToolModel(press: AnoToolPress, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
     const envelope = this.session.sign('/press-anotool-button', press);
@@ -2379,9 +2498,67 @@ export class MasterpodApiService {
     return this.signed('/delete-anotool', { toolId }, false, timeoutMs);
   }
 
+  /** One document of a tool, for the wallet's box: the request carries the tool's key, with which the masterpod opens the document, and the answer is an AnoToolDocument. 400 invalid toolId, invalid documentId and invalid toolKey, 404 tool not found and document not found, 409 wrong tool key. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolDocument(toolId: string, documentId: string, toolKey: string, timeoutMs: number): Promise<ApiResponse<AnoToolDocument>> {
+    return this.signed('/get-anotool-document', { toolId, documentId, toolKey }, false, timeoutMs);
+  }
+
+  /**
+   * The Word file of one document. The masterpod opens the document with
+   * the tool's key, reads the 720-pixel sizes of its photos and of the
+   * tool's own pictures that its layout names from its bucket, opens
+   * each in its memory with the key that came for it, and has the AI
+   * server build the file; it keeps no file. The answer is the file's
+   * name, which is the document's title and .docx, and the file as
+   * base64, up to about 33 MB of JSON. 503 documents are off; 400
+   * invalid toolId, invalid documentId, invalid toolKey, invalid
+   * photoKeys, invalid pictureKeys, invalid timeZone and invalid
+   * language; 404 tool not found and document not found; 409 wrong tool
+   * key, wrong photo key and photos too large; 503 photos are off,
+   * anotools busy and anotools unavailable. `timeoutMs` is how long the
+   * wallet waits for the answer.
+   *
+   * The call is not on the Log page (quiet): the activity log keeps the
+   * answers of the newest calls in the page's memory, and this answer is
+   * a whole Word file.
+   */
+  downloadAnoToolDocument(download: AnoToolDownload, timeoutMs: number): Promise<ApiResponse<{ fileName: string; docx: string }>> {
+    return this.signed('/download-anotool-document', download, true, timeoutMs);
+  }
+
+  /** Deletes one document of a tool: 200 { documentId }. Its entries and their photos stay. 400 invalid toolId and invalid documentId, 404 tool not found and document not found. `timeoutMs` is how long the wallet waits for the answer. */
+  deleteAnoToolDocument(toolId: string, documentId: string, timeoutMs: number): Promise<ApiResponse<{ documentId: string }>> {
+    return this.signed('/delete-anotool-document', { toolId, documentId }, false, timeoutMs);
+  }
+
+  /** The pictures of a tool's own, such as a logo that the member uploaded: one AnoToolPicture for each, in the order of the names. The wallet opens `thumbnail` as it opens the small size of a photo, with the picture's id in the place of the entry's id (CryptoService.openToolPhoto), and works out the key of the 720-pixel size from `head`, for a download (CryptoService.toolPhotoKey). The request carries no tool's key. 503 photos are off, 400 invalid toolId, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolPictures(toolId: string, timeoutMs: number): Promise<ApiResponse<{ pictures: AnoToolPicture[] }>> {
+    return this.signed('/get-anotool-pictures', { toolId }, false, timeoutMs);
+  }
+
+  /**
+   * Saves the typed words of one form, or the ticks of one list, of a
+   * tool's page: `bytes` is what this wallet encrypted, as base64, at
+   * most 100,000 bytes, and the masterpod writes it over the row of that
+   * tool, kind and name; null deletes the row. 200 { kind, name }. The
+   * masterpod is handed no key for these bytes. `name` is 1 to 24 small
+   * letters, digits or underscores with a letter first: any other name
+   * is answered 400 invalid typed. 400 invalid toolId, 404 tool not
+   * found, 409 too many typed when the tool has its 40 rows and none of
+   * that kind and name. `timeoutMs` is how long the wallet waits for the
+   * answer.
+   *
+   * The call is not on the Log page (quiet), as the wallet's reads that
+   * come every few seconds are not: it goes out every few seconds while
+   * a member types.
+   */
+  saveAnoToolTyped(toolId: string, kind: 'form' | 'list', name: string, bytes: string | null, timeoutMs: number): Promise<ApiResponse<{ kind: string; name: string }>> {
+    return this.signed('/save-anotool-typed', { toolId, kind, name, bytes }, true, timeoutMs);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos and the delete of an anoTool. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures and the save of its typed words. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

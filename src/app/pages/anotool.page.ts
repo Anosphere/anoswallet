@@ -6,15 +6,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
-import { ToolFrame, ToolLine } from '../anotool-frame';
+import { ToolFrame, ToolLine, ToolOwner } from '../anotool-frame';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
 import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoTool } from '../services/masterpod-api.service';
 
-/** How long a sentence that says what a press did stays in the line at the bottom of the screen. A sentence that says what went wrong stays until the next press. */
+/** How long a sentence that says what a press did stays in the line at the bottom of the screen. A sentence that says what went wrong stays until the next press, and so does one with a note under it, which takes longer to read. */
 const DONE_LINE_MS = 4000;
 
 /**
@@ -32,18 +33,23 @@ const DONE_LINE_MS = 4000;
  *
  * Under that row is the tool's own page, in a frame. The tool's words,
  * its language and its look are the tool's. The page reads the tool
- * (/get-anotool) and hands it to anotool-frame.ts, which builds the
- * frame, makes the tool's buttons work, fills its lists, shows the small
- * pictures of its photos and writes an AI model's answer into the page;
- * that file's head says how a tool's page gets into the frame and what
- * keeps a script out of it. This page makes neither the frame nor
- * anything in it through its template.
+ * (/get-anotool), with the names of its layouts and its typed words,
+ * and hands it to anotool-frame.ts, which builds the frame, makes the
+ * tool's buttons work, fills its lists, shows the small pictures of its
+ * photos and the pictures of its own, writes an AI model's answer into
+ * the page, and saves what a member types into its boxes at the
+ * masterpod while they type; that file's head says how a tool's page
+ * gets into the frame and what keeps a script out of it. This page
+ * makes neither the frame nor anything in it through its template.
  *
- * Five more things on the screen are the wallet's own, in the wallet's
+ * Six more things on the screen are the wallet's own, in the wallet's
  * language. The line at the bottom of the screen shows a thin moving bar
  * while a press is under way, and then one sentence: what was done,
  * which goes away after DONE_LINE_MS, or what went wrong, which stays
- * until the next press. While an AI model that a button asked searches
+ * until the next press. Under the sentence that a layout was made
+ * stands, as text, what the AI model wrote about a thing that it left
+ * out, and that line stays until the next press too. While an AI model
+ * that a button asked searches
  * the web, the line says so under the bar. It stands at the bottom of
  * the screen wherever the page is scrolled to, as wide as the page's
  * own column, and the page is that much longer at its end while the
@@ -55,8 +61,12 @@ const DONE_LINE_MS = 4000;
  * tool that keeps small pictures it says that the keeper will be a
  * picture of 720 pixels. The box for one photo (photo-dialog.component)
  * opens at a tap on a small picture of a list and shows that photo at
- * 720 pixels. And "Show more" under a list, which anotool-frame.ts puts
- * into the tool's page.
+ * 720 pixels. The box for one document (document-dialog.component)
+ * opens at a tap on a document's row of a list of documents and after a
+ * button made a document: it fills the screen, shows the document as
+ * its layout says, and has Download, which hands the document's Word
+ * file over, Delete and Close. And "Show more" under a list, which
+ * anotool-frame.ts puts into the tool's page.
  *
  * A tool that did not come has one sentence with Retry in its place. An
  * address that names no tool of this pod says that the tool is not in
@@ -104,6 +114,9 @@ const DONE_LINE_MS = 4000;
           }
         } @else {
           <p>{{ now.text }}</p>
+          @if (now.kind === 'done' && now.note; as note) {
+            <p class="note">{{ note }}</p>
+          }
         }
       }
     </div>
@@ -122,6 +135,7 @@ const DONE_LINE_MS = 4000;
     .place { border-top: 1px solid var(--mat-sys-outline-variant); }
     .line { position: fixed; bottom: 0; z-index: 5; box-sizing: border-box; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--mat-sys-inverse-surface); color: var(--mat-sys-inverse-on-surface); }
     .line p { margin: 0; padding: 12px 16px; font-size: 14px; line-height: 1.4; }
+    .line p.note { padding-top: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   `,
 })
 export class AnoToolPage {
@@ -209,9 +223,11 @@ export class AnoToolPage {
     }
     // The id as the masterpod wrote it, and not the address's own text: the tool's key is worked out from it.
     const { toolId, tool } = res.body;
+    const layouts = Array.isArray(res.body.layouts) ? res.body.layouts.filter((name) => typeof name === 'string') : [];
+    const typed = Array.isArray(res.body.typed) ? res.body.typed : [];
     this.tool.set(tool);
     this.shownId = toolId;
-    const frame = new ToolFrame(this.place().nativeElement, tool, {
+    const owner: ToolOwner = {
       press: (button, taken) => this.anotools.press(toolId, button, taken),
       ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
       picture: (file) => this.anotools.questionPicture(file),
@@ -230,10 +246,25 @@ export class AnoToolPage {
       },
       keeperMade: () => this.keepers.savedElsewhere(),
       showPhoto: (picture) => showPhoto(this.dialog, picture, this.t().anotools.photo),
+      savePicture: (button, taken) => this.anotools.savePicture(toolId, button, taken),
+      ownPicture: (file) => this.anotools.ownPictureOf(file),
+      ownPictures: () => this.anotools.ownPictures(toolId),
+      layoutNames: async () => {
+        const again = await this.anotools.get(toolId);
+        return again.ok && Array.isArray(again.body?.layouts) ? again.body.layouts.filter((name) => typeof name === 'string') : null;
+      },
+      newDocumentId: () => this.anotools.newDocumentId(),
+      document: (documentId) => this.anotools.document(toolId, documentId),
+      download: (documentId, entryIds, pictures) => this.anotools.downloadDocument(toolId, documentId, entryIds, pictures),
+      deleteDocument: (documentId) => this.anotools.deleteDocument(toolId, documentId),
+      showDocument: (box) => showDocument(this.dialog, box, this.t().anotools.document),
+      typed: () => this.anotools.typedOpen(toolId, typed),
+      saveTyped: (kind, name, text) => this.anotools.typedSave(toolId, kind, name, text),
       line: (line) => this.show(line),
       words: () => this.t(),
       tag: () => this.lang.tag(),
-    });
+    };
+    const frame = new ToolFrame(this.place().nativeElement, tool, owner, layouts);
     this.frame = frame;
     try {
       await frame.open();
@@ -276,12 +307,12 @@ export class AnoToolPage {
     this.show({ kind: 'failed', text: res.status === 404 && reason === 'tool not found' ? words.notYours : words.failed });
   }
 
-  /** Shows the line at the bottom of the screen, or takes it away with null. A sentence that says what was done goes away by itself. */
+  /** Shows the line at the bottom of the screen, or takes it away with null. A sentence that says what was done goes away by itself, unless a note stands under it. */
   private show(line: ToolLine | null): void {
     clearTimeout(this.lineTimer);
     this.placeLine();
     this.line.set(line);
-    if (line?.kind === 'done') this.lineTimer = setTimeout(() => this.line.set(null), DONE_LINE_MS);
+    if (line?.kind === 'done' && !line.note) this.lineTimer = setTimeout(() => this.line.set(null), DONE_LINE_MS);
   }
 
   /** Puts the line under the page's own column. */
