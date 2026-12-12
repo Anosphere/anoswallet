@@ -122,10 +122,10 @@ Who sees a page:
 | `/wallet/:accountId/escrow/:transactionId` | a pod with a session | One escrow trade: where it stands, and Release, Dispute or Cancel for this side. |
 | `/wallet/:accountId/assisted/:transactionId` | a pod with a session | One assisted transfer: its stage, the attestations, its case, and Cancel transfer. |
 | `/wallet/:accountId/history` | a pod with a session | The account's transaction history by day, with a date range and a note on a row. |
-| `/chat` | a pod with a session | The chat list; on a desktop the open conversation stands beside it. |
+| `/chat` | a pod with a session | The chat list in two parts, Chats and Marketplace; on a desktop the open conversation stands beside it. |
 | `/chat/requests` | a pod with a session | The invites to this pod and the requests to join its rooms. |
 | `/chat/new` | a pod with a session | New chat: message someone, find a public room, or make one. |
-| `/chat/:chatRoomId` | a pod with a session | One conversation; a marketplace chat shows its two traders the pinned card of their trade. |
+| `/chat/:chatRoomId` | a pod with a session | One conversation; a marketplace chat shows its two traders the pinned card of their trade, and takes no message once its listing is closed. |
 | `/anobox` | a pod with a session | The anoBox: where the posts of the sites that a pod follows arrive, with the pod's own folders. |
 | `/sites` | a pod with a session | Sites: the businesses' sites, the personal sites and the ones this pod follows; a personal anoPod makes its own site here. |
 | `/sites/personal/:anopodId` | a pod with a session | One personal site: whose it is and, for its owner and its followers, its posts; its owner has the buttons to the two pages below. |

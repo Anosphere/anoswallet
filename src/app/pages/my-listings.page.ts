@@ -15,7 +15,11 @@ import { ListingItem } from '../services/masterpod-api.service';
  * a Close, the open listings first, newest first, then the closed ones.
  * Each is a card (8.7) with, under it, the people who connected (8.7) and,
  * for an open listing, Close, which asks once in place. "You have no
- * listings yet." with New listing when there are none.
+ * listings yet." with New listing when there are none. What the wallet or
+ * the masterpod answers to a Close that did not go through stands under
+ * that listing's question, where the person is looking, and not at the
+ * page's top: while a trade on the listing is in escrow the wallet closes
+ * nothing and says so (marketplace.service's close).
  */
 @Component({
   selector: 'app-my-listings-page',
@@ -25,8 +29,10 @@ import { ListingItem } from '../services/masterpod-api.service';
       <a mat-icon-button routerLink="/marketplace" [attr.aria-label]="t().common.backToMarketplace"><mat-icon>arrow_back</mat-icon></a>
       <h2>{{ t().common.yourListings }}</h2>
     </header>
-    @if (error(); as text) {
-      <p class="error">{{ text }}</p>
+    @if (closing() === null) {
+      @if (error(); as text) {
+        <p class="error">{{ text }}</p>
+      }
     }
     @for (listing of listings(); track listing.listingId) {
       <section class="block">
@@ -37,10 +43,13 @@ import { ListingItem } from '../services/masterpod-api.service';
             <p>{{ t().common.askClose }}</p>
             <div class="buttons">
               <button mat-flat-button type="button" (click)="close(listing)" [disabled]="busy()">{{ t().common.yes }}</button>
-              <button mat-button type="button" (click)="closing.set(null)" [disabled]="busy()">{{ t().common.back }}</button>
+              <button mat-button type="button" (click)="ask(null)" [disabled]="busy()">{{ t().common.back }}</button>
             </div>
+            @if (error(); as text) {
+              <p class="error">{{ text }}</p>
+            }
           } @else {
-            <button mat-stroked-button type="button" (click)="closing.set(listing.listingId)" [disabled]="busy()">{{ t().myListings.close }}</button>
+            <button mat-stroked-button type="button" (click)="ask(listing.listingId)" [disabled]="busy()">{{ t().myListings.close }}</button>
           }
         }
       </section>
@@ -95,10 +104,17 @@ export class MyListingsPage {
     this.loaded.set(true);
   }
 
+  /** Close on a listing's block opens that listing's question, and Back takes it away; either way the red line of an earlier try goes. */
+  protected ask(listingId: string | null): void {
+    this.closing.set(listingId);
+    this.error.set(null);
+  }
+
   protected close(listing: ListingItem): Promise<void> {
     return this.run(async () => {
       const res = await this.market.close(listing.listingId);
-      this.closing.set(null);
+      // After a Close that did not go through the question stays, so that the red line stands under it.
+      if (res.ok) this.closing.set(null);
       await this.load();
       return res;
     });

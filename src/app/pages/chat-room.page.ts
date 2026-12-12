@@ -21,6 +21,7 @@ import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { ApiError, ApiResponse, reasonOf } from '../services/log.service';
 import { MasterpodApiService, MessageItem, MessagesAnswer, Profile, RoomItem, RoomMember } from '../services/masterpod-api.service';
+import { ProfileCacheService } from '../services/profile-cache.service';
 import { KeptChange, KeptMessage, KeptText, RoomCopiesService, RoomCopy } from '../services/room-copies.service';
 import { RoomPictureCacheService } from '../services/room-picture-cache.service';
 import { SessionService } from '../services/session.service';
@@ -77,7 +78,7 @@ interface Editing {
   draft: string;
 }
 
-/** Messages by one sender within GROUP_MINUTES of each other on one day: the name once on top (someone else's, in a room that is not direct), the time once below. */
+/** Messages by one sender within GROUP_MINUTES of each other on one day: the name once on top (someone else's, in a room that is not direct, and in a marketplace chat also of a sender who is not in the chat any more), the time once below. */
 interface Group {
   senderAnopodId: string;
   senderName: string;
@@ -125,7 +126,7 @@ const REST_CHECK_MS = 40;
  * creator of a private or public room, Invite an attestor for the two
  * traders of a marketplace chat while its trade is in dispute and an
  * attestor has a case open on it, Members, Leave for a member who is not
- * the creator); the thread, opened at the room's newest MESSAGES_PAGE
+ * the creator, and for nobody in a marketplace chat); the thread, opened at the room's newest MESSAGES_PAGE
  * messages with Load older messages on top while a page came back full,
  * polled every 3 seconds after the newest shown position, the messages
  * grouped by sender and five minutes with a day line between days; the
@@ -273,6 +274,30 @@ const REST_CHECK_MS = 40;
  * the screen a read that fails leaves the messages readable under the
  * red line, the 3-second read asks again, and the red line of a read of
  * the messages that failed goes when a later one succeeds.
+ *
+ * A marketplace chat, which is a private room about a listing, has rules
+ * of its own (chat.service's isMarketChat). Nobody who is in it can leave
+ * it, an attestor among them: its menu has no Leave, and the masterpod
+ * refuses a leave there. Once its listing is closed the chat is closed
+ * (isClosed): the thread stays as it is and can be read, and where the
+ * message box stood the page says "This chat is closed."; the stickers
+ * button, the strip and the panel are away with the box. A trader who has
+ * an open marketplace chat with the same other trader reads "You have an
+ * open chat with john." there too, with the button "Open that chat"
+ * (openChatWith). The masterpod refuses a message in a closed chat; a
+ * message that was on its way while the listing was closed comes back
+ * with that refusal: the page then reads the whole chat list, and says
+ * the same sentence in its red line for as long as it still shows the
+ * message box. And a listing's owner who is not in the
+ * chat keeps name and face in the header (ownerGone), with a line under
+ * the title that says so. In a marketplace chat, a message whose sender
+ * is not in the chat any more, neither a member nor invited, is drawn
+ * with the sender's name and face, in a chat of two as well, which draws
+ * no names otherwise: the name is the listing's owner's, or the username
+ * of the person's profile, which the face reads too. An invited sender is
+ * drawn as a member is: a person who has just accepted can write before
+ * the chat list says that they are in. Every other chat draws its names
+ * as before.
  */
 @Component({
   selector: 'app-chat-room-page',
@@ -302,7 +327,7 @@ const REST_CHECK_MS = 40;
           @if (isCreator() && room.type === 'public') {
             <button mat-menu-item type="button" (click)="showPicture.set(!showPicture())"><mat-icon>image</mat-icon><span>{{ t().chatRoom.roomPicture }}</span></button>
           }
-          @if (!isCreator()) {
+          @if (!isCreator() && !marketChat()) {
             <button mat-menu-item type="button" (click)="leave()" [disabled]="busy()"><mat-icon>logout</mat-icon><span>{{ t().chatRoom.leave }}</span></button>
           }
         </mat-menu>
@@ -442,46 +467,60 @@ const REST_CHECK_MS = 40;
       @if (error(); as text) {
         <p class="error note">{{ text }}</p>
       }
-      @if (suggested().length > 0) {
-        <div class="suggested">
-          @for (s of suggested(); track s.sticker.set + '/' + s.sticker.number) {
-            <button type="button" class="cell" (mousedown)="$event.preventDefault()" (click)="sendSuggested(s)" [disabled]="busy()" [attr.aria-label]="t().chatRoom.sticker"><img [src]="stickerSrc(s.sticker)" alt="" /></button>
+      @if (closed()) {
+        <div class="shut">
+          <p>
+            {{ t().chatRoom.closed }}
+            @if (openChat(); as open) {
+              {{ t().chatRoom.openChatWith(open.name) }}
+            }
+          </p>
+          @if (openChat(); as open) {
+            <a mat-flat-button [routerLink]="['/chat', open.chatRoomId]">{{ t().chatRoom.openThatChat }}</a>
           }
         </div>
-      }
-      @if (editing()) {
-        <div class="editing">
-          <mat-icon>edit</mat-icon>
-          <span>{{ t().chatRoom.editing }}</span>
-          <button mat-icon-button type="button" (click)="stopEdit()" [disabled]="busy()" [attr.aria-label]="t().chatRoom.stopEditing"><mat-icon>close</mat-icon></button>
-        </div>
-      }
-      <div class="composer">
-        @if (stickerSets().length > 0 && !editing()) {
-          <button mat-icon-button type="button" class="stickers-button" (click)="toggleStickers()" [attr.aria-label]="t().chatRoom.stickers" [attr.aria-expanded]="showStickers()"><mat-icon>mood</mat-icon></button>
+      } @else {
+        @if (suggested().length > 0) {
+          <div class="suggested">
+            @for (s of suggested(); track s.sticker.set + '/' + s.sticker.number) {
+              <button type="button" class="cell" (mousedown)="$event.preventDefault()" (click)="sendSuggested(s)" [disabled]="busy()" [attr.aria-label]="t().chatRoom.sticker"><img [src]="stickerSrc(s.sticker)" alt="" /></button>
+            }
+          </div>
         }
-        <mat-form-field appearance="outline" class="grow" subscriptSizing="dynamic">
-          <mat-label>{{ t().chatRoom.message }}</mat-label>
-          <textarea matInput #messageBox cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="5" [ngModel]="messageText()" (ngModelChange)="messageText.set($event)" (keydown.enter)="enter($event)" (focus)="closeStickers()"></textarea>
-        </mat-form-field>
-        <button mat-mini-fab type="button" class="send" (click)="send()" [disabled]="busy() || !messageText().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
-      </div>
-      @if (showStickers()) {
-        <div class="stickers">
-          <div class="sets">
-            @if (recentShown().length > 0) {
-              <button type="button" class="set" [class.on]="stickerTab() === ''" (click)="pickStickerTab('')" [attr.aria-label]="t().chatRoom.stickersSentLately"><mat-icon>schedule</mat-icon></button>
-            }
-            @for (set of stickerSets(); track set.name) {
-              <button type="button" class="set" [class.on]="stickerTab() === set.name" (click)="pickStickerTab(set.name)" [attr.aria-label]="t().chatRoom.stickerSet"><img [src]="set.src" alt="" /></button>
-            }
+        @if (editing()) {
+          <div class="editing">
+            <mat-icon>edit</mat-icon>
+            <span>{{ t().chatRoom.editing }}</span>
+            <button mat-icon-button type="button" (click)="stopEdit()" [disabled]="busy()" [attr.aria-label]="t().chatRoom.stopEditing"><mat-icon>close</mat-icon></button>
           </div>
-          <div class="grid" #stickerGrid>
-            @for (sticker of tabStickers(); track sticker.set + '/' + sticker.number) {
-              <button type="button" class="cell" (click)="tapSticker(sticker)" [disabled]="busy()" [attr.aria-label]="t().chatRoom.sticker"><img [src]="stickerSrc(sticker)" alt="" /></button>
-            }
-          </div>
+        }
+        <div class="composer">
+          @if (stickerSets().length > 0 && !editing()) {
+            <button mat-icon-button type="button" class="stickers-button" (click)="toggleStickers()" [attr.aria-label]="t().chatRoom.stickers" [attr.aria-expanded]="showStickers()"><mat-icon>mood</mat-icon></button>
+          }
+          <mat-form-field appearance="outline" class="grow" subscriptSizing="dynamic">
+            <mat-label>{{ t().chatRoom.message }}</mat-label>
+            <textarea matInput #messageBox cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="5" [ngModel]="messageText()" (ngModelChange)="messageText.set($event)" (keydown.enter)="enter($event)" (focus)="closeStickers()"></textarea>
+          </mat-form-field>
+          <button mat-mini-fab type="button" class="send" (click)="send()" [disabled]="busy() || !messageText().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
         </div>
+        @if (showStickers()) {
+          <div class="stickers">
+            <div class="sets">
+              @if (recentShown().length > 0) {
+                <button type="button" class="set" [class.on]="stickerTab() === ''" (click)="pickStickerTab('')" [attr.aria-label]="t().chatRoom.stickersSentLately"><mat-icon>schedule</mat-icon></button>
+              }
+              @for (set of stickerSets(); track set.name) {
+                <button type="button" class="set" [class.on]="stickerTab() === set.name" (click)="pickStickerTab(set.name)" [attr.aria-label]="t().chatRoom.stickerSet"><img [src]="set.src" alt="" /></button>
+              }
+            </div>
+            <div class="grid" #stickerGrid>
+              @for (sticker of tabStickers(); track sticker.set + '/' + sticker.number) {
+                <button type="button" class="cell" (click)="tapSticker(sticker)" [disabled]="busy()" [attr.aria-label]="t().chatRoom.sticker"><img [src]="stickerSrc(sticker)" alt="" /></button>
+              }
+            </div>
+          </div>
+        }
       }
     } @else if (!loaded()) {
       <p class="muted note">{{ t().chatRoom.loading }}</p>
@@ -536,6 +575,8 @@ const REST_CHECK_MS = 40;
     .editing > mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .editing > span { flex: 1; min-width: 0; }
     .composer { display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px; border-top: 1px solid var(--mat-sys-outline-variant); }
+    .shut { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border-top: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-low); text-align: center; }
+    .shut p { margin: 0; color: var(--mat-sys-on-surface-variant); }
     .grow { flex: 1; min-width: 0; }
     .send { flex: none; margin-bottom: 4px; }
     .stickers-button { flex: none; margin-bottom: 4px; }
@@ -574,6 +615,8 @@ export class ChatRoomPage {
   private readonly pictures = inject(RoomPictureCacheService);
   /** The copies the browser keeps of the rooms' threads (2026-11-25; room-copies.service): this page hands the open room's thread over each time an answer of the masterpod changed it (keep), and takes the room's copy back when the room opens (open). */
   private readonly copies = inject(RoomCopiesService);
+  /** The profiles that the faces read, one read for each pod in a tab: the name of a message's sender who is not in the chat any more comes from there (senderName). */
+  private readonly profiles = inject(ProfileCacheService);
   private readonly injector = inject(Injector);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
@@ -598,6 +641,22 @@ export class ChatRoomPage {
   protected readonly trader = computed(() => {
     const room = this.room();
     return room !== null && this.chat.isTrader(room);
+  });
+  /** True in a marketplace chat, a private room about a listing: nobody who is in one can leave it, so its menu has no Leave. */
+  protected readonly marketChat = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.isMarketChat(room);
+  });
+  /** True in a closed marketplace chat, one whose listing is closed: the thread can be read, and where the message box stood the page says that the chat is closed. */
+  protected readonly closed = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.isClosed(room);
+  });
+  /** For a trader in a closed chat: the open marketplace chat with the same other trader, and that trader's username, for the sentence "You have an open chat with john." and its button; null when there is none. */
+  protected readonly openChat = computed(() => {
+    const room = this.room();
+    const open = room !== null && this.closed() ? this.chat.openChatWith(room) : null;
+    return room !== null && open !== null ? { chatRoomId: open.chatRoomId, name: this.chat.otherTrader(room)?.username ?? this.t().pinned.them } : null;
   });
   protected readonly messages = signal<ShownMessage[]>([]);
   /** Where the room's messages are (2026-11-25; forclaude/chat-rooms-kept-plan-1.md, section 4, point 2): `coming` from the moment a conversation opens until its thread is drawn, from the room's copy or from the masterpod's answer, and again while a room whose copy was dropped is read afresh; `here` once the thread is drawn; `failed` when the read of the room's newest rows failed. An empty thread says "Loading the chat." while they are coming and "No messages yet." once they are here, which is then a room that has none. After a read that failed it says neither: the red line says why. */
@@ -692,6 +751,9 @@ export class ChatRoomPage {
     if (!room) return [];
     this.chat.today();
     const direct = this.chat.kind(room) === 'direct';
+    // In a marketplace chat a sender who is not in the chat any more, neither a member nor invited, is drawn with name and face, in a chat of two as well. An invited sender is a person who has just accepted: their first message can come before the chat list says that they are in.
+    const market = this.chat.isMarketChat(room);
+    const here = new Set([...room.members, ...room.invited].map((person) => person.anopodId));
     const items: ThreadItem[] = [];
     let group: Group | null = null;
     let lastDay = '';
@@ -722,7 +784,7 @@ export class ChatRoomPage {
           senderAnopodId: m.senderAnopodId,
           senderName: this.senderName(room, m.senderAnopodId),
           mine: m.mine,
-          showSender: !m.mine && !direct,
+          showSender: !m.mine && (!direct || (market && !here.has(m.senderAnopodId))),
           messages: [m],
           time: this.chat.timeOf(m.createdAt),
         };
@@ -842,6 +904,18 @@ export class ChatRoomPage {
         if (this.nearBottom()) this.scrollToBottom();
       });
     });
+    // The chat was closed while it was open on the screen: the stickers panel goes with the message box, so that the trade box is back, and an edit ends.
+    effect(() => {
+      if (!this.closed()) return;
+      untracked(() => {
+        this.closeStickers();
+        this.endEdit();
+      });
+    });
+    // The red line of a message that came back as refused goes once the page shows the chat as closed, whichever of the two came first: the block that stands where the message box stood says the same sentence.
+    effect(() => {
+      if (this.closed() && this.error() === this.t().chatRoom.closed) untracked(() => this.error.set(null));
+    });
     // This login's list of the sets of stickers arrived (2026-11-23, stickers.service.ts): the stickers sent lately from this phone are read, since only the ones the list has count.
     effect(() => {
       const sets = this.stickers.sets();
@@ -908,12 +982,24 @@ export class ChatRoomPage {
     }
   }
 
+  /** The name over a sender's messages: the member's username, and for a sender who is not a member the first 8 characters of the anoPod id. In a marketplace chat such a sender keeps their name: the username the room holds for an invited person, the listing's owner's, or the username of the person's profile, which the sender's face reads too (one read for each pod in a tab); the 8 characters stand there until that read has answered, and when it fails. */
   protected senderName(room: RoomItem, anopodId: string): string {
-    return room.members.find((m) => m.anopodId === anopodId)?.username ?? anopodId.slice(0, 8);
+    const member = room.members.find((m) => m.anopodId === anopodId);
+    if (member) return member.username;
+    if (this.chat.isMarketChat(room)) {
+      const invited = room.invited.find((m) => m.anopodId === anopodId);
+      if (invited) return invited.username;
+      if (room.listing?.owner.anopodId === anopodId) return room.listing.owner.username;
+      const username = this.profiles.profile(anopodId)()?.username;
+      if (username) return username;
+    }
+    return anopodId.slice(0, 8);
   }
 
-  /** The members' usernames, then the invited as "(invited)". */
+  /** The line under the title: the members' usernames, then the invited as "(invited)". In a marketplace chat whose listing's owner is not in the chat it says that instead, since the title names the owner. */
   protected membersLine(room: RoomItem): string {
+    const gone = this.chat.ownerGone(room);
+    if (gone) return this.t().chatRoom.notHere(gone.username);
     return [...room.members.map((m) => m.username), ...room.invited.map((m) => this.t().rooms.invited(m.username))].join(', ');
   }
 
@@ -962,7 +1048,7 @@ export class ChatRoomPage {
     if (follow) this.scrollToBottom();
   }
 
-  /** Closes the stickers panel (2026-11-23): by the stickers button, by a tap into the message box, and when the room changes. */
+  /** Closes the stickers panel (2026-11-23): by the stickers button, by a tap into the message box, when the room changes, and when the chat is closed while it is open. */
   protected closeStickers(): void {
     this.showStickers.set(false);
   }
@@ -1433,6 +1519,11 @@ export class ChatRoomPage {
       if (!res.ok) {
         this.messages.update((list) => list.filter((m) => m !== pending));
         if (!sticker) this.messageText.set(text);
+        // The listing was closed while the message was on its way: the chat list is read, so that the message box goes, and the red line says why. The list is read whole (refreshRooms): a read of what is new can have passed the close by, when another change of this pod's chats was written at the same instant.
+        if (chatClosed(res)) {
+          void this.chat.refreshRooms();
+          throw new Error(this.t().chatRoom.closed);
+        }
         return res;
       }
       const sent: ShownMessage = { ...pending, messageId: res.body.messageId, position: res.body.position, pending: false };
@@ -1765,6 +1856,11 @@ export class ChatRoomPage {
       this.busy.set(false);
     }
   }
+}
+
+/** True for the masterpod's refusal of a message in a closed marketplace chat, one whose listing is closed: 409 chat closed. */
+function chatClosed(res: ApiResponse<unknown>): boolean {
+  return !res.ok && res.status === 409 && (res.body as Partial<ApiError> | null)?.error === 'chat closed';
 }
 
 /** How the masterpod's refusal of a stopped picture begins; the rule's name follows it. */
