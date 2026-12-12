@@ -38,6 +38,7 @@ import { IdentityPage } from './pages/identity.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
 import { JoyPage } from './pages/joy.page';
 import { KeeperPage } from './pages/keeper.page';
+import { KeepersHomePage } from './pages/keepers-home.page';
 import { KeepersPage } from './pages/keepers.page';
 import { KeepersUploadPage } from './pages/keepers-upload.page';
 import { LicensePage } from './pages/license.page';
@@ -65,6 +66,7 @@ import { SiteFollowersPage } from './pages/site-followers.page';
 import { SitePayPage } from './pages/site-pay.page';
 import { SitePage } from './pages/site.page';
 import { SitesPage } from './pages/sites.page';
+import { ToolMakerPage } from './pages/tool-maker.page';
 import { TransactionHistoryPage } from './pages/transaction-history.page';
 import { VouchingPage } from './pages/vouching.page';
 import { WalletPage } from './pages/wallet.page';
@@ -104,16 +106,17 @@ import { sessionGuard } from './session.guard';
  * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
  * for a pay button, in every edition; and /payments, a business pod's
  * Payments page, carries the matcher of /license and is no page for a
- * personal anoPod. The six pages of the anoPod tab need a session and
- * are the same in every edition: /anopod, what a person's anoPod keeps
- * for them; under it the three pages of keepers, the photos that a
- * person keeps for a long time: /anopod/upload, /anopod/keepers and
- * /anopod/keepers/<a keeper's id>; and the two pages of anoTools, the
- * small apps of a person's own that live in their anoPod:
- * /anopod/tools and /anopod/tools/<a tool's id>. The menu offers the
- * anoPod page to a personal anoPod alone, and no other page of the
- * wallet leads to the two pages of anoTools. The masterpod refuses a
- * business pod every request of the six pages.
+ * personal anoPod. The nine pages of the anoPod tab need a session and
+ * are the same in every edition: /anopod, what a person's anoPod holds
+ * for them, as two icons; under it the four pages of keepers, the
+ * photos that a person keeps for a long time: /anopod/keepers-home,
+ * /anopod/upload, /anopod/keepers and /anopod/keepers/<a keeper's id>;
+ * and the four pages of anoTools, the small apps of a person's own that
+ * live in their anoPod: /anopod/tools, /anopod/tools/<a tool's id>, and
+ * the tool maker, at /anopod/tools/new for a new tool and at
+ * /anopod/tools/<a tool's id>/change for a change of a kept one. The
+ * menu offers the anoPod page to a personal anoPod alone. The masterpod
+ * refuses a business pod every request of the nine pages.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -140,11 +143,15 @@ export const routes: Routes = [
   { path: 'home', component: HomePage, canActivate: [sessionGuard], title: 'Home' },
   { path: 'wallet', component: WalletPage, canActivate: [sessionGuard], title: 'Wallet' },
   { path: 'anopod', component: AnoPodPage, canActivate: [sessionGuard], title: 'anoPod' },
+  { path: 'anopod/keepers-home', component: KeepersHomePage, canActivate: [sessionGuard], title: 'Keepers' },
   { path: 'anopod/upload', component: KeepersUploadPage, canActivate: [sessionGuard], title: 'Upload keepers' },
   { path: 'anopod/keepers', component: KeepersPage, canActivate: [sessionGuard], title: 'Your keepers' },
   { path: 'anopod/keepers/:keeperId', component: KeeperPage, canActivate: [sessionGuard], title: 'Keeper' },
   { path: 'anopod/tools', component: AnoToolsPage, canActivate: [sessionGuard], title: 'anoTools' },
+  // The tool maker for a new tool stands in front of anopod/tools/:toolId: the router takes the first match, and that route would otherwise take "new" for a tool's id.
+  { path: 'anopod/tools/new', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard], title: 'anoTool' },
+  { path: 'anopod/tools/:toolId/change', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
   { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },

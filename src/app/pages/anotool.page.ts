@@ -14,6 +14,7 @@ import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoTool } from '../services/masterpod-api.service';
+import { ToolMakerService } from '../services/tool-maker.service';
 
 /** How long a sentence that says what a press did stays in the line at the bottom of the screen. A sentence that says what went wrong stays until the next press, and so does one with a note under it, which takes longer to read. */
 const DONE_LINE_MS = 4000;
@@ -22,14 +23,21 @@ const DONE_LINE_MS = 4000;
  * The page of one anoTool, at /anopod/tools/<the tool's id>. It is
  * reached by a tap on a tool of the anoTools screen (anotools.page), by
  * a tap on the notification that the tool's oldest entries will be
- * deleted (notifications.page), and by its address.
+ * deleted (notifications.page), from the tool maker (tool-maker.page)
+ * after a change of the tool was kept or thrown away and by its arrow,
+ * and by its address.
  *
  * At the top stands a row of the wallet's own: an arrow that leads back
  * to the anoTools screen, the tool's icon on its square, its title, and
  * at its end a button with three dots, which opens a menu. The menu has
- * one entry, "Delete this anoTool": the wallet's confirmation box asks,
- * with the red second button, the tool is deleted with everything that
- * it saved (/delete-anotool), and the anoTools screen opens.
+ * two entries. "Change this anoTool" opens the tool maker on this tool,
+ * where the member tells Joy what to change. "Delete this anoTool": the
+ * wallet's confirmation box asks, with the red second button, the tool
+ * is deleted with everything that it saved (/delete-anotool), and the
+ * anoTools screen opens. A tool that was read and whose page the wallet
+ * cannot build has that row too, with the sentence that the tool could
+ * not be loaded under it: so the member can delete such a tool, or have
+ * Joy change it.
  *
  * Under that row is the tool's own page, in a frame. The tool's words,
  * its language and its look are the tool's. The page reads the tool
@@ -46,7 +54,9 @@ const DONE_LINE_MS = 4000;
  * language. The line at the bottom of the screen shows a thin moving bar
  * while a press is under way, and then one sentence: what was done,
  * which goes away after DONE_LINE_MS, or what went wrong, which stays
- * until the next press. Under the sentence that a layout was made
+ * until the next press. When the page opens right after a change of
+ * the tool was kept in the tool maker, the line says so. Under the
+ * sentence that a layout was made
  * stands, as text, what the AI model wrote about a thing that it left
  * out, and that line stays until the next press too. While an AI model
  * that a button asked searches
@@ -90,6 +100,7 @@ const DONE_LINE_MS = 4000;
           <h1 class="name">{{ shown.title }}</h1>
           <button mat-icon-button type="button" class="more" [matMenuTriggerFor]="menu" [attr.aria-label]="t().anotools.more"><mat-icon>more_vert</mat-icon></button>
           <mat-menu #menu="matMenu">
+            <button mat-menu-item type="button" (click)="changeTool()">{{ t().anotools.changeTool }}</button>
             <button mat-menu-item type="button" (click)="deleteTool(shown.title)">{{ t().anotools.deleteTool }}</button>
           </mat-menu>
         }
@@ -146,6 +157,7 @@ export class AnoToolPage {
   private readonly dialog = inject(MatDialog);
   private readonly keepers = inject(KeepersService);
   private readonly lang = inject(LanguageService);
+  private readonly maker = inject(ToolMakerService);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly t = this.lang.words;
@@ -214,6 +226,8 @@ export class AnoToolPage {
     this.tool.set(null);
     this.trouble.set(null);
     this.show(null);
+    // A change of this tool was kept in the tool maker right before this page opened: the line says so once the tool stands.
+    const changed = this.maker.takeKeptChange(this.toolId());
     const res = await this.anotools.get(this.toolId());
     if (load !== this.loads) return;
     if (!res.ok || typeof res.body?.toolId !== 'string' || !res.body.tool) {
@@ -269,15 +283,21 @@ export class AnoToolPage {
     try {
       await frame.open();
     } catch {
-      // A tool whose page cannot be built is a tool that did not come.
+      // A tool whose page cannot be built is a tool that did not come. Its row at the top stays, with the menu, so that the member can delete the tool or have Joy change it.
       if (load !== this.loads) return;
       frame.close();
       this.frame = null;
-      this.shownId = null;
-      this.tool.set(null);
       this.show(null);
       this.trouble.set('failed');
+      return;
     }
+    // The line of a kept change, unless the first fill of the tool's lists left a sentence of its own.
+    if (changed && load === this.loads && this.line() === null) this.show({ kind: 'done', text: this.t().toolMaker.keptChange });
+  }
+
+  /** "Change this anoTool", the menu's entry: opens the tool maker on this tool, by the id as the masterpod wrote it. */
+  protected changeTool(): void {
+    if (this.shownId !== null) void this.router.navigate(['/anopod/tools', this.shownId, 'change']);
   }
 
   /**

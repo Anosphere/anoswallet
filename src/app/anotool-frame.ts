@@ -138,7 +138,8 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolDocuments, AnoTool
  *
  * A question. A button can ask an AI model: the small one or the large
  * one, by its row. Its press carries the text of the boxes of the row's
- * form, each under its box's name, and for a row whose with_photo is true
+ * form, each under its box's name, but for the list of layouts, which
+ * is no box of a question, and for a row whose with_photo is true
  * one photo: of a button outside every list's row the photo that the
  * member picked in the form's photo box, drawn anew as one picture, and
  * of a button inside a row of a list the photo of that row's entry, which
@@ -1486,7 +1487,9 @@ export class ToolFrame {
    * "Ask the small model" and "Ask the large model": one question to an
    * AI model, and its answer. The press carries the text of the boxes of
    * the row's form, each under its box's name; several boxes of one
-   * name, such as ticked check boxes, are joined with a comma. The
+   * name, such as ticked check boxes, are joined with a comma. The list
+   * of layouts, which a form of a button that makes a document can hold,
+   * is left out: it is no box of a question. The
    * browser is not asked whether the boxes are filled in as the page
    * asks: a box that a save requires can be the very box that the model
    * fills.
@@ -1516,11 +1519,13 @@ export class ToolFrame {
   private async ask(row: AnoToolButton, button: Element): Promise<ToolLine | null> {
     const words = this.owner.words();
     const form = this.formOf(row.form);
-    if (form === null || this.own === null) return this.failed(words.anotools.failed);
+    const own = this.own;
+    if (form === null || own === null) return this.failed(words.anotools.failed);
     const around = this.rowAround(button);
     const fills = row.fills.length > 0;
     const values: Record<string, string> = {};
-    for (const [name, texts] of givenByName(form)) values[name] = texts.join(', ');
+    // The list of layouts is no box of a question: a button that asks a model can share its form with the button that makes a document, and the name of the picked layout is no text for a model.
+    for (const [name, texts] of givenOf(own.all(form, BOXES).filter((box) => !own.matches(box, 'select[data-layouts]')))) values[name] = texts.join(', ');
     const taken: Record<string, unknown> = { values };
 
     if (row.with_photo && around !== null) {

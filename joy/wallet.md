@@ -25,7 +25,7 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 
 - "Home" [หน้าหลัก]
 - "Wallet" [กระเป๋าเงิน]: the anos accounts
-- "anoPod", only for a personal anoPod: what the anoPod keeps for the member, for now keepers
+- "anoPod", only for a personal anoPod: what the anoPod holds for the member, keepers and anoTools
 - "License" [ใบอนุญาต] and "Payments" [การชำระเงิน], only for a business pod
 - "Cases" [เคส]: the member's side of the cases that attestors work on
 - "Chat" [แชท], with the number of unread chats
@@ -313,10 +313,10 @@ A post that its site deletes or a moderator takes down is gone from every anoBox
 
 ## The anoPod page and keepers
 
-The anoPod page shows what a member's anoPod keeps for them. For now that is one kind of thing, keepers, and the page says what they are: "A keeper is a photo you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
+The anoPod page shows what a member's anoPod holds for them, as two icons with a name under each: "Keepers" and "anoTools". This part tells keepers, and the next part anoTools. The keepers' page says what a keeper is: "A keeper is a photo you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
 
 - The menu entry "anoPod" stands right after "Wallet" [กระเป๋าเงิน], and Home has a tile of the same name. A business pod has neither.
-- The page has the part "Keepers" with two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
+- The icon "Keepers" opens the keepers' page, which has two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
 - A keeper is a photo: the wallet keeps no video. For now a keeper cannot be deleted, its tags cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
 - Keepers are kept by the anoPod and not on the phone: they show wherever the member logs in, and after a recovery too.
 
@@ -347,6 +347,70 @@ The anoPod page shows what a member's anoPod keeps for them. For now that is one
 The photo travels to the masterPod, which has a program on the anoSphere's own servers look at it and write a few words about it, for the search, and then encrypts the photo to the anoPod's own key. From then on only the member's wallet opens it: the masterPod cannot. The encrypted photo is kept at two storage companies outside, which cannot open it either.
 
 What the masterPod keeps and can read of a keeper: the member's tags, the day and the time, the place, and the program's words and numbers for the search. No page of the wallet shows the place or the program's words. A search's sentence goes with the member's tags and the phone's date to an AI service outside, which turns the sentence into English search words and says which of the tags it means. No photo goes there, and the masterPod does not keep the sentence.
+
+## anoTools
+
+An anoTool is a small app of a member's own that lives in their anoPod. The anoTools screen says it so: "An anoTool is a small app of your own that lives in your anoPod. You tell Joy what you need, and she makes it for you." A tool is one page with boxes, lists and buttons. Its words, its language and its look are its own, as its member asked for them, so this file cannot name a tool's buttons. What a tool can do and what it cannot is told in the file anotools. The Thai wallet writes the words anoTool and anoTools as they are.
+
+- The anoPod page shows two icons, "Keepers" and "anoTools". A business pod has no anoPod page and no anoTools.
+- "anoTools" opens the anoTools screen: the member's tools, each as an icon on a coloured square with its title under it, in the order in which they were made, and after them a round plus sign, which opens the tool maker. A member who has no tool reads "You have no anoTools yet."
+- A tap on a tool opens it on a page of its own. An arrow at its top leads back to the screen, and the three dots beside the tool's title open a menu with two entries, "Change this anoTool" [แก้ไข anoTool นี้] and "Delete this anoTool" [ลบ anoTool นี้].
+- Tools are kept by the anoPod and not on the phone: they show wherever the member logs in, with everything that they saved.
+- A member cannot read or change a tool's own text, copy a tool, give one to another member or take one out of the wallet as a file.
+
+### The tool maker
+
+The tool maker is the page on which Joy makes a tool for a member, or changes one that they have. It has the title "Tool maker" [สร้าง anoTool], an arrow that leads back, and two tabs, "Chat" [แชท] and "Try it" [ลองใช้]. One line under the tabs says: "Joy makes your anoTool from what you write here. What you write leaves your wallet to be answered, as a message to Joy does. Nothing that an anoTool saved goes with it."
+
+- It opens by the round plus sign of the anoTools screen, for a new tool, and by "Change this anoTool" in a tool's menu, for a change of that tool. In the chat on the Joy page no tool can be made or changed.
+- On "Chat" the member writes what they need, in their own words, and Joy answers. She makes the tool from what the member said, and asks first only when she cannot tell what the tool is for. Her answer says what she picked, such as how long the tool keeps what it saves. A member who wants it otherwise writes one more message.
+- While she makes the tool the chat reads "Joy is making your anoTool…" That takes about half a minute, and the wallet has to stay open on this page: when the member leaves it in the middle, the answer stops. A tool that Joy had made by then stays, and waits on the second tab.
+- A message there cannot carry a picture, and there Joy does not search the web, make a picture or change the memory file. A message counts as one of the day's messages to Joy.
+- Under an answer that made or changed the tool stands the button "Try it", which opens the second tab: the tool, working. What the member saves while trying it is saved for real, and a photo or a question to an AI model counts toward the tool's limits as it does in a kept tool. A tool can come out wrong: the member finds that out here, and tells Joy what to change.
+- The tool is not the member's yet. A line above it says until when it waits, such as "This anoTool is not kept yet. It waits here until Dec 11, 19:52." That moment is 24 hours after Joy last made or changed it; trying it does not move the moment. Then it is deleted, with what was saved while trying it, and nothing else warns before. An anoPod has one such tool at a time.
+- "Keep this anoTool" [เก็บ anoTool นี้] makes it the member's: the anoTools screen opens with the tool on it, and what was saved while trying it stays in it. "Throw away" [ทิ้ง] deletes it after a box that asks. It cannot be brought back.
+- A member who left the page finds the waiting tool again, and the chat about it: a new tool behind the plus sign, and a change of a kept tool behind "Change this anoTool" in that tool's menu. The chat is kept encrypted in the browser of the device at hand, as the chat with Joy is: on another device the member finds the tool and not the chat. The chat is emptied when the tool is kept or thrown away, when the member opens the tool maker for another thing, and when the waiting tool is gone because its 24 hours have passed.
+- When a tool waits there and the member opens the tool maker for another thing, a box asks first. "Throw away" deletes the waiting tool, and "Cancel" [ยกเลิก] opens the tool maker with it.
+- A tool that makes documents cannot be made or changed while the anoSphere's server that checks a document's look cannot be reached. Every other tool can.
+- When the tool maker is switched off, a message is answered "The tool maker is switched off right now. Try again later."
+
+### Changing a tool
+
+- "Change this anoTool" opens the tool maker on that tool, and the member tells Joy what to change. The changed tool stands on "Try it" beside the kept one, which stays as it is until the member decides. The try-out of a change starts empty and shows nothing that the tool saved; the line above it says so.
+- "Keep this change" [ใช้การแก้ไขนี้] asks in a box first. The box says that the tool takes its new form and that everything that it saved stays. When the change took a box out of the tool, or made it another kind of box, the box names it and says that what the entries hold in it is no longer shown; those values come back if a later change brings the box back. When the change makes the tool keep things for another length of time, the box says so: a tool that goes from no end to one year deletes what it holds on that day one year later, not at once. And what was saved while trying the change is not kept.
+- After "Keep this change" there is no way back to the tool as it was: the member asks Joy to change it again. "Throw away" drops the change, and the tool stays as it is.
+- What a member had typed into the tool's boxes without saving is gone after a kept change.
+
+### A tool's page
+
+Everything on a tool's page is the tool's own but a few pieces of the wallet's, which are the same in every tool and stand in the wallet's language.
+
+- A line at the bottom of the screen. While a press is under way it shows a moving bar. Then it says what was done, such as "Saved.", for a few seconds, or what went wrong, until the next press. When something did not work at that moment it says "This did not work right now. Try again in a few minutes."
+- A list shows 30 entries at a time, and "Show more" [แสดงเพิ่มเติม] under it brings the next ones.
+- Before entries are deleted a box asks, with the red button "Delete" [ลบ]. Deleted entries cannot be brought back.
+- A photo. A tool's form can hold a photo box, which opens the phone's own photo picker; the photo is saved with the entry. What is kept is the picture and not the photo's own file, as with a keeper: a small picture and one of 720 pixels, and the full photo only in a tool that was made to keep full photos. A list shows the small picture, and a tap on it opens a box with the photo at 720 pixels and "Close" [ปิด].
+- A tool can have a button that makes a saved photo a keeper. A box asks first, with the button "Make it a keeper" [ทำเป็น keeper]. In a tool that keeps no full photos it says that the keeper will be a picture of 720 pixels. The photo then stands among the member's keepers too, and counts as one of the keepers of 24 hours.
+- A tool can search its photos by a sentence that the member types, as the keepers' search does. When nothing fits, the line says "No photo fits these words."
+- A button can ask an AI model about the text in a form's boxes, with one photo at the most. The answer is written into the tool's page while it arrives, or fills boxes of the form, and then the line says "Filled in. Please check it." Nothing is saved by it. While the model searches the web the line says "Searching the web…"
+- A document. A tool can make documents from what the member typed and from ticked entries, in a look that the tool holds, which is called a layout. A document opens in a box over the whole screen with three buttons, "Download" [ดาวน์โหลด], "Delete" and "Close". "Download" hands the document over as a Word file. On an iPhone or an iPad it opens the share sheet; when the file takes more than a few seconds, no sheet opens, the box says "The Word file is ready. Tap Download again." and a second tap opens the sheet at once. A deleted document cannot be brought back; its entries and their photos stay.
+- A tool can have a button that has a new layout made from the member's description, after which the line says "Layout made.", and a button that saves a picture of the tool's own, such as a logo.
+- What a member typed into a tool's boxes and has not saved yet, and which entries are ticked, is kept: it is there again after the wallet was closed, and on another device.
+- "Delete this anoTool", in the menu, asks in a box with the red button "Delete" and deletes the tool with everything that it saved, its photos and its documents too. It cannot be brought back.
+- A tool keeps what it saves for one year or with no end. Joy picks one of the two when she makes the tool and says which in her answer, and a kept change can move it. In a tool that keeps one year, each entry is deleted one year after it was saved, and a document too; the box of such a document names the day. 30 days before the oldest entries go, a notification says so and leads to the tool: "The oldest entries of one of your anoTools will be deleted in 30 days. After that, each entry is deleted one year after you saved it." It stands under "All" [ทั้งหมด] alone.
+
+### The limits
+
+- An anoPod keeps 4 new tools in 24 hours and holds 200 tools in all. At the first the tool maker says "You have kept 4 anoTools in the last 24 hours." and in about how long the next one can be made, such as "You can make the next one in about 3 hours." Its message box is off, and comes on when the member opens the tool maker again after that time. A tool that waits in the tool maker can still be changed there, and kept once a place is free. At the second it says "Your anoPod holds 200 anoTools, and that is the most it can hold. Delete an anoTool that you no longer use." A change of a kept tool counts toward neither.
+- A tool holds 10,000 entries, 200 documents, 20 layouts and 5 pictures of its own. One press of a button works on 100 ticked entries at the most, and a document takes 100.
+- An anoPod's tools together save 100 photos in 24 hours. In one day they ask the small AI model 200 questions and the large one 50, and a new layout counts as one question to the large one. Past a number the line says so, and when it works again.
+- A message in the tool maker is one of the messages that an anoPod can send Joy in one day.
+
+### Who can read what a tool holds
+
+- A tool itself, its page, its buttons with what they tell an AI model, and its layouts, is readable at the masterPod, as the tool waits in the tool maker and after it is kept.
+- What a tool saves travels to the masterPod, which encrypts it there: everything but photos with a key that the member's wallet works out for that one tool and sends with each press of a button that reads or writes what the tool saved. The masterPod keeps no such key, so it can read what a tool saved only while it does the work of a button that the member pressed. A photo, and a picture of the tool's own, is encrypted to the anoPod's own key, as a keeper is, after which the masterPod cannot open it. What a member typed and has not saved is encrypted in the wallet, with a key that the masterPod is never given.
+- What a member writes in the tool maker leaves the anoSphere's servers: it goes to an AI company outside, with the member's memory file, to be answered, as a message to Joy does. With it go the tool as it is written and how many entries and documents it holds. Nothing that a tool saved goes there: no entry, no photo, no document and no typed word.
+- A button that asks an AI model sends the text of its form's boxes and its one photo to an AI company outside. Nothing else that the tool saved goes with it. A button that has a layout made sends the member's description and the names of the tool's boxes and lists.
 
 ## Anos accounts
 

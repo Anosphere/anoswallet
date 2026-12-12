@@ -56,14 +56,16 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * the masterpod and handed to the browser as a picture that the browser
  * keeps; the lines are where createApp mounts it.
  *
- * Two answers under /api go to the browser as a stream and with a type of
- * their own. The first (2026-11-24, wallet spec 4.18) is the masterpod's
+ * Three answers under /api go to the browser as a stream and with a type
+ * of their own. The first (2026-11-24, wallet spec 4.18) is the masterpod's
  * answer to POST /api/masterpod/ask-joy, a message to Joy, the wallet's
  * AI. The second is its answer to POST
  * /api/masterpod/press-anotool-button when the pressed button of an
- * anoTool asks an AI model. The lines are handed on as the masterpod
- * writes them, so the browser shows an answer while it is being written
- * (ownStreamHeaders). Every other press of an anoTool's button is
+ * anoTool asks an AI model. The third is its answer to POST
+ * /api/masterpod/ask-tool-maker, a message of a member in the tool
+ * maker, where Joy makes an anoTool. The lines are handed on as the
+ * masterpod writes them, so the browser shows an answer while it is being
+ * written (ownStreamHeaders). Every other press of an anoTool's button is
  * answered as JSON, and goes on as every answer under /api does.
  *
  * A second address outside /api is asked of the masterpod (wallet spec
@@ -243,10 +245,12 @@ function ownSitePictureHeaders(proxyRes) {
 
 /**
  * Called with the masterpod's answer to a message for Joy, the wallet's AI
- * (2026-11-24, wallet spec 4.18), and with its answer to a press of an
- * anoTool's button, as ownAnswerHeaders is for every other answer under
- * /api. The masterpod writes the answer to a message for Joy, and the
- * answer to a press of a button that asks an AI model, as a stream: lines
+ * (2026-11-24, wallet spec 4.18), with its answer to a press of an
+ * anoTool's button, and with its answer to a message in the tool maker,
+ * as ownAnswerHeaders is for every other answer under /api. The masterpod
+ * writes the answer to a message for Joy, the answer to a press of a
+ * button that asks an AI model, and the answer to a message in the tool
+ * maker as a stream: lines
  * of JSON, sent one by one while the answer is being written, with status
  * 200 and the type application/x-ndjson. Only such an answer is handed on
  * as a stream: its type goes on as "application/x-ndjson; charset=utf-8",
@@ -255,9 +259,9 @@ function ownSitePictureHeaders(proxyRes) {
  * nginx collects an answer before it sends it, and the words would show
  * all at once at the end. nginx keeps that header to itself. This program
  * holds nothing back either way: a forward hands on each piece as it
- * arrives. Every other answer on those two paths, a refusal and the answer
- * to a press that asks no model among them, goes on as every answer under
- * /api does, JSON or plain text.
+ * arrives. Every other answer on those three paths, a refusal and the
+ * answer to a press that asks no model among them, goes on as every answer
+ * under /api does, JSON or plain text.
  */
 function ownStreamHeaders(proxyRes) {
   const lines = proxyRes.statusCode === 200 && /^application\/x-ndjson\s*(;|$)/i.test(proxyRes.headers['content-type'] ?? '');
@@ -303,7 +307,7 @@ function unavailable(who) {
  * `answerHeaders` is what is called with the backend's answer before its
  * headers go to the browser: ownAnswerHeaders, unless another is given
  * (2026-11-24: ownStreamHeaders for a message to Joy; it is given for a
- * press of an anoTool's button too).
+ * press of an anoTool's button and for a message in the tool maker too).
  */
 function forward(config, target, who, prefix, replacement = '', method = null, agent = null, answerHeaders = ownAnswerHeaders) {
   return createProxyMiddleware({
@@ -399,8 +403,13 @@ export function createApp(config) {
   // /api/masterpod/press-anotool-button, goes the same way: the masterpod
   // answers it as such a stream when the button asks an AI model, and as
   // JSON otherwise, which ownStreamHeaders hands on as every other answer.
+  // And so goes a message in the tool maker, POST
+  // /api/masterpod/ask-tool-maker: the masterpod answers a message that it
+  // took as such a stream, with its empty line every 10 seconds, and a
+  // message that it refused as JSON.
   app.use(forward(config, config.masterpodUrl, 'masterpod', /^\/api\/masterpod(?=\/ask-joy(?:\?|$))/, '', 'POST', null, ownStreamHeaders));
   app.use(forward(config, config.masterpodUrl, 'masterpod', /^\/api\/masterpod(?=\/press-anotool-button(?:\?|$))/, '', 'POST', null, ownStreamHeaders));
+  app.use(forward(config, config.masterpodUrl, 'masterpod', /^\/api\/masterpod(?=\/ask-tool-maker(?:\?|$))/, '', 'POST', null, ownStreamHeaders));
   app.use(forward(config, config.masterpodUrl, 'masterpod', /^\/api\/masterpod(?=\/|$)/));
   config.validatorUrls.forEach((target, i) => {
     const agent = target.startsWith('https:') ? httpsAgent : httpAgent;

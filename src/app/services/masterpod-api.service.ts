@@ -1379,6 +1379,25 @@ export interface AnoToolPress {
   [taken: string]: unknown;
 }
 
+/** A pod's draft as /get-anotool-draft answers it: a tool that Joy made in the tool maker and that the member has not kept yet. `toolId` is the draft's own id and `title` its title. `changes` is null for a new tool, and for a draft that changes a kept tool that tool's id and title. `changedAt` is the moment of Joy's last change of the draft, and `endsAt` the moment at which the masterpod deletes it, 24 hours later; both are texts in the form of ISO 8601, in UTC. */
+export interface AnoToolDraft {
+  toolId: string;
+  title: string;
+  changes: { toolId: string; title: string } | null;
+  changedAt: string;
+  endsAt: string;
+}
+
+/** What keeping a draft that changes a kept tool does to what that tool saved, as /get-anotool-draft answers it: `fields`, the labels of the kept tool's fields whose values go out of sight, because the changed tool no longer has the field or has it with another kind; `entries`, how many entries the kept tool holds; and `keeps`, how long the changed tool keeps things when that differs from the kept tool, null when it does not. */
+export interface AnoToolDraftEffects {
+  fields: string[];
+  entries: number;
+  keeps: 'one_year' | 'no_end' | null;
+}
+
+/** Whether the pod can keep a new tool now, as /get-anotool-draft answers it, and why not: it holds its tools in all, `perPod` of them, or it has kept `perDay` tools in the last 24 hours, and `nextAt` is the moment at which the next one is free. A change of a kept tool can always be kept, whatever this says. */
+export type AnoToolKeep = { can: true } | { can: false; reason: 'too many tools'; perPod: number } | { can: false; reason: 'too many tools today'; nextAt: string; perDay: number };
+
 /**
  * All HTTP calls to the masterpod live here, one method per route (the
  * keyholder test app's api.service.ts, base path /api/masterpod, the two
@@ -2310,12 +2329,14 @@ export class MasterpodApiService {
 
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---
   //
-  // All eleven are for a personal anoPod: a business pod is answered 403
+  // All fourteen are for a personal anoPod: a business pod is answered 403
   // not for a business pod. When the masterpod's database gives no answer,
   // each answers 503 anotools unavailable; a press, the two requests for a
   // tool's photos, the request for its own pictures and the download of a
   // document answer so too when the server that draws a photo again, the
-  // AI server or a bucket gives no usable answer.
+  // AI server or a bucket gives no usable answer. The last three are the
+  // tool maker's: a message to Joy there, the read of the pod's draft,
+  // and the keeping of a draft.
 
   /** The pod's tools in the order in which they were made, the oldest first: what the anoTools screen draws. */
   listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
@@ -2556,9 +2577,61 @@ export class MasterpodApiService {
     return this.signed('/save-anotool-typed', { toolId, kind, name, bytes }, true, timeoutMs);
   }
 
+  /**
+   * One message of a member in the tool maker: the chat's words, oldest
+   * first, with the member's new message last, in the form that askJoy
+   * sends them, the opened memory file as text, and `changes`, the id of
+   * the kept tool that the member wants changed, or null for a new tool.
+   * All of it travels in the clear inside the signed request: the
+   * masterpod hands it to OpenAI's model, which answers as Joy and makes
+   * the tool. No message carries a picture. A message counts as one of
+   * the pod's messages to Joy of the day.
+   *
+   * The answer is read while it arrives (LogService.postLines), each
+   * line handed to `onLine` as it comes: `{ text }` for a piece of Joy's
+   * words; `{ making: true }` each time she begins to hand a tool over,
+   * also when the masterpod's check then refuses that tool, which she
+   * corrects in the same answer; `{ tool }` when a hand-over was taken
+   * and the pod's draft is written under that id, 64 hex characters,
+   * which can come more than once in one answer; then one last line,
+   * `{ done: true, stop }` for an answer that ended (`stop` a JoyStop),
+   * or `{ error }` for one that failed: `joy busy`, `joy unavailable` or
+   * `joy was cut off`. An answer that ended can hold no words at all:
+   * Joy then used every request that one message has without answering.
+   * A draft that was written stays when the answer fails after it.
+   *
+   * A refusal comes with its status in place of the lines: 400 bad
+   * request shape, invalid messages, conversation too long, memory too
+   * long and invalid toolId; 404 tool not found, when `changes` names no
+   * kept tool of this pod; 503 tool maker is off; for a new tool while
+   * the pod has no draft, 409 too many tools, which carries `perPod`
+   * beside `error`, and 429 too many tools today, which carries `nextAt`
+   * and `perDay`; 429 daily limit reached; and 503 anotools unavailable.
+   *
+   * The wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
+   * `leave` ends it from outside, when the member leaves the tool maker:
+   * the connection closes, and the masterpod then stops its own request
+   * to OpenAI.
+   */
+  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
+    const envelope = this.session.sign('/ask-tool-maker', changes === null ? { messages, memory } : { messages, memory, changes });
+    if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
+    return this.log.postLines(BASE + '/ask-tool-maker', envelope, onLine, JOY_SILENCE_MS, leave);
+  }
+
+  /** The pod's draft, the tool that Joy made in the tool maker and that the member has not kept yet: `draft` is null when the pod has none; `effects` says, for a draft that changes a kept tool, what keeping it does to what that tool saved, and is null otherwise; `keep` says whether the pod can keep a new tool now. The request carries nothing. 503 anotools unavailable. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolDraft(timeoutMs: number): Promise<ApiResponse<{ draft: AnoToolDraft | null; effects: AnoToolDraftEffects | null; keep: AnoToolKeep }>> {
+    return this.signed('/get-anotool-draft', {}, false, timeoutMs);
+  }
+
+  /** Keeps the pod's draft, by the draft's id: 200 { toolId }, the id of the kept tool. A new tool keeps the draft's own id, with what the member saved while trying it. A draft that changes a kept tool is written into that tool, whose id is answered, and what was saved while trying it is deleted with the draft. 400 invalid toolId; 404 tool not found, when the id names no draft of this pod; for a new tool 409 too many tools, which carries `perPod`, and 429 too many tools today, which carries `nextAt` and `perDay`; for a change 409 tool is gone, when the kept tool is not there; 503 anotools unavailable. A refused keep writes nothing. `timeoutMs` is how long the wallet waits for the answer. */
+  keepAnoTool(toolId: string, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
+    return this.signed('/keep-anotool', { toolId }, false, timeoutMs);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures and the save of its typed words. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft and the keeping of a draft. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
