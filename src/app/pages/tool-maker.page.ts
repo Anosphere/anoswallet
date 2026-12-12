@@ -1,0 +1,588 @@
+import { TextFieldModule } from '@angular/cdk/text-field';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTabsModule } from '@angular/material/tabs';
+import { Router, RouterLink } from '@angular/router';
+import { ToolFrame, ToolLine, ToolOwner } from '../anotool-frame';
+import { askChoice, askConfirm } from '../components/confirm-dialog.component';
+import { showDocument } from '../components/document-dialog.component';
+import { showPhoto } from '../components/photo-dialog.component';
+import { AnoToolsService } from '../services/anotools.service';
+import { KeepersService } from '../services/keepers.service';
+import { LanguageService } from '../services/language.service';
+import { AnoToolDraft } from '../services/masterpod-api.service';
+import { MakerMessage, MakerTool, ToolMakerService } from '../services/tool-maker.service';
+
+/** While an answer is being written the thread follows it only when the reader is this close to the bottom. */
+const FOLLOW_PX = 120;
+
+/** How long a sentence that says what a press of the try-out did stays in the line at the bottom of the screen, as on the page of one tool. */
+const DONE_LINE_MS = 4000;
+
+/**
+ * The tool maker: the page on which a member has Joy make an anoTool, at
+ * /anopod/tools/new, or change one that they have, at
+ * /anopod/tools/<the tool's id>/change. The first is reached by the
+ * round "+" of the anoTools screen (anotools.page), the second by
+ * "Change this anoTool" in the menu of a tool's own page (anotool.page).
+ *
+ * At the top stand an arrow, the title and two tabs, "Chat" and "Try
+ * it". The arrow leads to the anoTools screen, and for a change to the
+ * tool's own page. Under the tabs one line says what the page is, and
+ * that what is written here leaves the wallet.
+ *
+ * "Chat" is open first. It holds the thread and, at its foot, the
+ * message box, which grows to five lines (Enter sends, Shift+Enter a new
+ * line), with the round Send. The member's messages stand at the right,
+ * Joy's at the left, drawn as she wrote them. An answer shows while it
+ * is written; until its first piece has come, "Joy is writing…" stands
+ * in its place, and from the moment at which Joy begins to hand a tool
+ * over, "Joy is making your anoTool…". While an answer is under way the
+ * message box is off. Under an answer whose message made or changed the
+ * tool stands the button "Try it", which opens the second tab. Under an
+ * answer that did not end as an answer should stands a grey line that
+ * says so; an answer after which the tool stands has none that asks
+ * for the message again. A message that was refused, or whose answer
+ * failed before a word of it came, goes back into the message box,
+ * with the reason in red above the box. A pod that cannot keep a new tool now, and has no
+ * tool waiting here, reads the sentence of that limit in the chat's
+ * place, and its message box is off.
+ *
+ * "Try it" holds the try-out: the tool that Joy made and that the member
+ * has not kept yet, working. One line of the wallet's own says until
+ * when it waits here, and for a change of a kept tool that the try-out
+ * starts empty. Under the line stand two buttons. "Keep this anoTool"
+ * makes the tool the member's, and the anoTools screen opens. "Keep this
+ * change" asks the masterpod what the change does to what the tool
+ * saved, says it in the wallet's confirmation box, and after the
+ * member's yes the tool's own page opens in its new form. "Throw away"
+ * asks in the confirmation box, with the red second button, and deletes
+ * the tool that waits here: for a new tool the tool maker stays open,
+ * empty, and for a change the tool's own page opens. With no tool to
+ * try, the tab says so; and when the tool maker could not be opened, or
+ * the tool that is to be changed is not in the pod, it says that, as
+ * "Chat" does. The two buttons are off while an answer of Joy's is
+ * under way, and the message box while one of the two is at work.
+ *
+ * Under the buttons stands the tool's own page, in a frame, built by
+ * anotool-frame.ts as the page of one tool builds it, for the id of the
+ * tool that waits here. So everything of that page works here: the
+ * line at the bottom of the screen, the box for one photo, the box for
+ * one document and "Show more". What a member saves while trying is
+ * saved for real. The frame is built anew each time Joy has made or
+ * changed the tool, also while the member is on "Chat". Nothing of a
+ * tool, of a layout or of Joy's answer is ever written as HTML by this
+ * page: that file's head says how a tool's page gets into the frame.
+ *
+ * When the pod has a tool waiting here that is another thing than the
+ * one that the page was opened for, a box of the wallet's own asks
+ * first, with that tool's title: "Throw away" deletes it and goes on,
+ * and "Cancel" opens the tool maker with the tool that waits.
+ *
+ * The chat and the tool that waits are held by tool-maker.service, and
+ * the chat is kept in the browser by it. When the member leaves this
+ * page in the middle of an answer, the answer stops.
+ */
+@Component({
+  selector: 'app-tool-maker-page',
+  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MatTabsModule],
+  template: `
+    <div class="maker" [class.trying]="tab() === 'try'">
+      <header class="head">
+        <a mat-icon-button [routerLink]="back()" [attr.aria-label]="toolId() ? t().common.back : t().anotools.back"><mat-icon>arrow_back</mat-icon></a>
+        <h1 class="title">{{ t().toolMaker.title }}</h1>
+      </header>
+      <nav mat-tab-nav-bar class="tabs" [tabPanel]="panel">
+        <button mat-tab-link type="button" [active]="tab() === 'chat'" (click)="show('chat')">{{ t().toolMaker.chat }}</button>
+        <button mat-tab-link type="button" [active]="tab() === 'try'" (click)="show('try')">{{ t().toolMaker.tryIt }}</button>
+      </nav>
+      <p class="notice">{{ t().toolMaker.notice }}</p>
+      <mat-tab-nav-panel #panel class="panel">
+        <div class="chat" [class.off]="tab() !== 'chat'">
+          <div class="thread" #threadBox>
+            @if (maker.state() === 'reading') {
+              <mat-progress-bar mode="indeterminate" />
+            } @else if (maker.state() === 'failed') {
+              <p class="error">{{ t().anotools.failed }}</p>
+              <button mat-button type="button" class="retry" (click)="open()">{{ t().common.retry }}</button>
+            } @else if (maker.state() === 'gone') {
+              <p class="error">{{ t().anotools.notYours }}</p>
+            } @else if (maker.limit(); as limit) {
+              <p class="muted empty">{{ maker.limitSentence(limit) }}</p>
+            } @else if (maker.state() === 'ready') {
+              @for (m of maker.messages(); track $index) {
+                <div class="message" [class.mine]="m.role === 'user'">
+                  @if (m.text) {
+                    <div class="bubble">{{ m.text }}</div>
+                  }
+                  @if (m.end; as end) {
+                    <span class="mark">{{ endWords(end) }}</span>
+                  }
+                  @if (m.made) {
+                    <button mat-stroked-button type="button" class="totry" (click)="show('try')">{{ t().toolMaker.tryIt }}</button>
+                  }
+                </div>
+              } @empty {
+                @if (maker.answer() === null) {
+                  <p class="muted empty">{{ emptyWords() }}</p>
+                }
+              }
+              @if (maker.answer() !== null) {
+                <div class="message">
+                  @if (maker.answer(); as written) {
+                    <div class="bubble">{{ written }}</div>
+                    @if (maker.making()) {
+                      <span class="mark">{{ t().toolMaker.making }}</span>
+                    }
+                  } @else {
+                    <div class="bubble waiting">{{ maker.making() ? t().toolMaker.making : t().joy.writing }}</div>
+                  }
+                </div>
+              }
+            }
+          </div>
+          @if (maker.error(); as text) {
+            <p class="error note">{{ text }}</p>
+          }
+          <div class="foot">
+            <div class="composer">
+              <mat-form-field appearance="outline" class="grow" subscriptSizing="dynamic">
+                <mat-label>{{ t().joy.message }}</mat-label>
+                <textarea matInput cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="5" [ngModel]="maker.box()" (ngModelChange)="maker.box.set($event)" (keydown.enter)="enter($event)" [disabled]="boxOff()"></textarea>
+              </mat-form-field>
+              <button mat-mini-fab type="button" class="send" (click)="send()" [disabled]="boxOff() || !maker.box().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
+            </div>
+          </div>
+        </div>
+        <div class="try" [class.off]="tab() !== 'try'">
+          @if (maker.draft(); as draft) {
+            <p class="waits">{{ waitsWords(draft) }}</p>
+            <div class="buttons">
+              <button mat-flat-button type="button" (click)="keep()" [disabled]="busy() || maker.writing()">{{ draft.changes ? t().toolMaker.keepChange : t().toolMaker.keepTool }}</button>
+              <button mat-stroked-button type="button" (click)="throwAway()" [disabled]="busy() || maker.writing()">{{ t().toolMaker.throwAway }}</button>
+            </div>
+            @if (maker.toolFailed() || unbuilt()) {
+              <p class="error">{{ t().anotools.toolFailed }}</p>
+              <button mat-button type="button" class="retry" (click)="maker.readTool()">{{ t().common.retry }}</button>
+            } @else if (maker.tool() === null) {
+              <mat-progress-bar mode="indeterminate" />
+            }
+          } @else if (maker.state() === 'ready') {
+            <p class="muted nothing">{{ t().toolMaker.nothingYet }}</p>
+          } @else if (maker.state() === 'gone') {
+            <p class="error gone">{{ t().anotools.notYours }}</p>
+          } @else if (maker.state() === 'failed') {
+            <p class="error gone">{{ t().anotools.failed }}</p>
+            <button mat-button type="button" class="retry" (click)="open()">{{ t().common.retry }}</button>
+          }
+          <div #place class="place"></div>
+        </div>
+      </mat-tab-nav-panel>
+    </div>
+    <div class="room" [style.height.px]="tab() === 'try' ? lineHeight() : 0"></div>
+    <div #strip class="line" role="status" [class.off]="tab() !== 'try'" [style.left.px]="lineLeft()" [style.width.px]="lineWidth()">
+      @if (line(); as now) {
+        @if (now.kind === 'working') {
+          <mat-progress-bar mode="indeterminate" [attr.aria-label]="t().anotools.working" />
+          @if (now.text; as under) {
+            <p>{{ under }}</p>
+          }
+        } @else {
+          <p>{{ now.text }}</p>
+          @if (now.kind === 'done' && now.note; as note) {
+            <p class="note">{{ note }}</p>
+          }
+        }
+      }
+    </div>
+  `,
+  styles: `
+    :host { display: block; --room: calc(100dvh - 64px - 32px); }
+    .maker { display: flex; flex-direction: column; height: var(--room); max-width: 720px; margin: 0 auto; border: 1px solid var(--mat-sys-outline-variant); border-radius: 12px; overflow: hidden; background: var(--mat-sys-surface); }
+    .maker.trying { height: auto; min-height: var(--room); }
+    .head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px 0 4px; }
+    .title { flex: 1; min-width: 0; margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+    .tabs { flex: none; }
+    .notice { flex: none; margin: 0; padding: 6px 12px; font-size: 12px; line-height: 16px; color: var(--mat-sys-on-surface-variant); background: var(--mat-sys-surface-container); border-bottom: 1px solid var(--mat-sys-outline-variant); }
+    .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .chat.off { display: none; }
+    .thread { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+    .message { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 88%; align-self: flex-start; }
+    .message.mine { align-items: flex-end; max-width: 80%; align-self: flex-end; }
+    .bubble { padding: 8px 12px; border-radius: 16px; background: var(--mat-sys-surface-container); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .message.mine .bubble { background: var(--mat-sys-primary-container); }
+    .bubble.waiting { color: var(--mat-sys-on-surface-variant); }
+    .mark { font-size: 12px; color: var(--mat-sys-on-surface-variant); margin: 0 8px 2px; }
+    .totry { margin: 2px 0 4px; }
+    .foot { flex: none; border-top: 1px solid var(--mat-sys-outline-variant); }
+    .composer { display: flex; gap: 4px; align-items: flex-end; padding: 8px 12px; }
+    .grow { flex: 1; min-width: 0; }
+    .send { flex: none; margin: 0 0 4px 4px; }
+    .note { flex: none; padding: 8px 12px; margin: 0; }
+    .empty { text-align: center; margin: auto; max-width: 320px; }
+    .retry { align-self: flex-start; }
+    .try.off { visibility: hidden; height: 0; overflow: hidden; }
+    .waits { margin: 0; padding: 12px 16px 0; font-size: 14px; line-height: 1.4; }
+    .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
+    .try .error { margin: 0 16px 8px; }
+    .try .error.gone { margin-top: 12px; }
+    .try .retry { margin: 0 8px 8px; }
+    .nothing { margin: 0; padding: 24px 16px; text-align: center; }
+    .place { border-top: 1px solid var(--mat-sys-outline-variant); }
+    .muted { color: var(--mat-sys-on-surface-variant); }
+    .error { color: var(--mat-sys-error); }
+    .line { position: fixed; bottom: 0; z-index: 5; box-sizing: border-box; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--mat-sys-inverse-surface); color: var(--mat-sys-inverse-on-surface); }
+    .line.off { display: none; }
+    .line p { margin: 0; padding: 12px 16px; font-size: 14px; line-height: 1.4; }
+    .line p.note { padding-top: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 599px) {
+      :host { --room: calc(100dvh - 56px - 32px); }
+    }
+  `,
+})
+export class ToolMakerPage {
+  /** From the address: the id of the kept tool that is to be changed. The address of a new tool has none. */
+  readonly toolId = input<string>();
+
+  protected readonly maker = inject(ToolMakerService);
+  private readonly anotools = inject(AnoToolsService);
+  private readonly dialog = inject(MatDialog);
+  private readonly keepers = inject(KeepersService);
+  private readonly lang = inject(LanguageService);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly t = this.lang.words;
+
+  private readonly threadBox = viewChild<ElementRef<HTMLElement>>('threadBox');
+  /** Where the try-out's frame goes: an empty element of this page's own. The frame itself is made by anotool-frame.ts, with the browser's own calls. */
+  private readonly place = viewChild.required<ElementRef<HTMLElement>>('place');
+  /** The line at the bottom of the screen. */
+  private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip');
+
+  /** Which tab is open. */
+  protected readonly tab = signal<'chat' | 'try'>('chat');
+  /** True while "Keep" or "Throw away" is under way, with its box: the two buttons are off. */
+  protected readonly busy = signal(false);
+  /** True when the tool that waits here was read and its page could not be built. */
+  protected readonly unbuilt = signal(false);
+  /** What the line at the bottom of the screen shows; null while it shows nothing. */
+  protected readonly line = signal<ToolLine | null>(null);
+  /** The line's place on the screen: the left edge and the width of this page's own column. */
+  protected readonly lineLeft = signal(0);
+  protected readonly lineWidth = signal(0);
+  /** How high the line is now: the page is that much longer at its end while the try-out shows. */
+  protected readonly lineHeight = signal(0);
+
+  /** The frame with the try-out; null while there is none. */
+  private frame: ToolFrame | null = null;
+  /** The builds of the try-out counted, so a frame that opens after a newer one was begun, or after the page was left, is dropped. */
+  private builds = 0;
+  /** The page was left: an answer that comes now changes nothing here. */
+  private left = false;
+  /** What takes a sentence out of the line after DONE_LINE_MS. */
+  private lineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    // The tool maker is opened when the page opens, and again when the address names another tool.
+    effect(() => {
+      this.toolId();
+      untracked(() => void this.open());
+    });
+    // The try-out is built anew for each read of the tool that waits here, also while "Chat" is open.
+    effect(() => {
+      const made = this.maker.tool();
+      untracked(() => void this.build(made));
+    });
+    // The thread follows what is added at its end, a message, the next piece of an answer or the words on the making, while the reader is near the end. The red line stands under the thread and takes its room from it, so the thread follows it too.
+    effect(() => {
+      this.maker.messages();
+      this.maker.answer();
+      this.maker.making();
+      this.maker.error();
+      untracked(() => {
+        if (this.nearBottom()) this.scrollToBottom();
+      });
+    });
+    // The line keeps the place of the page's own column while the window changes, and the page's end keeps the line's height.
+    let watcher: ResizeObserver | null = null;
+    afterNextRender(() => {
+      watcher = new ResizeObserver(() => {
+        this.placeLine();
+        this.lineHeight.set(this.strip().nativeElement.offsetHeight);
+      });
+      watcher.observe(this.host.nativeElement);
+      watcher.observe(this.strip().nativeElement);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+      this.builds += 1;
+      this.maker.leave();
+      this.frame?.close();
+      this.frame = null;
+      watcher?.disconnect();
+      clearTimeout(this.lineTimer);
+    });
+  }
+
+  /** Where the arrow leads: the anoTools screen, and for a change the tool's own page. */
+  protected back(): string[] {
+    const toolId = this.toolId();
+    return toolId ? ['/anopod/tools', toolId] : ['/anopod/tools'];
+  }
+
+  /**
+   * Opens the tool maker for what the address names: when the page
+   * opens, and at Retry. When the pod has a tool waiting here that is
+   * another thing, the wallet's box asks first, with that tool's title.
+   * "Throw away" deletes the waiting tool and opens the tool maker for
+   * what was asked. "Cancel" opens the tool maker with the tool that
+   * waits, at that tool's own address. A step back in the browser closes
+   * the box with neither, and leaves this page.
+   */
+  protected async open(): Promise<void> {
+    const opened = await this.maker.open(this.toolId() ?? null);
+    if (this.left || typeof opened !== 'object') return;
+    const words = this.t().toolMaker;
+    const waiting = opened.waiting;
+    const choice = await askChoice(this.dialog, { title: words.waitingTitle, lines: [], notes: [words.waitingText(waiting.title)], confirmLabel: words.throwAway, danger: true });
+    if (this.left || choice === null) return;
+    if (!choice) {
+      void this.router.navigate(waiting.changes ? ['/anopod/tools', waiting.changes.toolId, 'change'] : ['/anopod/tools/new'], { replaceUrl: true });
+      return;
+    }
+    // A delete that did not work leaves the waiting tool: the page then says that it could not be opened, with Retry.
+    if (!(await this.maker.throwWaiting(waiting)) || this.left) return;
+    await this.open();
+  }
+
+  /** Opens a tab. The page stands at its top again: "Chat" is as high as the screen, and the try-out begins under the tabs. The wallet's pages scroll inside the shell's own box, not in the window. */
+  protected show(tab: 'chat' | 'try'): void {
+    this.tab.set(tab);
+    this.host.nativeElement.closest('mat-sidenav-content')?.scrollTo({ top: 0 });
+    if (tab === 'chat') this.scrollToBottom();
+  }
+
+  /** True while no message can be written: the tool maker is not open, an answer is under way, the pod cannot keep a new tool now, or "Keep" or "Throw away" is at work. */
+  protected boxOff(): boolean {
+    return this.maker.state() !== 'ready' || this.maker.writing() || this.maker.limit() !== null || this.busy();
+  }
+
+  /** The sentence of an empty chat: for a new tool, or for a change with the kept tool's title. */
+  protected emptyWords(): string {
+    const about = this.maker.about();
+    if (about === null) return '';
+    return about.kind === 'change' ? this.t().toolMaker.emptyChange(about.title) : this.t().toolMaker.emptyNew;
+  }
+
+  /** The grey line under an answer that did not end as an answer should. */
+  protected endWords(end: NonNullable<MakerMessage['end']>): string {
+    const words = this.t();
+    return end === 'length' ? words.joy.stopLength : end === 'refused' ? words.joy.stopRefused : end === 'unfinished' ? words.toolMaker.unfinished : words.joy.cutOff;
+  }
+
+  /** The line above the try-out: until when the tool waits here, as the day and the time of the member's own clock, and for a change that the try-out starts empty. */
+  protected waitsWords(draft: AnoToolDraft): string {
+    const time = new Date(draft.endsAt).toLocaleString(this.lang.tag(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return draft.changes ? this.t().toolMaker.waitsChange(time) : this.t().toolMaker.waitsNew(time);
+  }
+
+  /** Enter sends; Shift+Enter is left to the textarea, a new line, and so is an Enter that only ends a word of an input method. */
+  protected enter(event: Event): void {
+    const key = event as KeyboardEvent;
+    if (key.shiftKey || key.isComposing) return;
+    event.preventDefault();
+    this.send();
+  }
+
+  /** The message box's text goes to Joy, and the thread goes to its end. */
+  protected send(): void {
+    if (this.boxOff() || !this.maker.box().trim()) return;
+    void this.maker.send();
+    this.scrollToBottom();
+  }
+
+  /**
+   * "Keep this anoTool" and "Keep this change". For a change the
+   * masterpod is asked first what it does to what the tool saved, and
+   * the wallet's confirmation box says it: always that the tool takes
+   * its new form and keeps everything that it saved; the boxes whose
+   * values go out of sight, with how many entries the tool holds; a
+   * changed length of keeping; and always that what was saved while
+   * trying the change is not kept. After the masterpod's yes the
+   * anoTools screen opens for a new tool, and the tool's own page for a
+   * change, and that page's line says so. A refusal says its sentence in
+   * the line, and the tool goes on waiting here.
+   */
+  protected async keep(): Promise<void> {
+    const draft = this.maker.draft();
+    if (draft === null || this.busy() || this.maker.writing()) return;
+    const words = this.t().toolMaker;
+    this.busy.set(true);
+    try {
+      if (draft.changes !== null) {
+        this.showLine({ kind: 'working' });
+        const found = await this.maker.effects();
+        if (this.left) return;
+        this.showLine(found === 'failed' ? { kind: 'failed', text: this.t().anotools.failed } : null);
+        if (typeof found !== 'object') return;
+        const notes = [words.keepChangeText(found.draft.changes?.title ?? draft.changes.title)];
+        if (found.effects !== null && found.effects.fields.length > 0) notes.push(words.keepChangeFields(found.effects.fields.join(', '), found.effects.fields.length, found.effects.entries));
+        if (found.effects?.keeps === 'no_end') notes.push(words.keepChangeNoEnd);
+        if (found.effects?.keeps === 'one_year') notes.push(words.keepChangeOneYear);
+        notes.push(words.keepChangeTried);
+        if (!(await askConfirm(this.dialog, { title: words.keepChangeTitle, lines: [], notes, confirmLabel: words.keepChange }))) return;
+        if (this.left) return;
+      }
+      this.showLine({ kind: 'working' });
+      const out = await this.maker.keepDraft();
+      if (this.left) return;
+      if (out === 'gone') {
+        this.showLine(null);
+        return;
+      }
+      if ('refused' in out) {
+        this.showLine({ kind: 'failed', text: out.refused });
+        return;
+      }
+      void this.router.navigate(out.change ? ['/anopod/tools', out.kept] : ['/anopod/tools']);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * "Throw away": the wallet's confirmation box asks, with the red
+   * second button, and the tool that waits here is deleted with what
+   * the member saved while trying it. For a new tool the tool maker
+   * stays open, empty. For a change the tool's own page opens. A delete
+   * that did not work says so in the line.
+   */
+  protected async throwAway(): Promise<void> {
+    const draft = this.maker.draft();
+    if (draft === null || this.busy() || this.maker.writing()) return;
+    const words = this.t().toolMaker;
+    const kept = draft.changes;
+    this.busy.set(true);
+    try {
+      if (!(await askConfirm(this.dialog, { title: kept ? words.throwChangeTitle : words.throwToolTitle, lines: [], notes: [kept ? words.throwChangeText : words.throwToolText], confirmLabel: words.throwAway, danger: true }))) return;
+      if (this.left) return;
+      this.showLine({ kind: 'working' });
+      const done = await this.maker.throwAway();
+      if (this.left) return;
+      this.showLine(done ? null : { kind: 'failed', text: this.t().anotools.failed });
+      if (!done) return;
+      if (kept) void this.router.navigate(['/anopod/tools', kept.toolId]);
+      else await this.open();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * Builds the try-out for a read of the tool that waits here, in the
+   * place of the one before, as the page of one tool builds its frame:
+   * the frame is made by anotool-frame.ts, and this page hands it what
+   * needs the wallet's services, for the id of the tool that waits. With
+   * null the try-out is taken away. A tool whose page cannot be built
+   * says that it could not be loaded; it can still be thrown away.
+   */
+  private async build(made: MakerTool | null): Promise<void> {
+    const build = ++this.builds;
+    this.frame?.close();
+    this.frame = null;
+    this.unbuilt.set(false);
+    this.showLine(null);
+    if (made === null) return;
+    const { toolId, tool, layouts, typed } = made;
+    const owner: ToolOwner = {
+      press: (button, taken) => this.anotools.press(toolId, button, taken),
+      ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
+      picture: (file) => this.anotools.questionPicture(file),
+      newEntryId: () => this.anotools.newEntryId(),
+      confirmDelete: (count) => {
+        const words = this.t().anotools;
+        return askConfirm(this.dialog, { title: words.deleteTitle(count), lines: [], notes: [words.deleteText(count)], confirmLabel: words.delete, danger: true });
+      },
+      photo: (file) => this.anotools.photoOf(file, tool.full_photo === true),
+      pictures: (entryIds, size) => this.anotools.pictures(toolId, entryIds, size),
+      photoKeys: (entryId) => this.anotools.photoKeys(toolId, entryId),
+      confirmKeeper: () => {
+        const words = this.t().anotools;
+        // A tool that keeps small pictures has no full photo to make a keeper of: the box says what the keeper will be.
+        return askConfirm(this.dialog, { title: words.keeperTitle, lines: [], notes: tool.full_photo === true ? [words.keeperText] : [words.keeperText, words.keeperSmall], confirmLabel: words.keeperConfirm });
+      },
+      keeperMade: () => this.keepers.savedElsewhere(),
+      showPhoto: (picture) => showPhoto(this.dialog, picture, this.t().anotools.photo),
+      savePicture: (button, taken) => this.anotools.savePicture(toolId, button, taken),
+      ownPicture: (file) => this.anotools.ownPictureOf(file),
+      ownPictures: () => this.anotools.ownPictures(toolId),
+      layoutNames: async () => {
+        const again = await this.anotools.get(toolId);
+        return again.ok && Array.isArray(again.body?.layouts) ? again.body.layouts.filter((name) => typeof name === 'string') : null;
+      },
+      newDocumentId: () => this.anotools.newDocumentId(),
+      document: (documentId) => this.anotools.document(toolId, documentId),
+      download: (documentId, entryIds, pictures) => this.anotools.downloadDocument(toolId, documentId, entryIds, pictures),
+      deleteDocument: (documentId) => this.anotools.deleteDocument(toolId, documentId),
+      showDocument: (box) => showDocument(this.dialog, box, this.t().anotools.document),
+      typed: () => this.anotools.typedOpen(toolId, typed),
+      saveTyped: (kind, name, text) => this.anotools.typedSave(toolId, kind, name, text),
+      line: (line) => {
+        if (build === this.builds) this.showLine(line);
+      },
+      words: () => this.t(),
+      tag: () => this.lang.tag(),
+    };
+    const frame = new ToolFrame(this.place().nativeElement, tool, owner, layouts);
+    this.frame = frame;
+    try {
+      await frame.open();
+    } catch {
+      if (build !== this.builds) return;
+      frame.close();
+      this.frame = null;
+      this.showLine(null);
+      this.unbuilt.set(true);
+    }
+  }
+
+  /** Shows the line at the bottom of the screen, or takes it away with null. A sentence that says what was done goes away by itself, unless a note stands under it. */
+  private showLine(line: ToolLine | null): void {
+    clearTimeout(this.lineTimer);
+    this.placeLine();
+    this.line.set(line);
+    if (line?.kind === 'done' && !line.note) this.lineTimer = setTimeout(() => this.line.set(null), DONE_LINE_MS);
+  }
+
+  /** Puts the line under the page's own column. */
+  private placeLine(): void {
+    const column = this.host.nativeElement.getBoundingClientRect();
+    this.lineLeft.set(column.left);
+    this.lineWidth.set(column.width);
+  }
+
+  /** True when the reader is within FOLLOW_PX of the thread's bottom, or the thread is not drawn. */
+  private nearBottom(): boolean {
+    const el = this.threadBox()?.nativeElement;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_PX;
+  }
+
+  private scrollToBottom(): void {
+    afterNextRender(
+      () => {
+        const el = this.threadBox()?.nativeElement;
+        if (el) el.scrollTop = el.scrollHeight;
+      },
+      { injector: this.injector },
+    );
+  }
+}

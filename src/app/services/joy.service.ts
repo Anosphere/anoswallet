@@ -443,6 +443,34 @@ export class JoyService {
   }
 
   /**
+   * The memory file for the tool maker (tool-maker.service), which sends
+   * it with each of its messages, as a message to Joy carries it, and
+   * never changes it: /get-joy-memory, quiet, and the blob opened under
+   * the anoPod encryption key, as loadMemory opens it. No blob yet, or a
+   * blob that does not open, is an empty file. A read that is refused or
+   * not answered is answered as its reason. Nothing that this service
+   * holds is changed by it: not the file that a Joy page holds, and not
+   * that page's red line. The tool maker asks for it only while no Joy
+   * page has read the file in this login (memory).
+   */
+  async readMemory(): Promise<{ text: string } | { failure: string }> {
+    const key = this.session.getEncryptionKey();
+    if (key === null) return { failure: this.lang.words().common.noKeyInRamSentence };
+    const res = await this.api.getJoyMemory();
+    if (!res.ok) return { failure: `/get-joy-memory: ${reasonOf(res)}` };
+    let text = '';
+    if (res.body.memoryBlob !== null) {
+      try {
+        const opened = await this.crypto.unwrapJson<JoyMemoryBlob>(this.crypto.fromHex(res.body.memoryBlob), key);
+        if (typeof opened?.text === 'string') text = opened.text;
+      } catch {
+        console.error('/get-joy-memory: the blob does not open under this anoPod encryption key');
+      }
+    }
+    return { text };
+  }
+
+  /**
    * The member's own change of the memory file, from its page: the text
    * is stored whole in the place of the file before, an empty text for
    * Delete all. Not while an answer is under way, since its last line may
@@ -866,7 +894,12 @@ function conversationOf(messages: JoyChatMessage[], upload?: JoyUpload): JoyMess
  * version 1 keeps its first place, and the chats in it, through the
  * change. Since 2026-11-26 (wallet spec 4.23) a picture that the member
  * sent has an entry in the second place too, of the same form as one
- * that Joy made. The places and the version are as they were.
+ * that Joy made. The places and the version are as they were. The first
+ * place holds one entry more for each pod, beside the chat with Joy: the
+ * chat of the tool maker (tool-maker.service), under toolMakerKey(). It
+ * is an entry of the same form, a blob encrypted with the anoPod
+ * encryption key, so the places and the version are as they were for it
+ * too.
  */
 const DB_NAME = 'anopod-wallet';
 const DB_VERSION = 2;
@@ -917,6 +950,26 @@ async function readKept(anopodId: string): Promise<Uint8Array | null> {
 
 function writeKept(anopodId: string, blob: Uint8Array): Promise<unknown> {
   return inStore(STORE, 'readwrite', (store) => store.put(blob, anopodId));
+}
+
+/** The key of the entry of the tool maker's chat in the first place: the anoPod's id, one space and the words tool-maker. The id is hex, so no pod's chat with Joy, which lies under the bare id, has such a key. */
+function toolMakerKey(anopodId: string): string {
+  return `${anopodId} tool-maker`;
+}
+
+/** The blob of the tool maker's chat that this browser keeps for the pod, or null. */
+export function readToolMakerChat(anopodId: string): Promise<Uint8Array | null> {
+  return readKept(toolMakerKey(anopodId));
+}
+
+/** Puts the blob of the tool maker's chat into the database, in the place of the one before. */
+export function writeToolMakerChat(anopodId: string, blob: Uint8Array): Promise<unknown> {
+  return writeKept(toolMakerKey(anopodId), blob);
+}
+
+/** The pod's chat of the tool maker goes out of the database. A pod that has no such entry is no failure. The chat with Joy and its pictures are not touched. */
+export function dropToolMakerChat(anopodId: string): Promise<unknown> {
+  return inStore(STORE, 'readwrite', (store) => store.delete(toolMakerKey(anopodId)));
 }
 
 /** The pod's chat goes out of the database, and every picture of the pod with it, in one transaction: either both are gone or neither. */

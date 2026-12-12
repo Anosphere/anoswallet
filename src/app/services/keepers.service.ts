@@ -243,6 +243,12 @@ export class KeepersService {
     this.forgetList();
   }
 
+  /** A keeper was saved by something other than this service's own upload: a photo of an anoTool was made a keeper. The list that is held is of before it, so the Your keepers page begins anew at its next opening. */
+  savedElsewhere(): void {
+    this.own();
+    this.stale = true;
+  }
+
   /** The Your keepers page hands over how far it is scrolled, when a keeper is opened from it. */
   keepPlace(place: number): void {
     this.place = place;
@@ -639,7 +645,7 @@ function onIphoneOrIpad(): boolean {
 }
 
 /** Hands a file to the person: the phone's own share sheet on an iPhone or an iPad whose browser can share a file, and a plain download everywhere else. `refused` is called when the phone would not open the sheet. */
-function handOver(file: File, refused: () => void): void {
+export function handOver(file: File, refused: () => void): void {
   if (onIphoneOrIpad() && typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
     // The browser refuses the call, as NotAllowedError, when the tap is too old for a sheet. Closing the sheet rejects the call too, as an abort, and that is no failure of the download.
     navigator.share({ files: [file] }).catch((err: unknown) => {

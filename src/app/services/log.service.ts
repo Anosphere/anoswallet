@@ -45,7 +45,10 @@ export interface LogEntry {
  * network error,
  * status 0, with api.noAnswer as its reason. Since 2026-11-24 (wallet spec
  * 4.18) one kind of call is read while it is still arriving, postLines:
- * the answer of /ask-joy, which the masterpod writes line by line.
+ * an answer that the masterpod writes line by line, which is the answer
+ * of /ask-joy, the answer to a press of an anoTool's button that asks an
+ * AI model or has a layout made, and the answer of /ask-tool-maker, a
+ * message in the tool maker.
  */
 @Injectable({ providedIn: 'root' })
 export class LogService {
@@ -106,15 +109,25 @@ export class LogService {
    * api.noAnswer as its reason; in the middle of an answer it ends the
    * reading with `whole` false. The Log gets one entry for the call, with
    * its status and the two numbers, and none of the lines' own text.
+   *
+   * `leave`, when given, ends the call from outside, as the tool maker
+   * does when the member leaves its page: the connection is closed.
+   * Before the answer began the call then resolves as one that the
+   * network did not carry, with status 0, and in the middle of an answer
+   * the reading ends with `whole` false; the caller knows that it left.
    */
-  async postLines(path: string, body: unknown, onLine: (line: unknown) => void, silenceMs: number): Promise<ApiResponse<LinesRead>> {
-    const result = await this.readLines(path, body, onLine, silenceMs);
+  async postLines(path: string, body: unknown, onLine: (line: unknown) => void, silenceMs: number, leave?: AbortSignal): Promise<ApiResponse<LinesRead>> {
+    const result = await this.readLines(path, body, onLine, silenceMs, leave);
     this.record('POST', path, result);
     return result;
   }
 
-  private async readLines(path: string, body: unknown, onLine: (line: unknown) => void, silenceMs: number): Promise<ApiResponse<LinesRead>> {
+  private async readLines(path: string, body: unknown, onLine: (line: unknown) => void, silenceMs: number, leave?: AbortSignal): Promise<ApiResponse<LinesRead>> {
     const stop = new AbortController();
+    // The caller's own way to end the call: its signal ends this call's connection, as the watch on silence does.
+    const left = () => stop.abort();
+    if (leave?.aborted) stop.abort();
+    else leave?.addEventListener('abort', left, { once: true });
     let silent = false;
     let watch: ReturnType<typeof setTimeout> | undefined;
     // The watch on silence: started now, and again each time something arrives.
@@ -180,6 +193,7 @@ export class LogService {
       return { ok: true, status: 200, body: { lines, whole: true } };
     } finally {
       clearTimeout(watch);
+      leave?.removeEventListener('abort', left);
     }
   }
 
