@@ -1,8 +1,9 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { AnosApiService } from './anos-api.service';
 import { ChatService } from './chat.service';
-import { CryptoService } from './crypto.service';
+import { CryptoService, KeyBlobLostError, PairOne } from './crypto.service';
 import { LanguageService } from './language.service';
-import { ApiResponse } from './log.service';
+import { ApiResponse, reasonOf } from './log.service';
 import { InviteItem, ListingFilters, ListingItem, MasterpodApiService, RoomItem } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
@@ -53,7 +54,12 @@ const SORTS: Record<SortKey, Pick<ListingFilters, 'sortBy' | 'sortDirection'>> =
  * out of session.chatRooms, the state of someone else's listing for this
  * pod, Connect (a private room about the listing, the owner invited, the
  * first message) and Connect again, and the country and currency this
- * device last picked.
+ * device last picked. And the check before a listing is closed (close,
+ * tradeInEscrow): closing a listing closes every chat about it, so the
+ * owner's wallet first looks whether a trade of one of those chats is in
+ * escrow, and sends nothing while one is. The masterpod cannot look: an
+ * escrow is at the validators, and only a request that one of the trade's
+ * accounts signed reads it.
  */
 @Injectable({ providedIn: 'root' })
 export class MarketplaceService {
@@ -61,6 +67,7 @@ export class MarketplaceService {
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
   private readonly crypto = inject(CryptoService);
+  private readonly anos = inject(AnosApiService);
   private readonly lang = inject(LanguageService);
 
   /** The invites to this pod that carry a listing: people waiting on this pod's listings, for the Your listings row. */
@@ -90,9 +97,82 @@ export class MarketplaceService {
     return this.api.listListings({ mine: true, status: 'any', limit: BROWSE_LIMIT });
   }
 
-  /** /close-listing. */
-  close(listingId: string): Promise<ApiResponse<{ listingId: string; status: string }>> {
+  /**
+   * The owner closes a listing, from each of the three places that offer
+   * it: the listing's page, Your listings, and the trade box of a chat
+   * whose trade is released. Closing a listing closes every chat about it,
+   * so the wallet looks first whether a trade of one of those chats is in
+   * escrow (tradeInEscrow). While one is, nothing is sent and the sentence
+   * that says so is thrown; when the wallet cannot tell, nothing is sent
+   * either, and the thrown sentence says that. Each of the three places
+   * shows a thrown sentence in its red line. Otherwise /close-listing.
+   */
+  async close(listingId: string): Promise<ApiResponse<{ listingId: string; status: string }>> {
+    const held = await this.tradeInEscrow(listingId);
+    if (held === null) throw new Error(this.lang.words().listing.cannotCheckEscrow);
+    if (held) throw new Error(this.lang.words().listing.tradeInEscrow);
     return this.api.closeListing(listingId);
+  }
+
+  /**
+   * Whether a trade on this listing is in escrow: true, false, or null
+   * when the wallet cannot tell. A listing has one chat for each person
+   * who connected, and the masterpod holds for each chat the ids of the
+   * trades that were started in it (`trades` of the chat's entry in the
+   * chat list). So: the chat list is read first, and read whole
+   * (refreshRooms), since a trade that the other trader started a moment
+   * ago is in it only then, and a read of what is new can pass a change by
+   * for good when two changes are written at the same instant;
+   * the ids of every chat about the listing that this pod is in are taken
+   * together; and with none there is no trade, and nothing more is read.
+   * Otherwise /list-escrows is read on each of this pod's anos accounts,
+   * signed by the account's pair one, which answers the account's open
+   * escrow trades as seller and as buyer. A trade whose id is one of the
+   * listing's is in escrow, in whatever stage it is.
+   *
+   * A read that fails is never taken for "no trade": the chat list, the
+   * list of accounts, a keyBlob that does not open for another reason than
+   * a lost account, and /list-escrows each answer null, and so does a tab
+   * without the key blob key. Two accounts are passed over, because
+   * nothing can be read for them: a lost account, whose keyBlob no longer
+   * opens, so that the wallet cannot sign the read, and an account that is
+   * not on the ledger, which holds nothing.
+   *
+   * What it does not see: a trade whose anos go to an account that is not
+   * this pod's own, which a buyer can bring about only by typing another
+   * account's id into the chat; a trade that was in escrow on an account
+   * of this pod when that account was lost; a trade of a chat that this
+   * pod is no longer in; and a trade that only a message of a chat names,
+   * in a chat of before the masterpod kept the trades.
+   */
+  private async tradeInEscrow(listingId: string): Promise<boolean | null> {
+    const list = await this.chat.refreshRooms();
+    if (!list.ok) return null;
+    const trades = new Set(this.roomsAbout(listingId).flatMap((room) => room.trades ?? []));
+    if (trades.size === 0) return false;
+    const keyBlobKey = this.session.getKeyBlobKey();
+    if (!keyBlobKey) return null;
+    if (this.session.accounts().length === 0) {
+      const accounts = await this.api.listAnosAccounts(true);
+      if (!accounts.ok) return null;
+      this.session.accounts.set(accounts.body.accounts);
+    }
+    for (const account of this.session.accounts()) {
+      let pairOne: PairOne;
+      try {
+        pairOne = await this.crypto.pairOneFromKeyBlob(this.crypto.fromHex(account.keyBlob), keyBlobKey);
+      } catch (err) {
+        if (err instanceof KeyBlobLostError) continue;
+        return null;
+      }
+      const res = await this.anos.listEscrows(pairOne, account.accountId, true);
+      if (!res.ok) {
+        if (res.status === 401 && /unknown account/.test(reasonOf(res))) continue;
+        return null;
+      }
+      if (res.body.escrows.some((trade) => trades.has(trade.transactionId))) return true;
+    }
+    return false;
   }
 
   // --- words and roles ----------------------------------------------------------

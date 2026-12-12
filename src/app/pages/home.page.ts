@@ -121,7 +121,9 @@ function dropKept(): void {
  * picture and name and the start of that text.
  * Chat: the chats with unread messages, the newest first, each as the
  * Chat page's row (chat.service's preview, over the messages that Home
- * has opened for its rows). Notifications: the newest
+ * has opened for its rows), without the Chat page's marks of a
+ * marketplace chat: the word "Closed" with its grey, and the line for a
+ * listing's owner who is not in the chat. Notifications: the newest
  * notifications, each as the Notifications page's row, an unread one bold
  * with a dot. Both are drawn from the lists that the wallet holds in
  * memory and that the shell's read of every 5 seconds keeps, so Home asks

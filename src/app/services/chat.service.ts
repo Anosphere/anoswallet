@@ -59,6 +59,9 @@ export function withPreviews(held: RoomPreviews, more: RoomPreviews): RoomPrevie
 /** What a room is to its reader: a chat with one other person, a group, a public room, a listing's room. */
 export type RoomKind = 'direct' | 'group' | 'public' | 'marketplace';
 
+/** The two parts of the Chat page's list: the marketplace chats, which are the private rooms about a listing, and every other chat. */
+export type ChatPart = 'chats' | 'market';
+
 const DAY_MS = 86_400_000;
 
 /** True for a room that /list-chat-rooms sent whole; false for the three fields of a room of which only the newest message is new (2026-11-24). */
@@ -165,7 +168,14 @@ function withNews(list: RoomsAnswer, answer: RoomsRead): { list: RoomsAnswer; un
  * the chats with unread messages both draw; until then that code stood in
  * the Chat page. What a page has opened is still the page's own
  * (RoomPreviews), and is gone with the page. And the chat list's first
- * read for Home, right after a login (readFirstRooms).
+ * read for Home, right after a login (readFirstRooms). And the rules of a
+ * marketplace chat, which is a private room about a listing (isMarketChat):
+ * it is closed once its listing is closed (isClosed), which the masterpod
+ * enforces by refusing a message there; a closed chat points to the open
+ * marketplace chat with the same other trader (openChatWith); the Chat
+ * page keeps the marketplace chats in a part of their own (partOf, part);
+ * and a listing's owner who is not in the chat keeps name and face on it
+ * (ownerGone), in the chat's title, kind and other person.
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -182,6 +192,11 @@ export class ChatService {
   markRequested(chatRoomId: string): void {
     this.requestedRooms.update((set) => new Set(set).add(chatRoomId));
   }
+
+  /** Which part of the Chat page's list shows: the chats, or the marketplace chats. Kept here, for as long as the tab lives, so that a person who comes back from a conversation finds the part they left; the Chat page also sets it to the part of a conversation that is opened from elsewhere. */
+  readonly part = signal<ChatPart>('chats');
+  /** Whether the part that the list starts with has been chosen in this tab: the Chat page chooses it once, when it first has the chat list (Marketplace for a person whose chats are all marketplace chats). */
+  partChosen = false;
 
   /**
    * The local calendar day, as a signal (2026-11-24; wallet spec 4.17). The
@@ -397,7 +412,10 @@ export class ChatService {
    * side since 2026-11-19 (tradeWords): "mai · You are selling 100 anos",
    * where it read "mai · Selling 100 anos for THB"; for a private room
    * about an attestor case (2026-11-12) the case's kind in words after
-   * them: "attestorjoy · Assisted transfer case".
+   * them: "attestorjoy · Assisted transfer case". In a marketplace chat
+   * the listing's owner is named among the people also while the owner is
+   * not in the chat (ownerGone), so such a chat reads "john · You are
+   * buying 100 anos" and not "Just you".
    */
   title(room: RoomItem): string {
     const rooms = this.lang.words().rooms;
@@ -409,6 +427,9 @@ export class ChatService {
       return listing.side === 'sell' ? rooms.sell(anos, listing.currency) : rooms.buy(anos, listing.currency);
     }
     const names = [...this.otherMembers(room).map((m) => m.username), ...room.invited.map((m) => rooms.invited(m.username))];
+    // A listing's owner who is not in the chat keeps their name on it.
+    const gone = this.ownerGone(room);
+    if (gone) names.push(gone.username);
     const people = names.length > 0 ? names.join(', ') : rooms.justYou;
     if (room.caseKind) return `${people} · ${rooms.caseChat[room.caseKind]}`;
     return room.listing ? `${people} · ${this.tradeWords(room)}` : people;
@@ -445,16 +466,48 @@ export class ChatService {
     return seller ? rooms.theySelling(seller, anos) : this.listingWords(listing);
   }
 
-  /** Direct for a private room with exactly one other person, member or invited; else group, public or marketplace. */
+  /** Direct for a private room with exactly one other person, member or invited; else group, public or marketplace. In a marketplace chat the listing's owner counts as a person of the room also while the owner is not in it (ownerGone). */
   kind(room: RoomItem): RoomKind {
     if (room.type !== 'private') return room.type;
-    return this.otherMembers(room).length + room.invited.length === 1 ? 'direct' : 'group';
+    return this.otherMembers(room).length + room.invited.length + (this.ownerGone(room) ? 1 : 0) === 1 ? 'direct' : 'group';
   }
 
-  /** The one other person of a direct room, member or invited; null for every other room. */
+  /** The one other person of a direct room: a member, an invited person, or the owner of a marketplace chat's listing who is not in the chat (ownerGone); null for every other room. */
   otherPerson(room: RoomItem): RoomMember | null {
     if (this.kind(room) !== 'direct') return null;
-    return this.otherMembers(room)[0] ?? room.invited[0] ?? null;
+    return this.otherMembers(room)[0] ?? room.invited[0] ?? this.ownerGone(room);
+  }
+
+  /** True for a marketplace chat: a private room about a listing. An old marketplace room, which has the type `marketplace`, is none. */
+  isMarketChat(room: RoomItem): boolean {
+    return room.type === 'private' && !!room.listing;
+  }
+
+  /** True for a closed marketplace chat: its listing is closed. Its messages stay and can be read by everybody in it, and nobody can write in it: the masterpod refuses a message there, and the conversation page shows no message box. */
+  isClosed(room: RoomItem): boolean {
+    return this.isMarketChat(room) && room.listing?.status === 'closed';
+  }
+
+  /** Which part of the Chat page a room stands in: a marketplace chat in the part Marketplace, every other room in the part Chats. */
+  partOf(room: RoomItem): ChatPart {
+    return this.isMarketChat(room) ? 'market' : 'chats';
+  }
+
+  /**
+   * The owner of a marketplace chat's listing, when the owner is not in the
+   * chat: neither a member nor invited. That is an owner who did not accept
+   * the invitation, and an owner who left the chat while a member could
+   * still leave one. The owner's id and username stand on the room's
+   * listing, so the chat's row and header still show that name and face.
+   * Null when the owner is in the chat or invited, when this pod is the
+   * owner, and for every room that is no marketplace chat.
+   */
+  ownerGone(room: RoomItem): RoomMember | null {
+    if (!this.isMarketChat(room) || !room.listing) return null;
+    const owner = room.listing.owner;
+    if (owner.anopodId === this.session.anopodId()) return null;
+    const here = room.members.some((m) => m.anopodId === owner.anopodId) || room.invited.some((m) => m.anopodId === owner.anopodId);
+    return here ? null : owner;
   }
 
   /**
@@ -468,11 +521,35 @@ export class ChatService {
     return room.type === 'private' && !!room.listing && (room.creatorAnopodId === me || room.listing.owner.anopodId === me);
   }
 
-  /** For a trader of a marketplace chat (isTrader), the other of the two, the creator or the listing's owner, found among the room's members and its invited; null when that person is in neither, and for every other room. */
+  /** For a trader of a marketplace chat (isTrader), the other of the two, the creator or the listing's owner, found among the room's members and its invited, and for an owner who is in neither as the room's listing names the owner; null for every other room. */
   otherTrader(room: RoomItem): RoomMember | null {
     if (!this.isTrader(room) || !room.listing) return null;
     const other = room.creatorAnopodId === this.session.anopodId() ? room.listing.owner.anopodId : room.creatorAnopodId;
-    return room.members.find((m) => m.anopodId === other) ?? room.invited.find((m) => m.anopodId === other) ?? null;
+    return room.members.find((m) => m.anopodId === other) ?? room.invited.find((m) => m.anopodId === other) ?? (other === room.listing.owner.anopodId ? room.listing.owner : null);
+  }
+
+  /** For a trader of a marketplace chat, the anoPod id of the other of the two, the room's creator or the listing's owner, also when that person is not in the room; null for every other room, and when this pod is neither of the two. */
+  otherTraderId(room: RoomItem): string | null {
+    const me = this.session.anopodId();
+    if (room.type !== 'private' || !room.listing || me === null) return null;
+    if (room.creatorAnopodId === me) return room.listing.owner.anopodId;
+    return room.listing.owner.anopodId === me ? room.creatorAnopodId : null;
+  }
+
+  /**
+   * For a trader in a closed marketplace chat: the open marketplace chat
+   * with the same other trader, which the closed chat points to ("You have
+   * an open chat with john."). Of this pod's other marketplace chats whose
+   * listing is open, whose two traders are the same two people and in
+   * which the listing's owner is a member or invited; with several, the one
+   * with the newest activity. Null when there is none, and for a room in
+   * which this pod is no trader. Read from the chat list in memory.
+   */
+  openChatWith(room: RoomItem): RoomItem | null {
+    const other = this.otherTraderId(room);
+    if (other === null) return null;
+    const open = (this.session.chatRooms()?.rooms ?? []).filter((entry) => entry.chatRoomId !== room.chatRoomId && !this.isClosed(entry) && this.otherTraderId(entry) === other && this.ownerGone(entry) === null);
+    return this.sorted(open)[0] ?? null;
   }
 
   /** The icon of a room that is not a direct chat. */

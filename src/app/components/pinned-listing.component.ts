@@ -129,7 +129,11 @@ type Found = 'open' | 'released' | 'elsewhere' | 'none' | 'unread';
  * the first chat's trade as its own. The card reads the room's messages
  * itself for the ids, since the page holds the newest ones only. A released trade ends the
  * chat's trading: the box reads Released, no button of the guide comes
- * back, and "Close the listing" shows for the owner of an open listing. A
+ * back, and "Close the listing" shows for the owner of an open listing;
+ * closing it closes every chat about the listing, so the wallet looks
+ * first whether a trade of another of those chats is in escrow
+ * (marketplace.service's close), and what it then says shows in the card's
+ * red line. A
  * trade seen open here and then gone with nothing released reads Cancelled,
  * and the guide is back at step 2. "Send my account" and "Put the anos in
  * escrow" show only after a check that read everything: until the first
@@ -154,7 +158,8 @@ type Found = 'open' | 'released' | 'elsewhere' | 'none' | 'unread';
  * kept the trades: when the message stands at or below the room's
  * `tradeTextUntil` (ownTrades). Start does not post it, so an answer lost
  * on the way, a message that failed or a tab closed in between still ends
- * with the chat told.
+ * with the chat told. Nothing is posted into a closed chat, one whose
+ * listing is closed: the masterpod refuses every message there.
  *
  * The check also finds the open dispute case of the chat's trade
  * (2026-11-12, forclaude/wallet-case-chats-plan-1.md), as the escrow trade
@@ -424,12 +429,11 @@ export class PinnedListingComponent {
   /** The trades that the masterpod holds for this pod's other marketplace chats with the same other trader, from the chat list in memory: an escrow that is open under one of these ids stands on another chat of the same two people (check). Empty when this room has no other trader. */
   private readonly otherChatsTrades = computed<ReadonlySet<string>>(() => {
     const room = this.room();
-    const me = this.session.anopodId();
-    const other = otherTraderId(room, me);
+    const other = this.chat.otherTraderId(room);
     const ids = new Set<string>();
     if (other === null) return ids;
     for (const entry of this.session.chatRooms()?.rooms ?? []) {
-      if (entry.chatRoomId === room.chatRoomId || otherTraderId(entry, me) !== other) continue;
+      if (entry.chatRoomId === room.chatRoomId || this.chat.otherTraderId(entry) !== other) continue;
       for (const id of entry.trades ?? []) ids.add(id);
     }
     return ids;
@@ -692,6 +696,13 @@ export class PinnedListingComponent {
       if (found !== 'none') {
         this.starting.set(false);
         throw new Error(this.t().pinned.notSentAlready);
+      }
+      // The listing can have been closed while the Start box stood open: the chat list is read, and in a closed chat no trade is started. The form went with the close, and the card says that the listing is closed.
+      await this.chat.refreshNews();
+      const now = this.session.chatRooms()?.rooms.find((entry) => entry.chatRoomId === room.chatRoomId);
+      if (now && this.chat.isClosed(now)) {
+        this.starting.set(false);
+        return;
       }
       const kept = await this.masterpod.recordChatTrade(room.chatRoomId, transfer.payload.transactionId);
       if (!kept.ok) throw new Error(this.t().pinned.notRecorded(reasonOf(kept)));
@@ -960,10 +971,12 @@ export class PinnedListingComponent {
    * have failed, or the tab was closed in between. Encrypted with the room
    * key and sent into the room the check started with, so a room change in
    * between cannot send it into another chat. No key, a refusal or anything
-   * thrown changes nothing: the next check tries again.
+   * thrown changes nothing: the next check tries again. Nothing is posted
+   * into a closed chat, one whose listing is closed: the masterpod refuses
+   * every message there, and each check would ask again.
    */
   private async tell(room: RoomItem, named: ReadonlyMap<string, number>, transactionId: string, text: string): Promise<void> {
-    if (named.has(transactionId) || this.told.has(transactionId)) return;
+    if (named.has(transactionId) || this.told.has(transactionId) || this.chat.isClosed(room)) return;
     try {
       const key = await this.chat.roomKeyOf(room);
       if (!key) return;
@@ -1083,11 +1096,4 @@ export class PinnedListingComponent {
 /** The ids once each, in the order first seen. */
 function unique(ids: string[]): string[] {
   return [...new Set(ids)];
-}
-
-/** For a trader of a marketplace chat, a private room about a listing, the anoPod id of the other of the two, the room's creator or the listing's owner, also when that person has left the room; null for every other room, and when `me` is neither of the two. */
-function otherTraderId(room: RoomItem, me: string | null): string | null {
-  if (room.type !== 'private' || !room.listing || me === null) return null;
-  if (room.creatorAnopodId === me) return room.listing.owner.anopodId;
-  return room.listing.owner.anopodId === me ? room.creatorAnopodId : null;
 }
