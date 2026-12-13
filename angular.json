@@ -53,6 +53,13 @@
             "styles": [
               "src/material-theme.scss",
               "src/styles.css"
+            ],
+            "scripts": [
+              {
+                "input": "src/anotool-kit.js",
+                "inject": false,
+                "bundleName": "anotool-kit"
+              }
             ]
           },
           "configurations": {

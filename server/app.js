@@ -1,5 +1,6 @@
 import express from 'express';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { resolve } from 'node:path';
@@ -27,11 +28,20 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  *
  * Every answer of this program carries the page's three safety headers,
  * the Angular build's files and the answers under /api alike
- * (PAGE_HEADERS; 2026-11-19, wallet spec 2). The page also gets its
+ * (PAGE_HEADERS; 2026-11-19, wallet spec 2), but for one: the file that
+ * an anoTool's frame loads carries two of them and no X-Frame-Options,
+ * because the wallet's own page shows that one file in a frame. The page
+ * also gets its
  * content security policy (PAGE_POLICY), which says where a wallet page
  * may take its scripts, style rules, fonts and pictures from; whether a
  * browser holds a page to it or only reports is said where createApp
- * sets it.
+ * sets it. The frame's file gets a policy of its own in its place
+ * (framePolicy).
+ *
+ * One address this program answers itself, in front of the build's
+ * files: GET /anotool-frame.html, the file that an anoTool's frame loads.
+ * It is the build's file of that name with the build's anotool-kit.js
+ * put into it (frameFile); the lines are where createApp answers it.
  *
  * Every proxy is mounted at the root with a pathFilter, so it sees the full
  * path (an app.use('/prefix') mount would strip the prefix before the
@@ -84,7 +94,9 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * browser does not guess a file's type, no other site's page may show the
  * wallet inside itself, and the browser tells no other site which wallet
  * page a person came from. Strict-Transport-Security is not here: nginx
- * adds it, where TLS is (deploy/nginx/wallet.conf).
+ * adds it, where TLS is (deploy/nginx/wallet.conf). One answer goes
+ * without X-Frame-Options: the file that an anoTool's frame loads, which
+ * the wallet's own page shows in a frame (frameFile).
  */
 const PAGE_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -114,6 +126,13 @@ const PAGE_HEADERS = Object.freeze({
  * fetch of an encrypted picture under /site-pictures (wallet spec 19.3).
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
+ *
+ * No rule here names frames, so the first rule holds for them: a frame
+ * in a wallet page shows a file of this program's own address and
+ * nothing else. An anoTool is shown in such a frame, and it can hold a
+ * script that a member had Joy write. This is what stops that frame from
+ * sending itself to another address, and from opening the phone's other
+ * apps. No later change may name more for frames.
  */
 const PAGE_POLICY = [
   "default-src 'self'",
@@ -126,6 +145,95 @@ const PAGE_POLICY = [
   "base-uri 'self'",
   "form-action 'self'",
 ].join('; ');
+
+/** The tag by which the build's anotool-frame.html loads the kit, the wallet's own code for an anoTool's page, as a second file. */
+const KIT_TAG = '<script src="/anotool-kit.js"></script>';
+
+/**
+ * The content security policy of the file that an anoTool's frame loads.
+ * An anoTool can hold a script that a member had Joy write, and this
+ * policy and the frame's sandbox are what holds that script. The word
+ * sandbox, without allow-same-origin, makes the page in the frame belong
+ * to no address, also when somebody opens the file in a tab of its own:
+ * so it is a stranger to the wallet's page, and reaches neither that
+ * page nor what the browser keeps for the wallet's address. The page may
+ * load, run and reach only what is named here. Two scripts run: the
+ * kit, which stands in the file itself and is named by the SHA-256 hash
+ * of its text (`kitHash`), and what the kit starts from a blob: address,
+ * which is the tool's own script. The word 'self' is not used: in a page
+ * that belongs to no address it names nothing in some browsers. No
+ * address is named for a request, a form, a further frame or a worker,
+ * and a picture can only be one that the wallet's page handed in as
+ * bytes. Only the wallet's own page may show the file in a frame
+ * (frame-ancestors).
+ */
+function framePolicy(kitHash) {
+  return [
+    'sandbox allow-scripts',
+    "default-src 'none'",
+    `script-src 'sha256-${kitHash}' blob:`,
+    "style-src 'unsafe-inline'",
+    'img-src blob: data:',
+    "connect-src 'none'",
+    "form-action 'none'",
+    "frame-src 'none'",
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
+
+/**
+ * What this program sends as the file that an anoTool's frame loads:
+ * the build's anotool-frame.html with the kit's text, the build's
+ * anotool-kit.js, put into the file itself in the place of the tag that
+ * loads it (KIT_TAG), and the policy that names that text by its hash. A
+ * browser keeps a frame's file and asks whether it has changed, but
+ * Chrome fetches a second file anew at every opening when a page that
+ * belongs to no address asks for it: so the kit travels inside the one
+ * file. The tag is cut out and the text put in its place with split and
+ * join, never with a pattern replacement, which would read the dollar
+ * signs of the kit's text as marks.
+ *
+ * Returns a function that gives { body, policy }, made anew when the
+ * build's two files have changed, or null when the file cannot be made:
+ * the build has no such files, the frame's file does not hold the tag
+ * exactly once, or the kit's text cannot stand inside a script element
+ * as it is. That is a text that holds the letters of an end tag of a
+ * script or of the start of an HTML comment, either of which would end
+ * the element early, or a carriage return or a NUL character, each of
+ * which a browser reads as another character than the hash was worked
+ * out from.
+ */
+function frameFile(dist) {
+  const page = resolve(dist, 'anotool-frame.html');
+  const kit = resolve(dist, 'anotool-kit.js');
+  let made = null;
+  let madeFrom = '';
+  return () => {
+    let from;
+    try {
+      from = [page, kit].map((file) => `${statSync(file).mtimeMs}:${statSync(file).size}`).join(' ');
+    } catch {
+      return null;
+    }
+    if (from === madeFrom) return made;
+    const html = readFileSync(page, 'utf8');
+    const text = readFileSync(kit, 'utf8').replace(/^﻿/, '');
+    madeFrom = from;
+    made = null;
+    if (html.split(KIT_TAG).length !== 2 || /<\/script|<!--|\r|\0/i.test(text)) {
+      console.log(`the anoTool frame's file cannot be made from ${page} and ${kit}`);
+      return null;
+    }
+    made = {
+      body: html.split(KIT_TAG).join(`<script>${text}</script>`),
+      policy: framePolicy(createHash('sha256').update(text, 'utf8').digest('base64')),
+    };
+    return made;
+  };
+}
 
 /**
  * The headers of every answer under /api, this program's own and a
@@ -346,6 +454,28 @@ export function createApp(config) {
     res.set(PAGE_HEADERS);
     res.set('Content-Security-Policy', PAGE_POLICY);
     next();
+  });
+
+  // The file that an anoTool's frame loads (frameFile), answered here and
+  // not from the build's files: with its own policy in the place of the
+  // page's, and with no X-Frame-Options, because the wallet's own page
+  // shows this one file in a frame. The browser keeps it and asks each
+  // time whether it has changed (no-cache); the mark that it asks with,
+  // the ETag, is worked out from the file's bytes, so both wallet servers
+  // hand out the same mark for the same build. A build without the two
+  // files is a 404 here; so is a build whose two files cannot be put
+  // together, and that one writes a line into the log.
+  const frame = frameFile(resolve(config.distDir));
+  app.get('/anotool-frame.html', (req, res) => {
+    const file = frame();
+    if (file === null) {
+      res.status(404).type('text/plain').send('no anoTool frame in this build');
+      return;
+    }
+    res.removeHeader('X-Frame-Options');
+    res.set('Content-Security-Policy', file.policy);
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').send(file.body);
   });
 
   // The headers of every answer under /api (API_HEADERS).

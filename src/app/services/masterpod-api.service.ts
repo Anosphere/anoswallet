@@ -1243,7 +1243,7 @@ export interface AnoToolButton {
   keeps_form: boolean;
 }
 
-/** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, and its page as two texts, the HTML and the CSS. */
+/** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, its page as two texts, the HTML and the CSS, and `script`, the tool's one script, JavaScript that Joy wrote for it, or an empty text for a tool that has none. The wallet runs a script in the tool's frame and nowhere else (anotool-frame.ts). */
 export interface AnoTool {
   title: string;
   icon: string;
@@ -1254,6 +1254,7 @@ export interface AnoTool {
   buttons: AnoToolButton[];
   html: string;
   css: string;
+  script: string;
 }
 
 /** One value of an entry of an anoTool on the wire: a text for a field of the kind text or choice; the digits as they were typed for a number, as a text; YYYY-MM-DD for a day; a list of texts for tags. */

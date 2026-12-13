@@ -2258,6 +2258,12 @@ export const th: Words = {
     picturesFull: (most: number) => `anoTool นี้มีรูปภาพ ${most} รูปแล้ว ซึ่งเป็นจำนวนสูงสุดที่เก็บได้`,
     make: 'สร้าง anoTool ใหม่',
     changeTool: 'แก้ไข anoTool นี้',
+    scriptStopped: 'ครั้งที่แล้วสคริปต์ของ anoTool นี้ทำให้กระเป๋าเงินหยุดทำงาน คุณสามารถเปิด anoTool นี้โดยไม่ใช้สคริปต์ ให้ Joy แก้ไข หรือลบ anoTool นี้ได้',
+    openWithoutScript: 'เปิดโดยไม่ใช้สคริปต์',
+    withoutScript: 'anoTool นี้เปิดอยู่โดยไม่ใช้สคริปต์ บางส่วนจึงอาจใช้งานไม่ได้',
+    runScriptAgain: 'ใช้สคริปต์อีกครั้ง',
+    tooFast: 'anoTool นี้ส่งคำขอเร็วเกินไป อีกสักครู่จะทำงานต่อ',
+    scriptFault: 'สคริปต์ของ anoTool นี้มีข้อผิดพลาด บางส่วนจึงอาจใช้งานไม่ได้ คุณสามารถให้ Joy แก้ไขได้',
   },
   toolMaker: {
     title: 'สร้าง anoTool',
@@ -2294,6 +2300,7 @@ export const th: Words = {
     throwChangeText: 'anoTool ของคุณจะยังเป็นแบบเดิม สิ่งที่คุณบันทึกระหว่างลองใช้การแก้ไขนี้จะถูกลบ',
     waitingTitle: 'ทิ้ง anoTool ที่รออยู่หรือไม่',
     waitingText: (title: string) => `"${title}" อยู่ในหน้าสร้าง anoTool และยังไม่ได้เก็บ anoTool ดังกล่าวจะถูกทิ้งหากคุณดำเนินการต่อ`,
+    scriptStopped: 'ครั้งที่แล้วสคริปต์ของ anoTool นี้ทำให้กระเป๋าเงินหยุดทำงาน คุณสามารถลองใช้ anoTool นี้โดยไม่ใช้สคริปต์ และบอก Joy ว่าต้องการเปลี่ยนอะไร',
   },
   common: {
     next: 'ถัดไป',

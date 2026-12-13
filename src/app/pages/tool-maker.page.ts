@@ -9,7 +9,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { Router, RouterLink } from '@angular/router';
-import { ToolFrame, ToolLine, ToolOwner } from '../anotool-frame';
+import { firstValueFrom } from 'rxjs';
+import { ToolFrame, ToolLine, ToolOwner, scriptStopped, stoppedScriptsLook } from '../anotool-frame';
 import { askChoice, askConfirm } from '../components/confirm-dialog.component';
 import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
@@ -74,11 +75,20 @@ const DONE_LINE_MS = 4000;
  * anotool-frame.ts as the page of one tool builds it, for the id of the
  * tool that waits here. So everything of that page works here: the
  * line at the bottom of the screen, the box for one photo, the box for
- * one document and "Show more". What a member saves while trying is
+ * one document, "Show more", and the tool's script, when Joy wrote
+ * one. What a member saves while trying is
  * saved for real. The frame is built anew each time Joy has made or
  * changed the tool, also while the member is on "Chat". Nothing of a
  * tool, of a layout or of Joy's answer is ever written as HTML by this
  * page: that file's head says how a tool's page gets into the frame.
+ *
+ * When the wallet ended while the try-out of a tool with a script was
+ * open and in front, that script is on this device's list of stopped
+ * scripts (anotool-frame.ts), and the try-out opens with no frame: one
+ * sentence says that the tool's script stopped the wallet the last
+ * time, over the button "Open without its script", which shows the
+ * try-out with the script left out, under a line that says so. When
+ * Joy has changed the script, the try-out runs it again.
  *
  * When the pod has a tool waiting here that is another thing than the
  * one that the page was opened for, a box of the wallet's own asks
@@ -172,6 +182,11 @@ const DONE_LINE_MS = 4000;
               <button mat-button type="button" class="retry" (click)="maker.readTool()">{{ t().common.retry }}</button>
             } @else if (maker.tool() === null) {
               <mat-progress-bar mode="indeterminate" />
+            } @else if (held() && !plain()) {
+              <p class="stopped">{{ t().toolMaker.scriptStopped }}</p>
+              <button mat-stroked-button type="button" class="without" (click)="openWithout()">{{ t().anotools.openWithoutScript }}</button>
+            } @else if (plain()) {
+              <p class="stopped">{{ t().anotools.withoutScript }}</p>
             }
           } @else if (maker.state() === 'ready') {
             <p class="muted nothing">{{ t().toolMaker.nothingYet }}</p>
@@ -234,6 +249,8 @@ const DONE_LINE_MS = 4000;
     .try .error { margin: 0 16px 8px; }
     .try .error.gone { margin-top: 12px; }
     .try .retry { margin: 0 8px 8px; }
+    .stopped { margin: 0; padding: 0 16px 12px; font-size: 14px; line-height: 1.4; }
+    .without { margin: 0 16px 16px; }
     .nothing { margin: 0; padding: 24px 16px; text-align: center; }
     .place { border-top: 1px solid var(--mat-sys-outline-variant); }
     .muted { color: var(--mat-sys-on-surface-variant); }
@@ -273,6 +290,10 @@ export class ToolMakerPage {
   protected readonly busy = signal(false);
   /** True when the tool that waits here was read and its page could not be built. */
   protected readonly unbuilt = signal(false);
+  /** The tool that waits here is on this device's list of stopped scripts with the script that it has: its script is held back. */
+  protected readonly held = signal(false);
+  /** The member chose to open such a try-out without its script: it stands in its frame with the script left out, under the line that says so. */
+  protected readonly plain = signal(false);
   /** What the line at the bottom of the screen shows; null while it shows nothing. */
   protected readonly line = signal<ToolLine | null>(null);
   /** The line's place on the screen: the left edge and the width of this page's own column. */
@@ -499,14 +520,23 @@ export class ToolMakerPage {
     this.frame?.close();
     this.frame = null;
     this.unbuilt.set(false);
+    this.held.set(false);
     this.showLine(null);
-    if (made === null) return;
+    if (made === null) {
+      this.plain.set(false);
+      return;
+    }
     const { toolId, tool, layouts, typed } = made;
+    // Before any tool is handed into a frame: a mark that stands in the browser's storage is of a tool whose script stopped the wallet, and goes onto this device's list. A tool that is on the list with the script that it has is not handed into a frame with it: the sentence and its button stand in the frame's place, until the member opens the try-out without its script.
+    stoppedScriptsLook();
+    const held = scriptStopped(toolId, tool.script);
+    this.held.set(held);
+    if (!held) this.plain.set(false);
+    else if (!this.plain()) return;
     const owner: ToolOwner = {
       press: (button, taken) => this.anotools.press(toolId, button, taken),
       ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
       picture: (file) => this.anotools.questionPicture(file),
-      newEntryId: () => this.anotools.newEntryId(),
       confirmDelete: (count) => {
         const words = this.t().anotools;
         return askConfirm(this.dialog, { title: words.deleteTitle(count), lines: [], notes: [words.deleteText(count)], confirmLabel: words.delete, danger: true });
@@ -520,7 +550,12 @@ export class ToolMakerPage {
         return askConfirm(this.dialog, { title: words.keeperTitle, lines: [], notes: tool.full_photo === true ? [words.keeperText] : [words.keeperText, words.keeperSmall], confirmLabel: words.keeperConfirm });
       },
       keeperMade: () => this.keepers.savedElsewhere(),
-      showPhoto: (picture) => showPhoto(this.dialog, picture, this.t().anotools.photo),
+      showPhoto: (picture) => {
+        showPhoto(this.dialog, picture, this.t().anotools.photo);
+        // The box that was just opened is the newest of the wallet's open boxes: anotool-frame.ts opens no second box for this tool until it has closed.
+        const box = this.dialog.openDialogs.at(-1);
+        return box === undefined ? Promise.resolve() : firstValueFrom(box.afterClosed()).then(() => undefined);
+      },
       savePicture: (button, taken) => this.anotools.savePicture(toolId, button, taken),
       ownPicture: (file) => this.anotools.ownPictureOf(file),
       ownPictures: () => this.anotools.ownPictures(toolId),
@@ -528,7 +563,6 @@ export class ToolMakerPage {
         const again = await this.anotools.get(toolId);
         return again.ok && Array.isArray(again.body?.layouts) ? again.body.layouts.filter((name) => typeof name === 'string') : null;
       },
-      newDocumentId: () => this.anotools.newDocumentId(),
       document: (documentId) => this.anotools.document(toolId, documentId),
       download: (documentId, entryIds, pictures) => this.anotools.downloadDocument(toolId, documentId, entryIds, pictures),
       deleteDocument: (documentId) => this.anotools.deleteDocument(toolId, documentId),
@@ -541,7 +575,7 @@ export class ToolMakerPage {
       words: () => this.t(),
       tag: () => this.lang.tag(),
     };
-    const frame = new ToolFrame(this.place().nativeElement, tool, owner, layouts);
+    const frame = new ToolFrame(this.place().nativeElement, toolId, tool, owner, layouts, !held);
     this.frame = frame;
     try {
       await frame.open();
@@ -552,6 +586,12 @@ export class ToolMakerPage {
       this.showLine(null);
       this.unbuilt.set(true);
     }
+  }
+
+  /** "Open without its script", under the sentence of a stopped script: the try-out is built again, with the tool's script left out. */
+  protected openWithout(): void {
+    this.plain.set(true);
+    void this.build(this.maker.tool());
   }
 
   /** Shows the line at the bottom of the screen, or takes it away with null. A sentence that says what was done goes away by itself, unless a note stands under it. */

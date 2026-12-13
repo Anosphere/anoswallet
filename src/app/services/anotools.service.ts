@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE, KEEPER_ORIGINAL_JPEG, KEEPER_ORIGINAL_SIDE, KEEPER_THUMBNAIL_JPEG, KEEPER_THUMBNAIL_SIDE } from '../constants';
-import { imageObjectUrl, pictureTypeOf, redrawImage } from '../images';
+import { IMAGE_CONTENT_TYPES, pictureTypeOf, redrawImage } from '../images';
 import { readPhotoNotes } from '../photo-notes';
 import { CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
@@ -43,10 +43,10 @@ export interface OpenedTyped {
   value: unknown;
 }
 
-/** One picture of a tool's own as the wallet holds it: its name; the small picture as an address of the browser's own, or null when it did not come or did not open; and the head of its 720-pixel size, from which the key of that size is worked out for a download, or null when it did not come. */
+/** One picture of a tool's own as the wallet holds it: its name; the small picture as bytes, or null when it did not come or did not open; and the head of its 720-pixel size, from which the key of that size is worked out for a download, or null when it did not come. */
 export interface OwnPicture {
   name: string;
-  small: string | null;
+  small: Blob | null;
   head: Uint8Array | null;
 }
 
@@ -103,8 +103,9 @@ export function toolIcon(name: string): string | null {
 
 /**
  * anoTools in this wallet: the small apps that a member has in their
- * anoPod. A tool is one page of HTML and CSS with no script, and its
- * buttons; the masterpod holds it and does its work. This service reads
+ * anoPod. A tool is one page of HTML and CSS, its buttons, and for some
+ * tools one script that Joy wrote; the masterpod holds it and does its
+ * work. This service reads
  * a pod's tools for the anoTools screen (anotools.page), reads one tool
  * for its own page (anotool.page), sends a press of one of the tool's
  * buttons, and deletes a tool.
@@ -175,9 +176,13 @@ export function toolIcon(name: string): string | null {
  * half of the pod's key.
  *
  * The service holds nothing: a tool is read again at every opening, and
- * nothing of a tool is written to the phone. The pictures that it opens
- * belong to the page that asked for them (anotool-frame.ts), which gives
- * them up when it is left.
+ * the service writes nothing of a tool to the phone. (The one thing of
+ * a tool that the wallet keeps there is the list of stopped scripts,
+ * which anotool-frame.ts writes.) A picture that it opens is
+ * handed out as bytes, to the page that asked for it (anotool-frame.ts):
+ * that file holds the bytes while the tool's page stands and hands them
+ * into the tool's frame, and whoever shows a picture in the wallet's own
+ * page makes the address for it there.
  */
 @Injectable({ providedIn: 'root' })
 export class AnoToolsService {
@@ -256,11 +261,6 @@ export class AnoToolsService {
     return picture === null ? null : this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
   }
 
-  /** A new id for an entry that a tool saves: 32 random bytes as hex. The wallet makes it, so that a save which is sent a second time is saved once. */
-  newEntryId(): string {
-    return this.crypto.randomHex(32);
-  }
-
   /**
    * Makes the photo of a form's photo box ready for a save: reads the
    * day, the time and the place from the picked file, before anything is
@@ -294,27 +294,25 @@ export class AnoToolsService {
 
   /**
    * One size of the photos of some entries of a tool, at most 30,
-   * opened: for each entry that was asked for, the picture as an address
-   * of the browser's own, or null when the masterpod had no picture to
-   * hand out, when this tab holds no chat keys, when the bytes do not
-   * open as that entry's picture of that size, and when what they open
-   * to is no picture. Whoever asks owns the addresses and hands them
-   * back to the browser. `res` is the answer to the request, and
-   * `opened` is null when the request failed.
+   * opened: for each entry that was asked for, the picture as bytes, or
+   * null when the masterpod had no picture to hand out, when this tab
+   * holds no chat keys, when the bytes do not open as that entry's
+   * picture of that size, and when what they open to is no picture. The
+   * bytes carry the picture's type as it was read off them (pictureOf).
+   * `res` is the answer to the request, and `opened` is null when the
+   * request failed.
    */
-  async pictures(toolId: string, entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: string | null }[] | null }> {
+  async pictures(toolId: string, entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }> {
     const res = await this.api.getAnoToolPhotos(toolId, entryIds, size, PICTURES_TIMEOUT_MS);
     if (!res.ok || !Array.isArray(res.body?.photos)) return { res, opened: null };
     const chat = this.session.getChatKeys();
-    const opened: { entryId: string; picture: string | null }[] = [];
+    const opened: { entryId: string; picture: Blob | null }[] = [];
     for (const entryId of entryIds) {
       const locked = res.body.photos.find((one) => one?.entryId === entryId)?.picture;
-      let picture: string | null = null;
+      let picture: Blob | null = null;
       if (chat !== null && typeof locked === 'string') {
         try {
-          const bytes = await this.crypto.openToolPhoto(this.crypto.fromBase64(locked), chat, entryId, SIZE_NUMBER[size]);
-          const type = pictureTypeOf(bytes);
-          picture = type === null ? null : imageObjectUrl(bytes, type);
+          picture = pictureOf(await this.crypto.openToolPhoto(this.crypto.fromBase64(locked), chat, entryId, SIZE_NUMBER[size]));
         } catch {
           picture = null;
         }
@@ -361,11 +359,6 @@ export class AnoToolsService {
   }
 
   // --- documents ------------------------------------------------------------------
-
-  /** A new id for a document that a tool makes: 32 random bytes as hex. The wallet makes it, so that a press which is sent a second time makes one document. */
-  newDocumentId(): string {
-    return this.crypto.randomHex(32);
-  }
 
   /** One document of a tool, for the wallet's box: works out the tool's key, signs the request and sends it. Null when the anoPod encryption key is not in the wallet's memory: nothing is sent then. */
   async document(toolId: string, documentId: string): Promise<ApiResponse<AnoToolDocument> | null> {
@@ -467,14 +460,13 @@ export class AnoToolsService {
 
   /**
    * The pictures of a tool's own, read and opened: for each picture its
-   * name, the small picture as an address of the browser's own, opened
-   * with the pod's chat keys as the small size of a photo is, with the
-   * picture's id in the place of an entry's, and the head of its
-   * 720-pixel size. `small` is null when the masterpod's bucket does not
-   * have the file, when this tab holds no chat keys, and when the bytes
-   * do not open as that picture. Whoever asks owns the addresses and
-   * hands them back to the browser. `res` is the answer to the request,
-   * and `pictures` is null when the request failed.
+   * name, the small picture as bytes, opened with the pod's chat keys as
+   * the small size of a photo is, with the picture's id in the place of
+   * an entry's, and the head of its 720-pixel size. `small` is null when
+   * the masterpod's bucket does not have the file, when this tab holds
+   * no chat keys, and when the bytes do not open as that picture. `res`
+   * is the answer to the request, and `pictures` is null when the
+   * request failed.
    */
   async ownPictures(toolId: string): Promise<{ res: ApiResponse<unknown>; pictures: OwnPicture[] | null }> {
     const res = await this.api.getAnoToolPictures(toolId, PRESS_TIMEOUT_MS);
@@ -483,15 +475,11 @@ export class AnoToolsService {
     const pictures: OwnPicture[] = [];
     for (const one of res.body.pictures) {
       if (typeof one?.name !== 'string' || typeof one.pictureId !== 'string') continue;
-      let small: string | null = null;
+      let small: Blob | null = null;
       let head: Uint8Array | null = null;
       try {
         if (typeof one.head === 'string') head = this.crypto.fromBase64(one.head);
-        if (chat !== null && typeof one.thumbnail === 'string') {
-          const bytes = await this.crypto.openToolPhoto(this.crypto.fromBase64(one.thumbnail), chat, one.pictureId, SIZE_NUMBER.thumbnail);
-          const type = pictureTypeOf(bytes);
-          small = type === null ? null : imageObjectUrl(bytes, type);
-        }
+        if (chat !== null && typeof one.thumbnail === 'string') small = pictureOf(await this.crypto.openToolPhoto(this.crypto.fromBase64(one.thumbnail), chat, one.pictureId, SIZE_NUMBER.thumbnail));
       } catch {
         small = null;
       }
@@ -555,6 +543,12 @@ export class AnoToolsService {
     key.fill(0);
     return this.api.saveAnoToolTyped(toolId, kind, name, this.crypto.toBase64(sealed), PRESS_TIMEOUT_MS);
   }
+}
+
+/** An opened picture as bytes that carry their type: the type is read off the bytes themselves and is one of the wallet's three, never one that a server named. Null for bytes that are no picture of the three. A Blob opens as what its type says, so no other type is ever put on these bytes. */
+function pictureOf(bytes: Uint8Array): Blob | null {
+  const type = pictureTypeOf(bytes);
+  return type === null || !IMAGE_CONTENT_TYPES.includes(type) ? null : new Blob([bytes as BlobPart], { type });
 }
 
 /** Bytes compressed with the browser's own CompressionStream, as deflate with no header. Null when the browser has no such stream, or not for this form, and when the compressed bytes are no shorter. */
