@@ -2265,6 +2265,12 @@ export const en = {
     picturesFull: (most: number) => `This anoTool holds ${most} pictures, and that is the most it can hold.`,
     make: 'Make an anoTool',
     changeTool: 'Change this anoTool',
+    scriptStopped: "This anoTool's script stopped the wallet the last time. You can open the anoTool without its script, have Joy change it, or delete it.",
+    openWithoutScript: 'Open without its script',
+    withoutScript: 'This anoTool is open without its script, so some of its parts may not work.',
+    runScriptAgain: 'Run its script again',
+    tooFast: 'This anoTool is asking too fast. It goes on in a moment.',
+    scriptFault: "This anoTool's script has a fault, so a part of it may not work. You can have Joy change it.",
   },
   toolMaker: {
     title: 'Tool maker',
@@ -2301,6 +2307,7 @@ export const en = {
     throwChangeText: 'Your anoTool stays as it is. What you saved while trying the change is deleted.',
     waitingTitle: 'Throw the waiting anoTool away?',
     waitingText: (title: string) => `"${title}" is in the tool maker and is not kept yet. If you go on, it is thrown away.`,
+    scriptStopped: "This anoTool's script stopped the wallet the last time. You can try the anoTool without its script, and tell Joy what to change.",
   },
   common: {
     next: 'Next',
