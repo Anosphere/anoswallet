@@ -155,6 +155,8 @@ Who sees a page:
 | `/moderation` | a moderator | The recovery cases, by status. |
 | `/moderation/:caseId` | a moderator | One recovery case: the person, the timeline, Schedule, the two buckets, Sign off, Dismiss and the banker packet. |
 | `/business-pods` | a moderator | The business pods that ask to be approved, each with Approve and Decline, and the open reports about a business. |
+| `/help-requests` | a moderator | The members who ask for help: the pending and the current help requests, with Start chat, Join chat and End chat. |
+| `/help` | a pod with a session | Help: a member asks the moderators for help and sees where the help request stands; a moderator then starts a chat. |
 | `/attesting` | an attestor | Attesting: the trades, the disputes and the recoveries that wait for attestors, each with its case. |
 | `/attesting/trade/:caseId` | an attestor | One case on an assisted trade: the person, the trade, the two buckets, Attest and Send to the validators. |
 | `/attesting/dispute/:caseId` | an attestor | One case on a disputed escrow: both parties, the evidence, Verdict and Send to the validators. |

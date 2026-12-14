@@ -533,6 +533,46 @@ export interface RoomItem {
   trades?: string[];
   /** Up to which message position an id in a message's text still counts as a trade of this chat: the number the masterpod stored once, when it began to keep `trades`. A chat from before that keeps the trade its old messages name; no later message counts. Only a marketplace chat carries it, and it is the same number for all of them. A masterpod of before sends none, and the pinned card then counts every message. */
   tradeTextUntil?: number;
+  /** The help request that the room is the help chat of (RoomHelp), null for every other room. A masterpod of before sends no such field: a missing one reads as null. */
+  help?: RoomHelp | null;
+}
+
+/** What /list-chat-rooms hands out with a help chat: the help request that the room is the chat of, where it stands, and the member who asked, who is named here also once they have left the ended chat. `deletedAfter` is null while the help request is current; for an ended one it is the moment before which the masterpod deletes nothing of the chat. */
+export interface RoomHelp {
+  helpRequestId: string;
+  status: 'current' | 'ended';
+  member: { anopodId: string; username: string };
+  deletedAfter: string | null;
+}
+
+/** A member's own help request as /request-help and /get-help-request answer it: pending, and then current, with the moderator who started the chat, the moment and the chat. The three are null while it is pending. An ended help request is not handed out here. */
+export interface OwnHelpRequest {
+  helpRequestId: string;
+  status: 'pending' | 'current';
+  askedAt: string;
+  startedBy: { anopodId: string; username: string } | null;
+  startedAt: string | null;
+  chatRoomId: string | null;
+}
+
+/** One line of the moderators' list (/list-help-requests): the member who asked and when. A current line also has the moderator who started the chat, the moment, the chat, and `caller`: whether the moderator who reads the list is in the chat (member), has a help invite to it (invited) or neither. */
+export interface HelpRequestLine {
+  helpRequestId: string;
+  anopodId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  askedAt: string;
+  startedBy?: { anopodId: string; username: string };
+  startedAt?: string;
+  chatRoomId?: string;
+  caller?: 'member' | 'invited' | 'neither';
+}
+
+/** What /list-help-requests answers: for the pending and for the current help requests how many there are, and the oldest of each by the moment of asking, as many as the request's `limit`. */
+export interface HelpRequestsAnswer {
+  pending: { count: number; requests: HelpRequestLine[] };
+  current: { count: number; requests: HelpRequestLine[] };
 }
 
 export interface InviteItem {
@@ -1848,7 +1888,7 @@ export class MasterpodApiService {
     return this.signed('/record-chat-trade', { chatRoomId, transactionId });
   }
 
-  /** Gives a message of this pod's own a new text (2026-11-24, masterpod spec 31; wallet spec 4.19): `message` is the new text's ciphertext, as for /send-message. The masterpod writes a new row that names the message and changes none; the answer is that row's id and position. Refused in a chat about a listing, an old marketplace room and a chat about an attestor case (403), for another person's message (403), for a deleted one (409 message deleted) and more than 15 minutes after the message was sent (409 too late to edit). A masterpod of before answers 404. */
+  /** Gives a message of this pod's own a new text (2026-11-24, masterpod spec 31; wallet spec 4.19): `message` is the new text's ciphertext, as for /send-message. The masterpod writes a new row that names the message and changes none; the answer is that row's id and position. Refused in a chat about a listing, an old marketplace room, a chat about an attestor case and a help chat (403), for another person's message (403), for a deleted one (409 message deleted) and more than 15 minutes after the message was sent (409 too late to edit). A masterpod of before answers 404. */
   editMessage(chatRoomId: string, messageId: string, message: string): Promise<ApiResponse<{ messageId: string; position: number }>> {
     return this.signed('/edit-message', { chatRoomId, messageId, message });
   }
@@ -1870,6 +1910,43 @@ export class MasterpodApiService {
 
   getChatPublicKeys(anopodIds: string[]): Promise<ApiResponse<{ keys: ChatKeyItem[] }>> {
     return this.signed('/get-chat-public-keys', { anopodIds });
+  }
+
+  // --- the help requests: a member asks the moderators for help -----------
+
+  /** The member asks for help. The request carries nothing. 201 when the masterpod wrote the help request, 200 when the pod had one that was not ended, with that help request either way: so a second tap changes nothing. */
+  requestHelp(): Promise<ApiResponse<{ helpRequest: OwnHelpRequest | null }>> {
+    return this.signed('/request-help', {});
+  }
+
+  /** The pod's own help request that is not ended, or null. Quiet for the Help page's read of every 5 seconds. */
+  getHelpRequest(quiet = false): Promise<ApiResponse<{ helpRequest: OwnHelpRequest | null }>> {
+    return this.signed('/get-help-request', {}, quiet);
+  }
+
+  /** For a moderator: how many help requests are pending and how many are current, and the oldest `limit` of each, 100 at the most. 403 not a moderator. Quiet for the Help requests page's read of every 5 seconds. */
+  listHelpRequests(limit: number, quiet = false): Promise<ApiResponse<HelpRequestsAnswer>> {
+    return this.signed('/list-help-requests', { limit }, quiet);
+  }
+
+  /** For a moderator who is about to start the chat of a help request: the chat public keys of the member who asked and of every other pod on the moderator list. 404 help request not found, 403 your own help request, 409 help chat ended. */
+  listHelpChatKeys(helpRequestId: string): Promise<ApiResponse<{ member: ChatKeyItem | null; moderators: ChatKeyItem[] }>> {
+    return this.signed('/list-help-chat-keys', { helpRequestId });
+  }
+
+  /** Starts the chat of a pending help request: `keys` holds the new room key wrapped for this pod, for the member who asked and for every other pod on the moderator list, each once. 201 with the chat's id. 200 with the chat's id when this pod has started that chat already: nothing is written then, and the room key that this request carried is no chat's key. 409 help chat already started when another moderator started it, 409 moderator list changed when `keys` does not name exactly the people that the masterpod's list has at that moment, 409 help chat ended, 403 your own help request. */
+  startHelpChat(helpRequestId: string, keys: { anopodId: string; hpkeKey: string }[]): Promise<ApiResponse<{ helpRequestId: string; chatRoomId: string }>> {
+    return this.signed('/start-help-chat', { helpRequestId, keys });
+  }
+
+  /** A moderator who has a help invite joins the chat of a current help request. 200 with the chat's id, also for a moderator who is in the chat already. 409 help chat ended, 409 help chat not started, 404 no help invite. */
+  joinHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; chatRoomId: string }>> {
+    return this.signed('/join-help-chat', { helpRequestId });
+  }
+
+  /** A moderator ends the chat of a current help request. 200, also when it was ended already. 403 your own help request, 409 help chat not started. */
+  endHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; status: 'ended' }>> {
+    return this.signed('/end-help-chat', { helpRequestId });
   }
 
   // --- level setup: marketplace -------------------------------------------

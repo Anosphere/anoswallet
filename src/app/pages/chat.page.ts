@@ -13,7 +13,7 @@ import { reasonOf } from '../services/log.service';
 import { RoomItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 
-/** A line of the Chat page's list: a room's row, or the heading "Closed" that stands over the closed marketplace chats, which has no room. */
+/** A line of the Chat page's list: a room's row, or a heading, which has no room: "Closed" over the closed marketplace chats, and "Ended" over the help chats that a moderator has ended. `closed` marks the heading and the rows under it. */
 interface ListLine {
   key: string;
   room: RoomItem | null;
@@ -76,6 +76,11 @@ interface ListLine {
  * owner's name and face (chat.service's ownerGone) and, where the newest
  * message stands in other rows, the line that says so. The Requests row
  * stands on top of both parts.
+ * Under Chats the help chats that a moderator has ended stand last, in
+ * the same way: under the heading "Ended", grey, each with the word
+ * "Ended" under its time (chat.service's helpEnded). A help chat's row
+ * reads "Help chat" for the member who asked and "Help chat with mai"
+ * for a moderator.
  */
 @Component({
   selector: 'app-chat-page',
@@ -136,13 +141,13 @@ interface ListLine {
                       <span class="dot"></span>
                     }
                     @if (line.closed) {
-                      <span class="label">{{ t().common.closed }}</span>
+                      <span class="label">{{ doneWord() }}</span>
                     }
                   </span>
                 </span>
               </a>
             } @else {
-              <h2 class="heading">{{ t().common.closed }}</h2>
+              <h2 class="heading">{{ doneWord() }}</h2>
             }
           } @empty {
             @if (session.chatRooms() === null) {
@@ -237,15 +242,18 @@ export class ChatPage {
     const unread = this.session.unreadRooms();
     return { chats: unread.some((r) => this.chat.partOf(r) === 'chats'), market: unread.some((r) => this.chat.partOf(r) === 'market') };
   });
-  /** The lines of the part that shows (chat.service's part): under Chats its rooms, newest activity first; under Marketplace the open marketplace chats, then the heading "Closed" and the chats whose listing is closed, each group newest activity first. No heading while no chat is closed. */
+  /** The lines of the part that shows (chat.service's part), newest activity first in each group. Under Marketplace the open marketplace chats, then the heading "Closed" and the chats whose listing is closed. Under Chats its rooms, then the heading "Ended" and the help chats that a moderator has ended. No heading while the part has no such chat. */
   protected readonly lines = computed<ListLine[]>(() => {
     const part = this.chat.part();
     const rooms = this.rooms().filter((room) => this.chat.partOf(room) === part);
     const row = (room: RoomItem, closed: boolean): ListLine => ({ key: room.chatRoomId, room, closed });
-    const closed = rooms.filter((room) => this.chat.isClosed(room));
+    const done = (room: RoomItem) => (part === 'market' ? this.chat.isClosed(room) : this.chat.helpEnded(room));
+    const closed = rooms.filter(done);
     if (closed.length === 0) return rooms.map((room) => row(room, false));
-    return [...rooms.filter((room) => !this.chat.isClosed(room)).map((room) => row(room, false)), { key: 'closed', room: null, closed: true }, ...closed.map((room) => row(room, true))];
+    return [...rooms.filter((room) => !done(room)).map((room) => row(room, false)), { key: 'closed', room: null, closed: true }, ...closed.map((room) => row(room, true))];
   });
+  /** The word of the heading over the grey rows of the part that shows, and under the time of each of those rows: "Closed" under Marketplace, "Ended" under Chats. */
+  protected readonly doneWord = computed(() => (this.chat.part() === 'market' ? this.t().common.closed : this.t().chat.ended));
   /** The conversation that is open, by the address; null while none is. */
   private readonly openId = computed(() => /^\/chat\/([0-9a-f]{64})/.exec(this.url())?.[1] ?? null);
   /** The conversation for which the list's part was last set (the effect in the constructor): once for each conversation that opens, so a person can still look at the other part while a conversation is open beside the list. */
