@@ -9,7 +9,7 @@ import { SessionService } from './services/session.service';
  * sessionGuard sends them; a session in the wallet edition goes there too.
  * Whether the pod is a moderator is the masterpod's call, shown on the page.
  * The moderators' page Business pods (wallet spec 14.3) stands behind this
- * guard too.
+ * guard too, and so does their page Help requests.
  */
 export const moderationGuard: CanActivateFn = async () => {
   const session = inject(SessionService);

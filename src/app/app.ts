@@ -53,7 +53,8 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * (sound.service.ts; wallet spec 8.1): its 5-second poll plays it once
  * when the room list holds a new message from someone else, unless that
  * conversation is the page on the screen, or a new invite or join
- * request. Since 2026-11-22 (wallet spec 8.1; the plan is
+ * request, or a help chat that a moderator has started for this pod's
+ * own help request. Since 2026-11-22 (wallet spec 8.1; the plan is
  * forclaude/wallet-refresh-plan-1.md) the shell also shows the
  * Update button in the top bar while the wallet's server has a newer
  * build (update.service.ts), tells a person whose login has ended, with
@@ -214,7 +215,9 @@ export class App {
    * message by someone else in a room the shell already knew, unless that
    * conversation is the page on the screen; or an invite or a join request
    * it did not know. The first read of a session rings for nothing, and so
-   * does a room that is new to the list. Until 2026-11-24 the list was the
+   * does a room that is new to the list, with one exception: a help chat
+   * that this pod asked for rings when it arrives, since that is the
+   * moment a moderator has started it. Until 2026-11-24 the list was the
    * answer of /list-chat-rooms itself; since then it is the list in
    * memory, after the read's answer was put into it (4.17). Since
    * 2026-11-24, too (forclaude/chat-edit-delete-plan-1.md; 4.19), a room
@@ -235,6 +238,8 @@ export class App {
       const position = room.lastMessage?.position ?? 0;
       positions.set(room.chatRoomId, position);
       const known = before?.positions.get(room.chatRoomId);
+      // A help chat that this pod asked for is new to the list: a moderator has started it.
+      if (known === undefined && before !== null && room.help?.member.anopodId === me) news = true;
       if (known === undefined || room.lastMessage === null || position <= known) continue;
       if (room.lastMessage.senderAnopodId !== me && onScreen !== `/chat/${room.chatRoomId}`) news = true;
     }

@@ -21,6 +21,8 @@ export interface StatusAnswer {
   business?: BusinessStatus | null;
   /** How many posts arrived in this pod's anoBox since it last opened it, counted to ANOBOX_NEW_MAX at the most (masterpod spec 42; wallet spec 17.1): the number on the anoBox entry of the menu. An older masterpod sends no field. */
   anoBoxNew?: number;
+  /** For a moderator alone: how many help requests are pending, which is how many members wait for a moderator. The masterpod counts it, so it is the same number for every moderator on every device. No other pod's answer has the field, and a masterpod of before sends none. */
+  helpPending?: number;
 }
 
 /** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval or, since the business sites (masterpod spec 41), after the newest report about the business that a moderator upheld. Since the business license (masterpod spec 40; wallet spec 15) it also carries `paidUntil`, the date the pod's license is paid until as the masterpod's row has it, null for a pod that has bought nothing, and `active`, whether that date is still ahead. A masterpod of before sends neither. */
@@ -165,6 +167,8 @@ export class SessionService {
   readonly business = computed(() => this.status()?.business ?? null);
   /** How many posts arrived in the pod's anoBox since it last opened it (wallet spec 17.1), from the status, which the shell reads every five seconds: the number on the anoBox entry of the menu, on its Home tile and in the heading of Home's anoBox list. 0 while there is no status, and from a masterpod that sent no such field. */
   readonly anoBoxNew = computed(() => this.status()?.anoBoxNew ?? 0);
+  /** How many members wait for a moderator, from the status, which the shell reads every five seconds: the number on the Help requests entry of the moderators' menu. It goes down when a moderator starts a chat, and not when somebody opens the page. 0 for a pod that is no moderator, while there is no status, and from a masterpod that sent no such field. */
+  readonly helpPending = computed(() => this.status()?.helpPending ?? 0);
   /** How many answers of /mark-anobox-seen have come (putAnoBoxSeen). A status that was asked for before a mark's answer came can carry the number of before the mark, so the shell looks at this count before and after its read and keeps the wallet's own number when it moved. Since the Home screen's change (wallet spec 18.2) Home looks at it in the same way around its read of the anoBox's lines, and keeps it with the lines of its last read. */
   anoBoxMarks = 0;
 

@@ -33,6 +33,8 @@ import { EscrowTradePage } from './pages/escrow-trade.page';
 import { GuardianNewPage } from './pages/guardian-new.page';
 import { GuardianProposalPage } from './pages/guardian-proposal.page';
 import { GuardiansPage } from './pages/guardians.page';
+import { HelpRequestsPage } from './pages/help-requests.page';
+import { HelpPage } from './pages/help.page';
 import { HomePage } from './pages/home.page';
 import { IdentityPage } from './pages/identity.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
@@ -116,7 +118,12 @@ import { sessionGuard } from './session.guard';
  * the tool maker, at /anopod/tools/new for a new tool and at
  * /anopod/tools/<a tool's id>/change for a change of a kept one. The
  * menu offers the anoPod page to a personal anoPod alone. The masterpod
- * refuses a business pod every request of the nine pages.
+ * refuses a business pod every request of the nine pages. And the two
+ * pages of the help requests: /help, where a member asks the moderators
+ * for help, needs a session and is the same in every edition, and
+ * /help-requests, the moderators' page of the pending and the current
+ * help requests, needs a session and the moderator edition, as
+ * /business-pods does.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -197,6 +204,8 @@ export const routes: Routes = [
   { path: 'moderation', component: ModerationPage, canActivate: [moderationGuard], title: 'Moderation' },
   { path: 'moderation/:caseId', component: ModerationCasePage, canActivate: [moderationGuard], title: 'Case' },
   { path: 'business-pods', component: BusinessPodsPage, canActivate: [moderationGuard], title: 'Business pods' },
+  { path: 'help-requests', component: HelpRequestsPage, canActivate: [moderationGuard], title: 'Help requests' },
+  { path: 'help', component: HelpPage, canActivate: [sessionGuard], title: 'Help' },
   { path: 'attesting', component: AttestingPage, canActivate: [attestingGuard], title: 'Attesting' },
   { path: 'attesting/trade/:caseId', component: AttestingTradeCasePage, canActivate: [attestingGuard], title: 'Trade case' },
   { path: 'attesting/dispute/:caseId', component: AttestingDisputeCasePage, canActivate: [attestingGuard], title: 'Dispute case' },

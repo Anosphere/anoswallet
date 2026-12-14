@@ -7,7 +7,8 @@ const SOUND_KEY = 'anopod-wallet.sound';
  * The wallet's one sound (wallet spec 8.1 and 8.3; 2026-11-19,
  * forclaude/wallet-chat-and-passkey-plan-1.md): two short notes that tell
  * a person that a chat message or a chat request arrived while the wallet
- * is open. The shell rings it from its 5-second read of the room list
+ * is open, or that a moderator has started the help chat that the person
+ * asked for. The shell rings it from its 5-second read of the room list
  * (app.ts, ring), and the switch on the Your account page turns it off
  * and on.
  *

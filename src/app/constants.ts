@@ -110,6 +110,11 @@ export const CARD_TRANSACTIONS_PAGE = 200;
 /** The attesting lists, the three attestor case pages, My case and My recovery case refresh this often while open (wallet spec 13.3). Since 2026-11-12 work-badge.service also reads the lists behind the numbers on the Attesting and the Moderation entries this often, in that edition, on every page but the entry's own (wallet spec 8.1, 8.3). The moderators' page Business pods reads its list this often while open, and the work badge service reads it for that entry's number the same way (wallet spec 14.3). Since the business sites that page has a second list, the open reports about a business, which both read this often too (wallet spec 16.5). */
 export const CASES_POLL_MS = 15_000;
 
+/** The help requests. The member's Help page and the moderators' Help requests page each read the masterpod this often while the page is on the screen. The Help requests page asks for this many help requests of each of its two lists, the pending and the current, and for this many more at each tap on Show more, up to the most that the masterpod hands out: HELP_LIST_MAX is the masterpod's own LIST_MAX_LIMIT (its src/help/help.service.js), which answers a larger number with 400 invalid limit. */
+export const HELP_POLL_MS = 5_000;
+export const HELP_LIST_STEP = 20;
+export const HELP_LIST_MAX = 100;
+
 /** How long one keyholder has to answer a deposit call, the receiving-key fetch or the share (wallet spec 6), and since 2026-11-08 the owner lookup of a locked-out person (12.3): a stopped VM otherwise holds the deposit for the proxy's two minutes. */
 export const KEYHOLDER_DEPOSIT_TIMEOUT_MS = 15_000;
 

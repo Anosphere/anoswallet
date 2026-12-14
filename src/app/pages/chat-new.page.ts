@@ -215,6 +215,7 @@ export class ChatNewPage {
    * someone without chat keys makes no room). Since 2026-11-24 a room
    * about a listing or about an attestor case is passed over: a
    * marketplace chat or a case chat with the person is not that chat.
+   * Nor is a help chat of just the two.
    */
   protected startChat(): Promise<void> {
     return this.run(async () => {
@@ -222,7 +223,7 @@ export class ChatNewPage {
       const me = this.session.anopodId();
       if (!target || me === null) throw new Error(this.t().common.findUsernameFirst);
       if (target.anopodId === me) throw new Error(this.t().chatNew.thatIsYou);
-      const existing = (this.session.chatRooms()?.rooms ?? []).find((room) => room.type === 'private' && !room.listingId && !room.caseId && justUs(room, me, target.anopodId));
+      const existing = (this.session.chatRooms()?.rooms ?? []).find((room) => room.type === 'private' && !room.listingId && !room.caseId && !room.help && justUs(room, me, target.anopodId));
       if (existing) {
         await this.router.navigate(['/chat', existing.chatRoomId]);
         return null;

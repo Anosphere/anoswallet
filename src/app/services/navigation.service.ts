@@ -6,7 +6,7 @@ import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
 import { WorkBadgeService } from './work-badge.service';
 
-/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"). */
+/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"; and Help requests: how many members wait for a moderator, which the masterpod counts and sends with the status). */
 export interface NavItem {
   path: string;
   label: string;
@@ -32,8 +32,10 @@ export function anoBoxCount(anoBoxNew: number): number | string {
  * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
  * wallet spec 16, and since wallet spec 19 the personal sites), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
- * and account once it is; Moderation and, since the business pods (wallet
- * spec 14.3), Business pods in the moderator edition and Attesting in
+ * and account once it is, and Help after it, where a member asks the
+ * moderators for help, in every edition; Moderation and, since the
+ * business pods (wallet spec 14.3), Business pods, and Help requests, in
+ * the moderator edition and Attesting in
  * the attestor edition (wallet spec 12.1, 13.1); Notifications; Vouch
  * requests when the pod is a seed; Log. The labels come from the
  * dictionary, so the side panel and the Home tiles follow the language
@@ -72,12 +74,16 @@ export class NavigationService {
         { path: '/marketplace', label: nav.marketplace, icon: 'storefront' },
         { path: '/dao', label: nav.dao, icon: 'how_to_vote' },
         { path: '/account', label: nav.account, icon: 'manage_accounts' },
+        // Help: a member asks the moderators for help. In every edition, for every pod that has finished its setup, since a help chat needs the pod's chat keys.
+        { path: '/help', label: nav.help, icon: 'help' },
       );
     }
     if (this.config.moderatorEdition()) {
       items.push(
         { path: '/moderation', label: nav.moderation, icon: 'gavel', badge: this.workBadge.moderationCount() },
         { path: '/business-pods', label: nav.businessPods, icon: 'business_center', badge: this.workBadge.businessCount() },
+        // The moderators' page of the help requests. Its number is how many members wait, as the masterpod counts them: it is no count of what this device has seen.
+        { path: '/help-requests', label: nav.helpRequests, icon: 'support_agent', badge: this.session.helpPending() },
       );
     }
     if (this.config.attestorEdition()) items.push({ path: '/attesting', label: nav.attesting, icon: 'fact_check', badge: this.workBadge.attestingCount() });

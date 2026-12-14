@@ -4,7 +4,7 @@ import { stickerNamed } from '../stickers';
 import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
 import { CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
-import { ApiResponse } from './log.service';
+import { ApiError, ApiResponse } from './log.service';
 import { InviteItem, LastMessage, MasterpodApiService, RoomItem, RoomListing, RoomMember, RoomNews, RoomsAnswer, RoomsRead, SeenItem } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 import { RoomCopiesService } from './room-copies.service';
@@ -175,7 +175,14 @@ function withNews(list: RoomsAnswer, answer: RoomsRead): { list: RoomsAnswer; un
  * marketplace chat with the same other trader (openChatWith); the Chat
  * page keeps the marketplace chats in a part of their own (partOf, part);
  * and a listing's owner who is not in the chat keeps name and face on it
- * (ownerGone), in the chat's title, kind and other person.
+ * (ownerGone), in the chat's title, kind and other person. And the help
+ * chats, which are the chats that a moderator starts for a member's help
+ * request (isHelpChat): such a chat's title, that it is ended once a
+ * moderator has ended it (helpEnded) and until which day it can still be
+ * read (helpReadableUntil), and the three requests of the moderators'
+ * Help requests page, Start chat, Join chat and End chat (startHelpChat,
+ * joinHelpChat, endHelpChat), each of which then reads what is new in the
+ * chat list (readForHelpChat).
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -310,7 +317,7 @@ export class ChatService {
     this.session.chatRooms.set({ ...list, rooms });
   }
 
-  /** A whole list from /list-chat-rooms becomes the list in memory, and its `seq` the list's number: null when the answer carries none, a masterpod of before, so the next read asks for the whole list again. Where the list already holds a room, a member's seen position does not fall (keepSeen). Since 2026-11-25 (forclaude/chat-rooms-kept-plan-1.md, section 3.3) the copy the browser keeps of a room's thread is deleted for every room that is not in the list: a room the person left, on this phone or on another. */
+  /** A whole list from /list-chat-rooms becomes the list in memory, and its `seq` the list's number: null when the answer carries none, a masterpod of before, so the next read asks for the whole list again. Where the list already holds a room, a member's seen position does not fall (keepSeen). Since 2026-11-25 (forclaude/chat-rooms-kept-plan-1.md, section 3.3) the copy the browser keeps of a room's thread is deleted for every room that is not in the list: a room the person left, on this phone or on another, a help chat that the masterpod deleted, and a help chat that a moderator was taken out of when the appointment was revoked. */
   private putWhole(answer: RoomsRead): void {
     const held = new Map((this.session.chatRooms()?.rooms ?? []).map((room) => [room.chatRoomId, room]));
     const rooms = answer.rooms.filter(isWhole).map((room) => keepSeen(room, held.get(room.chatRoomId)));
@@ -415,11 +422,16 @@ export class ChatService {
    * them: "attestorjoy · Assisted transfer case". In a marketplace chat
    * the listing's owner is named among the people also while the owner is
    * not in the chat (ownerGone), so such a chat reads "john · You are
-   * buying 100 anos" and not "Just you".
+   * buying 100 anos" and not "Just you". A help chat is named by what it
+   * is and not by its people: "Help chat" for the member who asked for
+   * help, and "Help chat with mai", with that member's username, for a
+   * moderator.
    */
   title(room: RoomItem): string {
     const rooms = this.lang.words().rooms;
     if (room.type === 'public') return room.name ?? rooms.publicRoom;
+    // A help chat: "Help chat" for the member who asked, and "Help chat with mai" for a moderator.
+    if (room.help) return room.help.member.anopodId === this.session.anopodId() ? rooms.helpChat : rooms.helpChatWith(room.help.member.username);
     if (room.type === 'marketplace') {
       const listing = room.listing;
       if (!listing) return rooms.listingRoom;
@@ -493,6 +505,25 @@ export class ChatService {
     return this.isMarketChat(room) ? 'market' : 'chats';
   }
 
+  /** True for a help chat: the chat that a moderator started for a member's help request. The masterpod marks it (`help`). Nobody is invited into one, nobody edits or deletes a message in one, and nobody leaves one before it has ended: the masterpod refuses all three, and the conversation page offers none of them. */
+  isHelpChat(room: RoomItem): boolean {
+    return !!room.help;
+  }
+
+  /** True for a help chat that a moderator has ended. Its messages stay and can be read by everybody in it, and nobody can write in it: the masterpod refuses a message there, and the conversation page shows no message box. Everybody in it can leave it then. */
+  helpEnded(room: RoomItem): boolean {
+    return room.help?.status === 'ended';
+  }
+
+  /** The last whole day on which an ended help chat can still be read, in the app's language: "January 11, 2027" in English. The masterpod hands out the moment before which it deletes nothing of the chat; the day before that moment's day, by this device's clock, is the last one that the chat is there for from its morning to its night. Null for a chat that is no ended help chat. */
+  helpReadableUntil(room: RoomItem): string | null {
+    const after = room.help?.deletedAfter;
+    if (!after) return null;
+    const moment = new Date(after);
+    const day = new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() - 1);
+    return day.toLocaleDateString(this.lang.tag(), { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
   /**
    * The owner of a marketplace chat's listing, when the owner is not in the
    * chat: neither a member nor invited. That is an owner who did not accept
@@ -552,9 +583,10 @@ export class ChatService {
     return this.sorted(open)[0] ?? null;
   }
 
-  /** The icon of a room that is not a direct chat. */
+  /** The icon of a room that is not a direct chat. A help chat with more than one other person in it has an icon of its own. */
   icon(room: RoomItem): string {
     const kind = this.kind(room);
+    if (room.help) return 'support_agent';
     return kind === 'public' ? 'public' : kind === 'marketplace' ? 'storefront' : 'group';
   }
 
@@ -675,7 +707,8 @@ export class ChatService {
    * first; with no list in memory and a read that failed, nobody knows
    * whether the two have a room, so the refusal is the answer and no room
    * is made. When the two already have a private room of just the two of
-   * them that is about no listing and no case, its id is the answer.
+   * them that is about no listing and no case and is no help chat, its id
+   * is the answer.
    * Otherwise the person's chat public keys (read first, so a person
    * without them makes no room), a new room key wrapped to this pod,
    * /create-chat-room private, the key kept, the person invited with the
@@ -690,7 +723,7 @@ export class ChatService {
     const read = await this.refreshRooms();
     if (!read.ok && this.session.chatRooms() === null) return read;
     const existing = (this.session.chatRooms()?.rooms ?? []).find((room) => {
-      if (room.type !== 'private' || room.listingId || room.caseId) return false;
+      if (room.type !== 'private' || room.listingId || room.caseId || room.help) return false;
       const ids = [...room.members, ...room.invited].map((m) => m.anopodId);
       return ids.length === 2 && ids.includes(me) && ids.includes(anopodId);
     });
@@ -708,6 +741,85 @@ export class ChatService {
     const invited = await this.api.inviteToChatRoom(chatRoomId, anopodId, theirKey);
     await this.refreshRooms();
     return invited.ok ? chatRoomId : invited;
+  }
+
+  // --- the help chats ---------------------------------------------------------
+
+  /**
+   * The chat list in memory brought up to date for one help chat: after
+   * this pod's own start, join or end, and before a page opens a help chat
+   * that the list does not hold yet. It is the read of what is new
+   * (refreshNews): a start, a join and an end each change one room, which
+   * that read brings whole, and they take nothing out of the list, so the
+   * whole list does not travel for them. A read of what is new can pass a
+   * change by when another change of this pod's chats was written at the
+   * same instant, and its answer is dropped when another read gave the
+   * list its next number in between. So `wanted` says what the list has to
+   * hold afterwards, and only when it does not is the whole list read
+   * (refreshRooms). The answer is the last read's, so a caller can report
+   * a refusal.
+   */
+  async readForHelpChat(wanted: (rooms: RoomItem[]) => boolean): Promise<ApiResponse<RoomsRead>> {
+    const read = await this.refreshNews();
+    if (!read.ok || !this.session.hasSession() || wanted(this.session.chatRooms()?.rooms ?? [])) return read;
+    return this.refreshRooms();
+  }
+
+  /**
+   * Start chat on a help request, the moderator's button on the Help
+   * requests page. The masterpod is asked for the chat public keys of the
+   * member who asked and of every other moderator on its list
+   * (/list-help-chat-keys). A new room key is made and wrapped once for each
+   * of them and once for this pod, and /start-help-chat carries the wrapped
+   * keys: the masterpod makes the chat with this pod and the member in it,
+   * and keeps the other moderators' keys as their help invites. When the
+   * masterpod answers that its list of moderators has changed since the keys
+   * were asked for, the keys are asked for again and the start is sent once
+   * more, with a new room key; a second such answer is the answer.
+   *
+   * The room key is not kept here. The chat list is read after a start
+   * that went through (readForHelpChat), and the chat's key is taken from
+   * that list as the masterpod holds it for this pod (roomKeyOf). So a
+   * start whose first answer was lost, and which the masterpod answers
+   * with 200 and the chat that it made the first time, leaves no key in
+   * this tab that no chat has. That read also brings the chat into the
+   * list in memory before the conversation page opens it. The answer is
+   * the refusal of the call that failed, else the start's.
+   */
+  async startHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; chatRoomId: string }>> {
+    const me = this.session.anopodId();
+    const chat = this.session.getChatKeys();
+    if (me === null || !chat) throw new Error(this.lang.words().common.noChatKeys);
+    for (let round = 0; ; round += 1) {
+      const listed = await this.api.listHelpChatKeys(helpRequestId);
+      if (!listed.ok) return { ok: false, status: listed.status, body: listed.body as unknown as { helpRequestId: string; chatRoomId: string } };
+      const member = listed.body.member;
+      if (!member) throw new Error(this.lang.words().common.podHasNoChatKeys);
+      const roomKey = this.crypto.newRoomKey();
+      const keys = [{ anopodId: me, hpkeKey: this.crypto.toHex(await this.crypto.wrapRoomKey(roomKey, this.crypto.toHex(chat.p256Public), this.crypto.toHex(chat.kemPublic))) }];
+      for (const pod of [member, ...listed.body.moderators]) {
+        keys.push({ anopodId: pod.anopodId, hpkeKey: this.crypto.toHex(await this.crypto.wrapRoomKey(roomKey, pod.chatPublicKey, pod.chatPublicKeyPq)) });
+      }
+      const started = await this.api.startHelpChat(helpRequestId, keys);
+      const listChanged = !started.ok && started.status === 409 && (started.body as Partial<ApiError> | null)?.error === 'moderator list changed';
+      if (listChanged && round === 0) continue;
+      if (started.ok) await this.readForHelpChat((rooms) => rooms.some((room) => room.chatRoomId === started.body.chatRoomId));
+      return started;
+    }
+  }
+
+  /** Join chat on a current help request, the moderator's button on the Help requests page: /join-help-chat, and after a join that went through the read of the chat list (readForHelpChat), so that the chat is in the list in memory, with this pod's key for it, before the conversation page opens it. */
+  async joinHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; chatRoomId: string }>> {
+    const joined = await this.api.joinHelpChat(helpRequestId);
+    if (joined.ok) await this.readForHelpChat((rooms) => rooms.some((room) => room.chatRoomId === joined.body.chatRoomId));
+    return joined;
+  }
+
+  /** End chat on a current help request, a moderator's button on the Help requests page and in the chat's own menu: /end-help-chat, and then the read of the chat list (readForHelpChat), so that the chat shows as ended in this tab at once. A moderator who ends a chat without being in it has no room of it in the list, and the read brings none. */
+  async endHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; status: 'ended' }>> {
+    const ended = await this.api.endHelpChat(helpRequestId);
+    if (ended.ok) await this.readForHelpChat((rooms) => !rooms.some((room) => room.help?.helpRequestId === helpRequestId && room.help.status !== 'ended'));
+    return ended;
   }
 
   /** For a person who declined: invited again into the same room, with the room's key wrapped to theirs; the room list refreshed. */

@@ -78,7 +78,7 @@ interface Editing {
   draft: string;
 }
 
-/** Messages by one sender within GROUP_MINUTES of each other on one day: the name once on top (someone else's, in a room that is not direct, and in a marketplace chat also of a sender who is not in the chat any more), the time once below. */
+/** Messages by one sender within GROUP_MINUTES of each other on one day: the name once on top (someone else's, in a room that is not direct, and in a marketplace chat and in a help chat also of a sender who is not in the chat any more), the time once below. */
 interface Group {
   senderAnopodId: string;
   senderName: string;
@@ -126,7 +126,8 @@ const REST_CHECK_MS = 40;
  * creator of a private or public room, Invite an attestor for the two
  * traders of a marketplace chat while its trade is in dispute and an
  * attestor has a case open on it, Members, Leave for a member who is not
- * the creator, and for nobody in a marketplace chat); the thread, opened at the room's newest MESSAGES_PAGE
+ * the creator, and for nobody in a marketplace chat; a help chat has
+ * entries of its own, told further down); the thread, opened at the room's newest MESSAGES_PAGE
  * messages with Load older messages on top while a page came back full,
  * polled every 3 seconds after the newest shown position, the messages
  * grouped by sender and five minutes with a day line between days; the
@@ -231,8 +232,9 @@ const REST_CHECK_MS = 40;
  * sticker. A long press stays the browser's own, which marks text; a tap
  * on the copy button of an account id opens no menu, and neither does a
  * click that ends a marking of text. No bubble has a menu in a chat
- * about a listing, in an old marketplace room or in a chat about an
- * attestor case, and nobody else's message has one anywhere. Edit puts
+ * about a listing, in an old marketplace room, in a chat about an
+ * attestor case or in a help chat, and nobody else's message has one
+ * anywhere. Edit puts
  * the message's text into the message box, under a line "Editing a
  * message" with a cross that stops the edit; Send saves it
  * (/edit-message), and the bubble keeps its place, shows the new text
@@ -298,6 +300,27 @@ const REST_CHECK_MS = 40;
  * drawn as a member is: a person who has just accepted can write before
  * the chat list says that they are in. Every other chat draws its names
  * as before.
+ *
+ * A help chat, which is the chat that a moderator started for a member's
+ * help request, has rules of its own too (chat.service's isHelpChat), and
+ * the masterpod enforces each of them. Its menu has no "Invite someone",
+ * and a message in it has no Edit and no Delete. While the help request
+ * is current the menu has no Leave, for nobody; for a moderator it has
+ * "End chat" there, but not for the member who asked: the box "End this
+ * chat?" comes first, and only its second button sends /end-help-chat.
+ * Once a moderator has ended the chat (helpEnded), the thread stays as it
+ * is and can be read, and where the message box stood the page says
+ * "This help chat has ended. You can read it until January 11, 2027.",
+ * with the last whole day before the masterpod deletes the chat; the
+ * member who asked also reads there that they can ask for help again on
+ * the Help page. Everybody in an ended help chat has Leave in the menu,
+ * the moderator who started it too. The messages of a person who is no
+ * longer in a help chat, because they left it after its end or because
+ * their appointment was revoked, stay under that person's name and face.
+ * A message that was on its way while
+ * the chat was ended comes back refused: the page then reads the whole
+ * chat list and says "This help chat has ended." in its red line for as
+ * long as it still shows the message box.
  */
 @Component({
   selector: 'app-chat-room-page',
@@ -327,7 +350,10 @@ const REST_CHECK_MS = 40;
           @if (isCreator() && room.type === 'public') {
             <button mat-menu-item type="button" (click)="showPicture.set(!showPicture())"><mat-icon>image</mat-icon><span>{{ t().chatRoom.roomPicture }}</span></button>
           }
-          @if (!isCreator() && !marketChat()) {
+          @if (canEndHelp()) {
+            <button mat-menu-item type="button" (click)="endHelp()" [disabled]="busy()"><mat-icon>task_alt</mat-icon><span>{{ t().helpRequests.endChat }}</span></button>
+          }
+          @if (helpChat() ? helpEnded() : !isCreator() && !marketChat()) {
             <button mat-menu-item type="button" (click)="leave()" [disabled]="busy()"><mat-icon>logout</mat-icon><span>{{ t().chatRoom.leave }}</span></button>
           }
         </mat-menu>
@@ -478,6 +504,10 @@ const REST_CHECK_MS = 40;
           @if (openChat(); as open) {
             <a mat-flat-button [routerLink]="['/chat', open.chatRoomId]">{{ t().chatRoom.openThatChat }}</a>
           }
+        </div>
+      } @else if (helpEnded()) {
+        <div class="shut">
+          <p>{{ helpEndedText() }}</p>
         </div>
       } @else {
         @if (suggested().length > 0) {
@@ -636,7 +666,7 @@ export class ChatRoomPage {
   protected readonly loaded = computed(() => this.session.chatRooms() !== null);
   protected readonly room = computed(() => this.session.chatRooms()?.rooms.find((r) => r.chatRoomId === this.chatRoomId()) ?? null);
   protected readonly isCreator = computed(() => this.room()?.creatorAnopodId === this.session.anopodId());
-  protected readonly canInvite = computed(() => this.isCreator() && this.room()?.type !== 'marketplace');
+  protected readonly canInvite = computed(() => this.isCreator() && this.room()?.type !== 'marketplace' && !this.helpChat());
   /** True for the two traders of a marketplace chat (2026-11-19): they read the card's messages as grey lines, and an account id in a message has no copy button. */
   protected readonly trader = computed(() => {
     const room = this.room();
@@ -651,6 +681,32 @@ export class ChatRoomPage {
   protected readonly closed = computed(() => {
     const room = this.room();
     return room !== null && this.chat.isClosed(room);
+  });
+  /** True in a help chat, the chat that a moderator started for a member's help request: its menu has no "Invite someone", its messages have no Edit and no Delete, and it has Leave only once it has ended. */
+  protected readonly helpChat = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.isHelpChat(room);
+  });
+  /** True in a help chat that a moderator has ended: the thread can be read, and where the message box stood the page says that the chat has ended and until which day it can be read. */
+  protected readonly helpEnded = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.helpEnded(room);
+  });
+  /** True where the page shows no message box: in a closed marketplace chat and in an ended help chat. */
+  private readonly readOnly = computed(() => this.closed() || this.helpEnded());
+  /** True for a moderator in a help chat that is current, but not for the member who asked for the help: the menu then has "End chat". The masterpod takes an end from any moderator but that member. */
+  protected readonly canEndHelp = computed(() => {
+    const help = this.room()?.help;
+    return !!help && help.status === 'current' && this.session.role() === 'moderator' && help.member.anopodId !== this.session.anopodId();
+  });
+  /** What stands where the message box stood in an ended help chat: that it has ended, the last whole day on which it can still be read, and for the member who asked one sentence more, that they can ask for help again. */
+  protected readonly helpEndedText = computed(() => {
+    const room = this.room();
+    if (room === null || !room.help) return '';
+    const words = this.t().chatRoom;
+    const day = this.chat.helpReadableUntil(room);
+    const ended = day === null ? words.helpEndedShort : words.helpEnded(day);
+    return room.help.member.anopodId === this.session.anopodId() ? `${ended} ${words.helpAskAgain}` : ended;
   });
   /** For a trader in a closed chat: the open marketplace chat with the same other trader, and that trader's username, for the sentence "You have an open chat with john." and its button; null when there is none. */
   protected readonly openChat = computed(() => {
@@ -699,10 +755,10 @@ export class ChatRoomPage {
   protected readonly error = signal<string | null>(null);
   /** The edit that is going on, null when there is none (2026-11-24): while one is, a line above the message box says "Editing a message", Send saves the text as that message's new text, and the stickers button and the suggested stickers are away. */
   protected readonly editing = signal<Editing | null>(null);
-  /** True in a chat where a person edits and deletes their own messages (2026-11-24; forclaude/chat-edit-delete-plan-1.md, decision 2): every chat but a chat about a listing, an old marketplace room and a chat about an attestor case, where the masterpod refuses both. Told by the `listingId`, the `type` and the `caseId` of the chat's entry. */
+  /** True in a chat where a person edits and deletes their own messages (2026-11-24; forclaude/chat-edit-delete-plan-1.md, decision 2): every chat but a chat about a listing, an old marketplace room, a chat about an attestor case and a help chat, where the masterpod refuses both. Told by the `listingId`, the `type`, the `caseId` and the `help` of the chat's entry. */
   private readonly changeable = computed(() => {
     const room = this.room();
-    return room !== null && room.type !== 'marketplace' && !room.listingId && !room.caseId;
+    return room !== null && room.type !== 'marketplace' && !room.listingId && !room.caseId && !room.help;
   });
 
   /** True when the room has more than SEARCH_ABOVE people, members and invited together: the Members list then has its search box (2026-11-22). */
@@ -753,6 +809,8 @@ export class ChatRoomPage {
     const direct = this.chat.kind(room) === 'direct';
     // In a marketplace chat a sender who is not in the chat any more, neither a member nor invited, is drawn with name and face, in a chat of two as well. An invited sender is a person who has just accepted: their first message can come before the chat list says that they are in.
     const market = this.chat.isMarketChat(room);
+    // In a help chat too: a moderator who left the ended chat, or whose appointment was revoked, and the member who left it. Their messages stay, and each still stands under its writer's name.
+    const help = this.chat.isHelpChat(room);
     const here = new Set([...room.members, ...room.invited].map((person) => person.anopodId));
     const items: ThreadItem[] = [];
     let group: Group | null = null;
@@ -784,7 +842,7 @@ export class ChatRoomPage {
           senderAnopodId: m.senderAnopodId,
           senderName: this.senderName(room, m.senderAnopodId),
           mine: m.mine,
-          showSender: !m.mine && (!direct || (market && !here.has(m.senderAnopodId))),
+          showSender: !m.mine && (!direct || ((market || help) && !here.has(m.senderAnopodId))),
           messages: [m],
           time: this.chat.timeOf(m.createdAt),
         };
@@ -904,9 +962,9 @@ export class ChatRoomPage {
         if (this.nearBottom()) this.scrollToBottom();
       });
     });
-    // The chat was closed while it was open on the screen: the stickers panel goes with the message box, so that the trade box is back, and an edit ends.
+    // The chat was closed while it was open on the screen, or a help chat was ended: the stickers panel goes with the message box, so that the trade box is back, and an edit ends.
     effect(() => {
-      if (!this.closed()) return;
+      if (!this.readOnly()) return;
       untracked(() => {
         this.closeStickers();
         this.endEdit();
@@ -915,6 +973,7 @@ export class ChatRoomPage {
     // The red line of a message that came back as refused goes once the page shows the chat as closed, whichever of the two came first: the block that stands where the message box stood says the same sentence.
     effect(() => {
       if (this.closed() && this.error() === this.t().chatRoom.closed) untracked(() => this.error.set(null));
+      if (this.helpEnded() && this.error() === this.t().chatRoom.helpEndedShort) untracked(() => this.error.set(null));
     });
     // This login's list of the sets of stickers arrived (2026-11-23, stickers.service.ts): the stickers sent lately from this phone are read, since only the ones the list has count.
     effect(() => {
@@ -982,7 +1041,7 @@ export class ChatRoomPage {
     }
   }
 
-  /** The name over a sender's messages: the member's username, and for a sender who is not a member the first 8 characters of the anoPod id. In a marketplace chat such a sender keeps their name: the username the room holds for an invited person, the listing's owner's, or the username of the person's profile, which the sender's face reads too (one read for each pod in a tab); the 8 characters stand there until that read has answered, and when it fails. */
+  /** The name over a sender's messages: the member's username, and for a sender who is not a member the first 8 characters of the anoPod id. In a marketplace chat such a sender keeps their name: the username the room holds for an invited person, the listing's owner's, or the username of the person's profile, which the sender's face reads too (one read for each pod in a tab); the 8 characters stand there until that read has answered, and when it fails. In a help chat such a sender keeps their name too: the member who asked by the username that the chat's entry holds (`help.member`), and a moderator by the profile's. */
   protected senderName(room: RoomItem, anopodId: string): string {
     const member = room.members.find((m) => m.anopodId === anopodId);
     if (member) return member.username;
@@ -990,6 +1049,11 @@ export class ChatRoomPage {
       const invited = room.invited.find((m) => m.anopodId === anopodId);
       if (invited) return invited.username;
       if (room.listing?.owner.anopodId === anopodId) return room.listing.owner.username;
+      const username = this.profiles.profile(anopodId)()?.username;
+      if (username) return username;
+    }
+    if (room.help) {
+      if (room.help.member.anopodId === anopodId) return room.help.member.username;
       const username = this.profiles.profile(anopodId)()?.username;
       if (username) return username;
     }
@@ -1519,10 +1583,10 @@ export class ChatRoomPage {
       if (!res.ok) {
         this.messages.update((list) => list.filter((m) => m !== pending));
         if (!sticker) this.messageText.set(text);
-        // The listing was closed while the message was on its way: the chat list is read, so that the message box goes, and the red line says why. The list is read whole (refreshRooms): a read of what is new can have passed the close by, when another change of this pod's chats was written at the same instant.
+        // The listing was closed while the message was on its way, or the help chat was ended: the chat list is read, so that the message box goes, and the red line says why. The list is read whole (refreshRooms): a read of what is new can have passed the close by, when another change of this pod's chats was written at the same instant.
         if (chatClosed(res)) {
           void this.chat.refreshRooms();
-          throw new Error(this.t().chatRoom.closed);
+          throw new Error(room.help ? this.t().chatRoom.helpEndedShort : this.t().chatRoom.closed);
         }
         return res;
       }
@@ -1811,6 +1875,25 @@ export class ChatRoomPage {
     });
   }
 
+  /**
+   * End chat, in the menu of a help chat, for a moderator. The box "End
+   * this chat?" comes first, with what an end does and the name of the
+   * member who asked; its first button, and a step back in the browser's
+   * history, end nothing. After a yes /end-help-chat goes out, and the
+   * chat list is read (chat.service's endHelpChat): the message box goes,
+   * and the block of an ended help chat stands in its place. A refusal
+   * shows as the page shows one.
+   */
+  protected async endHelp(): Promise<void> {
+    const room = this.room();
+    const help = room?.help;
+    if (!room || !help || this.busy()) return;
+    const words = this.t().helpRequests;
+    const yes = await askConfirm(this.dialog, { title: words.endTitle, lines: [], notes: [words.endText(help.member.username)], confirmLabel: words.endChat });
+    if (!yes || this.openedFor !== room.chatRoomId) return;
+    await this.run(() => this.chat.endHelpChat(help.helpRequestId));
+  }
+
   protected leave(): Promise<void> {
     return this.run(async () => {
       const room = this.room();
@@ -1858,7 +1941,7 @@ export class ChatRoomPage {
   }
 }
 
-/** True for the masterpod's refusal of a message in a closed marketplace chat, one whose listing is closed: 409 chat closed. */
+/** True for the masterpod's refusal of a message in a closed marketplace chat, one whose listing is closed, and in a help chat that a moderator has ended: 409 chat closed, the same answer for both. */
 function chatClosed(res: ApiResponse<unknown>): boolean {
   return !res.ok && res.status === 409 && (res.body as Partial<ApiError> | null)?.error === 'chat closed';
 }

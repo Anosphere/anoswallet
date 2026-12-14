@@ -35,6 +35,7 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 - "Marketplace" [ตลาด]
 - "DAO"
 - "Account" [บัญชี]: recovery selfie and details, passkeys, public ledger id, sound, security alerts
+- "Help" [ความช่วยเหลือ]: the member asks the moderators for help
 - "Notifications" [การแจ้งเตือน], with the number of unread ones
 - "Vouch requests" [คำขอรับรอง], only for a seed or a super seed
 - "Log" [บันทึก]
@@ -586,12 +587,13 @@ Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the mas
 - A public room: it has a name, anyone can find it, and people ask to join.
 - A chat about a listing, also called a marketplace chat: a private chat that "Connect" [ติดต่อ] on a listing made. Its title adds the trade, for example "You are selling N anos".
 - A chat about a case: a private chat that an attestor started with the member about a case. Its title adds the kind of case.
+- A help chat: the chat that a moderator starts after the member asked for help. See the last part below.
 
 ### The list and starting a chat
 
 The list shows the chats, newest activity first. An unread chat has a bold title and a dot. The pencil button opens a page with three tabs:
 
-- "Message someone" [ส่งข้อความถึงใครสักคน]: a username, "Find" [ค้นหา], then "Start chat" [เริ่มแชท]. It opens the private chat the two already have, or makes one. A chat about a listing or a case does not count as that chat.
+- "Message someone" [ส่งข้อความถึงใครสักคน]: a username, "Find" [ค้นหา], then "Start chat" [เริ่มแชท]. It opens the private chat the two already have, or makes one. A chat about a listing or a case does not count as that chat, and neither does a help chat.
 - "Find public rooms" [ค้นหาห้องสาธารณะ]: a search box and the rooms, those with the most members first. Each has "Open" [เปิด] for a room the member is in, "Request to join" [ขอเข้าร่วม], or "Requested" [ส่งคำขอแล้ว] after asking.
 - "New public room" [ห้องสาธารณะใหม่]: a name and "Create" [สร้าง].
 
@@ -619,6 +621,15 @@ The creator of a chat about a listing is the person who pressed "Connect", so th
 A tap on one of the member's own messages opens "Edit" [แก้ไข] and "Delete" [ลบ]. "Edit" is there for 15 minutes after the message was sent, and never for a sticker. The message then carries the word "edited". "Delete" asks once and cannot be undone: everyone in the chat sees "This message was deleted" in its place.
 
 In a chat about a listing and in a chat about a case no message can be edited or deleted, by anyone. Those chats can be evidence.
+
+### Help: a chat with the moderators
+
+Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back.
+
+- A moderator then starts a help chat with the member and asks how they can help. The member is in it at once, with nothing to accept: the wallet plays its sound, the notification "A moderator has started your help chat." arrives, and the Help page names the moderator and has the button "Open the chat" [เปิดแชท]. In the Chat list the chat reads "Help chat" [แชทช่วยเหลือ]. Other moderators can join it.
+- In a help chat nobody is invited, no message can be edited or deleted, and nobody can leave while it goes on. Only a moderator ends it.
+- After the end nobody can write in it. It stands in the Chat list under "Ended" [จบแล้ว], and the chat itself says until which day it can be read: 30 days from its end. Then it is deleted for everyone. Before that, everybody in it has "Leave" in its menu, which takes it out of that person's own list. The Help page offers "Ask for help" again.
+- No sound, email or phone call tells the moderators: they see a help request when they have the moderators' wallet open. A person who cannot log in cannot ask here: after a lost passkey the way is the recovery.
 
 ## Cases
 
@@ -712,7 +723,7 @@ A member types their birth record again and presses "Check" [ตรวจสอ�
 
 ### "Sound: on" [เสียง: เปิด]
 
-A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
+A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open, and when a moderator starts the help chat that the member asked for. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
 
 ### "Security alerts" [การแจ้งเตือนความปลอดภัย]
 
@@ -782,7 +793,7 @@ The number counts all unread notifications of the anoPod. Home shows it too, on 
 The kinds by group, and where a row leads:
 
 - "Security": "A passkey was added to your anoPod" leads to the page "Passkeys" [พาสคีย์], "A transfer is waiting to leave one of your accounts" to that account's page, "Your security alerts were changed" to the page "Security alerts" [การแจ้งเตือนความปลอดภัย]. "A recovery is moving anos out of one of your accounts" and "A recovery was started for your anoPod" are no link.
-- "Chat": an invite to a chat room and a request to join the member's room lead to the page "Requests" [คำขอ]. An accepted or declined invite and an approved join request lead to the chat. A declined join request is no link.
+- "Chat": an invite to a chat room and a request to join the member's room lead to the page "Requests" [คำขอ]. An accepted or declined invite and an approved join request lead to the chat. A declined join request is no link. A help chat that a moderator has started leads to the Help page.
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
 - "Sites", ten kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
