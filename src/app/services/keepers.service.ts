@@ -141,7 +141,7 @@ export class KeepersService {
   readonly found = signal<Keeper[]>([]);
   /** An answer of the search has come: when it found no keeper, the page says that none fits. */
   readonly answered = signal(false);
-  /** Rows are left for the masterpod to read: Show more stands. */
+  /** Keepers are left for the masterpod to answer: Show more stands. */
   readonly foundMore = signal(false);
   /** A search, or a Show more, is on its way. */
   readonly searching = signal(false);
@@ -365,7 +365,7 @@ export class KeepersService {
     await this.ask({ sentence, today: ownDay(new Date()) });
   }
 
-  /** Show more: sends back what the last answer handed out for it, as it came, and puts the keepers that the masterpod finds in the next rows under the ones on the page. After a Show more that failed, the same is sent again. */
+  /** Show more: sends back what the last answer handed out for it, as it came, and puts the keepers of the masterpod's next answer under the ones on the page. After a Show more that failed, the same is sent again. */
   async showMore(): Promise<void> {
     this.own();
     if (this.searching() || this.moreToSend === null) return;

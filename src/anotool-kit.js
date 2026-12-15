@@ -589,7 +589,7 @@
     emit('pressed', row.name, answer);
   }
 
-  /** "Show more" under a list: the next entries of the find that filled it, put under the ones that stand there. Under a list that a search by a sentence filled, it sends back what the last answer handed out, and the masterpod looks through the next entries. Under a list of documents: the next 30 documents. */
+  /** "Show more" under a list: the next entries of the find that filled it, put under the ones that stand there. Under a list that a search by a sentence filled, it sends back what the last answer handed out, and the masterpod answers the next entries. Under a list of documents: the next 30 documents. */
   async function showMore(list) {
     const { last, next, search } = list;
     if (list.documents !== null) {
@@ -663,7 +663,7 @@
     return res.status === 400 && (reason === 'invalid entryIds' || reason === 'invalid size') ? null : refused(res);
   }
 
-  /** The sentence for a list that a search by a sentence filled with nothing and that has nothing left to look through; null for any other list. */
+  /** The sentence for a list that a search by a sentence filled with nothing and that has no entry left to come; null for any other list. */
   function noneFit(list) {
     return list.last !== null && bySentence(list.last.filter) && list.rows.length === 0 && list.search === null ? failed('noneFit') : null;
   }
@@ -726,7 +726,7 @@
     if (picture instanceof Blob && !small.has(entryId)) small.set(entryId, URL.createObjectURL(picture));
   }
 
-  /** "Find entries": the list that the button's row names is filled with what the boxes of its filter form find, from the first entry on. With a sentence in the form's box sentence, it is a search of the tool's photos by that sentence; when it finds none and has none left to look through, the line says so. */
+  /** "Find entries": the list that the button's row names is filled with what the boxes of its filter form find, from the first entry on. With a sentence in the form's box sentence, it is a search of the tool's photos by that sentence; when it has no entry to show, the line says so. */
   async function find(row) {
     const list = row.list === null ? undefined : lists.get(row.list);
     if (list === undefined) return null;
@@ -1495,7 +1495,7 @@
     }
   }
 
-  /** The kit's own button "Show more" under a list: there while entries are left after the ones that stand in it, or, for a list that a search by a sentence filled, while entries are left to look through. Under a list that is a part of a table it stands under the table. */
+  /** The kit's own button "Show more" under a list: there while entries are left after the ones that stand in it, or, for a list that a search by a sentence filled, while the masterpod has entries left to answer. Under a list that is a part of a table it stands under the table. */
   function placeMore(list) {
     if (list.next === null && list.search === null) {
       if (list.more !== null) list.more.remove();

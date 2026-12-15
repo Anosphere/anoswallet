@@ -32,10 +32,13 @@ const SENTENCE_MAX_CHARS = 1000;
  * a grey square in its place and opens like every other.
  *
  * Search sends the sentence in the box (/search-keepers) and shows the
- * keepers that the masterpod found in the place of the list, with Show
- * more under them while rows are left for it to read, and Show all
- * keepers, which ends the search. A search that found no keeper says so,
- * and one that failed says that the search is not answering.
+ * keepers that the masterpod answers in the place of the list: for a
+ * sentence with words to search by, ten at a time, the ones that fit
+ * the words best first, and none of the keepers that the masterpod
+ * looked through left out. Show more stands under them while keepers
+ * are left, and Show all keepers ends the search. A search that has no
+ * keeper to show says so, and one that failed says that the search is
+ * not answering.
  *
  * A tap on a small picture opens that keeper on a page of its own
  * (keeper.page).
