@@ -1239,13 +1239,15 @@ export interface KeeperPicture {
   picture: string;
 }
 
-/** What an answer of /search-keepers hands out as `more` while rows are left to read: the words, the days and the tags that the masterpod made of the sentence, and how far its reading came. "Show more" sends it back as it came. */
+/** What an answer of /search-keepers hands out as `more` while keepers are left to answer: the words, the days and the tags that the masterpod made of the sentence; `after`, how many keepers of its sorted list are behind the search; `rest`, the ids of the keepers that the AI server's model has read and that were not answered yet, in the sequence in which they are answered; and `unread`, whether the sorted list has keepers that the model has not read. A search that names only a time has nothing in `rest`. "Show more" sends it back as it came: this wallet reads none of its fields. */
 export interface KeeperSearchMore {
   words: string;
   firstDay: string;
   lastDay: string;
   tags: string[];
   after: number;
+  rest: string[];
+  unread: boolean;
 }
 
 /** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. */
@@ -1309,15 +1311,17 @@ export interface AnoToolEntry {
   photo: boolean;
 }
 
-/** What the answer of a search by a sentence hands out as `search` while entries are left to look through: the words and the days that the masterpod made of the sentence, and how far its reading came. "Show more" sends it back as it came. */
+/** What the answer of a search by a sentence hands out as `search` while entries are left to answer: the words and the days that the masterpod made of the sentence; `after`, how many entries of its sorted list are behind the search; `rest`, the ids of the entries that the masterpod has looked through and that were not answered yet, in the sequence in which they are answered; and `unread`, whether the sorted list has entries that it has not looked through. A search that names only a time has nothing in `rest`. "Show more" sends it back as it came: this wallet reads none of its fields. */
 export interface AnoToolSearchMore {
   words: string;
   firstDay: string;
   lastDay: string;
   after: number;
+  rest: string[];
+  unread: boolean;
 }
 
-/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. A search by a sentence answers in the same form: `entries` are the entries whose photo fits, the closest first; `found` is null, and `sums` and `kinds` are empty; `more` says whether entries are left to look through; and `search` is what "Show more" sends back, or null when none is left. `entries` can be empty while `more` is true. */
+/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. A search by a sentence answers in the same form: for a sentence with words to search by, `entries` are ten entries at the most, the ones whose photo the AI server's model named first, then the other entries that the masterpod looked through; for a sentence that names only a time, the entries of those days, 35 at the most; `found` is null, and `sums` and `kinds` are empty; `more` says whether entries are left to answer; and `search` is what "Show more" sends back, or null when none is left. */
 export interface AnoToolFound {
   entries: AnoToolEntry[];
   found: number | null;
@@ -2398,7 +2402,7 @@ export class MasterpodApiService {
     return this.signed('/get-keeper', { keeperId, size });
   }
 
-  /** A search of the pod's keepers. At "Search" the body is the sentence as the member typed it, 1 to 1,000 characters, and the phone's own date, YYYY-MM-DD; at "Show more" it is `more`, what the answer before handed out under that name, unchanged. The answer holds the keepers that fit, in the form of /list-keepers, and `more`, which is null when no row is left to read. `keepers` can be empty while `more` is not. 400 invalid sentence, 400 invalid today, 400 invalid more, 503 keepers busy, 503 keepers unavailable. */
+  /** A search of the pod's keepers. At "Search" the body is the sentence as the member typed it, 1 to 1,000 characters, and the phone's own date, YYYY-MM-DD; at "Show more" it is `more`, what the answer before handed out under that name, unchanged. The answer holds keepers in the form of /list-keepers: for a sentence with words to search by, ten at the most, the ones that the AI server's model named first, then the other keepers that it read; for a sentence that names only a time, the keepers of those days, 35 at the most. And it holds `more`, which is null when no keeper is left to answer. 400 invalid sentence, 400 invalid today, 400 invalid more, 503 keepers busy, 503 keepers unavailable. */
   searchKeepers(query: { sentence: string; today: string } | { more: KeeperSearchMore }): Promise<ApiResponse<{ keepers: KeeperItem[]; more: KeeperSearchMore | null }>> {
     return this.signed('/search-keepers', query);
   }
