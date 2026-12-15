@@ -179,10 +179,6 @@ export const JOY_SILENCE_MS = 60_000;
 export const JOY_UPLOAD_SIDE = 1568;
 export const JOY_UPLOAD_JPEG = 0.85;
 
-/** A keeper, a photo that a member keeps on their anoPod for a long time, goes to the masterpod in three sizes, each drawn by the wallet from the picked file (redrawImage in images.ts): its longer side at most this many pixels, a fresh JPEG at this factor. The largest is the one that is kept as the original, the middle one is what the page of one keeper shows, and the small one stands in the list of keepers. The masterpod takes each size at most as many pixels wide and high. */
-export const KEEPER_ORIGINAL_SIDE = 4096;
-export const KEEPER_ORIGINAL_JPEG = 0.92;
+/** The picture that the wallet still draws for a photo that an anoTool keeps (redrawImage in images.ts): the photo of an entry of a tool that keeps small pictures, and a picture of a tool's own, each with its longer side at most this many pixels, a fresh JPEG at this factor. It travels as bytes, and the masterpod has both kept sizes, 320 and 720 pixels, drawn anew from it. (A photo that goes with a question to a model is the wallet's other drawing for a tool, at JOY_UPLOAD_SIDE pixels.) The number is the middle one of a keeper's three sizes, 320, 720 and at most 4,096 pixels, which the masterpod has drawn from a keeper's file and from the file of a tool that keeps the full photo; the wallet draws none of those. */
 export const KEEPER_MEDIUM_SIDE = 720;
 export const KEEPER_MEDIUM_JPEG = 0.85;
-export const KEEPER_THUMBNAIL_SIDE = 320;
-export const KEEPER_THUMBNAIL_JPEG = 0.8;

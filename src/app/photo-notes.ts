@@ -2,10 +2,14 @@
  * What a picked photo's own file says about the photo: the day and time
  * it was taken, and the place. A camera writes both into a JPEG file as
  * notes (Exif), in front of the picture's own data. The upload of
- * keepers (keepers.service) reads them before the wallet draws the
- * photo, because the drawing keeps the pixels and nothing else of the
- * file (redrawImage in images.ts). Nothing else of the notes is read: not the camera, not the
- * turn of the picture, which the browser reads by itself when it draws.
+ * keepers (keepers.service) and a save with a photo in an anoTool
+ * (anotools.service) read them and send them in the signed request,
+ * beside the picture: the kept pictures are drawn anew, by the server
+ * that the masterpod has draw them or, for a tool that keeps small
+ * pictures, by the wallet first (redrawImage in images.ts), and a
+ * drawing keeps the pixels and nothing else of the file. Nothing else
+ * of the notes is read: not the camera, not the turn of the picture,
+ * which whoever draws the photo reads by itself.
  *
  * No package. Every read is held against the length of what was read, so
  * a damaged file gives "nothing found" and never an error. A file that

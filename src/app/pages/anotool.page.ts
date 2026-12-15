@@ -11,7 +11,7 @@ import { ToolFrame, ToolLine, ToolOwner, scriptRunAgain, scriptStopped, stoppedS
 import { askConfirm } from '../components/confirm-dialog.component';
 import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
-import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
+import { AnoToolsService, maxPhotoOf, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoTool } from '../services/masterpod-api.service';
@@ -279,6 +279,8 @@ export class AnoToolPage {
     }
     // The id as the masterpod wrote it, and not the address's own text: the tool's key is worked out from it.
     const { toolId, tool } = res.body;
+    // The masterpod's two limits for a photo's file came with the tool: a tool that keeps the full photo holds a picked file against the first before it sends it, and the sentence of a photo that is too large says both.
+    const maxPhoto = maxPhotoOf(res.body);
     const layouts = Array.isArray(res.body.layouts) ? res.body.layouts.filter((name) => typeof name === 'string') : [];
     const typed = Array.isArray(res.body.typed) ? res.body.typed : [];
     this.tool.set(tool);
@@ -289,14 +291,15 @@ export class AnoToolPage {
     if (!held) this.plain.set(false);
     else if (!this.plain()) return;
     const owner: ToolOwner = {
-      press: (button, taken) => this.anotools.press(toolId, button, taken),
-      ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
+      press: (button, taken, picture) => this.anotools.press(toolId, button, taken, picture),
+      ask: (button, taken, onLine, picture) => this.anotools.ask(toolId, button, taken, onLine, picture),
       picture: (file) => this.anotools.questionPicture(file),
       confirmDelete: (count) => {
         const words = this.t().anotools;
         return askConfirm(this.dialog, { title: words.deleteTitle(count), lines: [], notes: [words.deleteText(count)], confirmLabel: words.delete, danger: true });
       },
-      photo: (file) => this.anotools.photoOf(file, tool.full_photo === true),
+      photo: (file) => this.anotools.photoOf(file, tool.full_photo === true, maxPhoto.bytes),
+      maxPhoto: () => maxPhoto,
       pictures: (entryIds, size) => this.anotools.pictures(toolId, entryIds, size),
       photoKeys: (entryId) => this.anotools.photoKeys(toolId, entryId),
       confirmKeeper: () => {
@@ -311,7 +314,7 @@ export class AnoToolPage {
         const box = this.dialog.openDialogs.at(-1);
         return box === undefined ? Promise.resolve() : firstValueFrom(box.afterClosed()).then(() => undefined);
       },
-      savePicture: (button, taken) => this.anotools.savePicture(toolId, button, taken),
+      savePicture: (button, picture) => this.anotools.savePicture(toolId, button, picture),
       ownPicture: (file) => this.anotools.ownPictureOf(file),
       ownPictures: () => this.anotools.ownPictures(toolId),
       layoutNames: async () => {

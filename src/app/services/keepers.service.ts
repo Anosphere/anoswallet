@@ -1,6 +1,5 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
-import { KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE, KEEPER_ORIGINAL_JPEG, KEEPER_ORIGINAL_SIDE, KEEPER_THUMBNAIL_JPEG, KEEPER_THUMBNAIL_SIDE } from '../constants';
-import { imageObjectUrl, pictureTypeOf, redrawImage } from '../images';
+import { imageObjectUrl, pictureTypeOf } from '../images';
 import { readPhotoNotes } from '../photo-notes';
 import { CryptoService } from './crypto.service';
 import { KeeperItem, KeeperSearchMore, KeeperSize, KeeperUpload, KeepersNext, MasterpodApiService } from './masterpod-api.service';
@@ -26,22 +25,30 @@ export interface OpenedKeeper {
 
 /**
  * One photo of the upload: the id that the wallet made for it, the picked
- * file, where it stands, and the small picture as the wallet drew it,
- * once it is drawn. `waiting`: its turn has not come. `saving`: it is on
- * its way. `saved`: the masterpod has it. `failed`: it was not saved, and
- * Try again sends it once more. `unreadable`: the browser cannot draw the
- * file. `stopped`: the pod had saved its keepers of 24 hours before this
- * photo's turn came.
+ * file, where it stands, and an address of the browser's own for the
+ * picked file itself, which the page shows small beside the photo's
+ * line. `waiting`: its turn has not come. `saving`: it is on its way.
+ * `saved`: the masterpod has it. `failed`: it was not saved, and Try
+ * again sends it once more. `wrongKind`: the file is no JPEG, PNG or
+ * WebP. `tooLarge`: the file has more bytes, or the photo more pixels,
+ * than the masterpod takes. `unreadable`: the file could not be read:
+ * by this wallet when it took the file's bytes from the phone, or as a
+ * picture by the masterpod, which reads its header, or by the server
+ * that draws it. `stopped`: the pod had saved
+ * its keepers of 24 hours before this photo's turn came.
  */
 export interface UploadPhoto {
   keeperId: string;
   file: File;
-  state: 'waiting' | 'saving' | 'saved' | 'failed' | 'unreadable' | 'stopped';
+  state: 'waiting' | 'saving' | 'saved' | 'failed' | 'wrongKind' | 'tooLarge' | 'unreadable' | 'stopped';
   picture: string | null;
 }
 
-/** How long the wallet waits for the masterpod's answer to one photo. The masterpod gives a photo 25 seconds, and the photo's own way up the line counts too. */
-const SAVE_TIMEOUT_MS = 90_000;
+/** How long the wallet waits for the masterpod's answer to one photo: as long as the photo's request may take to arrive, and the 25 seconds that the masterpod gives a photo. The wallet's server and the masterpod end a request that has not wholly arrived five minutes after it began, and they look for such a request every 30 seconds, so the last one is ended five and a half minutes after it began. */
+const SAVE_TIMEOUT_MS = 360_000;
+
+/** How many photos of one upload are on their way at the same moment. */
+const AT_A_TIME = 2;
 
 /** A photo that the masterpod could not take at that moment, or whose answer never came, is sent again after this long, with the same id, this many times at the most. */
 const RESEND_WAIT_MS = 5_000;
@@ -50,8 +57,11 @@ const RESENDS = 2;
 /** The number of each size as the masterpod binds it into a keeper's encryption. */
 const SIZE_NUMBER: Record<KeeperSize, 1 | 2 | 3> = { thumbnail: 1, medium: 2, original: 3 };
 
-/** How one photo's turn ended: saved, not saved, a file that the browser cannot draw, or the masterpod's word that the pod has saved its keepers of 24 hours, with the moment at which the next one becomes free. */
-type Outcome = { kind: 'saved' | 'failed' | 'unreadable' } | { kind: 'limit'; nextAt: string | null };
+/** Why a file is not saved, whoever sends it: it is no JPEG, PNG or WebP; it has more bytes, or more pixels, than the masterpod takes; or it could not be read, by the wallet from the phone, or as a picture by the masterpod or by the server that draws it. */
+type Refused = 'wrongKind' | 'tooLarge' | 'unreadable';
+
+/** How one photo's turn ended: saved, not saved, a file that is refused, or the masterpod's word that the pod has saved its keepers of 24 hours, with the moment at which the next one becomes free. */
+type Outcome = { kind: 'saved' | 'failed' | Refused } | { kind: 'limit'; nextAt: string | null };
 
 /**
  * Keepers in this wallet: the photos that a member keeps on their anoPod
@@ -79,15 +89,19 @@ type Outcome = { kind: 'saved' | 'failed' | 'unreadable' } | { kind: 'limit'; ne
  * by a logout or because another pod unlocks in this tab, everything
  * here is dropped, with or without a new load of the page.
  *
- * An upload sends one photo after the other and goes on while the wallet
- * is open, whatever page of it is on the screen; the Upload keepers page
- * shows where it stands. Before a photo is sent, the day, the time and
- * the place are read from the picked file (photo-notes.ts), and the
- * three sizes are drawn (redrawImage): the drawing keeps the pixels and
- * nothing else of the file. Once a keeper was saved, the list that is
- * held here is of before it: the Your keepers page has it read anew when
- * it opens next (opening). Nothing is taken off that page while it stands
- * open.
+ * An upload sends two photos at a time and goes on while the wallet is
+ * open, whatever page of it is on the screen; the Upload keepers page
+ * shows where it stands. A photo travels as the picked file itself, as
+ * bytes, in a form beside its signed request, and the wallet draws
+ * nothing: the masterpod has the three kept sizes drawn from the file.
+ * Before a photo is sent, the wallet looks at the file's first bytes and
+ * at its number of bytes, so that a file that is no JPEG, PNG or WebP,
+ * or one with too many bytes, never travels; it reads the day, the time
+ * and the place from the picked file (photo-notes.ts); and it works out
+ * the SHA-256 of the file's bytes, which the signed request names. Once
+ * a keeper was saved, the list that is held here is of before it: the
+ * Your keepers page has it read anew when it opens next (opening).
+ * Nothing is taken off that page while it stands open.
  */
 @Injectable({ providedIn: 'root' })
 export class KeepersService {
@@ -155,7 +169,7 @@ export class KeepersService {
 
   /** The photos of the upload, in the order in which they were picked; empty while there is none. */
   readonly photos = signal<UploadPhoto[]>([]);
-  /** The upload is sending. */
+  /** The upload is sending: at least one photo is on its way, or has its turn right now. */
   readonly saving = signal(false);
   /** The masterpod said that the pod has saved its keepers of 24 hours, and the upload stopped there. */
   readonly stopped = signal(false);
@@ -167,6 +181,11 @@ export class KeepersService {
   private tags: string[] = [];
   /** The uploads counted, so a photo that was on its way when the upload was put away changes nothing. */
   private uploads = 0;
+  /** How many senders of the upload are at work: AT_A_TIME at the most. */
+  private senders = 0;
+  /** The masterpod's two limits for a photo's file, as it named them when the photos were picked: the most bytes, and the most pixels, width times height. The sentence of a photo that is too large says both. 0 when the masterpod named none: the masterpod alone judges then. */
+  readonly maxPhotoBytes = signal(0);
+  readonly maxPhotoPixels = signal(0);
 
   constructor() {
     // The session ended, or another pod unlocked in this tab: everything here is dropped. The effect goes by the pod's id and not by whether a session is open, so a change from one pod straight to another is seen too.
@@ -467,27 +486,38 @@ export class KeepersService {
 
   // --- the upload -----------------------------------------------------------------
 
-  /** Save: begins an upload of the picked files, in their order, each with the member's tags. `perDay` is the masterpod's number of keepers in 24 hours, for the sentence of the limit. An upload that ended before is put away first. */
-  startUpload(files: File[], tags: string[], perDay: number): void {
+  /** Save: begins an upload of the picked files, in their order, each with the member's tags. `perDay` is the masterpod's number of keepers in 24 hours, for the sentence of the limit, and `maxPhotoBytes` and `maxPhotoPixels` are its two limits for a photo's file. Each photo gets an address of the browser's own for its picked file, from which the page shows the file itself, small. An upload that ended before is put away first. */
+  startUpload(files: File[], tags: string[], perDay: number, maxPhotoBytes: number, maxPhotoPixels: number): void {
     this.own();
     this.clearUpload();
     this.tags = [...tags];
     this.perDay.set(perDay);
-    this.photos.set(files.map((file) => ({ keeperId: this.crypto.randomHex(32), file, state: 'waiting' as const, picture: null })));
-    void this.send();
+    this.maxPhotoBytes.set(Number.isInteger(maxPhotoBytes) && maxPhotoBytes > 0 ? maxPhotoBytes : 0);
+    this.maxPhotoPixels.set(Number.isInteger(maxPhotoPixels) && maxPhotoPixels > 0 ? maxPhotoPixels : 0);
+    this.photos.set(files.map((file) => ({ keeperId: this.crypto.randomHex(32), file, state: 'waiting' as const, picture: URL.createObjectURL(file) })));
+    this.send();
   }
 
-  /** Try again on a photo that was not saved: it waits once more and is sent with the id it has. The sender takes the waiting photos in the order of the pick, so this one goes before later photos that still wait. */
+  /** Try again on a photo that was not saved: it waits once more and is sent with the id it has. A sender takes the waiting photos in the order of the pick, so this one goes before later photos that still wait. */
   tryAgain(keeperId: string): void {
     this.own();
     if (!this.photos().some((photo) => photo.keeperId === keeperId && photo.state === 'failed')) return;
     this.setPhoto(keeperId, { state: 'waiting' });
-    void this.send();
+    this.send();
   }
 
-  /** Upload more: the upload that ended is put away, and its small pictures' addresses are handed back to the browser. */
+  /** The browser cannot show a photo's picked file, which the page learns when it tries: the file's address is handed back to the browser, and the photo's line, or its tick, stands with no picture. */
+  noPicture(keeperId: string): void {
+    const photo = this.photos().find((one) => one.keeperId === keeperId);
+    if (photo === undefined || photo.picture === null) return;
+    URL.revokeObjectURL(photo.picture);
+    this.setPhoto(keeperId, { picture: null });
+  }
+
+  /** Upload more: the upload that ended is put away, and the addresses of its picked files are handed back to the browser. */
   clearUpload(): void {
     this.uploads += 1;
+    this.senders = 0;
     for (const photo of this.photos()) {
       if (photo.picture !== null) URL.revokeObjectURL(photo.picture);
     }
@@ -496,85 +526,109 @@ export class KeepersService {
     this.stopped.set(false);
     this.nextAt.set(null);
     this.perDay.set(0);
+    this.maxPhotoBytes.set(0);
+    this.maxPhotoPixels.set(0);
     this.tags = [];
   }
 
   /**
-   * Sends the waiting photos, one after the other, until none waits. One
-   * sender runs at a time: a call while it runs does nothing, and the
-   * sender finds the photo that Try again made wait. When the masterpod
-   * says that the pod has saved its keepers of 24 hours, the photo on its
-   * way and every photo that still waits are stopped. A photo whose turn
-   * ends in an error of this wallet's own is not saved, and the next one
-   * has its turn.
+   * Has the waiting photos sent, AT_A_TIME of them at the same moment,
+   * until none waits. A call while that many senders are at work starts
+   * none, and a sender at work finds the photo that Try again made wait.
    */
-  private async send(): Promise<void> {
-    if (this.saving()) return;
+  private send(): void {
     const upload = this.uploads;
     const pod = this.pod;
-    this.saving.set(true);
-    try {
-      for (;;) {
-        const photo = this.photos().find((one) => one.state === 'waiting');
-        if (photo === undefined) break;
-        this.setPhoto(photo.keeperId, { state: 'saving' });
-        let outcome: Outcome;
-        try {
-          outcome = await this.sendOne(photo, upload, pod);
-        } catch {
-          outcome = { kind: 'failed' };
-        }
+    while (this.senders < AT_A_TIME && this.photos().some((one) => one.state === 'waiting')) {
+      this.senders += 1;
+      this.saving.set(true);
+      // A sender takes its first photo before this loop looks again: it marks the photo as on its way before it waits for anything.
+      void this.sender(upload, pod).finally(() => {
+        // An upload that was put away meanwhile has its count set to nothing already.
         if (upload !== this.uploads) return;
-        if (outcome.kind === 'limit') {
-          this.stopped.set(true);
-          this.nextAt.set(outcome.nextAt);
-          this.photos.update((list) => list.map((one) => (one.state === 'saving' || one.state === 'waiting' ? { ...one, state: 'stopped' as const } : one)));
-          break;
-        }
-        this.setPhoto(photo.keeperId, { state: outcome.kind });
-        // The list that is held is of before this keeper: the Your keepers page has it read anew when it opens next.
-        if (outcome.kind === 'saved') this.stale = true;
-      }
-    } finally {
-      if (upload === this.uploads) this.saving.set(false);
+        this.senders -= 1;
+        if (this.senders === 0) this.saving.set(false);
+      });
     }
   }
 
   /**
-   * One photo's turn. The photo is made ready, and then sent. The
-   * masterpod answers 201 when it saved the keeper, and 200 when it has
-   * that keeper already, which is how a photo is answered that was sent a
-   * second time after its first answer never came: both are saved. A
-   * photo that the masterpod could not take at that moment (503 keepers
-   * busy, 503 keepers unavailable), and one to which no answer of the
-   * masterpod's came, is sent again after RESEND_WAIT_MS, RESENDS times
-   * at the most. No answer of the masterpod's is no answer at all, the
-   * wallet server's own 502 for a masterpod that did not answer it, and a
-   * 502, 503 or 504 that a server on the way put in the masterpod's
-   * place. 429 too many keepers today, the masterpod's own word, ends the
-   * upload. Every other answer leaves the photo not saved, 503 keepers
-   * are off among them.
+   * One sender: takes the waiting photos, one after the other, in the
+   * order of the pick, until none waits. When the masterpod says that the
+   * pod has saved its keepers of 24 hours, that photo and every photo
+   * that still waits are stopped; a photo that another sender has on its
+   * way at that moment gets its own answer. A photo whose turn ends in an
+   * error of this wallet's own is not saved, and the next one has its
+   * turn.
+   */
+  private async sender(upload: number, pod: string | null): Promise<void> {
+    for (;;) {
+      if (upload !== this.uploads) return;
+      const photo = this.photos().find((one) => one.state === 'waiting');
+      if (photo === undefined) return;
+      this.setPhoto(photo.keeperId, { state: 'saving' });
+      let outcome: Outcome;
+      try {
+        outcome = await this.sendOne(photo, upload, pod);
+      } catch {
+        outcome = { kind: 'failed' };
+      }
+      if (upload !== this.uploads) return;
+      if (outcome.kind === 'limit') {
+        this.stopped.set(true);
+        this.nextAt.set(outcome.nextAt);
+        this.photos.update((list) => list.map((one) => (one.keeperId === photo.keeperId || one.state === 'waiting' ? { ...one, state: 'stopped' as const } : one)));
+        return;
+      }
+      this.setPhoto(photo.keeperId, { state: outcome.kind });
+      // The list that is held is of before this keeper: the Your keepers page has it read anew when it opens next.
+      if (outcome.kind === 'saved') this.stale = true;
+    }
+  }
+
+  /**
+   * One photo's turn. The photo is made ready, and then sent: a form
+   * with the signed request and the picked file as it is. The masterpod
+   * answers 201 when it saved the keeper, and 200 when it has that keeper
+   * already, which is how a photo is answered that was sent a second time
+   * after its first answer never came: both are saved. A photo that the
+   * masterpod could not take at that moment (503 keepers busy, 503
+   * keepers unavailable), and one to which no answer of the masterpod's
+   * came, is sent again after RESEND_WAIT_MS, RESENDS times at the most.
+   * No answer of the masterpod's is no answer at all, the wallet server's
+   * own 502 for a masterpod that did not answer it, and a 502, 503 or 504
+   * that a server on the way put in the masterpod's place. 429 too many
+   * keepers today, the masterpod's own word, ends the upload. A file
+   * that the masterpod refuses for what it is stays refused, with its
+   * own sentence and no Try again: 400 wrong photo kind, 413 photo too
+   * large and 400 photo unreadable. Every other answer leaves the photo
+   * not saved, 503 keepers are off among them, and 408, with which a
+   * server ends a request that took longer to arrive than it allows.
    *
    * `pod` is the pod that the upload began under. A request is signed by
    * the session that is open at the moment it is sent, and making a photo
-   * ready takes a second or more: so right before each request the pod
-   * of that moment is looked at, and nothing is sent once it is another.
+   * ready takes a moment: so right before each request the pod of that
+   * moment is looked at, and nothing is sent once it is another.
    */
   private async sendOne(photo: UploadPhoto, upload: number, pod: string | null): Promise<Outcome> {
-    let body: KeeperUpload | null = null;
+    let made: { body: KeeperUpload } | { refused: Refused };
     try {
-      body = await this.ready(photo, upload);
+      made = await this.ready(photo);
     } catch {
-      body = null;
+      // The phone no longer hands the file out, or the browser could not work out its SHA-256: a second try would end the same way, so the photo gets the sentence that says to pick another one, and no Try again.
+      return { kind: 'unreadable' };
     }
-    if (body === null) return { kind: 'unreadable' };
+    if ('refused' in made) return { kind: made.refused };
     for (let sent = 0; ; sent += 1) {
       if (upload !== this.uploads || pod === null || this.session.anopodId() !== pod) return { kind: 'failed' };
-      const res = await this.api.addKeeper(body, SAVE_TIMEOUT_MS);
+      const res = await this.api.addKeeper(made.body, photo.file, SAVE_TIMEOUT_MS);
       if (res.ok) return { kind: 'saved' };
       const refusal = res.body as unknown as { error?: unknown; nextAt?: unknown } | null;
       const reason = typeof refusal?.error === 'string' ? refusal.error : '';
       if (res.status === 429 && reason === 'too many keepers today') return { kind: 'limit', nextAt: typeof refusal?.nextAt === 'string' ? refusal.nextAt : null };
+      if (res.status === 400 && reason === 'wrong photo kind') return { kind: 'wrongKind' };
+      if (res.status === 413 && reason === 'photo too large') return { kind: 'tooLarge' };
+      if (res.status === 400 && reason === 'photo unreadable') return { kind: 'unreadable' };
       const again = res.status === 0 || res.status === 502 || res.status === 504 || (res.status === 503 && reason !== 'keepers are off');
       if (!again || sent >= RESENDS || upload !== this.uploads) return { kind: 'failed' };
       await new Promise((resolve) => setTimeout(resolve, RESEND_WAIT_MS));
@@ -582,31 +636,31 @@ export class KeepersService {
   }
 
   /**
-   * Makes one photo ready to be sent: reads the day, the time and the
-   * place from the picked file, before anything is drawn, and draws the
-   * three sizes. A file that names no day gets the phone's own day and
-   * time of this moment, and the masterpod is told that the file named
-   * none. Null when the browser cannot draw the file. The small picture
-   * is kept for the page, which shows it beside the photo's line.
+   * Makes one photo ready to be sent, and draws nothing. It looks at the
+   * file's first bytes and at its number of bytes: a file that is no
+   * JPEG, PNG or WebP, and one with more bytes than the masterpod takes,
+   * is refused here and never travels. Then it reads the day, the time
+   * and the place from the picked file, and works out the SHA-256 of the
+   * file's bytes, which the signed request names beside their number. A
+   * file that names no day gets the phone's own day and time of this
+   * moment, and the masterpod is told that the file named none.
    */
-  private async ready(photo: UploadPhoto, upload: number): Promise<KeeperUpload | null> {
-    const notes = await readPhotoNotes(photo.file);
-    const thumbnail = await redrawImage(photo.file, KEEPER_THUMBNAIL_SIDE, KEEPER_THUMBNAIL_JPEG);
-    if (thumbnail === null) return null;
-    const medium = await redrawImage(photo.file, KEEPER_MEDIUM_SIDE, KEEPER_MEDIUM_JPEG);
-    if (medium === null) return null;
-    const original = await redrawImage(photo.file, KEEPER_ORIGINAL_SIDE, KEEPER_ORIGINAL_JPEG);
-    if (original === null) return null;
-    const base64 = async (picture: Blob) => this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
-    const sizes = { thumbnail: await base64(thumbnail), medium: await base64(medium), original: await base64(original) };
-    if (upload === this.uploads && photo.picture === null) this.setPhoto(photo.keeperId, { picture: URL.createObjectURL(thumbnail) });
+  private async ready(photo: UploadPhoto): Promise<{ body: KeeperUpload } | { refused: Refused }> {
+    const file = photo.file;
+    if (pictureTypeOf(new Uint8Array(await file.slice(0, 12).arrayBuffer())) === null) return { refused: 'wrongKind' };
+    if (this.maxPhotoBytes() > 0 && file.size > this.maxPhotoBytes()) return { refused: 'tooLarge' };
+    const notes = await readPhotoNotes(file);
+    const photoSha256 = await this.crypto.sha256OfBytes(await file.arrayBuffer());
     return {
-      keeperId: photo.keeperId,
-      ...sizes,
-      takenAt: notes.takenAt ?? ownDayAndTime(new Date()),
-      takenKnown: notes.takenAt !== null,
-      place: notes.place,
-      tags: this.tags,
+      body: {
+        keeperId: photo.keeperId,
+        photoBytes: file.size,
+        photoSha256,
+        takenAt: notes.takenAt ?? ownDayAndTime(new Date()),
+        takenKnown: notes.takenAt !== null,
+        place: notes.place,
+        tags: this.tags,
+      },
     };
   }
 

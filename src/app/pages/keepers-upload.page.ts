@@ -7,7 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import { KeepersService, whole } from '../services/keepers.service';
+import { KeepersService, UploadPhoto, whole } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { KeeperTags, MasterpodApiService } from '../services/masterpod-api.service';
@@ -15,6 +15,9 @@ import { KeeperTags, MasterpodApiService } from '../services/masterpod-api.servi
 /** A keeper takes at most this many tags of the member's own, each of at most this many characters: the masterpod's limits. The box takes no more letters, and at this many tags it is switched off. */
 const TAGS_MAX = 10;
 const TAG_MAX_CHARS = 40;
+
+/** Where a photo of the upload stands when it was not saved and has a line of its own that says why. */
+const NOT_SAVED_WITH_A_LINE = new Set<UploadPhoto['state']>(['failed', 'wrongKind', 'tooLarge', 'unreadable']);
 
 /** What no tag holds: a control character, or a line break of any kind. */
 const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
@@ -42,14 +45,17 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
  * characters at the most, and TAGS_MAX tags go on a photo at the most:
  * with that many chosen, the box, Add and the chips that are not chosen
  * are off. Save hands the files and the tags to keepers.service, which
- * sends them one after the other.
+ * sends them two at a time, each as the picked file itself.
  *
  * From then on the page shows the upload as that service holds it, also
  * when the person left the page meanwhile and came back: which photo is
  * on its way, each saved photo small with a tick, and for each photo that
  * was not saved one line with why and, where sending it again can help,
- * Try again. A file that the browser cannot draw has the wallet's
- * sentence for such a file and no Try again. When the masterpod says that
+ * Try again. The small picture is the picked file itself, which the
+ * browser scales down; a file that the browser cannot show has none. A
+ * file that is no JPEG, PNG or WebP, a file that is too large, and a file
+ * that could not be read as a picture each have a sentence of their own
+ * and no Try again. When the masterpod says that
  * the pod has saved its keepers of 24 hours, the upload stops and the
  * page says when the pod can save more; a photo that was stopped so has
  * no line of its own, and is counted among the ones that were not saved.
@@ -82,7 +88,7 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
               @for (photo of saved(); track photo.keeperId) {
                 <span class="small">
                   @if (photo.picture; as address) {
-                    <img [src]="address" alt="" />
+                    <img [src]="address" alt="" (error)="keepers.noPicture(photo.keeperId)" />
                   }
                   <mat-icon class="tick">check_circle</mat-icon>
                 </span>
@@ -92,9 +98,9 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
           @for (photo of failed(); track photo.keeperId) {
             <div class="failed">
               @if (photo.picture; as address) {
-                <span class="small"><img [src]="address" alt="" /></span>
+                <span class="small"><img [src]="address" alt="" (error)="keepers.noPicture(photo.keeperId)" /></span>
               }
-              <span class="why">{{ photo.state === 'unreadable' ? t().camera.unreadable : t().keepers.photoFailed }}</span>
+              <span class="why">{{ why(photo) }}</span>
               @if (photo.state === 'failed') {
                 <button mat-stroked-button type="button" (click)="keepers.tryAgain(photo.keeperId)">{{ t().keepers.tryAgain }}</button>
               }
@@ -116,7 +122,7 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
               <p>{{ t().keepers.left(limit.left) }}</p>
             }
             <div class="buttons">
-              <input #file type="file" name="photos" accept="image/*" multiple hidden (change)="picked($event)" />
+              <input #file type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple hidden (change)="picked($event)" />
               <button mat-stroked-button type="button" (click)="file.click()"><mat-icon>add_photo_alternate</mat-icon>{{ t().keepers.pick }}</button>
             </div>
             @if (pickError(); as text) {
@@ -202,16 +208,16 @@ export class KeepersUploadPage {
   /** The chips: the tags added on this page, then the pod's own, the most used first. */
   protected readonly tags = computed(() => [...this.added(), ...(this.limits()?.tags ?? []).filter((tag) => !this.added().includes(tag))]);
 
-  /** The photos of the upload that are saved, and the ones that have a line of their own because they were not: a failed one and a file that the browser cannot draw. */
+  /** The photos of the upload that are saved, and the ones that have a line of their own because they were not: a failed one and a file that is refused for what it is. */
   protected readonly saved = computed(() => this.keepers.photos().filter((photo) => photo.state === 'saved'));
-  protected readonly failed = computed(() => this.keepers.photos().filter((photo) => photo.state === 'failed' || photo.state === 'unreadable'));
-  /** How many photos of the upload were not saved: the failed ones, the files that the browser cannot draw, and the ones that the limit of 24 hours stopped. */
-  protected readonly notSaved = computed(() => this.keepers.photos().filter((photo) => photo.state === 'failed' || photo.state === 'unreadable' || photo.state === 'stopped').length);
-  /** The number of the photo that is on its way, counted from 1 in the order of the pick. */
+  protected readonly failed = computed(() => this.keepers.photos().filter((photo) => NOT_SAVED_WITH_A_LINE.has(photo.state)));
+  /** How many photos of the upload were not saved: the failed ones, the files that are refused, and the ones that the limit of 24 hours stopped. */
+  protected readonly notSaved = computed(() => this.keepers.photos().filter((photo) => NOT_SAVED_WITH_A_LINE.has(photo.state) || photo.state === 'stopped').length);
+  /** The number in "Saving X of N…": how many photos of the upload have had their turn, saved or not, and one more, never above N. Two photos are on their way at the same moment and the later one can be answered first, so the number goes by the photos that are done and not by the place of the one that travels: it moves on with every photo that gets its tick or its line. */
   protected readonly position = computed(() => {
     const photos = this.keepers.photos();
-    const at = photos.findIndex((photo) => photo.state === 'saving');
-    return at < 0 ? photos.length : at + 1;
+    const done = photos.filter((photo) => photo.state !== 'waiting' && photo.state !== 'saving').length;
+    return Math.min(done + 1, photos.length);
   });
 
   /** The reads of /list-keeper-tags counted, so an answer that a later read overtook, or that comes after the page was left, is dropped. */
@@ -279,12 +285,21 @@ export class KeepersUploadPage {
   protected save(limit: KeeperTags): void {
     const files = this.files();
     if (files.length === 0) return;
-    this.keepers.startUpload(files, this.chosen(), limit.perDay);
+    this.keepers.startUpload(files, this.chosen(), limit.perDay, limit.maxPhotoBytes, limit.maxPhotoPixels);
     this.files.set([]);
     this.chosen.set([]);
     this.added.set([]);
     this.newTag.set('');
     this.pickError.set(null);
+  }
+
+  /** Why a photo was not saved, as its line says it: the sentence of a file that is no JPEG, PNG or WebP, of a file that is too large, with the masterpod's two limits in megabytes of 1,048,576 bytes and in megapixels, of a file that could not be read as a picture, and for every other photo that it could not be saved right now. */
+  protected why(photo: UploadPhoto): string {
+    const words = this.t().keepers;
+    if (photo.state === 'wrongKind') return words.wrongKind;
+    if (photo.state === 'tooLarge') return words.tooLarge(Math.floor(this.keepers.maxPhotoBytes() / 1_048_576), Math.floor(this.keepers.maxPhotoPixels() / 1_000_000));
+    if (photo.state === 'unreadable') return words.unreadable;
+    return words.photoFailed;
   }
 
   /** Upload more: the upload that ended is put away, and the page begins anew with a fresh read of the tags and of what the pod can still save. */
