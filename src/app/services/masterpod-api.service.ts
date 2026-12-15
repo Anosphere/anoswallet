@@ -1189,24 +1189,25 @@ export interface NotificationsQuery {
   kinds?: string[];
 }
 
-/** What /list-keeper-tags answers: the pod's own tags as they were typed, the most used first, 100 at the most; `perUpload`, how many photos one upload takes, which the wallet holds itself; `perDay`, how many keepers a pod saves in any 24 hours, which the masterpod holds; `left`, how many the pod can still save now; and `nextAt`, the moment at which it can save one more than that, null for a pod that saved none in the last 24 hours. */
+/** What /list-keeper-tags answers: the pod's own tags as they were typed, the most used first, 100 at the most; `perUpload`, how many photos one upload takes, which the wallet holds itself; `perDay`, how many keepers a pod saves in any 24 hours, which the masterpod holds; `left`, how many the pod can still save now; `nextAt`, the moment at which it can save one more than that, null for a pod that saved none in the last 24 hours; and the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height. */
 export interface KeeperTags {
   tags: string[];
   perUpload: number;
   perDay: number;
   left: number;
   nextAt: string | null;
+  maxPhotoBytes: number;
+  maxPhotoPixels: number;
 }
 
 /** The three sizes in which a keeper is kept, by the names that /add-keeper and /get-keeper use: the small picture of the list, the picture of the keeper's own page, and the original. */
 export type KeeperSize = 'thumbnail' | 'medium' | 'original';
 
-/** One photo as /add-keeper takes it: the id that the wallet makes for it, 32 random bytes as hex; the three sizes, each a JPEG as base64, in the clear; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; the place when the file named one; and the member's own tags, 10 at the most, each of 1 to 40 characters and each once. */
+/** What the signed request of /add-keeper says about one photo, whose file travels beside it as bytes: the id that the wallet makes for the keeper, 32 random bytes as hex; `photoBytes`, the file's number of bytes, and `photoSha256`, the SHA-256 of those bytes as 64 small hex characters, which the masterpod holds against the file that came, so that the request's two signatures cover the photo; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; the place when the file named one; and the member's own tags, 10 at the most, each of 1 to 40 characters and each once. */
 export interface KeeperUpload {
   keeperId: string;
-  thumbnail: string;
-  medium: string;
-  original: string;
+  photoBytes: number;
+  photoSha256: string;
   takenAt: string;
   takenKnown: boolean;
   place: { latitude: number; longitude: number } | null;
@@ -1326,11 +1327,8 @@ export interface AnoToolFound {
   search?: AnoToolSearchMore | null;
 }
 
-/** The photo of an entry as a press of save_entry carries it: the small picture and the picture of 720 pixels, and for a tool that keeps the full photo also `original`, each a JPEG as base64, in the clear; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; and the place when the file named one. A tool that keeps small pictures is sent no `original`. */
+/** What the signed request of a press of save_entry says about the entry's photo, whose picture travels beside it as bytes: the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; and the place when the file named one. */
 export interface AnoToolPhoto {
-  thumbnail: string;
-  medium: string;
-  original?: string;
   takenAt: string;
   takenKnown: boolean;
   place: { latitude: number; longitude: number } | null;
@@ -1412,7 +1410,7 @@ export interface AnoToolPicture {
   head: string | null;
 }
 
-/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, and with them what the button's anoSkill takes. A press of an anoSkill that reads or writes what the tool saved (save_entry, find_entries, change_entries, make_keeper, make_document, list_documents) also carries the tool's key, as 64 hex characters. A press of an anoSkill that asks an AI model (ask_small_model, ask_large_model), that makes a layout (make_layout) or that saves a picture of the tool's own (save_picture) carries no tool's key. */
+/** One press of a button of an anoTool's page, as /press-anotool-button takes it: the tool, the name that the button carries in the page, and with them what the button's anoSkill takes. A press that carries a picture (a save with a photo, a question with a photo, a picture of the tool's own) names it by `photoBytes` and `photoSha256`, as a keeper's request names its photo (KeeperUpload), and the picture travels beside the signed request as bytes. A press of an anoSkill that reads or writes what the tool saved (save_entry, find_entries, change_entries, make_keeper, make_document, list_documents) also carries the tool's key, as 64 hex characters. A press of an anoSkill that asks an AI model (ask_small_model, ask_large_model), that makes a layout (make_layout) or that saves a picture of the tool's own (save_picture) carries no tool's key. */
 export interface AnoToolPress {
   toolId: string;
   button: string;
@@ -2385,9 +2383,9 @@ export class MasterpodApiService {
     return this.signed('/list-keeper-tags', {});
   }
 
-  /** Saves one photo as a keeper: 201 { keeperId }, or 200 { keeperId } when this pod has a keeper with that id already, which is how a photo that was sent a second time is answered. The masterpod has the three sizes drawn again and described, encrypts them to the pod's own key and writes them to its two buckets, so the answer takes some seconds; `timeoutMs` is how long the wallet waits for it, the photo's way up included. The refusals: 400 invalid and the field's name, 409 keeper id taken, 429 too many keepers today, which carries `nextAt` beside `error`, 503 keepers busy and 503 keepers unavailable. */
-  addKeeper(keeper: KeeperUpload, timeoutMs: number): Promise<ApiResponse<{ keeperId: string }>> {
-    return this.signed('/add-keeper', keeper, false, timeoutMs);
+  /** Saves one photo as a keeper: 201 { keeperId }, or 200 { keeperId } when this pod has a keeper with that id already, which is how a photo that was sent a second time is answered. The request is a form with two parts: the signed request, and `photo`, the picked file as it is, as bytes. The masterpod has the redraw server draw the three kept sizes from that file, has the picture described, encrypts the sizes to the pod's own key and writes them to its two buckets, so the answer takes some seconds; `timeoutMs` is how long the wallet waits for it, the photo's way up included. The refusals: 400 invalid and the field's name; 400 invalid photo, for a file that is not the one that the signed request names; 400 wrong photo kind, for a file that is no JPEG, PNG or WebP; 400 photo unreadable, for a file that cannot be read as a picture; 413 photo too large, for more bytes or more pixels than the masterpod takes; 409 keeper id taken; 429 too many keepers today, which carries `nextAt` beside `error`; 503 keepers busy and 503 keepers unavailable. */
+  addKeeper(keeper: KeeperUpload, photo: Blob, timeoutMs: number): Promise<ApiResponse<{ keeperId: string }>> {
+    return this.signedUpload('/add-keeper', keeper, photo, timeoutMs);
   }
 
   /** The pod's keepers, the newest first by the day and time each photo was taken, 30 at a time: with null the newest, and with what the answer before handed out as `next` the ones after those. `total` is how many keepers the pod has in all, and `next` is null when no keeper is left. 400 invalid after, 503 keepers unavailable. */
@@ -2421,8 +2419,8 @@ export class MasterpodApiService {
     return this.signed('/list-anotools', {});
   }
 
-  /** One tool of this pod, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, and `typed`, the tool's rows of typed words. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
-  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[] }>> {
+  /** One tool of this pod, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, `typed`, the tool's rows of typed words, and the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
+  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[]; maxPhotoBytes: number; maxPhotoPixels: number }>> {
     return this.signed('/get-anotool', { toolId });
   }
 
@@ -2440,11 +2438,15 @@ export class MasterpodApiService {
    * - save_entry takes { entryId, values, photo }: an id that the wallet
    *   makes for the entry, 32 random bytes as hex; the values of the
    *   form's boxes by the field's name; and, when the form's photo box
-   *   holds a photo, that photo (AnoToolPhoto). A photo alone is a save,
-   *   with no value. 201 { entryId, savedAt }, or 200 with the same two
-   *   when this tool has an entry with that id already, which is how a
-   *   save that was sent a second time is answered. The masterpod has a
-   *   photo's sizes drawn again and described, encrypts them to the
+   *   holds a photo, what the file says about that photo (AnoToolPhoto).
+   *   The photo's picture travels beside the signed request as bytes
+   *   (`picture`): for a tool that keeps the full photo the picked file
+   *   as it is, for every other tool one drawing of 720 pixels. A photo
+   *   alone is a save, with no value. 201 { entryId, savedAt }, or 200
+   *   with the same two when this tool has an entry with that id
+   *   already, which is how a save that was sent a second time is
+   *   answered. The masterpod has the redraw server draw the kept sizes
+   *   from the picture, has it described, encrypts the sizes to the
    *   pod's own key and writes them to its two buckets, so the answer
    *   to a save with a photo takes some seconds.
    * - find_entries takes { filter, offset, kinds }, all three each time:
@@ -2478,9 +2480,11 @@ export class MasterpodApiService {
    *   press of save_entry deletes those of its form the same way.
    * - list_documents takes { offset }: where the page begins, 0 for the
    *   newest 30. 200, an AnoToolDocuments.
-   * - save_picture takes { thumbnail, medium }: the picture as the small
-   *   picture and as the picture of 720 pixels, each a JPEG as base64,
-   *   in the clear. 201 { name, pictureId, savedAt }. A picture that is
+   * - save_picture takes no field of its own: the picture travels beside
+   *   the signed request as bytes (`picture`), one drawing of 720
+   *   pixels, in the clear, and the masterpod has both kept sizes,
+   *   320 and 720 pixels, drawn anew from it. 201 { name, pictureId,
+   *   savedAt }. A picture that is
    *   saved under a name takes the place of the one of that name.
    *
    * The refusals: 400 invalid toolId, invalid button, anoskill not
@@ -2491,7 +2495,10 @@ export class MasterpodApiService {
    * save, nothing to change and entry too long; 404 tool not found,
    * button not found and entry not found; 409 entry id taken, tool is
    * full and wrong tool key. With a photo also: 503 photos are off; 400
-   * invalid photo, invalid thumbnail, invalid medium, invalid original,
+   * invalid photoBytes and invalid photoSha256; 400 invalid photo, for a
+   * picture that is not the one that the signed request names, and for
+   * a press whose anoSkill takes none; 400 wrong photo kind, photo
+   * unreadable and 413 photo too large, as for a keeper (addKeeper); 400
    * invalid takenAt, invalid takenKnown and invalid place; 429 too many
    * photos today, which carries `nextAt` and `perDay` beside `error`;
    * 503 anotools busy. A search by a sentence: 400 invalid today and
@@ -2503,13 +2510,16 @@ export class MasterpodApiService {
    * entryIds and invalid layout; 404 layout not found and entry not
    * found; 409 document id taken, too many documents and wrong tool
    * key. list_documents: 400 invalid offset, 409 wrong tool key.
-   * save_picture: 503 photos are off, 400 invalid thumbnail and invalid
-   * medium, 409 too many pictures, and 429 too many photos today, with
-   * `nextAt` and `perDay`. `timeoutMs` is how long the wallet waits for
-   * the answer.
+   * save_picture, whose picture travels beside the signed request as one
+   * drawing of 720 pixels: 503 photos are off, the refusals of a picture
+   * as for a save with a photo, 409 too many pictures, and 429 too many
+   * photos today, with `nextAt` and `perDay`. `timeoutMs` is how long
+   * the wallet waits for the answer. `picture`, when given, is the
+   * picture that travels beside the signed request, as bytes, and the
+   * press then names it by `photoBytes` and `photoSha256`.
    */
-  pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number): Promise<ApiResponse<T>> {
-    return this.signed('/press-anotool-button', press, false, timeoutMs);
+  pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number, picture?: Blob): Promise<ApiResponse<T>> {
+    return picture === undefined ? this.signed('/press-anotool-button', press, false, timeoutMs) : this.signedUpload('/press-anotool-button', press, picture, timeoutMs);
   }
 
   /**
@@ -2523,8 +2533,10 @@ export class MasterpodApiService {
    * - `values` is the text of the boxes of the row's form, each under
    *   its box's name, and an empty object when no box holds a text: at
    *   most 20 boxes, and 20,000 characters together.
-   * - `picture` is a photo that the member just picked: a JPEG as
-   *   base64, each side at 1,568 pixels at the most.
+   * - `picture`, the call's own third word and no field of the press,
+   *   is a photo that the member just picked: a JPEG with each side at
+   *   1,568 pixels at the most, which travels beside the signed request
+   *   as bytes; the press names it by `photoBytes` and `photoSha256`.
    * - `entryId` and `photoKey` name a photo that is saved already: the
    *   entry, and the key of the 720-pixel size of its photo, 32 bytes as
    *   hex, which the wallet works out from the head of that size
@@ -2552,7 +2564,11 @@ export class MasterpodApiService {
    * every press before its anoSkill runs (400 invalid toolId and invalid
    * button, 404 tool not found and button not found, 400 anoskill not
    * built); 503 small model is off and large model is off; 400 invalid
-   * values and question too long; 400 invalid picture; for a saved
+   * values and question too long; 400 invalid picture; for a picture
+   * that travels beside the request, those of every press with a
+   * picture (pressAnoToolButton: 400 invalid photoBytes, invalid
+   * photoSha256, invalid photo, wrong photo kind and photo unreadable,
+   * and 413 photo too large); for a saved
    * photo 400 invalid entryId and invalid photoKey, 503 photos are off,
    * 404 entry not found, 400 entry has no photo, 503 anotools
    * unavailable and 409 wrong photo key; 400 nothing to ask; and 429
@@ -2576,10 +2592,10 @@ export class MasterpodApiService {
    * model is off and documents are off, 400 invalid values and invalid
    * names, 409 too many layouts, and 429 too many questions today.
    */
-  askAnoToolModel(press: AnoToolPress, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
-    const envelope = this.session.sign('/press-anotool-button', press);
-    if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
-    return this.log.postLines(BASE + '/press-anotool-button', envelope, onLine, JOY_SILENCE_MS);
+  askAnoToolModel(press: AnoToolPress, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>> {
+    const sent = picture === undefined ? this.session.sign('/press-anotool-button', press) : this.formOf('/press-anotool-button', press, picture);
+    if (!sent) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
+    return this.log.postLines(BASE + '/press-anotool-button', sent, onLine, JOY_SILENCE_MS);
   }
 
   /** One size of the photos of some entries of a tool: the ids of 1 to 30 entries, each once, and `thumbnail`, or `medium` for one entry. The answer holds one for each id, in the order of the ids: that size as it lies in the photo's file, encrypted to the pod's own key, as base64 (CryptoService.openToolPhoto opens it); `picture` is null for an entry that has no photo, that is not there or has ended, and when the masterpod's bucket does not have the file. The request carries no tool's key. 503 photos are off, 400 invalid toolId, invalid entryIds and invalid size, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
@@ -2709,7 +2725,7 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, the save of a keeper, a press of an anoTool's button, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft and the keeping of a draft. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft and the keeping of a draft. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
@@ -2718,5 +2734,22 @@ export class MasterpodApiService {
 
   private post<T>(path: string, body: unknown, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     return this.log.post<T>(BASE + path, body, quiet, timeoutMs);
+  }
+
+  /** A signed call that carries a photo as bytes: the form of formOf, posted through the proxy, with the wait capped at `timeoutMs`. /add-keeper is sent so, and a press of an anoTool's button that carries a picture. */
+  private signedUpload<T>(path: string, body: object, photo: Blob, timeoutMs: number): Promise<ApiResponse<T>> {
+    const form = this.formOf(path, body, photo);
+    if (form === null) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
+    return this.log.upload<T>(BASE + path, form, timeoutMs);
+  }
+
+  /** The form in which a photo travels: its first part, `request`, is the envelope for the masterpod's `path` as JSON, and its second part, `photo`, the photo's bytes as they are. The masterpod reads the first part and checks it before it keeps a byte of the second, so the order is fixed. The part carries the word photo as its file name and never the name that the file has on the phone. Null when no session is open. */
+  private formOf(path: string, body: object, photo: Blob): FormData | null {
+    const envelope = this.session.sign(path, body);
+    if (!envelope) return null;
+    const form = new FormData();
+    form.append('request', JSON.stringify(envelope));
+    form.append('photo', photo, 'photo');
+    return form;
   }
 }

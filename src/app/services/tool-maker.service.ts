@@ -1,7 +1,7 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { JOY_MAX_CONVERSATION_BYTES, JOY_MAX_MESSAGES, JOY_MEMORY_MAX_BYTES } from '../constants';
 import type { Words } from '../i18n/en';
-import { AnoToolsService } from './anotools.service';
+import { AnoToolsService, maxPhotoOf } from './anotools.service';
 import { CryptoService } from './crypto.service';
 import { JoyService, dropToolMakerChat, readToolMakerChat, utf8Length, writeToolMakerChat } from './joy.service';
 import { LanguageService } from './language.service';
@@ -47,12 +47,13 @@ interface MakerChatBlob {
   messages: MakerMessage[];
 }
 
-/** The draft as the try-out shows it: what /get-anotool answered for the draft's id. Each read gives a new object, so the page builds the try-out anew for it. */
+/** The draft as the try-out shows it: what /get-anotool answered for the draft's id, with the masterpod's two limits for a photo's file as `maxPhoto`. Each read gives a new object, so the page builds the try-out anew for it. */
 export interface MakerTool {
   toolId: string;
   tool: AnoTool;
   layouts: string[];
   typed: AnoToolTyped[];
+  maxPhoto: { bytes: number; pixels: number };
 }
 
 /** The last line of an answer of /ask-tool-maker: how an answer ended, or the reason an answer failed. */
@@ -424,7 +425,7 @@ export class ToolMakerService {
       const { toolId, tool } = res.body;
       const layouts = Array.isArray(res.body.layouts) ? res.body.layouts.filter((name) => typeof name === 'string') : [];
       const typed = Array.isArray(res.body.typed) ? res.body.typed : [];
-      this.tool.set({ toolId, tool, layouts, typed });
+      this.tool.set({ toolId, tool, layouts, typed, maxPhoto: maxPhotoOf(res.body) });
       if (typeof tool.title === 'string') this.draft.update((now) => (now === null || now.toolId !== draft.toolId ? now : { ...now, title: tool.title }));
       return;
     }

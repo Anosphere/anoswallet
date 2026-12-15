@@ -1,5 +1,5 @@
 import type { Words } from './i18n/en';
-import type { OpenedTyped, OwnPicture } from './services/anotools.service';
+import type { OpenedTyped, OwnPicture, PictureRefused } from './services/anotools.service';
 import type { ApiResponse, LinesRead } from './services/log.service';
 import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolField, AnoToolPhoto, AnoToolPhotoSize, AnoToolValue } from './services/masterpod-api.service';
 
@@ -223,9 +223,11 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolFiel
  * while the tool's page stands, and hands them into the frame as bytes:
  * an address that the wallet's page made does not load in the frame, so
  * the kit makes the address that shows a picture. A photo that stands
- * in two lists is asked for once, and after a save the small picture
- * that was drawn for the save goes back with the answer and is held
- * under the new entry's id, so nothing is asked for. A tap on a small
+ * in two lists is asked for once, and after a save the picture that
+ * the wallet drew for the save, one of 720 pixels, goes back with the
+ * answer and is held under the new entry's id, so nothing is asked for.
+ * A tool that keeps the full photo is sent the file as it is: nothing is
+ * drawn, and the small picture is asked for as any other. A tap on a small
  * picture has this file open the wallet's own box with the picture of
  * 720 pixels, which goes into the frame only when the tool's script
  * asks for it. The full photo is never handed to the wallet.
@@ -271,8 +273,8 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolFiel
  * stream that it read itself: no text from the frame is shown there.
  *
  * A picture of the tool's own. A button can save one: its press carries
- * the file of the form's photo box, which this file draws anew as the
- * small picture and as the picture of 720 pixels, and no tool's key.
+ * the file of the form's photo box, drawn anew once, at 720 pixels, as
+ * bytes beside the signed request, and no tool's key.
  * The kit asks for the tool's pictures when a tool opens whose rows
  * hold such a button, and gets each small picture as bytes, under its
  * name. The head of each picture's 720-pixel size, from which the key
@@ -366,16 +368,18 @@ export interface DocumentBox {
 
 /** What the page of one tool gives this file: everything that needs one of the wallet's services. */
 export interface ToolOwner {
-  /** Sends one press of the button `button` of this tool, with what its anoSkill takes. Null when the anoPod encryption key is not in the wallet's memory, so that nothing was sent. */
-  press(button: string, taken: Record<string, unknown>): Promise<ApiResponse<unknown> | null>;
-  /** Sends one press of the button `button` whose anoSkill asks an AI model, with the boxes' text and the photo in `taken`, and hands each line of the answer to `onLine` while the answer arrives. Such a press carries no tool's key. */
-  ask(button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>>;
-  /** Makes the photo of a form's photo box ready for a question to an AI model: one picture, drawn anew, as base64. Null when the browser cannot draw the file. */
-  picture(file: Blob): Promise<string | null>;
+  /** Sends one press of the button `button` of this tool, with what its anoSkill takes. `picture`, when given, is the entry's photo as it travels, as bytes beside the signed request. Null when the anoPod encryption key is not in the wallet's memory, so that nothing was sent. */
+  press(button: string, taken: Record<string, unknown>, picture?: Blob): Promise<ApiResponse<unknown> | null>;
+  /** Sends one press of the button `button` whose anoSkill asks an AI model, with the boxes' text in `taken` and, when given, the photo `picture`, as bytes beside the signed request, and hands each line of the answer to `onLine` while the answer arrives. Such a press carries no tool's key. */
+  ask(button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>>;
+  /** Makes the photo of a form's photo box ready for a question to an AI model: one picture, drawn anew, as bytes; or why the file does not travel. */
+  picture(file: Blob): Promise<{ picture: Blob } | { refused: PictureRefused }>;
   /** The wallet's own box before a delete of `count` entries: true when the member chose Delete. */
   confirmDelete(count: number): Promise<boolean>;
-  /** Makes the photo of a form's photo box ready for a save: the sizes that the tool keeps, each drawn anew, with the day, the time and the place that the file names. `small` is the small picture as it was drawn. Null when the browser cannot draw the file. */
-  photo(file: Blob): Promise<{ photo: AnoToolPhoto; small: Blob } | null>;
+  /** Makes the photo of a form's photo box ready for a save: `photo`, the day, the time and the place that the file names; `picture`, what travels, which is the file as it is for a tool that keeps the full photo and one drawing of 720 pixels for every other tool; and `small`, the picture that the tool's lists show for the new entry, or null when the page is to ask the masterpod for it. Or why the file does not travel. */
+  photo(file: Blob): Promise<{ photo: AnoToolPhoto; picture: Blob; small: Blob | null } | { refused: PictureRefused }>;
+  /** The masterpod's two limits for a photo's file, as it named them with the tool: the most bytes and the most pixels, width times height; 0 for one that it did not name. The sentence of a photo that is too large says both. */
+  maxPhoto(): { bytes: number; pixels: number };
   /** One size of the photos of some entries of this tool, at most 30, opened: `res` is the answer to the request, and `opened` holds for each entry the picture as bytes, or null for an entry whose picture did not come or did not open. `opened` is null when the request failed. */
   pictures(entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }>;
   /** The keys of the sizes of one entry's photo, for a press of "Make it a keeper" and for a question about that photo: `res` is the answer to the request for the heads of the sizes, and `keys` holds one key for each size, as hex, the small picture's first and the 720-pixel picture's second, or is null when they could not be worked out. */
@@ -386,10 +390,10 @@ export interface ToolOwner {
   keeperMade(): void;
   /** Opens the wallet's own box for one photo, and resolves when the box has closed. The box shows the picture once `picture` hands out its address, and says that the photo could not be loaded when it hands out null. */
   showPhoto(picture: Promise<string | null>): Promise<void>;
-  /** Sends one press of the button `button` that saves a picture of the tool's own, with the picture's two sizes in `taken`. Such a press carries no tool's key. */
-  savePicture(button: string, taken: Record<string, unknown>): Promise<ApiResponse<unknown>>;
-  /** Makes the photo of a form's photo box ready to be saved as a picture of the tool's own: the small picture and the picture of 720 pixels, each drawn anew, as base64. `small` is the small picture as it was drawn. Null when the browser cannot draw the file. */
-  ownPicture(file: Blob): Promise<{ thumbnail: string; medium: string; small: Blob } | null>;
+  /** Sends one press of the button `button` that saves a picture of the tool's own, with the picture as bytes beside the signed request. Such a press carries no tool's key. */
+  savePicture(button: string, picture: Blob): Promise<ApiResponse<unknown>>;
+  /** Makes the photo of a form's photo box ready to be saved as a picture of the tool's own: one drawing of 720 pixels, as bytes, which is also what the tool's page shows once the picture is saved; or why the file does not travel. */
+  ownPicture(file: Blob): Promise<{ picture: Blob } | { refused: PictureRefused }>;
   /** The pictures of the tool's own, read and opened: `res` is the answer to the request, and `pictures` holds for each picture its name, the small picture as bytes, or null when it did not come or did not open, and the head of its 720-pixel size. `pictures` is null when the request failed. */
   ownPictures(): Promise<{ res: ApiResponse<unknown>; pictures: OwnPicture[] | null }>;
   /** The names of the tool's layouts as the masterpod has them now: the tool is read again. Null when that read failed. */
@@ -539,8 +543,11 @@ interface TypedPlace {
 /** What a press did with the typed words of its form and of its list (typedRelease). `stands`: the form stands as it was. `deleted`: the masterpod said yes and deleted the typed words with the press. `emptied`: the masterpod said yes to a press that it had taken at an earlier arrival, so it deleted nothing this time. */
 type TypedAfter = 'stands' | 'deleted' | 'emptied';
 
-/** A word for an outcome of a call that this file made itself, with nothing sent to the masterpod's anoSkill: the member said no in the wallet's box, or a box was open already (`cancelled`); the anoPod encryption key is not in the wallet's memory (`nokey`); the browser cannot draw the file (`unreadable`); the keys of a photo could not be worked out (`nokeys`); too many requests wait already (`toofast`); the message was not in its form (`shape`). */
-type OwnOutcome = 'cancelled' | 'nokey' | 'unreadable' | 'nokeys' | 'toofast' | 'shape';
+/** A word for an outcome of a call that this file made itself, with nothing sent to the masterpod's anoSkill: the member said no in the wallet's box, or a box was open already (`cancelled`); the anoPod encryption key is not in the wallet's memory (`nokey`); the browser cannot draw the file (`unreadable`); the file is no JPEG, PNG or WebP (`wrongkind`); the file has more bytes than the masterpod takes for a photo (`toolarge`); the keys of a photo could not be worked out (`nokeys`); too many requests wait already (`toofast`); the message was not in its form (`shape`). */
+type OwnOutcome = 'cancelled' | 'nokey' | 'unreadable' | 'wrongkind' | 'toolarge' | 'nokeys' | 'toofast' | 'shape';
+
+/** The word of this file's own for each reason for which a picked file does not travel. */
+const NOT_SENT: Record<PictureRefused, OwnOutcome> = { wrongKind: 'wrongkind', tooLarge: 'toolarge', undrawable: 'unreadable' };
 
 /** What this file answers a call of the kit with: what the masterpod answered, and what only this file can add. */
 interface CallAnswer {
@@ -1203,14 +1210,22 @@ export class ToolFrame {
     if (res.status === 409 && reason === 'tool is full') return this.failed(words.anotools.full(grouped(TOOL_ENTRIES_MAX)));
     // The tool was deleted while its page stood open, in this wallet or by a request that was on its way.
     if (res.status === 404 && reason === 'tool not found') return this.failed(words.anotools.notYours);
-    // A size of the photo that the masterpod, or the server that draws it again, could not read as a picture.
-    if (res.status === 400 && (reason === 'invalid thumbnail' || reason === 'invalid medium' || reason === 'invalid original')) return this.failed(words.camera.unreadable);
+    // A picture that the masterpod refuses for what it is: no JPEG, PNG or WebP by its first bytes; more bytes or more pixels than it takes; or a file that could not be read as a picture, by the masterpod, which reads its header, or by the server that draws it.
+    if (res.status === 400 && reason === 'wrong photo kind') return this.failed(words.keepers.wrongKind);
+    if (res.status === 413 && reason === 'photo too large') return this.failed(this.tooLarge());
+    if (res.status === 400 && reason === 'photo unreadable') return this.failed(words.keepers.unreadable);
     if (res.status === 429 && (reason === 'too many photos today' || reason === 'too many keepers today')) {
       const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
       const limit = (fallback: number) => (typeof perDay === 'number' ? perDay : fallback);
       return this.failed(withWhen(reason === 'too many photos today' ? words.anotools.photosLimit(limit(PHOTOS_PER_DAY)) : words.keepers.limitReached(limit(KEEPERS_PER_DAY)), nextAt, words));
     }
     return this.failed(words.anotools.failed);
+  }
+
+  /** The sentence of a photo that is too large, with the masterpod's two limits in megabytes of 1,048,576 bytes and in megapixels. */
+  private tooLarge(): string {
+    const most = this.owner.maxPhoto();
+    return this.owner.words().keepers.tooLarge(Math.floor(most.bytes / 1_048_576), Math.floor(most.pixels / 1_000_000));
   }
 
   /** The sentence for a question, or for a press of "Make a layout", that the masterpod refused or that got no answer: a model that is switched off, a question that is too long, a picture that the masterpod could not read as one, and the day's questions, with the limit and with the phone's own time of the moment at which the masterpod's day ends. A new layout counts as a question to the large model. Everything else as every press (refused). */
@@ -1299,10 +1314,11 @@ export class ToolFrame {
     this.post({ kind: 'answer', id, res: { ok: res.ok, status: res.status, body: res.body, ...more } });
   }
 
-  /** Answers a call with an outcome of this file's own, with nothing sent to the masterpod's anoSkill, and keeps its sentence: none after a no in the wallet's box, the sentence of a wallet that does not hold the anoPod encryption key, the sentence of a photo that the browser cannot draw, and for everything else that this did not work. */
+  /** Answers a call with an outcome of this file's own, with nothing sent to the masterpod's anoSkill, and keeps its sentence: none after a no in the wallet's box, the sentence of a wallet that does not hold the anoPod encryption key, the sentence of a photo that the browser cannot draw, of a file that is no JPEG, PNG or WebP, of a photo that is too large, and for everything else that this did not work. */
   private refuse(id: number, own: OwnOutcome): void {
     const words = this.owner.words();
-    this.keep(id, own === 'cancelled' ? null : this.failed(own === 'nokey' ? words.common.noKeyInRamSentence : own === 'unreadable' ? words.camera.unreadable : words.anotools.failed));
+    const sentence = own === 'nokey' ? words.common.noKeyInRamSentence : own === 'unreadable' ? words.camera.unreadable : own === 'wrongkind' ? words.keepers.wrongKind : own === 'toolarge' ? this.tooLarge() : words.anotools.failed;
+    this.keep(id, own === 'cancelled' ? null : this.failed(sentence));
     this.post({ kind: 'answer', id, res: { ok: false, status: 0, body: null, own } });
   }
 
@@ -1420,10 +1436,10 @@ export class ToolFrame {
     }
   }
 
-  /** Sends one press through the page's service. A press that throws is a press that got no answer; null is a wallet that does not hold the anoPod encryption key. */
-  private async press(row: AnoToolButton, carried: Record<string, unknown>): Promise<ApiResponse<unknown> | null> {
+  /** Sends one press through the page's service, with the picture that travels beside it when there is one. A press that throws is a press that got no answer; null is a wallet that does not hold the anoPod encryption key. */
+  private async press(row: AnoToolButton, carried: Record<string, unknown>, picture?: Blob): Promise<ApiResponse<unknown> | null> {
     try {
-      return await this.owner.press(row.name, carried);
+      return await this.owner.press(row.name, carried, picture);
     } catch {
       return NO_ANSWER;
     }
@@ -1438,35 +1454,42 @@ export class ToolFrame {
   }
 
   /**
-   * "Save an entry". When a photo came with the press, the day, the time
-   * and the place are read from its file and the sizes that the tool
-   * keeps are drawn, before anything is sent, as the page's service does
-   * it; a file that the browser cannot draw is not sent. The masterpod
+   * "Save an entry". When a photo came with the press, the page's service
+   * makes it ready before anything is sent: the day, the time and the
+   * place are read from its file, and what travels is the file as it is
+   * for a tool that keeps the full photo, and one drawing of 720 pixels
+   * for every other tool. A file that is no JPEG, PNG or WebP, one with
+   * more bytes than the masterpod takes, and one that the browser cannot
+   * draw is not sent. The masterpod
    * deletes the typed words of the row's form in the save's own
    * transaction, unless the row keeps its form, so no save of that
    * form's typed words is under way while the press goes out, and none
    * goes out during it (typedHold, typedRelease). After the masterpod's
-   * yes the small picture that was drawn is held under the entry's id
+   * yes the picture that the wallet drew is held under the entry's id
    * and goes back with the answer, as bytes, so that the kit's lists
-   * show it and nothing is asked for.
+   * show it and nothing is asked for. A tool that keeps the full photo
+   * has no such drawing: the kit's lists ask for the entry's small
+   * picture, as for every entry whose picture this file does not hold.
    */
   private async saved(id: number, row: AnoToolButton, entryId: string, values: unknown, file: Blob | null): Promise<void> {
-    let made: { photo: AnoToolPhoto; small: Blob } | null = null;
+    let made: { photo: AnoToolPhoto; picture: Blob; small: Blob | null } | null = null;
     if (file !== null) {
+      let ready: { photo: AnoToolPhoto; picture: Blob; small: Blob | null } | { refused: PictureRefused };
       try {
-        made = await this.owner.photo(file);
+        ready = await this.owner.photo(file);
       } catch {
-        made = null;
+        ready = { refused: 'undrawable' };
       }
       if (this.closed) return;
-      if (made === null) return this.refuse(id, 'unreadable');
+      if ('refused' in ready) return this.refuse(id, NOT_SENT[ready.refused]);
+      made = ready;
     }
     const typed = this.typedOf(row.form, null);
     await this.typedHold(typed);
     let after: TypedAfter = 'stands';
     let res: ApiResponse<unknown> | null = NO_ANSWER;
     try {
-      res = this.closed ? NO_ANSWER : await this.press(row, made === null ? { entryId, values } : { entryId, values, photo: made.photo });
+      res = this.closed ? NO_ANSWER : made === null ? await this.press(row, { entryId, values }) : await this.press(row, { entryId, values, photo: made.photo }, made.picture);
       // With a 201 the masterpod deleted the form's typed words in the save's own transaction. A 200 is its answer for an entry that an earlier arrival of this press saved: it deleted nothing this time.
       if (res !== null && res.ok && row.keeps_form !== true) after = res.status === 201 ? 'deleted' : 'emptied';
     } finally {
@@ -1475,8 +1498,9 @@ export class ToolFrame {
     if (this.closed) return;
     if (res === null) return this.refuse(id, 'nokey');
     // Held for an entry that this press made (201). A 200 is the masterpod's answer for an id that it has already, and the frame names the id: the picture of this press may not be that entry's.
-    if (res.ok && res.status === 201 && made !== null && !this.small.has(entryId)) this.small.set(entryId, made.small);
-    this.answer(id, res, this.refused(res), res.ok && made !== null ? { small: made.small } : {});
+    const small = made === null ? null : made.small;
+    if (res.ok && res.status === 201 && small !== null && !this.small.has(entryId)) this.small.set(entryId, small);
+    this.answer(id, res, this.refused(res), res.ok && small !== null ? { small } : {});
   }
 
   /** "Make it a keeper". The wallet's own box asks first, whatever the frame says. Then the heads of the photo's sizes are read, the key of each size is worked out from its head, and the press carries those keys: with them the masterpod opens that one photo and saves it as a keeper. The keys are not held after the press, and none reaches the frame. */
@@ -1518,19 +1542,20 @@ export class ToolFrame {
     this.answer(id, res, this.documentNotMade(res));
   }
 
-  /** "Save a picture". The file is drawn anew as the small picture and as the picture of 720 pixels, and the press carries those two and no tool's key. After the masterpod's yes the small picture that was drawn is held under the picture's name until the masterpod's own comes, and goes back with the answer, as bytes; the head of the picture before is of no use any more. */
+  /** "Save a picture". The file is drawn anew once, at 720 pixels, and the press carries that drawing as bytes and no tool's key; a file that is no JPEG, PNG or WebP, and one that the browser cannot draw, is not sent. After the masterpod's yes the drawing is held under the picture's name until the masterpod's own small picture comes, and goes back with the answer, as bytes; the head of the picture before is of no use any more. */
   private async pictureSaved(id: number, row: AnoToolButton, file: Blob): Promise<void> {
-    let made: { thumbnail: string; medium: string; small: Blob } | null;
+    let ready: { picture: Blob } | { refused: PictureRefused };
     try {
-      made = await this.owner.ownPicture(file);
+      ready = await this.owner.ownPicture(file);
     } catch {
-      made = null;
+      ready = { refused: 'undrawable' };
     }
     if (this.closed) return;
-    if (made === null) return this.refuse(id, 'unreadable');
+    if ('refused' in ready) return this.refuse(id, NOT_SENT[ready.refused]);
+    const made = { small: ready.picture };
     let res: ApiResponse<unknown>;
     try {
-      res = await this.owner.savePicture(row.name, { thumbnail: made.thumbnail, medium: made.medium });
+      res = await this.owner.savePicture(row.name, ready.picture);
     } catch {
       res = NO_ANSWER;
     }
@@ -1550,13 +1575,15 @@ export class ToolFrame {
   /**
    * "Ask the small model" and "Ask the large model". For a row whose
    * with_photo is true, one photo goes along: the file that came with
-   * the call, drawn anew as one picture, or the saved photo of the entry
+   * the call, drawn anew as one picture, which travels as bytes beside
+   * the signed request, or the saved photo of the entry
    * that the call names, of which the heads of its sizes are read and
    * the key of the 720-pixel size worked out. The answer is a stream of
    * lines, and each line goes into the frame as it arrives.
    */
   private async question(id: number, row: AnoToolButton, values: unknown, entryId: string | null, file: Blob | null): Promise<void> {
     const carried: Record<string, unknown> = { values };
+    let picture: Blob | undefined;
     if (row.with_photo && entryId !== null) {
       const found = await this.owner.photoKeys(entryId);
       if (this.closed) return;
@@ -1566,17 +1593,17 @@ export class ToolFrame {
       carried['entryId'] = entryId;
       carried['photoKey'] = found.keys[1];
     } else if (row.with_photo && file !== null) {
-      let picture: string | null;
+      let ready: { picture: Blob } | { refused: PictureRefused };
       try {
-        picture = await this.owner.picture(file);
+        ready = await this.owner.picture(file);
       } catch {
-        picture = null;
+        ready = { refused: 'undrawable' };
       }
       if (this.closed) return;
-      if (picture === null) return this.refuse(id, 'unreadable');
-      carried['picture'] = picture;
+      if ('refused' in ready) return this.refuse(id, NOT_SENT[ready.refused]);
+      picture = ready.picture;
     }
-    const res = await this.owner.ask(row.name, carried, (line) => this.post({ kind: 'line', id, line }));
+    const res = await this.owner.ask(row.name, carried, (line) => this.post({ kind: 'line', id, line }), picture);
     if (this.closed) return;
     this.answer(id, res, this.questionRefused(res, row));
   }

@@ -526,7 +526,7 @@ export class ToolMakerPage {
       this.plain.set(false);
       return;
     }
-    const { toolId, tool, layouts, typed } = made;
+    const { toolId, tool, layouts, typed, maxPhoto } = made;
     // Before any tool is handed into a frame: a mark that stands in the browser's storage is of a tool whose script stopped the wallet, and goes onto this device's list. A tool that is on the list with the script that it has is not handed into a frame with it: the sentence and its button stand in the frame's place, until the member opens the try-out without its script.
     stoppedScriptsLook();
     const held = scriptStopped(toolId, tool.script);
@@ -534,14 +534,15 @@ export class ToolMakerPage {
     if (!held) this.plain.set(false);
     else if (!this.plain()) return;
     const owner: ToolOwner = {
-      press: (button, taken) => this.anotools.press(toolId, button, taken),
-      ask: (button, taken, onLine) => this.anotools.ask(toolId, button, taken, onLine),
+      press: (button, taken, picture) => this.anotools.press(toolId, button, taken, picture),
+      ask: (button, taken, onLine, picture) => this.anotools.ask(toolId, button, taken, onLine, picture),
       picture: (file) => this.anotools.questionPicture(file),
       confirmDelete: (count) => {
         const words = this.t().anotools;
         return askConfirm(this.dialog, { title: words.deleteTitle(count), lines: [], notes: [words.deleteText(count)], confirmLabel: words.delete, danger: true });
       },
-      photo: (file) => this.anotools.photoOf(file, tool.full_photo === true),
+      photo: (file) => this.anotools.photoOf(file, tool.full_photo === true, maxPhoto.bytes),
+      maxPhoto: () => maxPhoto,
       pictures: (entryIds, size) => this.anotools.pictures(toolId, entryIds, size),
       photoKeys: (entryId) => this.anotools.photoKeys(toolId, entryId),
       confirmKeeper: () => {
@@ -556,7 +557,7 @@ export class ToolMakerPage {
         const box = this.dialog.openDialogs.at(-1);
         return box === undefined ? Promise.resolve() : firstValueFrom(box.afterClosed()).then(() => undefined);
       },
-      savePicture: (button, taken) => this.anotools.savePicture(toolId, button, taken),
+      savePicture: (button, picture) => this.anotools.savePicture(toolId, button, picture),
       ownPicture: (file) => this.anotools.ownPictureOf(file),
       ownPictures: () => this.anotools.ownPictures(toolId),
       layoutNames: async () => {

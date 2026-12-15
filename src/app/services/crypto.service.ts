@@ -466,6 +466,11 @@ export class CryptoService {
     return bytesToHex(sha256(utf8ToBytes(text)));
   }
 
+  /** SHA-256 of a file's bytes, as lowercase hex, worked out by the browser itself: a photo of 20 MB is hashed so before it is sent, and the signed request names the result (keepers.service). */
+  async sha256OfBytes(bytes: ArrayBuffer): Promise<string> {
+    return bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  }
+
   /** RFC 8785 canonical JSON (sorted keys, no whitespace) as UTF-8 bytes. */
   canonicalBytes(value: unknown): Bytes {
     const json = canonicalize(value);

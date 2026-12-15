@@ -49,8 +49,11 @@ export function pictureTypeOf(bytes: Uint8Array): string | null {
  * `limit` pixels when it is longer (the aspect kept), and encoded as a fresh
  * JPEG at the factor `jpeg`. What comes out is pixels only: the file's own
  * bytes, and whatever else it carried (the place a photo was taken, for
- * one), are not in it. The upload of a keeper reads the day and the place
- * from the file first and sends them beside the pictures (photo-notes.ts).
+ * one), are not in it. A keeper's photo, and the photo of an anoTool that
+ * keeps the full photo, do not go through here: their file travels as it
+ * is, and the masterpod has the kept pictures drawn from it. A save with
+ * a photo in any other tool reads the day and the place from the file
+ * first and sends them beside the one drawing (photo-notes.ts).
  * Null when the browser cannot decode the file or the
  * canvas cannot encode it: such a file is refused, never sent as it is.
  */

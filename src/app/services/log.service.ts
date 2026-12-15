@@ -41,14 +41,18 @@ export interface LogEntry {
  * both signing calls, since the likes and comments (wallet spec 20) a
  * read of a post's comments, and since the site payments (wallet spec 21)
  * the start of a payment on a site and the question whether it is
- * complete, and the save of a keeper): past it the call answers like a
+ * complete): past it the call answers like a
  * network error,
  * status 0, with api.noAnswer as its reason. Since 2026-11-24 (wallet spec
  * 4.18) one kind of call is read while it is still arriving, postLines:
  * an answer that the masterpod writes line by line, which is the answer
  * of /ask-joy, the answer to a press of an anoTool's button that asks an
  * AI model or has a layout made, and the answer of /ask-tool-maker, a
- * message in the tool maker.
+ * message in the tool maker. Since the photo upload upgrade one kind of
+ * call carries a photo as bytes, upload: a form (multipart/form-data)
+ * with the signed request in one part and the photo in another; a
+ * question to an AI model that carries a photo goes as such a form
+ * through postLines.
  */
 @Injectable({ providedIn: 'root' })
 export class LogService {
@@ -79,6 +83,23 @@ export class LogService {
     return result;
   }
 
+  /**
+   * POST a form to `path` on this origin: `multipart/form-data`, the
+   * format in which a browser sends a file together with other fields.
+   * The browser writes the parts and the line that tells them apart, so
+   * no type is named here. A keeper's photo and the picture of a press of
+   * an anoTool's button travel so, as bytes, beside the signed request
+   * that names them. `timeoutMs` caps the wait as it does for a post: a
+   * call that has not answered by then is `{ ok: false, status: 0 }` with
+   * api.noAnswer as its reason. The Log gets the call's path, status and
+   * answer, and nothing of the form.
+   */
+  async upload<T>(path: string, form: FormData, timeoutMs: number): Promise<ApiResponse<T>> {
+    const result = await this.request<T>(() => this.http.post<T>(path, form, { observe: 'response' }).pipe(timeout(timeoutMs)), timeoutMs);
+    this.record('POST', path, result);
+    return result;
+  }
+
   /** GET `path` on this origin. `timeoutMs`, when given, caps the wait as it does for a post: a call that has not answered by then is `{ ok: false, status: 0 }` with api.noAnswer as its reason. */
   async get<T>(path: string, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const result = await this.request<T>(() => {
@@ -90,7 +111,9 @@ export class LogService {
   }
 
   /**
-   * POST `body` as JSON to `path` on this origin, and read the answer while
+   * POST `body` to `path` on this origin, as JSON or, when `body` is a
+   * form, as that form (upload above says what a form is), and read the
+   * answer while
    * it arrives (wallet spec 4.18; 2026-11-24): for a backend that writes
    * its answer as a stream of lines, each line one JSON object
    * (application/x-ndjson), which is what /ask-joy does. Each line is
@@ -142,7 +165,8 @@ export class LogService {
     try {
       let res: Response;
       try {
-        res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: stop.signal });
+        // A form goes as it is, and the browser names its type with the line that tells its parts apart; everything else goes as JSON.
+        res = await fetch(path, body instanceof FormData ? { method: 'POST', body, signal: stop.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: stop.signal });
       } catch {
         const reason = silent ? this.lang.words().api.noAnswer(Math.round(silenceMs / 1000)) : this.lang.words().api.network;
         return { ok: false, status: 0, body: { error: reason } as unknown as LinesRead };

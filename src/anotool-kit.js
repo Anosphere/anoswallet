@@ -328,7 +328,8 @@
    * answered as { ok, status, body }, with `call`, this call's id, and
    * with what the wallet's page adds: `own`, a word for an outcome of
    * the wallet's own with nothing sent (cancelled, nokey, unreadable,
-   * nokeys, toofast or shape); `small`, a small picture as bytes;
+   * wrongkind, toolarge, nokeys, toofast or shape); `small`, a small
+   * picture as bytes;
    * `pictures`, a list of pictures as bytes; `names`, the names of the
    * tool's layouts. `what` is press, ask, pictures, ownPictures or
    * layoutNames, and `more` what that call takes. `onLine` gets each
@@ -412,7 +413,7 @@
   /** What a press answered, as a tool's script reads it: an object with `ok`, with what the masterpod's answer held beside it when it said yes, and with `error`, a word for why, when it did not. */
   const asAnswer = (res) => {
     if (res.ok) return { ok: true, ...(res.body !== null && typeof res.body === 'object' ? res.body : {}) };
-    const word = res.own === 'cancelled' ? 'cancelled' : res.own === 'nokey' ? 'no key' : res.own === 'unreadable' ? 'unreadable photo' : res.own === 'toofast' ? 'too fast' : errorOf(res) || 'failed';
+    const word = res.own === 'cancelled' ? 'cancelled' : res.own === 'nokey' ? 'no key' : res.own === 'unreadable' ? 'unreadable photo' : res.own === 'wrongkind' ? 'wrong photo kind' : res.own === 'toolarge' ? 'photo too large' : res.own === 'toofast' ? 'too fast' : errorOf(res) || 'failed';
     return { ok: false, error: word, status: res.status };
   };
 
@@ -675,12 +676,14 @@
    * they are not, it marks the box and nothing is sent. Then the values
    * of the form's boxes go out with an id that the kit makes for the
    * entry. When the form's photo box holds a photo, the file goes with
-   * the press: the wallet's page reads its day, time and place, draws
-   * the sizes that the tool keeps, and sends those. A photo alone is a
-   * save. After the masterpod's yes the small picture that was drawn
-   * comes back as bytes and stands under the new entry's id, the form is
-   * emptied, unless its row keeps it, and the page's lists are filled
-   * again.
+   * the press: the wallet's page reads its day, time and place, and
+   * sends the file as it is for a tool that keeps the full photo, and
+   * one drawing of 720 pixels for every other tool. A photo alone is a
+   * save. After the masterpod's yes the picture that the wallet's page
+   * drew comes back as bytes and stands under the new entry's id; for a
+   * tool that keeps the full photo none comes back, and the lists ask
+   * for the entry's small picture. The form is emptied, unless its row
+   * keeps it, and the page's lists are filled again.
    *
    * A save that the masterpod could not take at that moment, or whose
    * answer did not come, is sent again by itself, with the same id. A
@@ -718,7 +721,7 @@
     return done('saved');
   }
 
-  /** Holds the small picture that the wallet's page drew for a save, under the new entry's id, so that the lists show it and it is not asked for. */
+  /** Holds the picture that the wallet's page drew for a save, under the new entry's id, so that the lists show it and it is not asked for. */
   function keepSmall(entryId, picture) {
     if (picture instanceof Blob && !small.has(entryId)) small.set(entryId, URL.createObjectURL(picture));
   }
@@ -1234,9 +1237,9 @@
    * "Save a picture": the photo of the form's photo box becomes a
    * picture of the tool's own, under the name that the button's row
    * gives it. With no photo picked the line says so. The file goes with
-   * the press, and the wallet's page draws it anew as the small picture
-   * and as the picture of 720 pixels. After the masterpod's yes the
-   * small picture that was drawn comes back as bytes and shows wherever
+   * the press, and the wallet's page draws it anew once, at 720 pixels,
+   * and sends that drawing. After the masterpod's yes the drawing comes
+   * back as bytes and shows wherever
    * the page names the picture, the form is emptied and sent as its
    * typed words, and the tool's pictures are asked for again. A press is
    * sent once: a second arrival would save the picture a second time.
@@ -1258,7 +1261,7 @@
     return done('pictureSaved');
   }
 
-  /** A picture of the tool's own was saved: the small picture as the wallet's page drew it stands under the picture's name until the masterpod's own comes. */
+  /** A picture of the tool's own was saved: the picture as the wallet's page drew it stands under the picture's name until the masterpod's own small picture comes. */
   function pictureSaved(row, res) {
     const said = res.body !== null && typeof res.body === 'object' ? res.body.name : undefined;
     const name = typeof said === 'string' && said !== '' ? said : row.picture;

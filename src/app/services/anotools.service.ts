@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE, KEEPER_ORIGINAL_JPEG, KEEPER_ORIGINAL_SIDE, KEEPER_THUMBNAIL_JPEG, KEEPER_THUMBNAIL_SIDE } from '../constants';
+import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE } from '../constants';
 import { IMAGE_CONTENT_TYPES, pictureTypeOf, redrawImage } from '../images';
 import { readPhotoNotes } from '../photo-notes';
 import { CryptoService } from './crypto.service';
@@ -11,8 +11,8 @@ import { SessionService } from './session.service';
 /** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, to the delete of a tool or of a document, to the request for the tool's own pictures, and to a save of typed words. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
 const PRESS_TIMEOUT_MS = 30_000;
 
-/** And how long it waits for the answer to a press that saves an entry with a photo, as for a keeper: the masterpod gives such a press 25 seconds, and the photo's own way up the line counts too. */
-const PHOTO_SAVE_TIMEOUT_MS = 90_000;
+/** And how long it waits for the answer to a press that saves an entry with a photo, or a picture of the tool's own, as for a keeper (keepers.service): as long as the request may take to arrive, and the 25 seconds that the masterpod gives such a press. */
+const PHOTO_SAVE_TIMEOUT_MS = 360_000;
 
 /** And for the answer to a request for a tool's photos: up to 30 small pictures come down the line in one answer, about a megabyte, which a slow phone line does not carry in the 30 seconds of a press. */
 const PICTURES_TIMEOUT_MS = 90_000;
@@ -42,6 +42,9 @@ export interface OpenedTyped {
   name: string;
   value: unknown;
 }
+
+/** Why a picked file does not travel with a press: it is no JPEG, PNG or WebP (`wrongKind`); it has more bytes than the masterpod takes for a photo's file (`tooLarge`); or the browser cannot draw it (`undrawable`), where the wallet draws the picture that travels. */
+export type PictureRefused = 'wrongKind' | 'tooLarge' | 'undrawable';
 
 /** One picture of a tool's own as the wallet holds it: its name; the small picture as bytes, or null when it did not come or did not open; and the head of its 720-pixel size, from which the key of that size is worked out for a download, or null when it did not come. */
 export interface OwnPicture {
@@ -117,12 +120,18 @@ export function toolIcon(name: string): string | null {
  * request, so a tool works only while the wallet is logged in and holds
  * the anoPod encryption key.
  *
- * An entry of a tool can hold one photo. Before a save, the day, the
- * time and the place are read from the picked file (photo-notes.ts), and
- * the sizes that the tool keeps are drawn (redrawImage), with the
- * keepers' own sizes: the small picture, the picture of 720 pixels and,
- * for a tool that keeps the full photo, the full photo. The drawing
- * keeps the pixels and nothing else of the file. The masterpod stores
+ * An entry of a tool can hold one photo. A picture travels with a press
+ * as bytes, in a form beside the signed request, which names it by its
+ * number of bytes and its SHA-256. Before a save, the wallet looks at
+ * the picked file's first bytes, so that a file that is no JPEG, PNG or
+ * WebP never travels, and reads the day, the time and the place from it
+ * (photo-notes.ts). For a tool that keeps the full photo the file then
+ * travels as it is, and the masterpod has the three kept sizes drawn
+ * from it. For every other tool the wallet draws one picture of 720
+ * pixels (redrawImage), which keeps the pixels and nothing else of the
+ * file, and the masterpod has both kept sizes, 320 and 720 pixels,
+ * drawn anew from that one.
+ * The masterpod stores
  * the photo encrypted to the pod's own key and cannot open it; this
  * wallet opens a size with the pod's chat keys, which it holds after the
  * login (CryptoService.openToolPhoto). When a member makes a tool's
@@ -135,7 +144,8 @@ export function toolIcon(name: string): string | null {
  * masterpod hands them to the company whose model the button's row
  * names: Anthropic or OpenAI. Such a press reads nothing that the tool
  * saved, so it carries no tool's key. A photo that the member just
- * picked goes as one picture, drawn as a picture for Joy is drawn. Of a
+ * picked goes as one picture, drawn as a picture for Joy is drawn, as
+ * bytes beside the signed request. Of a
  * photo that is saved already, the press names the entry and carries the
  * key of the photo's 720-pixel size, with which the masterpod opens that
  * one size. The answer comes as a stream of lines and is read while it
@@ -156,8 +166,9 @@ export function toolIcon(name: string): string | null {
  * a description and no key.
  *
  * A picture of the tool's own, such as a logo, is uploaded by the member
- * through a button of the tool: the wallet draws it in the two sizes of
- * a tool's photo, and the masterpod encrypts it to the pod's own key, as
+ * through a button of the tool: the wallet draws it once, at 720 pixels,
+ * sends that drawing as bytes, and the masterpod has both kept sizes
+ * drawn anew from it and encrypts both to the pod's own key, as
  * a photo, under an id of the picture's own. The wallet opens the small
  * size for the screen as it opens a photo's.
  *
@@ -196,8 +207,8 @@ export class AnoToolsService {
     return this.api.listAnoTools();
   }
 
-  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts and its rows of typed words. */
-  get(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[] }>> {
+  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts, its rows of typed words, and the masterpod's two limits for a photo's file. */
+  get(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[]; maxPhotoBytes: number; maxPhotoPixels: number }>> {
     return this.api.getAnoTool(toolId);
   }
 
@@ -207,29 +218,42 @@ export class AnoToolsService {
    * request and sends it, with what the button's anoSkill takes in
    * `taken`. `toolId` is the id that the masterpod answered the
    * tool under. Null when the anoPod encryption key is not in the
-   * wallet's memory: nothing is sent then. A press that got no answer in
-   * PRESS_TIMEOUT_MS, or in PHOTO_SAVE_TIMEOUT_MS when it carries a
-   * photo, is answered like a request that never arrived, with status 0.
+   * wallet's memory: nothing is sent then. `picture`, when given, is the
+   * entry's photo as it travels: the request names it by its number of
+   * bytes and its SHA-256, and it goes beside the request as bytes. A
+   * press that got no answer in PRESS_TIMEOUT_MS, or in
+   * PHOTO_SAVE_TIMEOUT_MS when it carries a picture, is answered like a
+   * request that never arrived, with status 0.
    */
-  async press<T>(toolId: string, button: string, taken: Record<string, unknown>): Promise<ApiResponse<T> | null> {
+  async press<T>(toolId: string, button: string, taken: Record<string, unknown>, picture?: Blob): Promise<ApiResponse<T> | null> {
     const encryptionKey = this.session.getEncryptionKey();
     if (encryptionKey === null) return null;
     const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
-    const carriesPhoto = taken['photo'] !== undefined && taken['photo'] !== null;
-    return this.api.pressAnoToolButton<T>({ ...taken, toolId, button, toolKey }, carriesPhoto ? PHOTO_SAVE_TIMEOUT_MS : PRESS_TIMEOUT_MS);
+    if (picture === undefined) return this.api.pressAnoToolButton<T>({ ...taken, toolId, button, toolKey }, PRESS_TIMEOUT_MS);
+    return this.api.pressAnoToolButton<T>({ ...taken, ...(await this.named(picture)), toolId, button, toolKey }, PHOTO_SAVE_TIMEOUT_MS, picture);
+  }
+
+  /** How a signed request names the picture that travels beside it: the picture's number of bytes and the SHA-256 of those bytes, as a keeper's request names its photo. */
+  private async named(picture: Blob): Promise<{ photoBytes: number; photoSha256: string }> {
+    return { photoBytes: picture.size, photoSha256: await this.crypto.sha256OfBytes(await picture.arrayBuffer()) };
+  }
+
+  /** The type of a file by its own first bytes, when they are those of a JPEG, a PNG or a WebP, and null for anything else: nothing else travels with a press, also not where the wallet draws the picture and the browser could draw the file. */
+  private async kindOf(file: Blob): Promise<string | null> {
+    return pictureTypeOf(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   }
 
   /**
    * One press of a button that saves a picture of the tool's own: signs
-   * the request and sends it, with the picture's two sizes in `taken`.
-   * Such a press carries no tool's key: the masterpod encrypts the
-   * picture to the pod's own key, which it has. `toolId` is the id that
-   * the masterpod answered the tool under. A press that got no answer
-   * in PHOTO_SAVE_TIMEOUT_MS is answered like a request that never
-   * arrived, with status 0.
+   * the request and sends it, with the picture, drawn at 720 pixels, as
+   * bytes beside it. Such a press carries no tool's key: the masterpod
+   * encrypts the picture to the pod's own key, which it has. `toolId` is
+   * the id that the masterpod answered the tool under. A press that got
+   * no answer in PHOTO_SAVE_TIMEOUT_MS is answered like a request that
+   * never arrived, with status 0.
    */
-  savePicture<T>(toolId: string, button: string, taken: Record<string, unknown>): Promise<ApiResponse<T>> {
-    return this.api.pressAnoToolButton<T>({ ...taken, toolId, button }, PHOTO_SAVE_TIMEOUT_MS);
+  async savePicture<T>(toolId: string, button: string, picture: Blob): Promise<ApiResponse<T>> {
+    return this.api.pressAnoToolButton<T>({ ...(await this.named(picture)), toolId, button }, PHOTO_SAVE_TIMEOUT_MS, picture);
   }
 
   /**
@@ -240,56 +264,62 @@ export class AnoToolsService {
    * answer arrives (MasterpodApiService.askAnoToolModel says what the
    * lines are). Such
    * a press carries no tool's key. `toolId` is the id that the masterpod
-   * answered the tool under. The call is given up when nothing arrives
+   * answered the tool under. `picture`, when given, is the photo that
+   * goes to the model, as questionPicture made it: the request names it
+   * by its number of bytes and its SHA-256, and it goes beside the
+   * request as bytes. The call is given up when nothing arrives
    * for JOY_SILENCE_MS: before the answer began it is then answered
    * like a request that never arrived, with status 0, and in the middle
    * of an answer the reading ends.
    */
-  ask(toolId: string, button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
-    return this.api.askAnoToolModel({ ...taken, toolId, button }, onLine);
+  async ask(toolId: string, button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>> {
+    if (picture === undefined) return this.api.askAnoToolModel({ ...taken, toolId, button }, onLine);
+    return this.api.askAnoToolModel({ ...taken, ...(await this.named(picture)), toolId, button }, onLine, picture);
   }
 
   /**
    * Makes a photo that the member just picked ready for a question to an
    * AI model: one fresh JPEG with its longer side at JOY_UPLOAD_SIDE
-   * pixels at the most, drawn as a picture for Joy is drawn, as base64.
-   * The drawing keeps the pixels and nothing else of the file. Null when
-   * the browser cannot draw the file.
+   * pixels at the most, drawn as a picture for Joy is drawn, as bytes.
+   * The drawing keeps the pixels and nothing else of the file. A file
+   * that is no JPEG, PNG or WebP is refused before anything is drawn,
+   * and so is one that the browser cannot draw.
    */
-  async questionPicture(file: Blob): Promise<string | null> {
+  async questionPicture(file: Blob): Promise<{ picture: Blob } | { refused: PictureRefused }> {
+    if ((await this.kindOf(file)) === null) return { refused: 'wrongKind' };
     const picture = await redrawImage(file, JOY_UPLOAD_SIDE, JOY_UPLOAD_JPEG);
-    return picture === null ? null : this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
+    return picture === null ? { refused: 'undrawable' } : { picture };
   }
 
   /**
-   * Makes the photo of a form's photo box ready for a save: reads the
-   * day, the time and the place from the picked file, before anything is
-   * drawn, and draws the small picture and the picture of 720 pixels,
-   * and with `full` also the full photo, each as a fresh JPEG. A file
-   * that names no day gets the phone's own day and time of this moment,
-   * and the masterpod is told that the file named none. `small` is the
-   * small picture as it was drawn, which the tool's page shows in its
-   * lists once the entry is saved. Null when the browser cannot draw the
-   * file.
+   * Makes the photo of a form's photo box ready for a save. A file that
+   * is no JPEG, PNG or WebP is refused first. Then the day, the time and
+   * the place are read from the picked file, before anything is drawn. A
+   * file that names no day gets the phone's own day and time of this
+   * moment, and the masterpod is told that the file named none.
+   *
+   * With `full`, for a tool that keeps the full photo, `picture` is the
+   * picked file's bytes as they are, and nothing is drawn; a file with
+   * more bytes than `maxPhotoBytes`, the masterpod's limit, is refused
+   * here, and 0 leaves that to the masterpod. The bytes travel as a copy
+   * that this page made: the file itself comes out of the tool's frame,
+   * which belongs to no address, and a browser can refuse to send such a
+   * file as part of this page's request (Chrome 158 ends the request
+   * with a network error). `small` is null then: the tool's page asks
+   * the masterpod for the entry's small picture once it is saved.
+   * For every other tool `picture` is one fresh JPEG of 720 pixels, and
+   * `small` is that same drawing, which the tool's page shows in its
+   * lists once the entry is saved; a file that the browser cannot draw
+   * is refused.
    */
-  async photoOf(file: Blob, full: boolean): Promise<{ photo: AnoToolPhoto; small: Blob } | null> {
+  async photoOf(file: Blob, full: boolean, maxPhotoBytes: number): Promise<{ photo: AnoToolPhoto; picture: Blob; small: Blob | null } | { refused: PictureRefused }> {
+    const kind = await this.kindOf(file);
+    if (kind === null) return { refused: 'wrongKind' };
     const notes = await readPhotoNotes(file);
-    const thumbnail = await redrawImage(file, KEEPER_THUMBNAIL_SIDE, KEEPER_THUMBNAIL_JPEG);
-    if (thumbnail === null) return null;
+    const photo: AnoToolPhoto = { takenAt: notes.takenAt ?? ownDayAndTime(new Date()), takenKnown: notes.takenAt !== null, place: notes.place };
+    if (full) return maxPhotoBytes > 0 && file.size > maxPhotoBytes ? { refused: 'tooLarge' } : { photo, picture: new Blob([await file.arrayBuffer()], { type: kind }), small: null };
     const medium = await redrawImage(file, KEEPER_MEDIUM_SIDE, KEEPER_MEDIUM_JPEG);
-    if (medium === null) return null;
-    const original = full ? await redrawImage(file, KEEPER_ORIGINAL_SIDE, KEEPER_ORIGINAL_JPEG) : null;
-    if (full && original === null) return null;
-    const base64 = async (picture: Blob) => this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
-    const photo: AnoToolPhoto = {
-      thumbnail: await base64(thumbnail),
-      medium: await base64(medium),
-      takenAt: notes.takenAt ?? ownDayAndTime(new Date()),
-      takenKnown: notes.takenAt !== null,
-      place: notes.place,
-    };
-    if (original !== null) photo.original = await base64(original);
-    return { photo, small: thumbnail };
+    return medium === null ? { refused: 'undrawable' } : { photo, picture: medium, small: medium };
   }
 
   /**
@@ -443,19 +473,16 @@ export class AnoToolsService {
 
   /**
    * Makes the photo of a form's photo box ready to be saved as a picture
-   * of the tool's own: the small picture and the picture of 720 pixels,
-   * each drawn anew as a fresh JPEG, as base64. The drawing keeps the
-   * pixels and nothing else of the file. `small` is the small picture
-   * as it was drawn, which the tool's page shows once the picture is
-   * saved. Null when the browser cannot draw the file.
+   * of the tool's own: one fresh JPEG of 720 pixels, as bytes. The
+   * drawing keeps the pixels and nothing else of the file. The tool's
+   * page shows that same drawing once the picture is saved. A file that
+   * is no JPEG, PNG or WebP is refused before anything is drawn, and so
+   * is one that the browser cannot draw.
    */
-  async ownPictureOf(file: Blob): Promise<{ thumbnail: string; medium: string; small: Blob } | null> {
-    const thumbnail = await redrawImage(file, KEEPER_THUMBNAIL_SIDE, KEEPER_THUMBNAIL_JPEG);
-    if (thumbnail === null) return null;
+  async ownPictureOf(file: Blob): Promise<{ picture: Blob } | { refused: PictureRefused }> {
+    if ((await this.kindOf(file)) === null) return { refused: 'wrongKind' };
     const medium = await redrawImage(file, KEEPER_MEDIUM_SIDE, KEEPER_MEDIUM_JPEG);
-    if (medium === null) return null;
-    const base64 = async (picture: Blob) => this.crypto.toBase64(new Uint8Array(await picture.arrayBuffer()));
-    return { thumbnail: await base64(thumbnail), medium: await base64(medium), small: thumbnail };
+    return medium === null ? { refused: 'undrawable' } : { picture: medium };
   }
 
   /**
@@ -543,6 +570,12 @@ export class AnoToolsService {
     key.fill(0);
     return this.api.saveAnoToolTyped(toolId, kind, name, this.crypto.toBase64(sealed), PRESS_TIMEOUT_MS);
   }
+}
+
+/** The masterpod's two limits for a photo's file as an answer named them, for the page of a tool: the most bytes and the most pixels, width times height, each 0 when the answer named no whole number above 0. */
+export function maxPhotoOf(answer: { maxPhotoBytes?: unknown; maxPhotoPixels?: unknown } | null | undefined): { bytes: number; pixels: number } {
+  const whole = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);
+  return { bytes: whole(answer?.maxPhotoBytes), pixels: whole(answer?.maxPhotoPixels) };
 }
 
 /** An opened picture as bytes that carry their type: the type is read off the bytes themselves and is one of the wallet's three, never one that a server named. Null for bytes that are no picture of the three. A Blob opens as what its type says, so no other type is ever put on these bytes. */
