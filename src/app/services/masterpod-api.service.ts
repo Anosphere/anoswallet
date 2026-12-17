@@ -2497,8 +2497,9 @@ export class MasterpodApiService {
    * invalid value: and a field's name, for a value that is not of its
    * field's kind; 400 invalid filter: and a box's name; 400 nothing to
    * save, nothing to change and entry too long; 404 tool not found,
-   * button not found and entry not found; 409 entry id taken, tool is
-   * full and wrong tool key. With a photo also: 503 photos are off; 400
+   * button not found and entry not found; 409 entry id taken, wrong tool
+   * key, and tool is full, which carries `megabytes` beside `error`, how
+   * many a tool holds. With a photo also: 503 photos are off; 400
    * invalid photoBytes and invalid photoSha256; 400 invalid photo, for a
    * picture that is not the one that the signed request names, and for
    * a press whose anoSkill takes none; 400 wrong photo kind, photo

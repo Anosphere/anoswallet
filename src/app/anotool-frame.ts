@@ -467,7 +467,7 @@ const EMPTY_PAGE = '<!doctype html><html><head><meta charset="utf-8"></head><bod
 const TAKEN_OUT = 'script, iframe, frame, object, embed, link, meta, base';
 
 /** How many documents, layouts and pictures of its own one tool holds at the most, each for its sentence of a full tool: the masterpod's setting as production has it, and its two numbers. The masterpod's refusals name no number. */
-const TOOL_DOCUMENTS_MAX = 200;
+const TOOL_DOCUMENTS_MAX = 1_000;
 const TOOL_LAYOUTS_MAX = 20;
 const TOOL_PICTURES_MAX = 5;
 
@@ -508,8 +508,8 @@ const KEEPERS_PER_DAY = 40;
 const SMALL_QUESTIONS_PER_DAY = 200;
 const LARGE_QUESTIONS_PER_DAY = 50;
 
-/** How many entries one tool holds at the most, for the sentence of a full tool: the masterpod's setting as production has it. The masterpod's refusal names no number. */
-const TOOL_ENTRIES_MAX = 10_000;
+/** How many megabytes of entries one tool holds at the most: the masterpod's setting as production has it. It stands in the sentence of a full tool when the masterpod's refusal names no number. */
+const TOOL_MEGABYTES_MAX = 100;
 
 /**
  * One form, or one list, whose typed words the wallet saves at the
@@ -1207,7 +1207,10 @@ export class ToolFrame {
       if (field !== undefined) return this.failed(words.anotools.boxRefused(field.label));
     }
     if (res.status === 400 && reason === 'entry too long') return this.failed(words.anotools.tooLong);
-    if (res.status === 409 && reason === 'tool is full') return this.failed(words.anotools.full(grouped(TOOL_ENTRIES_MAX)));
+    if (res.status === 409 && reason === 'tool is full') {
+      const { megabytes } = res.body as { megabytes?: unknown };
+      return this.failed(words.anotools.full(typeof megabytes === 'number' ? megabytes : TOOL_MEGABYTES_MAX));
+    }
     // The tool was deleted while its page stood open, in this wallet or by a request that was on its way.
     if (res.status === 404 && reason === 'tool not found') return this.failed(words.anotools.notYours);
     // A picture that the masterpod refuses for what it is: no JPEG, PNG or WebP by its first bytes; more bytes or more pixels than it takes; or a file that could not be read as a picture, by the masterpod, which reads its header, or by the server that draws it.
@@ -1253,7 +1256,7 @@ export class ToolFrame {
     const reason = errorOf(res);
     if (res.status === 400 && reason === 'invalid title') return this.failed(words.titleLong);
     if (res.status === 400 && reason === 'document too long') return this.failed(words.textLong);
-    if (res.status === 409 && reason === 'too many documents') return this.failed(words.documentsFull(TOOL_DOCUMENTS_MAX));
+    if (res.status === 409 && reason === 'too many documents') return this.failed(words.documentsFull(grouped(TOOL_DOCUMENTS_MAX)));
     if (res.status === 404 && reason === 'layout not found') return this.failed(words.layoutGone);
     return this.refused(res);
   }

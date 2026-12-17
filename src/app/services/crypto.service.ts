@@ -1248,9 +1248,10 @@ export class CryptoService {
    *
    * The id is the text that the masterpod answers a tool under, 64 small
    * hex characters, and any other text throws. The same id in capital
-   * letters would give another key, and the masterpod cannot tell a
-   * wrong key at a save: an entry that is saved under another key makes
-   * every later read of that tool's entries fail.
+   * letters would give another key, and the masterpod can tell a wrong
+   * key at a save only while it holds a readable copy of the tool's
+   * entries. At any other time an entry that is saved under another key
+   * makes every later list of that tool fail.
    */
   toolKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
     if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
