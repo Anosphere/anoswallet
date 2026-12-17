@@ -1,5 +1,5 @@
 import { TextFieldModule } from '@angular/cdk/text-field';
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,14 +10,15 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ToolFrame, ToolLine, ToolOwner, scriptStopped, stoppedScriptsLook } from '../anotool-frame';
+import { ToolFrame, ToolLine, ToolOwner, scriptStopped, stoppedScriptsLook, typeName } from '../anotool-frame';
 import { askChoice, askConfirm } from '../components/confirm-dialog.component';
 import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
-import { AnoToolsService } from '../services/anotools.service';
+import { AnoToolsService, OpenedTool } from '../services/anotools.service';
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoToolDraft } from '../services/masterpod-api.service';
+import { SessionService } from '../services/session.service';
 import { MakerMessage, MakerTool, ToolMakerService } from '../services/tool-maker.service';
 
 /** While an answer is being written the thread follows it only when the reader is this close to the bottom. */
@@ -27,11 +28,16 @@ const FOLLOW_PX = 120;
 const DONE_LINE_MS = 4000;
 
 /**
- * The tool maker: the page on which a member has Joy make an anoTool, at
- * /anopod/tools/new, or change one that they have, at
- * /anopod/tools/<the tool's id>/change. The first is reached by the
- * round "+" of the anoTools screen (anotools.page), the second by
- * "Change this anoTool" in the menu of a tool's own page (anotool.page).
+ * The tool maker: the page on which a member has Joy make an anoTool,
+ * at /anopod/tools/new, or an anoCloudTool, which they use together
+ * with the members whom they invite, at /anopod/tools/new/anocloudtool,
+ * or change a tool of their own, at /anopod/tools/<the tool's
+ * id>/change. The first two are reached by the round "+" of the
+ * anoTools screen (anotools.page), which asks who the tool is for, the
+ * third by "Change this anoTool" in the menu of a tool's own page
+ * (anotool.page). An anoCloudTool is tried by its owner alone: nobody
+ * is invited to it before it is kept, and a change reaches the others
+ * when it is kept.
  *
  * At the top stand an arrow, the title and two tabs, "Chat" and "Try
  * it". The arrow leads to the anoTools screen, and for a change to the
@@ -106,13 +112,13 @@ const DONE_LINE_MS = 4000;
     <div class="maker" [class.trying]="tab() === 'try'">
       <header class="head">
         <a mat-icon-button [routerLink]="back()" [attr.aria-label]="toolId() ? t().common.back : t().anotools.back"><mat-icon>arrow_back</mat-icon></a>
-        <h1 class="title">{{ t().toolMaker.title }}</h1>
+        <h1 class="title">{{ t().toolMaker.title(name()) }}</h1>
       </header>
       <nav mat-tab-nav-bar class="tabs" [tabPanel]="panel">
         <button mat-tab-link type="button" [active]="tab() === 'chat'" (click)="show('chat')">{{ t().toolMaker.chat }}</button>
         <button mat-tab-link type="button" [active]="tab() === 'try'" (click)="show('try')">{{ t().toolMaker.tryIt }}</button>
       </nav>
-      <p class="notice">{{ t().toolMaker.notice }}</p>
+      <p class="notice">{{ t().toolMaker.notice(name()) }}</p>
       <mat-tab-nav-panel #panel class="panel">
         <div class="chat" [class.off]="tab() !== 'chat'">
           <div class="thread" #threadBox>
@@ -148,10 +154,10 @@ const DONE_LINE_MS = 4000;
                   @if (maker.answer(); as written) {
                     <div class="bubble">{{ written }}</div>
                     @if (maker.making()) {
-                      <span class="mark">{{ t().toolMaker.making }}</span>
+                      <span class="mark">{{ t().toolMaker.making(name()) }}</span>
                     }
                   } @else {
-                    <div class="bubble waiting">{{ maker.making() ? t().toolMaker.making : t().joy.writing }}</div>
+                    <div class="bubble waiting">{{ maker.making() ? t().toolMaker.making(name()) : t().joy.writing }}</div>
                   }
                 </div>
               }
@@ -174,19 +180,19 @@ const DONE_LINE_MS = 4000;
           @if (maker.draft(); as draft) {
             <p class="waits">{{ waitsWords(draft) }}</p>
             <div class="buttons">
-              <button mat-flat-button type="button" (click)="keep()" [disabled]="busy() || maker.writing()">{{ draft.changes ? t().toolMaker.keepChange : t().toolMaker.keepTool }}</button>
+              <button mat-flat-button type="button" (click)="keep()" [disabled]="busy() || maker.writing()">{{ draft.changes ? t().toolMaker.keepChange : t().toolMaker.keepTool(name()) }}</button>
               <button mat-stroked-button type="button" (click)="throwAway()" [disabled]="busy() || maker.writing()">{{ t().toolMaker.throwAway }}</button>
             </div>
             @if (maker.toolFailed() || unbuilt()) {
-              <p class="error">{{ t().anotools.toolFailed }}</p>
+              <p class="error">{{ t().anotools.toolFailed(name()) }}</p>
               <button mat-button type="button" class="retry" (click)="maker.readTool()">{{ t().common.retry }}</button>
             } @else if (maker.tool() === null) {
               <mat-progress-bar mode="indeterminate" />
             } @else if (held() && !plain()) {
-              <p class="stopped">{{ t().toolMaker.scriptStopped }}</p>
+              <p class="stopped">{{ t().toolMaker.scriptStopped(name()) }}</p>
               <button mat-stroked-button type="button" class="without" (click)="openWithout()">{{ t().anotools.openWithoutScript }}</button>
             } @else if (plain()) {
-              <p class="stopped">{{ t().anotools.withoutScript }}</p>
+              <p class="stopped">{{ t().anotools.withoutScript(name()) }}</p>
             }
           } @else if (maker.state() === 'ready') {
             <p class="muted nothing">{{ t().toolMaker.nothingYet }}</p>
@@ -267,6 +273,8 @@ const DONE_LINE_MS = 4000;
 export class ToolMakerPage {
   /** From the address: the id of the kept tool that is to be changed. The address of a new tool has none. */
   readonly toolId = input<string>();
+  /** From the address of a new tool: it is to be an anoCloudTool. */
+  readonly cloud = input<boolean>();
 
   protected readonly maker = inject(ToolMakerService);
   private readonly anotools = inject(AnoToolsService);
@@ -274,6 +282,7 @@ export class ToolMakerPage {
   private readonly keepers = inject(KeepersService);
   private readonly lang = inject(LanguageService);
   private readonly router = inject(Router);
+  private readonly session = inject(SessionService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly t = this.lang.words;
@@ -284,6 +293,8 @@ export class ToolMakerPage {
   /** The line at the bottom of the screen. */
   private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip');
 
+  /** The name of the type of tool that is made or changed here, for the sentences. */
+  protected readonly name = computed(() => typeName(this.maker.about()?.cloud ?? this.cloud() === true));
   /** Which tab is open. */
   protected readonly tab = signal<'chat' | 'try'>('chat');
   /** True while "Keep" or "Throw away" is under way, with its box: the two buttons are off. */
@@ -315,6 +326,7 @@ export class ToolMakerPage {
     // The tool maker is opened when the page opens, and again when the address names another tool.
     effect(() => {
       this.toolId();
+      this.cloud();
       untracked(() => void this.open());
     });
     // The try-out is built anew for each read of the tool that waits here, also while "Chat" is open.
@@ -369,14 +381,14 @@ export class ToolMakerPage {
    * the box with neither, and leaves this page.
    */
   protected async open(): Promise<void> {
-    const opened = await this.maker.open(this.toolId() ?? null);
+    const opened = await this.maker.open(this.toolId() ?? null, this.cloud() === true);
     if (this.left || typeof opened !== 'object') return;
     const words = this.t().toolMaker;
     const waiting = opened.waiting;
-    const choice = await askChoice(this.dialog, { title: words.waitingTitle, lines: [], notes: [words.waitingText(waiting.title)], confirmLabel: words.throwAway, danger: true });
+    const choice = await askChoice(this.dialog, { title: words.waitingTitle(typeName(waiting.cloud)), lines: [], notes: [words.waitingText(typeName(waiting.cloud), waiting.title)], confirmLabel: words.throwAway, danger: true });
     if (this.left || choice === null) return;
     if (!choice) {
-      void this.router.navigate(waiting.changes ? ['/anopod/tools', waiting.changes.toolId, 'change'] : ['/anopod/tools/new'], { replaceUrl: true });
+      void this.router.navigate(waiting.changes ? ['/anopod/tools', waiting.changes.toolId, 'change'] : waiting.cloud ? ['/anopod/tools/new/anocloudtool'] : ['/anopod/tools/new'], { replaceUrl: true });
       return;
     }
     // A delete that did not work leaves the waiting tool: the page then says that it could not be opened, with Retry.
@@ -400,7 +412,7 @@ export class ToolMakerPage {
   protected emptyWords(): string {
     const about = this.maker.about();
     if (about === null) return '';
-    return about.kind === 'change' ? this.t().toolMaker.emptyChange(about.title) : this.t().toolMaker.emptyNew;
+    return about.kind === 'change' ? this.t().toolMaker.emptyChange(this.name(), about.title) : about.cloud ? this.t().anocloudtools.emptyNew : this.t().toolMaker.emptyNew;
   }
 
   /** The grey line under an answer that did not end as an answer should. */
@@ -412,7 +424,7 @@ export class ToolMakerPage {
   /** The line above the try-out: until when the tool waits here, as the day and the time of the member's own clock, and for a change that the try-out starts empty. */
   protected waitsWords(draft: AnoToolDraft): string {
     const time = new Date(draft.endsAt).toLocaleString(this.lang.tag(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    return draft.changes ? this.t().toolMaker.waitsChange(time) : this.t().toolMaker.waitsNew(time);
+    return draft.changes ? this.t().toolMaker.waitsChange(this.name(), time) : this.t().toolMaker.waitsNew(this.name(), time);
   }
 
   /** Enter sends; Shift+Enter is left to the textarea, a new line, and so is an Enter that only ends a word of an input method. */
@@ -432,15 +444,17 @@ export class ToolMakerPage {
 
   /**
    * "Keep this anoTool" and "Keep this change". For a change the
-   * masterpod is asked first what it does to what the tool saved, and
-   * the wallet's confirmation box says it: always that the tool takes
-   * its new form and keeps everything that it saved; the boxes whose
-   * values go out of sight, with how many entries the tool holds; a
-   * changed length of keeping; and always that what was saved while
-   * trying the change is not kept. After the masterpod's yes the
-   * anoTools screen opens for a new tool, and the tool's own page for a
-   * change, and that page's line says so. A refusal says its sentence in
-   * the line, and the tool goes on waiting here.
+   * masterpod is asked first what it does to what the tool saved, and the
+   * wallet's confirmation box says it: always that the tool takes its new
+   * form and keeps everything that it saved; the boxes whose values go
+   * out of sight, with how many entries the tool holds; a changed length
+   * of keeping; for an anoCloudTool the boxes that only its owner could
+   * see and that everybody in it sees from then on, and that the others
+   * get the changed tool when they open it the next time; and always that
+   * what was saved while trying the change is not kept. After the
+   * masterpod's yes the anoTools screen opens for a new tool, and the
+   * tool's own page for a change, and that page's line says so. A refusal
+   * says its sentence in the line, and the tool goes on waiting here.
    */
   protected async keep(): Promise<void> {
     const draft = this.maker.draft();
@@ -454,10 +468,15 @@ export class ToolMakerPage {
         if (this.left) return;
         this.showLine(found === 'failed' ? { kind: 'failed', text: this.t().anotools.failed } : null);
         if (typeof found !== 'object') return;
-        const notes = [words.keepChangeText(found.draft.changes?.title ?? draft.changes.title)];
-        if (found.effects !== null && found.effects.fields.length > 0) notes.push(words.keepChangeFields(found.effects.fields.join(', '), found.effects.fields.length, found.effects.entries));
-        if (found.effects?.keeps === 'no_end') notes.push(words.keepChangeNoEnd);
-        if (found.effects?.keeps === 'one_year') notes.push(words.keepChangeOneYear);
+        // The labels of boxes as the sentences name them.
+        const named = (labels: string[]) => labels.map((label) => `"${label}"`).join(', ');
+        const notes = [words.keepChangeText(this.name(), found.draft.changes?.title ?? draft.changes.title)];
+        if (found.effects !== null && found.effects.fields.length > 0) notes.push(words.keepChangeFields(this.name(), named(found.effects.fields), found.effects.fields.length, found.effects.entries));
+        if (found.effects?.keeps === 'no_end') notes.push(words.keepChangeNoEnd(this.name()));
+        if (found.effects?.keeps === 'one_year') notes.push(words.keepChangeOneYear(this.name()));
+        if (found.effects !== null && found.effects.shown.length > 0) notes.push(this.t().anocloudtools.keepShown(named(found.effects.shown), found.effects.shown.length));
+        if (found.effects !== null && found.effects.opens.length > 0) notes.push(this.t().anocloudtools.keepOpens(found.effects.opens.includes('entries'), found.effects.opens.includes('documents')));
+        if (draft.cloud) notes.push(this.t().anocloudtools.keepOthers);
         notes.push(words.keepChangeTried);
         if (!(await askConfirm(this.dialog, { title: words.keepChangeTitle, lines: [], notes, confirmLabel: words.keepChange }))) return;
         if (this.left) return;
@@ -493,7 +512,7 @@ export class ToolMakerPage {
     const kept = draft.changes;
     this.busy.set(true);
     try {
-      if (!(await askConfirm(this.dialog, { title: kept ? words.throwChangeTitle : words.throwToolTitle, lines: [], notes: [kept ? words.throwChangeText : words.throwToolText], confirmLabel: words.throwAway, danger: true }))) return;
+      if (!(await askConfirm(this.dialog, { title: kept ? words.throwChangeTitle : words.throwToolTitle(this.name()), lines: [], notes: [kept ? words.throwChangeText(this.name()) : words.throwToolText(this.name())], confirmLabel: words.throwAway, danger: true }))) return;
       if (this.left) return;
       this.showLine({ kind: 'working' });
       const done = await this.maker.throwAway();
@@ -526,7 +545,8 @@ export class ToolMakerPage {
       this.plain.set(false);
       return;
     }
-    const { toolId, tool, layouts, typed, maxPhoto } = made;
+    const { toolId, tool, layouts, typed, maxPhoto, cloud } = made;
+    const opened: OpenedTool = { toolId, cloud };
     // Before any tool is handed into a frame: a mark that stands in the browser's storage is of a tool whose script stopped the wallet, and goes onto this device's list. A tool that is on the list with the script that it has is not handed into a frame with it: the sentence and its button stand in the frame's place, until the member opens the try-out without its script.
     stoppedScriptsLook();
     const held = scriptStopped(toolId, tool.script);
@@ -534,8 +554,8 @@ export class ToolMakerPage {
     if (!held) this.plain.set(false);
     else if (!this.plain()) return;
     const owner: ToolOwner = {
-      press: (button, taken, picture) => this.anotools.press(toolId, button, taken, picture),
-      ask: (button, taken, onLine, picture) => this.anotools.ask(toolId, button, taken, onLine, picture),
+      press: (button, taken, picture) => this.anotools.press(opened, button, taken, picture),
+      ask: (button, taken, onLine, picture) => this.anotools.ask(opened, button, taken, onLine, picture),
       picture: (file) => this.anotools.questionPicture(file),
       confirmDelete: (count) => {
         const words = this.t().anotools;
@@ -543,12 +563,12 @@ export class ToolMakerPage {
       },
       photo: (file) => this.anotools.photoOf(file, tool.full_photo === true, maxPhoto.bytes),
       maxPhoto: () => maxPhoto,
-      pictures: (entryIds, size) => this.anotools.pictures(toolId, entryIds, size),
-      photoKeys: (entryId) => this.anotools.photoKeys(toolId, entryId),
+      pictures: (entryIds, size, documentId) => this.anotools.pictures(opened, entryIds, size, documentId),
+      photoKeys: (entryId) => this.anotools.photoKeys(opened, entryId),
       confirmKeeper: () => {
         const words = this.t().anotools;
         // A tool that keeps small pictures has no full photo to make a keeper of: the box says what the keeper will be.
-        return askConfirm(this.dialog, { title: words.keeperTitle, lines: [], notes: tool.full_photo === true ? [words.keeperText] : [words.keeperText, words.keeperSmall], confirmLabel: words.keeperConfirm });
+        return askConfirm(this.dialog, { title: words.keeperTitle, lines: [], notes: tool.full_photo === true ? [words.keeperText] : [words.keeperText, words.keeperSmall(this.name())], confirmLabel: words.keeperConfirm });
       },
       keeperMade: () => this.keepers.savedElsewhere(),
       showPhoto: (picture) => {
@@ -557,15 +577,15 @@ export class ToolMakerPage {
         const box = this.dialog.openDialogs.at(-1);
         return box === undefined ? Promise.resolve() : firstValueFrom(box.afterClosed()).then(() => undefined);
       },
-      savePicture: (button, picture) => this.anotools.savePicture(toolId, button, picture),
+      savePicture: (button, picture) => this.anotools.savePicture(opened, button, picture),
       ownPicture: (file) => this.anotools.ownPictureOf(file),
-      ownPictures: () => this.anotools.ownPictures(toolId),
+      ownPictures: () => this.anotools.ownPictures(opened),
       layoutNames: async () => {
         const again = await this.anotools.get(toolId);
-        return again.ok && Array.isArray(again.body?.layouts) ? again.body.layouts.filter((name) => typeof name === 'string') : null;
+        return again.ok && 'tool' in again.body && Array.isArray(again.body.layouts) ? again.body.layouts.filter((name) => typeof name === 'string') : null;
       },
-      document: (documentId) => this.anotools.document(toolId, documentId),
-      download: (documentId, entryIds, pictures) => this.anotools.downloadDocument(toolId, documentId, entryIds, pictures),
+      document: (documentId) => this.anotools.document(opened, documentId),
+      download: (documentId, entryIds, pictures) => this.anotools.downloadDocument(opened, documentId, entryIds, pictures),
       deleteDocument: (documentId) => this.anotools.deleteDocument(toolId, documentId),
       showDocument: (box) => showDocument(this.dialog, box, this.t().anotools.document),
       typed: () => this.anotools.typedOpen(toolId, typed),
@@ -573,10 +593,13 @@ export class ToolMakerPage {
       line: (line) => {
         if (build === this.builds) this.showLine(line);
       },
+      // Nobody else is in an anoCloudTool that is being tried, so it has no bar and no news.
+      news: () => undefined,
       words: () => this.t(),
       tag: () => this.lang.tag(),
     };
-    const frame = new ToolFrame(this.place().nativeElement, toolId, tool, owner, layouts, !held);
+    const facts = cloud === null ? null : { mine: cloud.mine, me: this.session.username(), owner: cloud.owner, people: cloud.people };
+    const frame = new ToolFrame(this.place().nativeElement, toolId, tool, owner, layouts, !held, facts);
     this.frame = frame;
     try {
       await frame.open();

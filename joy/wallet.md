@@ -25,7 +25,7 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 
 - "Home" [หน้าหลัก]
 - "Wallet" [กระเป๋าเงิน]: the anos accounts
-- "anoPod", only for a personal anoPod: what the anoPod holds for the member, keepers and anoTools
+- "anoPod", only for a personal anoPod: what the anoPod holds for the member, keepers, anoTools and anoCloudTools
 - "License" [ใบอนุญาต] and "Payments" [การชำระเงิน], only for a business pod
 - "Cases" [เคส]: the member's side of the cases that attestors work on
 - "Chat" [แชท], with the number of unread chats
@@ -351,13 +351,13 @@ What the masterPod keeps and can read of a keeper: the member's tags, the day an
 
 ## anoTools
 
-An anoTool is a small app of a member's own that lives in their anoPod. The anoTools screen says it so: "An anoTool is a small app of your own that lives in your anoPod. You tell Joy what you need, and she makes it for you." A tool is one page with boxes, lists and buttons. Its words, its language and its look are its own, as its member asked for them, so this file cannot name a tool's buttons. What a tool can do and what it cannot is told in the file anotools. The Thai wallet writes the words anoTool and anoTools as they are.
+An anoTool is a small app of a member's own that lives in their anoPod. The anoTools screen says it so: "An anoTool is a small app of your own that lives in your anoPod. You tell Joy what you need, and she makes it for you." A tool is one page with boxes, lists and buttons. Its words, its language and its look are its own, as its member asked for them, so this file cannot name a tool's buttons. What a tool can do and what it cannot is told in the file anotools. An anoTool is for its member alone. An anoCloudTool is one that a member uses together with people whom they invite; a part further down tells of it. The Thai wallet writes the words anoTool and anoCloudTool as they are.
 
 - The anoPod page shows two icons, "Keepers" and "anoTools". A business pod has no anoPod page and no anoTools.
-- "anoTools" opens the anoTools screen: the member's tools, each as an icon on a coloured square with its title under it, in the order in which they were made, and after them a round plus sign, which opens the tool maker. A member who has no tool reads "You have no anoTools yet."
+- "anoTools" opens the anoTools screen: the member's tools, each as an icon on a coloured square with its title under it, in the order in which they were made, and after them a round plus sign for a new one. It asks "Who is this anoTool for?" "Only me" [ฉันคนเดียว] makes an anoTool, "Me and people I invite" [ฉันและคนที่ฉันเชิญ] an anoCloudTool, and then the tool maker opens. A member who has no tool reads "You have no anoTools yet."
 - A tap on a tool opens it on a page of its own. An arrow at its top leads back to the screen, and the three dots beside the tool's title open a menu with two entries, "Change this anoTool" [แก้ไข anoTool นี้] and "Delete this anoTool" [ลบ anoTool นี้].
 - Tools are kept by the anoPod and not on the phone: they show wherever the member logs in, with everything that they saved.
-- A member cannot read or change a tool's own text, copy a tool, give one to another member or take one out of the wallet as a file.
+- A member cannot read or change a tool's own text, copy a tool, give one to another member or take one out of the wallet as a file. And which of the two types a tool is never changes: a member who wants to use an anoTool of theirs with somebody else has Joy make a new anoCloudTool, which starts empty.
 
 ### The tool maker
 
@@ -400,7 +400,24 @@ Everything on a tool's page is the tool's own but a few pieces of the wallet's, 
 - A tool can have a button that has a new layout made from the member's description, after which the line says "Layout made.", and a button that saves a picture of the tool's own, such as a logo.
 - What a member typed into a tool's boxes and has not saved yet, and which entries are ticked, is kept: it is there again after the wallet was closed, and on another device.
 - "Delete this anoTool", in the menu, asks in a box with the red button "Delete" and deletes the tool with everything that it saved, its photos and its documents too. It cannot be brought back.
-- A tool keeps what it saves for one year or with no end. Joy picks one of the two when she makes the tool and says which in her answer, and a kept change can move it. In a tool that keeps one year, each entry is deleted one year after it was saved, and a document too; the box of such a document names the day. 30 days before the oldest entries go, a notification says so and leads to the tool: "The oldest entries of one of your anoTools will be deleted in 30 days. After that, each entry is deleted one year after you saved it." It stands under "All" [ทั้งหมด] alone.
+- A tool keeps what it saves for one year or with no end. Joy picks one of the two when she makes the tool and says which in her answer, and a kept change can move it. In a tool that keeps one year, each entry is deleted one year after it was saved, and a document too; the box of such a document names the day. 30 days before the oldest entries go, a notification says so and leads to the tool: "The oldest entries of one of your anoTools will be deleted in 30 days. After that, each entry is deleted one year after it was saved." It stands under "All" [ทั้งหมด] alone.
+
+### anoCloudTools
+
+An anoCloudTool is a tool that several members use together, with the same entries, photos and documents. The member who had it made is its owner. What this part does not say is as in every anoTool.
+
+- The owner invites the others once the tool is kept: they open "People" [ผู้ใช้ร่วม] in the tool's menu, type the person's username and press "Find" [ค้นหา] and then "Invite" [เชิญ]. The person gets a notification, and the invitation stands on their anoTools screen under "Invitations", with "Accept" [ยอมรับ] and "Decline" [ปฏิเสธ]. Before they accept, a box says that the owner can read everything that is saved in the tool and can change or delete it, and that others in it may read it too. The owner gets a notification of the answer.
+- Only a vouched personal anoPod whose setup is complete can be invited. A tool has 50 places: the owner takes one, and an invitation that is not answered yet takes one too.
+- The page "People" shows everybody in the tool. There the owner takes an invitation back with "Withdraw" [ถอนคำเชิญ], and takes a person out with "Remove" [นำออก]. Everybody else leaves the tool with "Leave this anoCloudTool" [เลิกใช้ anoCloudTool นี้], in its menu. Whoever left or was removed cannot open the tool any more, also when they have it open, and what they saved stays in it. For coming back they need a new invitation.
+- On the anoTools screen an anoCloudTool has a small mark of two people, and one of somebody else's shows the owner's name. Over the open tool stands a bar with the owner's name, how many people are in it, and "Others can read what you save here."
+- A tool's page does not change by itself when somebody else saves, changes or deletes something. The bar then says "Something in this anoCloudTool has changed.", and "Show" [แสดง] beside it brings the new state. Nobody gets a notification of it.
+- What each person sees and may do is the owner's to settle with Joy, when she makes the tool or changes it. A box or a button can be the owner's alone, and a tool can show each person only what they saved themself. When the owner says nothing about it, everybody sees everything, and each person can change and delete what they saved, and the owner everything. There is nothing between the owner and the others: no helper who may do more than the rest.
+- When somebody presses a button that changes an entry, and somebody else has changed that entry meanwhile, nothing is written and the line says "Somebody changed this entry before you. You see it with that change now. Press the button again to make yours." When that entry was deleted, or does not fit the list any more, the line says that it is not in the list any more.
+- Only the owner can have the tool changed, and delete it. Before "Keep this change" the box also tells the owner what everybody will see from then on that they could not see before. After a change the bar over the open tool says "mai has changed this anoCloudTool.", and "Open it again" [เปิดอีกครั้ง] opens the new form. What somebody had typed and not saved stays in the boxes that the tool still has. A delete is for everybody in the tool, and each of them gets a notification. The owner cannot leave the tool or hand it to somebody else.
+- A tool with a script, or with a button that sends texts or photos to an AI company, says so to each person before they accept. When a change brings the first one, the tool's page says so to everybody but the owner before it opens, with two buttons, "Open" [เปิด] and "Leave this anoCloudTool".
+- A photo that somebody saves in an anoCloudTool goes through a picture check before anybody sees it. When the check stops it, the line says so, for some kinds also why, and nothing is saved.
+- A document can be deleted by the person who made it and by the owner. For anybody else its box has no "Delete".
+- The space in a tool is for all people in it together. The limits of a day, of photos and of questions to the AI models, count for the person who presses the button.
 
 ### The limits
 
@@ -413,6 +430,7 @@ Everything on a tool's page is the tool's own but a few pieces of the wallet's, 
 
 - A tool itself, its page, its buttons with what they tell an AI model, and its layouts, is readable at the masterPod, as the tool waits in the tool maker and after it is kept.
 - What a tool saves travels to the masterPod, which encrypts it there: everything but photos with a key that the member's wallet works out for that one tool and sends with each press of a button that reads or writes what the tool saved. The masterPod keeps no such key, so it can read what a tool saved only while the tool is in use and for a short time after. A photo, and a picture of the tool's own, is encrypted to the anoPod's own key, as a keeper is, after which the masterPod cannot open it. What a member typed and has not saved is encrypted in the wallet, with a key that the masterPod is never given.
+- In an anoCloudTool everybody can read what the tool shows them, and the owner everything. Its photos are encrypted to a key of the tool's own, which only the wallets of the people in it have. What a person typed and has not saved is for that person alone, but for a tool with a script: a script can read it, also when it is never saved.
 - What a member writes in the tool maker leaves the anoSphere's servers: it goes to an AI company outside, with the member's memory file, to be answered, as a message to Joy does. With it go the tool as it is written and how many entries and documents it holds. Nothing that a tool saved goes there: no entry, no photo, no document and no typed word.
 - A button that asks an AI model sends the text of its form's boxes and its one photo to an AI company outside. Nothing else that the tool saved goes with it, unless the tool was made to put it into the question. A button that has a layout made sends the member's description and the names of the tool's boxes and lists.
 
@@ -785,7 +803,7 @@ Menu entry "Notifications" [การแจ้งเตือน], with the numb
 The number counts all unread notifications of the anoPod. Home shows it too, on the tile of that name and in the heading of its Notifications list, and both open the page. The wallet reads what is new every 5 seconds, so the number and the open page change by themselves. A notification by itself plays no sound.
 
 - Six filters at the top: "All" [ทั้งหมด] and one for each group of kinds, "Security" [ความปลอดภัย], "Chat" [แชท], "Cases" [เคส], "Vouching" [การรับรอง], which reads "Approval" [การอนุมัติ] in a business pod's wallet, and "Sites" [ไซต์]. One is on at a time.
-- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case. Where a row is a link, the whole row is the link.
+- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case; only those about an anoCloudTool name a member and the tool. Where a row is a link, the whole row is the link.
 - Opening the page marks every notification read, and the number goes away. There is no button for it. The rows that were unread keep a dot and bold words until the member leaves the page. While such rows are there, those at the top stand under the heading "New" and the rows after them under "Earlier". A notification that arrives while the page is open shows the same way.
 - A login loads the newest 30 notifications. While older ones are left, the button "Show older" [แสดงรายการเก่ากว่า] under the rows brings 30 more with each tap.
 - Nothing in the wallet deletes a notification, turns a kind off, or marks a single row read or unread. The page has no refresh button.
@@ -797,6 +815,7 @@ The kinds by group, and where a row leads:
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
 - "Sites", ten kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
+- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link.
 
 ## The Log page
 

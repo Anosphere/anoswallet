@@ -1,12 +1,14 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { JOY_MAX_CONVERSATION_BYTES, JOY_MAX_MESSAGES, JOY_MEMORY_MAX_BYTES } from '../constants';
 import type { Words } from '../i18n/en';
+import { typeName } from '../anotool-frame';
+import { AnoCloudToolsService } from './anocloudtools.service';
 import { AnoToolsService, maxPhotoOf } from './anotools.service';
 import { CryptoService } from './crypto.service';
 import { JoyService, dropToolMakerChat, readToolMakerChat, utf8Length, writeToolMakerChat } from './joy.service';
 import { LanguageService } from './language.service';
 import { ApiError, ApiResponse, reasonOf } from './log.service';
-import { AnoTool, AnoToolDraft, AnoToolDraftEffects, AnoToolKeep, AnoToolTyped, JoyMessage, JoyStop, MasterpodApiService } from './masterpod-api.service';
+import { AnoCloudToolKeys, AnoCloudToolOpened, AnoTool, AnoToolDraft, AnoToolDraftEffects, AnoToolKeep, AnoToolTyped, JoyMessage, JoyStop, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
 /** How long the wallet waits for the masterpod's answer to the read of the pod's draft and to the keeping of a draft, as for a press of a tool's button. Past it the call is answered like a request that got no answer. A message has no limit on its whole: it is given up when nothing arrives for JOY_SILENCE_MS. */
@@ -15,8 +17,8 @@ const DRAFT_TIMEOUT_MS = 30_000;
 /** How long a draft waits at the masterpod after Joy's last change of it: the masterpod's number. The wallet works the moment out itself right after a hand-over, whose line names no moment; at the next opening it shows the masterpod's own. */
 const DRAFT_WAITS_MS = 24 * 60 * 60 * 1000;
 
-/** What the tool maker is open for: a new tool, or a change of one kept tool, with that tool's id as the masterpod writes it and its title. */
-export type MakerAbout = { kind: 'new' } | { kind: 'change'; toolId: string; title: string };
+/** What the tool maker is open for: a new tool, or a change of one kept tool, with that tool's id as the masterpod writes it and its title. `cloud` says that it is an anoCloudTool, which its owner uses together with the members whom they invite; the member chose that before the tool maker opened. */
+export type MakerAbout = { kind: 'new'; cloud: boolean } | { kind: 'change'; toolId: string; title: string; cloud: boolean };
 
 /**
  * One message of the tool maker's chat as the wallet keeps it: who wrote
@@ -39,21 +41,22 @@ export interface MakerMessage {
   made?: true;
 }
 
-/** What the chat's blob holds: version 1; what the chat is about, a new tool or one kept tool by its id; the draft's id once a tool was made; and the messages, oldest first. It is text alone. */
+/** What the chat's blob holds: version 1; what the chat is about, a new tool or one kept tool by its id, with `cloud` for a new anoCloudTool; the draft's id once a tool was made; and the messages, oldest first. It is text alone. */
 interface MakerChatBlob {
   v: 1;
-  about: { kind: 'new' } | { kind: 'change'; toolId: string };
+  about: { kind: 'new'; cloud?: true } | { kind: 'change'; toolId: string };
   draftId: string | null;
   messages: MakerMessage[];
 }
 
-/** The draft as the try-out shows it: what /get-anotool answered for the draft's id, with the masterpod's two limits for a photo's file as `maxPhoto`. Each read gives a new object, so the page builds the try-out anew for it. */
+/** The draft as the try-out shows it: what /get-anotool answered for the draft's id, with the masterpod's two limits for a photo's file as `maxPhoto` and, for an anoCloudTool, what came with it as `cloud`. Each read gives a new object, so the page builds the try-out anew for it. */
 export interface MakerTool {
   toolId: string;
   tool: AnoTool;
   layouts: string[];
   typed: AnoToolTyped[];
   maxPhoto: { bytes: number; pixels: number };
+  cloud: AnoCloudToolOpened | null;
 }
 
 /** The last line of an answer of /ask-tool-maker: how an answer ended, or the reason an answer failed. */
@@ -69,9 +72,16 @@ const TOOL_ID = /^[0-9a-f]{64}$/;
  *
  * A pod has one draft at the most, at the masterpod: a new tool, or a
  * change of one kept tool. The tool maker is opened for one of the two
- * (open). It asks the masterpod for the pod's draft first. A draft of
- * the thing that it is opened for is shown, with the chat about it when
- * this browser keeps one. A draft of another thing is handed back to the
+ * (open). A new tool is an anoTool or an anoCloudTool, which its owner
+ * uses together with the members whom they invite. The member chooses that
+ * before, so a waiting draft of the one type is another thing for the
+ * other. For a new anoCloudTool each message carries keys that this wallet
+ * has just made (anocloudtools.service), of which the masterpod takes the
+ * ones of the message with which it writes the draft.
+ *
+ * It asks the masterpod for the pod's draft first. A draft of the thing
+ * that it is opened for is shown, with the chat about it when this
+ * browser keeps one. A draft of another thing is handed back to the
  * page, whose box asks before that draft is thrown away.
  *
  * A message (send) shows in the chat at once. It goes to the masterpod
@@ -129,6 +139,7 @@ export class ToolMakerService {
   private readonly session = inject(SessionService);
   private readonly api = inject(MasterpodApiService);
   private readonly anotools = inject(AnoToolsService);
+  private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly crypto = inject(CryptoService);
   private readonly joy = inject(JoyService);
   private readonly lang = inject(LanguageService);
@@ -166,7 +177,7 @@ export class ToolMakerService {
   private opens = 0;
   /** Counts the reads of the draft for the try-out. An answer that comes after a newer read began is dropped. */
   private reads = 0;
-  /** The thing that the message box's text was written for: `new`, or the kept tool's id. The text is emptied when the tool maker opens for another thing. */
+  /** The thing that the message box's text was written for, as wantedOf names it. The text is emptied when the tool maker opens for another thing. */
   private boxFor: string | null = null;
   /** The member's memory file as this service read it in this login; null until then. What Joy's service holds comes first (memoryOf). */
   private memory: string | null = null;
@@ -177,7 +188,7 @@ export class ToolMakerService {
   /** The writes to the browser's database, one after the other, so an older chat never lands on a newer one. */
   private keeping: Promise<void> = Promise.resolve();
   /** What the page that opens next is to say in its line: a tool was kept, or a change of the kept tool that it names was. It is taken once (takeKeptTool, takeKeptChange). */
-  private kept: { kind: 'tool' } | { kind: 'change'; toolId: string } | null = null;
+  private kept: { kind: 'tool'; cloud: boolean } | { kind: 'change'; toolId: string } | null = null;
 
   constructor() {
     // Another pod in this tab, or none: nothing of the pod before stays here.
@@ -190,22 +201,22 @@ export class ToolMakerService {
   }
 
   /**
-   * Opens the tool maker: for a new tool with null, or for a change of
-   * the kept tool that `target` names. The pod's draft is read first.
-   * The answer says what the page does next: `ready`, the chat and the
-   * draft stand; `failed`, a read got no usable answer (state), also for
-   * a business pod, which the masterpod refuses; `gone`, the tool that
-   * is to be changed is not in the pod; `{ waiting }`, the pod has a
-   * draft of another thing, and nothing is opened until the page's box
-   * has asked: the page then throws that draft away (throwWaiting) and
-   * opens again, or opens the tool maker for the waiting draft's own
-   * thing. `left` when a newer opening overtook this one, or the login
-   * ended.
+   * Opens the tool maker: for a new tool with null, an anoCloudTool with
+   * `cloud`, or for a change of the kept tool that `target` names. The
+   * pod's draft is read first. The answer says what the page does next:
+   * `ready`, the chat and the draft stand; `failed`, a read got no usable
+   * answer (state), also for a business pod, which the masterpod refuses;
+   * `gone`, the tool that is to be changed is not in the pod; `{ waiting
+   * }`, the pod has a draft of another thing, and nothing is opened until
+   * the page's box has asked: the page then throws that draft away
+   * (throwWaiting) and opens again, or opens the tool maker for the
+   * waiting draft's own thing. `left` when a newer opening overtook this
+   * one, or the login ended.
    *
    * A message of the opening before is ended first, and what became of
    * it is written into its chat before anything is read.
    */
-  async open(target: string | null): Promise<'ready' | 'failed' | 'gone' | 'left' | { waiting: AnoToolDraft }> {
+  async open(target: string | null, cloud = false): Promise<'ready' | 'failed' | 'gone' | 'left' | { waiting: AnoToolDraft }> {
     const anopodId = this.session.anopodId();
     if (anopodId === null) return 'left';
     if (this.pod !== anopodId) {
@@ -227,7 +238,7 @@ export class ToolMakerService {
     this.limit.set(null);
     this.draft.set(null);
     this.forgetTool();
-    const wanted = target === null ? 'new' : target.toLowerCase();
+    const wanted = target === null ? wantedOf(null, cloud) : target.toLowerCase();
 
     const res = await this.api.getAnoToolDraft(DRAFT_TIMEOUT_MS);
     if (!still()) return 'left';
@@ -238,7 +249,7 @@ export class ToolMakerService {
       return 'failed';
     }
     // A draft of another thing waits: the page's box asks before it is thrown away.
-    if (draft !== null && (draft.changes?.toolId ?? 'new') !== wanted) {
+    if (draft !== null && wantedOf(draft.changes?.toolId ?? null, draft.cloud) !== wanted) {
       this.state.set(null);
       return { waiting: draft };
     }
@@ -248,27 +259,29 @@ export class ToolMakerService {
 
     let about: MakerAbout;
     if (target === null) {
-      about = { kind: 'new' };
+      about = { kind: 'new', cloud };
     } else if (draft?.changes) {
-      about = { kind: 'change', toolId: draft.changes.toolId, title: draft.changes.title };
+      about = { kind: 'change', toolId: draft.changes.toolId, title: draft.changes.title, cloud: draft.cloud };
     } else {
       // No draft of this change yet: the kept tool is read for its title, and for the id as the masterpod writes it.
       const kept = await this.anotools.get(target);
       if (!still()) return 'left';
-      if (!kept.ok || typeof kept.body?.toolId !== 'string' || typeof kept.body.tool?.title !== 'string') {
+      // An anoCloudTool of somebody else's is theirs to change: to this pod it is a tool that it does not have.
+      const others = kept.ok && kept.body !== null && ('asks' in kept.body || kept.body.cloud?.mine === false);
+      if (others || !kept.ok || 'asks' in kept.body || typeof kept.body?.toolId !== 'string' || typeof kept.body.tool?.title !== 'string') {
         const reason = (kept.body as Partial<ApiError> | null)?.error;
-        const gone = (kept.status === 404 && reason === 'tool not found') || (kept.status === 400 && reason === 'invalid toolId');
+        const gone = others || (kept.status === 404 && reason === 'tool not found') || (kept.status === 400 && reason === 'invalid toolId');
         this.state.set(gone ? 'gone' : 'failed');
         return gone ? 'gone' : 'failed';
       }
-      about = { kind: 'change', toolId: kept.body.toolId, title: kept.body.tool.title };
+      about = { kind: 'change', toolId: kept.body.toolId, title: kept.body.tool.title, cloud: (kept.body.cloud ?? null) !== null };
     }
 
     // The chat that this browser keeps. It is shown when it is about the same thing and names no other draft than the pod's; any other is emptied.
     await this.keeping;
     const chat = await this.openKept(anopodId);
     if (!still()) return 'left';
-    const same = chat !== null && (chat.about.kind === 'change' ? about.kind === 'change' && chat.about.toolId === about.toolId : about.kind === 'new') && (chat.draftId === null || chat.draftId === draft?.toolId);
+    const same = chat !== null && (chat.about.kind === 'change' ? about.kind === 'change' && chat.about.toolId === about.toolId : about.kind === 'new' && (chat.about.cloud === true) === about.cloud) && (chat.draftId === null || chat.draftId === draft?.toolId);
     this.about.set(about);
     this.draft.set(draft);
     this.messages.set(same && chat !== null ? chat.messages : []);
@@ -342,6 +355,16 @@ export class ToolMakerService {
     if (memory === 'left') return back(null);
     if ('failure' in memory) return back(memory.failure);
     if (utf8Length(memory.text) > JOY_MEMORY_MAX_BYTES) return back(words.joy.memoryTooLong);
+    let keys: AnoCloudToolKeys | null = null;
+    if (about.kind === 'new' && about.cloud) {
+      try {
+        keys = await this.cloudTools.newKeys();
+      } catch {
+        return back(words.common.noChatKeysUnlock);
+      }
+      if (login !== this.login) return;
+      if (stop.signal.aborted) return back(null);
+    }
 
     let last: LastLine | null = null;
     let made = false;
@@ -349,6 +372,7 @@ export class ToolMakerService {
       conversationOf(this.messages()),
       memory.text,
       about.kind === 'change' ? about.toolId : null,
+      keys,
       (line) => {
         if (login !== this.login || stop.signal.aborted || typeof line !== 'object' || line === null) return;
         const piece = line as { text?: unknown; making?: unknown; tool?: unknown; done?: unknown; stop?: unknown; error?: unknown };
@@ -396,6 +420,7 @@ export class ToolMakerService {
       toolId,
       title: this.draft()?.title ?? '',
       changes: about.kind === 'change' ? { toolId: about.toolId, title: about.title } : null,
+      cloud: about.cloud,
       changedAt: new Date(now).toISOString(),
       endsAt: new Date(now + DRAFT_WAITS_MS).toISOString(),
     });
@@ -421,11 +446,11 @@ export class ToolMakerService {
     this.toolFailed.set(false);
     const res = await this.anotools.get(draft.toolId);
     if (read !== this.reads || login !== this.login || open !== this.opens) return;
-    if (res.ok && typeof res.body?.toolId === 'string' && res.body.tool) {
+    if (res.ok && 'tool' in res.body && typeof res.body.toolId === 'string' && res.body.tool) {
       const { toolId, tool } = res.body;
       const layouts = Array.isArray(res.body.layouts) ? res.body.layouts.filter((name) => typeof name === 'string') : [];
       const typed = Array.isArray(res.body.typed) ? res.body.typed : [];
-      this.tool.set({ toolId, tool, layouts, typed, maxPhoto: maxPhotoOf(res.body) });
+      this.tool.set({ toolId, tool, layouts, typed, maxPhoto: maxPhotoOf(res.body), cloud: res.body.cloud ?? null });
       if (typeof tool.title === 'string') this.draft.update((now) => (now === null || now.toolId !== draft.toolId ? now : { ...now, title: tool.title }));
       return;
     }
@@ -485,7 +510,7 @@ export class ToolMakerService {
     if (login !== this.login || open !== this.opens) return { refused: words.anotools.failed };
     if (res.ok && typeof res.body?.toolId === 'string') {
       const change = draft.changes !== null;
-      this.kept = change ? { kind: 'change', toolId: res.body.toolId.toLowerCase() } : { kind: 'tool' };
+      this.kept = change ? { kind: 'change', toolId: res.body.toolId.toLowerCase() } : { kind: 'tool', cloud: draft.cloud };
       this.emptied();
       return { kept: res.body.toolId, change };
     }
@@ -494,7 +519,7 @@ export class ToolMakerService {
       await this.again();
       return 'gone';
     }
-    if (res.status === 409 && reason === 'tool is gone') return { refused: words.toolMaker.toolGone };
+    if (res.status === 409 && reason === 'tool is gone') return { refused: words.toolMaker.toolGone(typeName(draft.cloud)) };
     return { refused: limitWords(res, words) ?? words.anotools.failed };
   }
 
@@ -525,11 +550,11 @@ export class ToolMakerService {
     return done;
   }
 
-  /** True once, for the anoTools screen that opens after a new tool was kept: its line says so. Any page that asks takes what was noted, so a line never shows later on another page. */
-  takeKeptTool(): boolean {
+  /** The type of the tool that was kept, once, for the anoTools screen that opens after a new tool was kept: its line says so. Null when none was. Any page that asks takes what was noted, so a line never shows later on another page. */
+  takeKeptTool(): 'anotool' | 'anocloudtool' | null {
     const kept = this.kept;
     this.kept = null;
-    return kept?.kind === 'tool';
+    return kept?.kind !== 'tool' ? null : kept.cloud ? 'anocloudtool' : 'anotool';
   }
 
   /** True once, for the page of the tool whose change was kept right before it opened: its line says so. */
@@ -564,7 +589,7 @@ export class ToolMakerService {
   /** Opens the tool maker again for the thing that it is open for, after the masterpod said that it no longer has the draft: the chat that named that draft is emptied by the opening. */
   private async again(): Promise<void> {
     const about = this.about();
-    if (about !== null) await this.open(about.kind === 'change' ? about.toolId : null);
+    if (about !== null) await this.open(about.kind === 'change' ? about.toolId : null, about.cloud);
   }
 
   /** Nothing of a draft's tool stays for the try-out, and a read of it that is under way is dropped. */
@@ -632,7 +657,7 @@ export class ToolMakerService {
     const about = this.about();
     if (anopodId === null || key === null || about === null) return;
     const messages = this.messages();
-    const blob: MakerChatBlob = { v: 1, about: about.kind === 'change' ? { kind: 'change', toolId: about.toolId } : { kind: 'new' }, draftId: this.draft()?.toolId ?? null, messages };
+    const blob: MakerChatBlob = { v: 1, about: about.kind === 'change' ? { kind: 'change', toolId: about.toolId } : about.cloud ? { kind: 'new', cloud: true } : { kind: 'new' }, draftId: this.draft()?.toolId ?? null, messages };
     this.keeping = this.keeping.then(async () => {
       try {
         if (messages.length === 0) await dropToolMakerChat(anopodId);
@@ -652,7 +677,7 @@ export class ToolMakerService {
       if (blob === null) return null;
       const chat = await this.crypto.unwrapJson<MakerChatBlob>(blob, key);
       if (chat?.v !== 1 || !Array.isArray(chat.messages) || typeof chat.about !== 'object' || chat.about === null) return null;
-      const about = chat.about.kind === 'change' && typeof chat.about.toolId === 'string' && TOOL_ID.test(chat.about.toolId) ? { kind: 'change' as const, toolId: chat.about.toolId } : chat.about.kind === 'new' ? { kind: 'new' as const } : null;
+      const about = chat.about.kind === 'change' && typeof chat.about.toolId === 'string' && TOOL_ID.test(chat.about.toolId) ? { kind: 'change' as const, toolId: chat.about.toolId } : chat.about.kind === 'new' ? { kind: 'new' as const, ...(chat.about.cloud === true ? { cloud: true as const } : {}) } : null;
       if (about === null) return null;
       const messages: MakerMessage[] = [];
       for (const message of chat.messages) {
@@ -689,17 +714,23 @@ export class ToolMakerService {
   }
 }
 
+/** What a draft, or an opening of the tool maker, is about, as one text: a kept tool's id for a change, and for a new tool its type. Two that give the same text are about the same thing. */
+function wantedOf(changes: string | null, cloud: boolean): string {
+  return changes ?? (cloud ? 'new anoCloudTool' : 'new');
+}
+
 /** A draft as /get-anotool-draft answers it, checked: null for a pod that has none, and undefined for an answer that is not in its form. */
 function draftOf(value: unknown): AnoToolDraft | null | undefined {
   if (value === null) return null;
   if (typeof value !== 'object' || value === undefined) return undefined;
-  const { toolId, title, changes, changedAt, endsAt } = value as Partial<Record<keyof AnoToolDraft, unknown>>;
+  const { toolId, title, changes, cloud: shared, changedAt, endsAt } = value as Partial<Record<keyof AnoToolDraft, unknown>>;
+  const cloud = shared === true;
   if (typeof toolId !== 'string' || !TOOL_ID.test(toolId) || typeof title !== 'string' || typeof changedAt !== 'string' || typeof endsAt !== 'string') return undefined;
-  if (changes === null) return { toolId, title, changes: null, changedAt, endsAt };
+  if (changes === null) return { toolId, title, changes: null, cloud, changedAt, endsAt };
   if (typeof changes !== 'object' || changes === undefined) return undefined;
   const kept = changes as { toolId?: unknown; title?: unknown };
   if (typeof kept.toolId !== 'string' || !TOOL_ID.test(kept.toolId) || typeof kept.title !== 'string') return undefined;
-  return { toolId, title, changes: { toolId: kept.toolId, title: kept.title }, changedAt, endsAt };
+  return { toolId, title, changes: { toolId: kept.toolId, title: kept.title }, cloud, changedAt, endsAt };
 }
 
 /** Whether the pod can keep a new tool, as /get-anotool-draft answers it, checked; null for an answer that is not in its form. */
@@ -713,14 +744,17 @@ function keepOf(value: unknown): AnoToolKeep | null {
   return null;
 }
 
-/** What keeping a change does to what the kept tool saved, as /get-anotool-draft answers it, checked: the labels that are texts, the number of entries, and the changed length of keeping. Null for a draft of a new tool, and for an answer that is not in its form. */
+/** What keeping a change does to what the kept tool saved, as /get-anotool-draft answers it, checked: the labels that are texts, the number of entries, the changed length of keeping, the labels of what others would see from then on, and whether the lists open to everybody. Null for a draft of a new tool, and for an answer that is not in its form. */
 function effectsOf(value: unknown): AnoToolDraftEffects | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { fields, entries, keeps } = value as { fields?: unknown; entries?: unknown; keeps?: unknown };
+  const { fields, entries, keeps, shown, opens } = value as { fields?: unknown; entries?: unknown; keeps?: unknown; shown?: unknown; opens?: unknown };
+  const labels = (given: unknown) => (Array.isArray(given) ? given.filter((label): label is string => typeof label === 'string' && label.trim() !== '') : []);
   return {
-    fields: Array.isArray(fields) ? fields.filter((label): label is string => typeof label === 'string' && label.trim() !== '') : [],
+    fields: labels(fields),
     entries: typeof entries === 'number' && Number.isFinite(entries) && entries > 0 ? Math.floor(entries) : 0,
     keeps: keeps === 'one_year' || keeps === 'no_end' ? keeps : null,
+    shown: labels(shown),
+    opens: (['entries', 'documents'] as const).filter((what) => Array.isArray(opens) && opens.includes(what)),
   };
 }
 

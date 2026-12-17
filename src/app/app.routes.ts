@@ -10,6 +10,7 @@ import { AccountRecoveryPage } from './pages/account-recovery.page';
 import { AccountRemindersPage } from './pages/account-reminders.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AnoPodPage } from './pages/anopod.page';
+import { AnoCloudToolPeoplePage } from './pages/anocloudtool-people.page';
 import { AnoToolPage } from './pages/anotool.page';
 import { AnoToolsPage } from './pages/anotools.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
@@ -79,51 +80,54 @@ import { recoveryGuard } from './recovery.guard';
 import { sessionGuard } from './session.guard';
 
 /**
- * The routes of wallet spec 8.1, 12.2 and 13.2. Every page but the landing
- * and the three Recover pages needs a session; /recover/case needs a
- * recovery session instead; the two Moderation pages need a session and the
- * moderator edition; the four Attesting pages a session and the attestor
- * edition; the three Cases pages a session. Since the business pods (wallet
- * spec 14.2) two paths have a second route in front of their own, each with
- * a matcher of business.match.ts: /create shows the business pod's Create
- * page in the business edition, and /vouching shows the business pod's
- * vouching page when the anoPod of the session is a business pod. Two
- * routes more carry that matcher, with no personal route behind them:
- * /license, a business pod's License page, and /payments, its Payments
- * page, which are no pages for a personal anoPod. And
- * /business-pods, the moderators' page, needs a session and the moderator
- * edition, as the two Moderation pages do. The two pages of the business
- * sites (wallet spec 16), /sites and /sites/<the business pod's id>, need
- * a session and are the same in every edition. So does /anobox, the
- * anoBox (wallet spec 17), and so does the page of a personal site
- * (wallet spec 19), /sites/personal/<the personal anoPod's id>. A site's
- * owner has two pages more under the site's own address, which lead
- * everybody else on to the site: /sites/personal/<the personal anoPod's
- * id>/followers, the followers page of a personal site, and the About
- * page, at /sites/personal/<the personal anoPod's id>/about for a
- * person and at /sites/<the business pod's id>/about for a business;
- * the personal one tells the page so with its data. Since
- * paying on a business site (wallet spec 21) a business's site has the
- * payment screen under it, /sites/<the business pod's id>/pay for the
- * open Pay and /sites/<the business pod's id>/pay/<a pay button's id>
- * for a pay button, in every edition; and /payments, a business pod's
- * Payments page, carries the matcher of /license and is no page for a
- * personal anoPod. The nine pages of the anoPod tab need a session and
- * are the same in every edition: /anopod, what a person's anoPod holds
- * for them, as two icons; under it the four pages of keepers, the
- * photos that a person keeps for a long time: /anopod/keepers-home,
- * /anopod/upload, /anopod/keepers and /anopod/keepers/<a keeper's id>;
- * and the four pages of anoTools, the small apps of a person's own that
- * live in their anoPod: /anopod/tools, /anopod/tools/<a tool's id>, and
- * the tool maker, at /anopod/tools/new for a new tool and at
- * /anopod/tools/<a tool's id>/change for a change of a kept one. The
- * menu offers the anoPod page to a personal anoPod alone. The masterpod
- * refuses a business pod every request of the nine pages. And the two
- * pages of the help requests: /help, where a member asks the moderators
- * for help, needs a session and is the same in every edition, and
- * /help-requests, the moderators' page of the pending and the current
- * help requests, needs a session and the moderator edition, as
- * /business-pods does.
+ * The routes of wallet spec 8.1, 12.2 and 13.2. Every page but the
+ * landing and the three Recover pages needs a session; /recover/case
+ * needs a recovery session instead; the two Moderation pages need a
+ * session and the moderator edition; the four Attesting pages a session
+ * and the attestor edition; the three Cases pages a session. Since the
+ * business pods (wallet spec 14.2) two paths have a second route in
+ * front of their own, each with a matcher of business.match.ts: /create
+ * shows the business pod's Create page in the business edition, and
+ * /vouching shows the business pod's vouching page when the anoPod of
+ * the session is a business pod. Two routes more carry that matcher,
+ * with no personal route behind them: /license, a business pod's
+ * License page, and /payments, its Payments page, which are no pages
+ * for a personal anoPod. And /business-pods, the moderators' page,
+ * needs a session and the moderator edition, as the two Moderation
+ * pages do. The two pages of the business sites (wallet spec 16),
+ * /sites and /sites/<the business pod's id>, need a session and are the
+ * same in every edition. So does /anobox, the anoBox (wallet spec 17),
+ * and so does the page of a personal site (wallet spec 19),
+ * /sites/personal/<the personal anoPod's id>. A site's owner has two
+ * pages more under the site's own address, which lead everybody else on
+ * to the site: /sites/personal/<the personal anoPod's id>/followers,
+ * the followers page of a personal site, and the About page, at
+ * /sites/personal/<the personal anoPod's id>/about for a person and at
+ * /sites/<the business pod's id>/about for a business; the personal one
+ * tells the page so with its data. Since paying on a business site
+ * (wallet spec 21) a business's site has the payment screen under it,
+ * /sites/<the business pod's id>/pay for the open Pay and /sites/<the
+ * business pod's id>/pay/<a pay button's id> for a pay button, in every
+ * edition; and /payments, a business pod's Payments page, carries the
+ * matcher of /license and is no page for a personal anoPod. The ten
+ * pages of the anoPod tab need a session and are the same in every
+ * edition: /anopod, what a person's anoPod holds for them, as two
+ * icons; under it the four pages of keepers, the photos that a person
+ * keeps for a long time: /anopod/keepers-home, /anopod/upload,
+ * /anopod/keepers and /anopod/keepers/<a keeper's id>; and the five
+ * pages of anoTools, the small apps of a person's own that live in
+ * their anoPod: /anopod/tools, /anopod/tools/<a tool's id>, the tool
+ * maker, at /anopod/tools/new for a new tool, at
+ * /anopod/tools/new/anocloudtool for a new one that several people use
+ * together, and at /anopod/tools/<a tool's id>/change for a change of a
+ * kept one, and /anopod/tools/<a tool's id>/people, the people in such
+ * a tool. The menu offers the anoPod page to a personal anoPod alone.
+ * The masterpod refuses a business pod every request of the ten pages.
+ * And the two pages of the help requests: /help, where a member asks
+ * the moderators for help, needs a session and is the same in every
+ * edition, and /help-requests, the moderators' page of the pending and
+ * the current help requests, needs a session and the moderator edition,
+ * as /business-pods does.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -157,8 +161,10 @@ export const routes: Routes = [
   { path: 'anopod/tools', component: AnoToolsPage, canActivate: [sessionGuard], title: 'anoTools' },
   // The tool maker for a new tool stands in front of anopod/tools/:toolId: the router takes the first match, and that route would otherwise take "new" for a tool's id.
   { path: 'anopod/tools/new', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
+  { path: 'anopod/tools/new/anocloudtool', component: ToolMakerPage, canActivate: [sessionGuard], data: { cloud: true }, title: 'Tool maker' },
   { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard], title: 'anoTool' },
   { path: 'anopod/tools/:toolId/change', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
+  { path: 'anopod/tools/:toolId/people', component: AnoCloudToolPeoplePage, canActivate: [sessionGuard], title: 'People in an anoCloudTool' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
   { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },

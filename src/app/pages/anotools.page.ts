@@ -1,16 +1,25 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { AvatarComponent } from '../components/avatar.component';
+import { askConfirm } from '../components/confirm-dialog.component';
+import { askWhoFor } from '../components/who-for-dialog.component';
+import { AnoCloudToolsService } from '../services/anocloudtools.service';
 import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { LanguageService } from '../services/language.service';
-import { AnoToolItem } from '../services/masterpod-api.service';
+import { ApiResponse } from '../services/log.service';
+import { AnoCloudToolInvite, AnoToolItem } from '../services/masterpod-api.service';
 import { ToolMakerService } from '../services/tool-maker.service';
 
-/** How long the sentence that a tool was kept stays in the line at the bottom of the screen. */
+/** How long a sentence that says what was done stays in the line at the bottom of the screen. */
 const DONE_LINE_MS = 4000;
+
+/** And how long the sentence that a new anoCloudTool was kept stays there: it says how people are invited to it, which takes longer to read. */
+const KEPT_CLOUD_LINE_MS = 10_000;
 
 /**
  * The anoTools screen, at /anopod/tools: a person's anoTools, the small
@@ -21,26 +30,73 @@ const DONE_LINE_MS = 4000;
  *
  * Under the title stands one sentence that says what an anoTool is, and
  * under it the pod's tools in the order in which they were made
- * (/list-anotools), as many in a row as fit: each an icon on a square of
- * the tool's colour, with the tool's title under it. A tap opens the tool
- * on a page of its own. A tool that Joy made and that the member has not
- * kept yet is not among them: it waits in the tool maker. After the
- * tools stands a round "+", which opens the tool maker for a new tool. A
- * pod that has no tool reads that it has none, and has the "+". A read
- * that fails shows one sentence with Retry and no "+", which is what a
- * business pod sees: the masterpod refuses it the read.
+ * (/list-anotools), as many in a row as fit: each an icon on a square
+ * of the tool's colour, with the tool's title under it. A tap opens the
+ * tool on a page of its own. A tool that Joy made and that the member
+ * has not kept yet is not among them: it waits in the tool maker. After
+ * the tools stands a round "+", which asks who the new tool is for
+ * (who-for-dialog.component) and opens the tool maker for an anoTool or
+ * for an anoCloudTool. A pod that has no tool reads that it has none,
+ * and has the "+". A read that fails shows one sentence with Retry and
+ * no "+", which is what a business pod sees: the masterpod refuses it
+ * the read.
+ *
+ * An anoCloudTool is a tool that its owner uses together with the members
+ * whom they invite. It stands among the others with a small mark of two
+ * heads on its icon, and one of somebody else's with its owner's username
+ * under its title. Above the tools stand the invitations to other people's
+ * anoCloudTools that this pod has not answered, the oldest first, each
+ * with the tool's icon and title, who invited it, and "Accept" and
+ * "Decline". Before a yes the wallet's confirmation box says what
+ * accepting means: what the owner can read and do, and, for a tool that
+ * has them, that a script of the owner's runs on this person's phone and
+ * that buttons send texts or photos to an AI company.
  *
  * When the screen opens right after a tool was kept in the tool maker,
  * the line at the bottom of the screen says so for DONE_LINE_MS. It is
- * the wallet's own line, as the page of one tool has it.
+ * the wallet's own line, as the page of one tool has it. It also says what
+ * became of an answer to an invitation.
  *
  * The page holds nothing between two openings: the tools are read again
  * each time.
  */
 @Component({
   selector: 'app-anotools-page',
-  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
+  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule, AvatarComponent],
   template: `
+    @if (invites().length > 0) {
+      <mat-card appearance="outlined" class="invites">
+        <mat-card-header>
+          <mat-card-title>{{ t().anocloudtools.invitations }}</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          @for (invite of invites(); track invite.toolId) {
+            <div class="invite">
+              <div class="which">
+                <span class="square small" [class.dark]="iconDark(invite.colour)" [style.background-color]="colour(invite.colour)">
+                  @if (icon(invite.icon); as name) {
+                    <mat-icon>{{ name }}</mat-icon>
+                  }
+                </span>
+                <span class="which-title">{{ invite.title }}</span>
+              </div>
+              <div class="from">
+                <app-avatar [anopodId]="invite.owner.anopodId" [username]="invite.owner.username" [size]="40" />
+                <span class="texts">
+                  <span>{{ invite.owner.firstName }} {{ invite.owner.lastName }}</span>
+                  <span class="muted">{{ invite.owner.username }}</span>
+                </span>
+              </div>
+              <p>{{ t().anocloudtools.invitedYou(invite.owner.username) }}</p>
+              <div class="buttons">
+                <button mat-flat-button type="button" (click)="accept(invite)" [disabled]="busy()">{{ t().common.accept }}</button>
+                <button mat-button type="button" (click)="decline(invite)" [disabled]="busy()">{{ t().common.decline }}</button>
+              </div>
+            </div>
+          }
+        </mat-card-content>
+      </mat-card>
+    }
     <mat-card appearance="outlined">
       <mat-card-header>
         <mat-card-title>{{ t().anotools.title }}</mat-card-title>
@@ -58,13 +114,19 @@ const DONE_LINE_MS = 4000;
                   @if (icon(tool.icon); as name) {
                     <mat-icon>{{ name }}</mat-icon>
                   }
+                  @if (tool.cloud) {
+                    <span class="mark"><mat-icon>group</mat-icon></span>
+                  }
                 </span>
                 <span class="name">{{ tool.title }}</span>
+                @if (tool.cloud && !tool.cloud.mine) {
+                  <span class="name muted">{{ tool.cloud.owner }}</span>
+                }
               </a>
             }
-            <a class="tool" routerLink="/anopod/tools/new" [attr.aria-label]="t().anotools.make">
+            <button class="tool plus" type="button" (click)="make()" [attr.aria-label]="t().anotools.make">
               <span class="circle"><mat-icon>add</mat-icon></span>
-            </a>
+            </button>
           </div>
         } @else if (failed()) {
           <p class="error">{{ t().anotools.listFailed }}</p>
@@ -84,9 +146,21 @@ const DONE_LINE_MS = 4000;
     :host { display: block; max-width: 720px; margin: 0 auto; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 16px 8px; margin: 16px 0 8px; }
     .tool { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; color: var(--mat-sys-on-surface); text-decoration: none; }
-    .square { width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: #fff; }
+    .square { position: relative; flex: none; width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: #fff; }
     .square.dark { color: #1c1b1f; }
     .square mat-icon { width: 32px; height: 32px; font-size: 32px; }
+    .square.small { width: 40px; height: 40px; border-radius: 10px; }
+    .square.small mat-icon { width: 24px; height: 24px; font-size: 24px; }
+    .mark { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface-variant); border: 1px solid var(--mat-sys-outline-variant); }
+    .mark mat-icon { width: 16px; height: 16px; font-size: 16px; }
+    .plus { align-self: start; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+    .invites { margin-bottom: 16px; }
+    .invite + .invite { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mat-sys-outline-variant); }
+    .which, .from { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+    .which-title { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+    .texts { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+    .invite p { margin: 8px 0; }
+    .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .circle { width: 64px; height: 64px; box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid var(--mat-sys-outline); color: var(--mat-sys-on-surface-variant); }
     .circle mat-icon { width: 32px; height: 32px; font-size: 32px; }
     .name { max-width: 100%; font-size: 13px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
@@ -99,18 +173,27 @@ const DONE_LINE_MS = 4000;
 })
 export class AnoToolsPage {
   private readonly anotools = inject(AnoToolsService);
+  private readonly cloudTools = inject(AnoCloudToolsService);
+  private readonly dialog = inject(MatDialog);
   private readonly maker = inject(ToolMakerService);
+  private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly t = inject(LanguageService).words;
 
   /** The pod's tools; null until they are read. */
   protected readonly tools = signal<AnoToolItem[] | null>(null);
+  /** The invitations to other people's anoCloudTools that this pod has not answered. */
+  protected readonly invites = signal<AnoCloudToolInvite[]>([]);
+  /** An answer to an invitation is on its way: the buttons of the invitations are off. */
+  protected readonly busy = signal(false);
   /** The read failed: the page says so, and Retry reads again. */
   protected readonly failed = signal(false);
   /** The reads counted, so an answer that comes after a newer read began, or after the page was left, is dropped. */
   private reads = 0;
   /** What the line at the bottom of the screen says; null while it shows nothing. */
   protected readonly line = signal<string | null>(null);
+  /** What takes the sentence out of the line again. */
+  private lineTimer: ReturnType<typeof setTimeout> | undefined;
   /** The line's place on the screen: the left edge and the width of this page's own column. */
   protected readonly lineLeft = signal(0);
   protected readonly lineWidth = signal(0);
@@ -122,7 +205,6 @@ export class AnoToolsPage {
   constructor() {
     void this.load();
     // A tool was kept in the tool maker right before this screen opened: the line says so, under the page's own column, and goes away by itself.
-    let lineTimer: ReturnType<typeof setTimeout> | undefined;
     let watcher: ResizeObserver | null = null;
     const kept = this.maker.takeKeptTool();
     afterNextRender(() => {
@@ -134,25 +216,68 @@ export class AnoToolsPage {
       watcher = new ResizeObserver(place);
       watcher.observe(this.host.nativeElement);
       place();
-      if (!kept) return;
-      this.line.set(this.t().toolMaker.keptTool);
-      lineTimer = setTimeout(() => this.line.set(null), DONE_LINE_MS);
+      if (kept === 'anotool') this.say(this.t().toolMaker.keptTool);
+      if (kept === 'anocloudtool') this.say(this.t().anocloudtools.kept, KEPT_CLOUD_LINE_MS);
     });
     inject(DestroyRef).onDestroy(() => {
       this.reads += 1;
       watcher?.disconnect();
-      clearTimeout(lineTimer);
+      clearTimeout(this.lineTimer);
     });
   }
 
-  /** Reads the pod's tools: when the page opens, and at Retry. */
-  protected async load(): Promise<void> {
+  /** Reads the pod's tools and its open invitations: when the page opens, at Retry, and after an answer to an invitation, when what stands on the screen stays until the new lists are there (`quiet`). */
+  protected async load(quiet = false): Promise<void> {
     const read = ++this.reads;
-    this.tools.set(null);
+    if (!quiet) this.tools.set(null);
     this.failed.set(false);
     const res = await this.anotools.list();
     if (read !== this.reads) return;
-    if (res.ok && Array.isArray(res.body?.tools)) this.tools.set(res.body.tools);
-    else this.failed.set(true);
+    if (res.ok && Array.isArray(res.body?.tools)) {
+      this.tools.set(res.body.tools);
+      this.invites.set(Array.isArray(res.body.invites) ? res.body.invites : []);
+    } else if (!quiet) this.failed.set(true);
+  }
+
+  /** The round "+": asks who the new tool is for, and opens the tool maker for that type. */
+  protected async make(): Promise<void> {
+    const who = await askWhoFor(this.dialog);
+    if (who !== null) void this.router.navigate(who === 'others' ? ['/anopod/tools/new/anocloudtool'] : ['/anopod/tools/new']);
+  }
+
+  /** "Accept": the confirmation box says what accepting means, and after the person's yes the masterpod puts them on the list of the people in the tool. The yes covers the script and the buttons that the box spoke of. */
+  protected async accept(invite: AnoCloudToolInvite): Promise<void> {
+    const words = this.t().anocloudtools;
+    const owner = invite.owner.username;
+    const notes = [words.acceptOwner(owner), words.acceptStays, ...(invite.script ? [words.acceptScript] : []), ...(invite.ai ? [words.acceptAi] : []), words.acceptBirth];
+    if (!(await askConfirm(this.dialog, { title: words.acceptTitle(invite.title, owner), lines: [], notes, confirmLabel: this.t().common.accept }))) return;
+    await this.answer(() => this.cloudTools.answer(invite.toolId, true, { script: invite.script, ai: invite.ai }), words.accepted(invite.title));
+  }
+
+  /** "Decline": the invitation goes, and the owner is told. */
+  protected async decline(invite: AnoCloudToolInvite): Promise<void> {
+    await this.answer(() => this.cloudTools.answer(invite.toolId, false, { script: false, ai: false }), null);
+  }
+
+  /** Sends an answer to an invitation, reads the lists again and says in the line what became of it: `done` for an answer that was taken, that the invitation is gone when its owner has taken it back, and for anything else that this did not work. */
+  private async answer(send: () => Promise<ApiResponse<unknown>>, done: string | null): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const res = await send();
+      const gone = res.status === 404 && (res.body as { error?: unknown } | null)?.error === 'invitation not found';
+      if (res.ok || gone) await this.load(true);
+      if (res.ok && done !== null) this.say(done);
+      else if (!res.ok) this.say(gone ? this.t().anocloudtools.invitationGone : this.t().anotools.failed);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Shows a sentence in the line at the bottom of the screen for a while. */
+  private say(text: string, forMs = DONE_LINE_MS): void {
+    clearTimeout(this.lineTimer);
+    this.line.set(text);
+    this.lineTimer = setTimeout(() => this.line.set(null), forMs);
   }
 }

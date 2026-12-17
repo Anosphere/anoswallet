@@ -1,7 +1,7 @@
 import type { Words } from './i18n/en';
 import type { OpenedTyped, OwnPicture, PictureRefused } from './services/anotools.service';
 import type { ApiResponse, LinesRead } from './services/log.service';
-import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolField, AnoToolPhoto, AnoToolPhotoSize, AnoToolValue } from './services/masterpod-api.service';
+import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolField, AnoToolPhoto, AnoToolPhotoSize, AnoToolValue } from './services/masterpod-api.service';
 
 /**
  * An anoTool's page inside the wallet, as far as it is the wallet's
@@ -133,10 +133,11 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolFiel
  * `ready`, sent once, with the tool (title, HTML, CSS, script, fields,
  * rows), the names of its layouts, its typed words as the wallet opened
  * them, the words "Show more" in the member's language, the language's
- * tag, and whether the script is to run; `answer` { id, res }; `line`
- * { id, line }, one line of an AI model's answer while the answer of
- * the call `id` arrives; and `document` { documentId, ended }, the box
- * for a document has closed.
+ * tag, whether the script is to run, and for an anoCloudTool who is in
+ * it; `answer` { id, res }; `line` { id, line }, one line of an AI
+ * model's answer while the answer of the call `id` arrives; `document`
+ * { documentId, ended }, the box for a document has closed; and `news`,
+ * the member tapped "Show" over an anoCloudTool.
  *
  * A call is one of five (`what`). `press` and `ask` name a row
  * (`button`) and what its anoSkill takes (`taken`): `press` for the
@@ -317,6 +318,45 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolFiel
  * words back. What a member typed is encrypted before it leaves the
  * wallet, with a key that the masterpod is never handed.
  *
+ * An anoCloudTool is a tool that its owner uses together with the members
+ * whom they invite. Its page can have these parts beside those above:
+ *
+ *   data-owner                    a part for the owner alone: the kit
+ *                                 takes it out of everybody else's page
+ *   <select name="FIELD"          a list of the people in the tool, which
+ *     data-people>                the kit fills with their usernames, for
+ *                                 a field of the kind person; named
+ *                                 saved_by in a filter form, it asks who
+ *                                 saved an entry
+ *   in a list's template          data-saved-by shows the username of who
+ *                                 saved the entry, or made the document,
+ *                                 data-changed-by and data-changed-day who
+ *                                 changed the entry last and on which day,
+ *                                 and a part that carries data-changed
+ *                                 shows only for an entry that has been
+ *                                 changed
+ *
+ * The tool is handed into the frame with the fields that this person may
+ * see and the buttons that they may press. The masterpod holds every
+ * request to the tool's settings, so what the page shows or hides is not
+ * what keeps a value from somebody.
+ *
+ * Others change what stands in its lists at any time. A press of "Change
+ * or delete entries" names the number of each entry's last change as the
+ * page shows it, and the masterpod refuses the press when somebody has
+ * changed the entry since. The lists do not move by themselves: the
+ * wallet's bar over the tool says that something has changed, and "Show"
+ * has the kit fill them again. This file knows it from two numbers. The
+ * answer that fills a list names the last change that the list holds
+ * (listed), and the wallet's request of every few seconds brings the last
+ * change that there is (told). What this person saves themselves is no
+ * news. The page's lists are filled again after it, so while a press is
+ * under way, and until a moment after it, the bar is left as it is
+ * (settle). What a script of the tool found by itself is not read again,
+ * and counts as up to date when nobody else changed anything in between
+ * (wrote). When the owner has changed the tool itself, every press of the
+ * page is refused, and the bar offers to open the tool again.
+ *
  * A script that never stops. On a phone the frame's page runs in the
  * browser process of the wallet's page, so a tool's script that never
  * stops freezes the wallet, and the browser says nothing. The wallet
@@ -344,6 +384,22 @@ import type { AnoTool, AnoToolButton, AnoToolDocument, AnoToolEntry, AnoToolFiel
 /** The line at the bottom of the screen, which is the wallet's own: the moving bar while a press is under way, with a sentence under it while that press has one to say ("Searching the web…"); a sentence that says what was done, with a note under it when there is more to read, which is what an AI model wrote about a thing that it left out of a new layout; or a sentence that says what went wrong. */
 export type ToolLine = { kind: 'working'; text?: string } | { kind: 'done'; text: string; note?: string } | { kind: 'failed'; text: string };
 
+/** What this file is told of an anoCloudTool: whether it is this person's own (`mine`), their username (`me`), its owner's, and the usernames of everybody in it, the owner's first. Null stands for an ordinary anoTool. */
+export interface CloudFacts {
+  mine: boolean;
+  me: string;
+  owner: string;
+  people: string[];
+}
+
+/** What is new in an anoCloudTool, for the wallet's bar over it: somebody else has saved, changed or deleted something that the page's lists do not show yet (`changed`), or the owner has changed the tool itself (`tool`). */
+export type CloudNews = 'changed' | 'tool';
+
+/** The name of a tool's type, as the wallet's sentences say it in every language. */
+export function typeName(cloud: boolean): string {
+  return cloud ? 'anoCloudTool' : 'anoTool';
+}
+
 /** How the wallet's box for one document ended, for the tool's page behind it: the document was deleted in it, the masterpod said that the document is no longer there, or neither. */
 export type DocumentClosed = 'deleted' | 'gone' | null;
 
@@ -354,6 +410,8 @@ export type DocumentClosed = 'deleted' | 'gone' | null;
  * the tool behind the box. The box itself reads nothing of a tool.
  */
 export interface DocumentBox {
+  /** The name of the tool's type, for the box's sentences (typeName). */
+  typeName: string;
   /** Reads the document: the masterpod's answer, or null when the anoPod encryption key is not in the wallet's memory, so that nothing was sent. */
   read(): Promise<ApiResponse<AnoToolDocument> | null>;
   /** Makes the frame that shows the document, in `place`. Its open() builds and fills it. */
@@ -362,6 +420,8 @@ export interface DocumentBox {
   pictures(document: AnoToolDocument, frame: DocumentFrame): Promise<boolean>;
   /** The Word file of the document: the answer to the request and the file, or no file when none came. Null when the anoPod encryption key is not in the wallet's memory. */
   download(document: AnoToolDocument): Promise<{ res: ApiResponse<unknown>; file: File | null } | null>;
+  /** Whether this person can delete the document: in an anoCloudTool whoever made it can, and the tool's owner. */
+  mayDelete(document: AnoToolDocument): boolean;
   /** Deletes the document. */
   remove(): Promise<ApiResponse<unknown>>;
 }
@@ -380,8 +440,8 @@ export interface ToolOwner {
   photo(file: Blob): Promise<{ photo: AnoToolPhoto; picture: Blob; small: Blob | null } | { refused: PictureRefused }>;
   /** The masterpod's two limits for a photo's file, as it named them with the tool: the most bytes and the most pixels, width times height; 0 for one that it did not name. The sentence of a photo that is too large says both. */
   maxPhoto(): { bytes: number; pixels: number };
-  /** One size of the photos of some entries of this tool, at most 30, opened: `res` is the answer to the request, and `opened` holds for each entry the picture as bytes, or null for an entry whose picture did not come or did not open. `opened` is null when the request failed. */
-  pictures(entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }>;
+  /** One size of the photos of some entries of this tool, at most 30, opened: `res` is the answer to the request, and `opened` holds for each entry the picture as bytes, or null for an entry whose picture did not come or did not open. `opened` is null when the request failed. `documentId` names the document whose photos they are, and is null for the photos of a list. */
+  pictures(entryIds: string[], size: AnoToolPhotoSize, documentId: string | null): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }>;
   /** The keys of the sizes of one entry's photo, for a press of "Make it a keeper" and for a question about that photo: `res` is the answer to the request for the heads of the sizes, and `keys` holds one key for each size, as hex, the small picture's first and the 720-pixel picture's second, or is null when they could not be worked out. */
   photoKeys(entryId: string): Promise<{ res: ApiResponse<unknown>; keys: string[] | null }>;
   /** The wallet's own box before a photo is made a keeper: true when the member chose "Make it a keeper". */
@@ -412,6 +472,8 @@ export interface ToolOwner {
   saveTyped(kind: 'form' | 'list', name: string, text: string | null): Promise<ApiResponse<unknown> | null>;
   /** Shows the line at the bottom of the screen; null takes it away. */
   line(line: ToolLine | null): void;
+  /** Tells the page what is new in an anoCloudTool, for its bar over the tool; null when the page shows everything. Never called for an ordinary anoTool. */
+  news(news: CloudNews | null): void;
   /** The wallet's words in the language on screen. */
   words(): Words;
   /** The locale tag of the language on screen, for a day. */
@@ -507,6 +569,21 @@ const KEEPERS_PER_DAY = 40;
 /** How many questions a pod's tools ask the small AI model on one day, and how many the large one: the masterpod's two settings as production has them. Each stands in the sentence of the day's questions when the masterpod's refusal names no number. */
 const SMALL_QUESTIONS_PER_DAY = 200;
 const LARGE_QUESTIONS_PER_DAY = 50;
+
+/** The filter box that holds a sentence to search a tool's photos by: the kit's SENTENCE. */
+const SENTENCE = 'sentence';
+
+/** How the masterpod's refusal of a picture that the picture check stopped begins; the rule's name follows it. */
+const PICTURE_STOPPED = 'picture stopped: ';
+
+/** How the name of what a script of an anoCloudTool found by itself begins among the lists whose numbers are held; the button's name follows it. No list of a page has a space in its name. */
+const BY = 'by ';
+
+/** How long after the last press of an anoCloudTool's page its bar is left as it is: the kit fills the lists again after a press, one after the other. */
+const SETTLED_MS = 1_000;
+
+/** How long "Open it again" waits at the most for the saves of typed words that it sends first. */
+const TYPED_ARRIVE_MS = 5_000;
 
 /** How many megabytes of entries one tool holds at the most: the masterpod's setting as production has it. It stands in the sentence of a full tool when the masterpod's refusal names no number. */
 const TOOL_MEGABYTES_MAX = 100;
@@ -822,6 +899,11 @@ function idsOf(value: unknown, least: number, most: number): string[] | null {
   return Array.isArray(value) && value.length >= least && value.length <= most && value.every(isId) ? (value as string[]) : null;
 }
 
+/** A list of exactly `most` numbers of changes, each a whole number from 0 on; null for anything else. */
+function numbersOf(value: unknown, most: number): number[] | null {
+  return Array.isArray(value) && value.length === most && value.every((one) => Number.isSafeInteger(one) && one >= 0) ? (value as number[]) : null;
+}
+
 /** The named keys of `plain` that it holds, and nothing else of it. */
 function named(plain: Record<string, unknown>, keys: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -861,6 +943,8 @@ export class ToolFrame {
   private readonly rows = new Map<string, AnoToolButton>();
   /** The tool's script as the wallet's page read it, or an empty text for a tool that has none. */
   private readonly script: string;
+  /** The name of the tool's type, for the line's sentences. */
+  private readonly typeName: string;
   /** What hears the frame's messages, the wallet going to the back and to the front, and the page being left. */
   private readonly hears = (event: MessageEvent): void => this.heard(event);
   private readonly sees = (): void => this.seen();
@@ -901,6 +985,15 @@ export class ToolFrame {
   private faultSaid = false;
   /** The mark of this tool stands in the browser's storage. */
   private marked = false;
+  /** In an anoCloudTool, for each list of the page, and for each button with which a script finds entries or documents by itself: whether it holds entries or documents, and the number of the last change that it holds. A list that a search by a sentence filled is not among them. */
+  private readonly lists = new Map<string, { of: 'entriesChange' | 'documentsChange'; number: number }>();
+  /** The numbers of the last changes that there are, as the wallet's request of every few seconds brought them last. */
+  private newest: AnoCloudToolNews | null = null;
+  /** The owner has changed the tool since this page opened it. */
+  private toolChanged = false;
+  /** How many presses of this page are under way, and what looks at the numbers again a moment after the last. */
+  private pressing = 0;
+  private settled: ReturnType<typeof setTimeout> | undefined;
   /** The page of the tool was left: an answer that comes now changes nothing. */
   private closed = false;
 
@@ -909,7 +1002,8 @@ export class ToolFrame {
    * names it, and no message carries it. `layouts` holds the names of
    * the tool's layouts, as they came with the tool. `run` says whether
    * the tool's script is to run: with false the tool is handed into the
-   * frame with its script left out, and no mark is written.
+   * frame with its script left out, and no mark is written. `cloud` says
+   * for an anoCloudTool who is in it, and is null for an ordinary anoTool.
    */
   constructor(
     private readonly place: HTMLElement,
@@ -918,11 +1012,15 @@ export class ToolFrame {
     private readonly owner: ToolOwner,
     private readonly layouts: string[] = [],
     private readonly run = true,
+    private readonly cloud: CloudFacts | null = null,
   ) {
     for (const row of Array.isArray(tool.buttons) ? tool.buttons : []) {
+      // A button that is the owner's alone is no button of the page for anybody else.
+      if (cloud !== null && !cloud.mine && row?.who === 'owner') continue;
       if (typeof row?.name === 'string' && !this.rows.has(row.name)) this.rows.set(row.name, row);
     }
     this.script = typeof tool.script === 'string' ? tool.script : '';
+    this.typeName = typeName(cloud !== null);
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('scrolling', 'no');
@@ -959,6 +1057,7 @@ export class ToolFrame {
     this.closed = true;
     this.builtDone?.(true);
     clearTimeout(this.readyTimer);
+    clearTimeout(this.settled);
     window.removeEventListener('message', this.hears);
     document.removeEventListener('visibilitychange', this.sees);
     window.removeEventListener('pagehide', this.leaves);
@@ -1002,6 +1101,9 @@ export class ToolFrame {
       case 'typed':
         this.typedSaid(said);
         return;
+      case 'news':
+        this.shows();
+        return;
       case 'line':
         this.kitLine = this.worded(said['line']);
         this.showLine();
@@ -1020,7 +1122,8 @@ export class ToolFrame {
         // A script that ended with a fault at its start: the line says so, once.
         if (said['state'] === 'failed' && this.runs() && !this.faultSaid) {
           this.faultSaid = true;
-          this.kitLine = { kind: 'failed', text: this.owner.words().anotools.scriptFault };
+          const words = this.owner.words();
+          this.kitLine = { kind: 'failed', text: this.cloud === null || this.cloud.mine ? words.anotools.scriptFault(this.typeName) : words.anocloudtools.scriptFault(this.cloud.owner) };
           this.showLine();
         }
         return;
@@ -1035,7 +1138,7 @@ export class ToolFrame {
     return this.run && this.script !== '';
   }
 
-  /** Hands the tool into the frame, once, as the answer to `ready`: the tool's title, page, script, fields and rows, the names of its layouts, its typed words as they were opened, the words "Show more" in the member's language, the language's tag, and whether the script is to run. A script that is not to run is left out. For a tool whose script runs, the mark is written, and it follows the wallet to the back and to the front from here on. */
+  /** Hands the tool into the frame, once, as the answer to `ready`: the tool's title, page, script, fields and rows (in an anoCloudTool the rows that this person may press), the names of its layouts, its typed words as they were opened, the words "Show more" in the member's language, the language's tag, whether the script is to run, and for an anoCloudTool who is in it. A script that is not to run is left out. For a tool whose script runs, the mark is written, and it follows the wallet to the back and to the front from here on. */
   private hand(rows: OpenedTyped[]): void {
     if (this.closed) return;
     for (const row of rows) {
@@ -1049,7 +1152,8 @@ export class ToolFrame {
     const runs = this.runs();
     this.post({
       kind: 'tool',
-      tool: { title: this.tool.title, html: this.tool.html, css: this.tool.css, script: runs ? this.script : '', fields: this.tool.fields, buttons: this.tool.buttons },
+      tool: { title: this.tool.title, html: this.tool.html, css: this.tool.css, script: runs ? this.script : '', fields: this.tool.fields, buttons: this.cloud === null ? this.tool.buttons : [...this.rows.values()] },
+      cloud: this.cloud === null ? null : { mine: this.cloud.mine, me: this.cloud.me, people: this.cloud.people },
       layouts: this.layouts,
       typed: rows,
       words: { showMore: this.owner.words().anotools.showMore },
@@ -1093,12 +1197,92 @@ export class ToolFrame {
     else this.mark();
   }
 
+  // --- what others in an anoCloudTool have changed --------------------------------
+
+  /** The wallet's request of every few seconds brought what is new in this anoCloudTool. `opened` is the number with which the page opened the tool: a higher one says that the owner has changed the tool since. */
+  told(news: AnoCloudToolNews, opened: number): void {
+    if (this.closed || this.cloud === null) return;
+    this.newest = news;
+    // Not merely another number: an answer that was asked for before the owner's change can come after the page has opened the changed tool.
+    if (news.toolChanges > opened) this.toolWasChanged();
+    else if (this.pressing === 0 && this.settled === undefined) this.look();
+  }
+
+  /** "Show" in the bar: the kit fills the lists again, unless a press is under way, and says when it begins (shows). */
+  show(): void {
+    this.post({ kind: 'news' });
+  }
+
+  /** The kit fills the lists again after a tap on "Show": the bar's sentence goes. The kit tells the script as well, so what the script found by itself is no longer held: what it finds again gets its number anew. */
+  private shows(): void {
+    if (this.cloud === null || this.toolChanged) return;
+    for (const key of [...this.lists.keys()]) if (key.startsWith(BY)) this.lists.delete(key);
+    this.owner.news(null);
+  }
+
+  /** The owner has changed the tool since this page opened it: every press of the page is refused from now on, and the bar offers to open the tool again. */
+  private toolWasChanged(): void {
+    if (this.cloud === null || this.toolChanged || this.closed) return;
+    this.toolChanged = true;
+    this.owner.news('tool');
+  }
+
+  /** A press that finds entries or lists documents was answered: its number is held, as what stands in the page since. When the kit said that the press fills a list of the page (`fills`), it is that list's, and else it is what a script found by itself through this button. A further page of a list leaves the number of its first page: what was changed between the two is not seen in the first. A list that a search by a sentence filled has no number, and nothing is told for it: "Show" does not search again. */
+  private listed(row: AnoToolButton, carried: Record<string, unknown>, body: unknown, fills: boolean): void {
+    if (this.cloud === null || (row.skill !== 'find_entries' && row.skill !== 'list_documents')) return;
+    const list = fills && row.list !== null ? row.list : `${BY}${row.name}`;
+    const sentence = (carried['filter'] as Record<string, unknown> | undefined)?.[SENTENCE];
+    if (typeof sentence === 'string' && sentence.trim() !== '') {
+      this.lists.delete(list);
+      return;
+    }
+    const number = (body as { lastChange?: unknown } | null)?.lastChange;
+    if (carried['offset'] === 0 && typeof number === 'number') this.lists.set(list, { of: row.skill === 'find_entries' ? 'entriesChange' : 'documentsChange', number });
+  }
+
+  /** A press of this page has written something, `of` entries or documents. The page's lists are filled again after it. What a script found by itself is not, and it counts as up to date when it already held the last change that this person could see before this one: the answer names both. */
+  private wrote(of: 'entriesChange' | 'documentsChange', res: ApiResponse<unknown>): void {
+    if (this.cloud === null || !res.ok) return;
+    const { change, before } = (res.body ?? {}) as { change?: unknown; before?: unknown };
+    if (typeof change !== 'number' || typeof before !== 'number') return;
+    for (const [key, list] of this.lists) if (key.startsWith(BY) && list.of === of && list.number >= before && list.number < change) list.number = change;
+  }
+
+  /** A press of the page has ended: a moment later, when the kit has filled the lists again, the numbers are looked at. */
+  private settle(): void {
+    if (this.cloud === null || this.closed) return;
+    clearTimeout(this.settled);
+    this.settled = setTimeout(() => {
+      this.settled = undefined;
+      if (this.pressing === 0) this.look();
+    }, SETTLED_MS);
+  }
+
+  /** Holds what the lists show against what there is, and tells the page whether somebody else has changed something since. */
+  private look(): void {
+    const { newest } = this;
+    if (this.closed || this.toolChanged || newest === null) return;
+    this.owner.news([...this.lists.values()].some((list) => list.number < newest[list.of]) ? 'changed' : null);
+  }
+
+  /** Before the tool is opened again because its owner has changed it: sends what is unsent of the typed words, and waits until it has arrived, TYPED_ARRIVE_MS at the most. So what this person typed stands in every box that the changed tool still has. */
+  async typedArrive(): Promise<void> {
+    for (const place of this.typedPlaces.values()) {
+      if (place.timer !== null) clearTimeout(place.timer);
+      place.timer = null;
+      if (place.held || place.since === null) continue;
+      place.since = null;
+      this.typedSend(place, place.now);
+    }
+    await Promise.race([Promise.all([...this.typedPlaces.values()].map((place) => place.idle)), new Promise((resolve) => setTimeout(resolve, TYPED_ARRIVE_MS))]);
+  }
+
   // --- the line at the bottom of the screen ---------------------------------------
 
   /** Shows the line: what the kit last named, in the wallet's own words, or, while requests of the frame wait for the next minute, the moving bar with the sentence that the tool is asking too fast. */
   private showLine(): void {
     if (this.closed) return;
-    this.owner.line(this.waiting > 0 ? { kind: 'working', text: this.owner.words().anotools.tooFast } : this.kitLine);
+    this.owner.line(this.waiting > 0 ? { kind: 'working', text: this.owner.words().anotools.tooFast(this.typeName) } : this.kitLine);
   }
 
   /**
@@ -1106,9 +1290,9 @@ export class ToolFrame {
    * nothing, and for anything that is not in its form. The kit names the
    * moving bar, with the words on a web search under it by their key; a
    * sentence by its key in the two lists below, whose only parameters
-   * are a whole number `n` and, for the sentence of a box that is not
-   * filled in right, a field's name, whose label is taken from the
-   * wallet's own copy of the tool; or the call whose answer this file
+   * are two whole numbers, `n` and `gone`, and, for the sentence of a box
+   * that is not filled in right, a field's name, whose label is taken from
+   * the wallet's own copy of the tool; or the call whose answer this file
    * received itself and picked the sentence for (said). Under the
    * sentence that a layout is made stands what the AI model wrote about
    * a thing that it left out, from the stream of that call as this file
@@ -1116,10 +1300,11 @@ export class ToolFrame {
    */
   private worded(line: unknown): ToolLine | null {
     if (typeof line !== 'object' || line === null) return null;
-    const { kind, key, n, field, call } = line as Record<string, unknown>;
+    const { kind, key, n, gone, field, call } = line as Record<string, unknown>;
     const words = this.owner.words().anotools;
     if (kind === 'working') return key === 'searching' ? { kind: 'working', text: words.searching } : { kind: 'working' };
-    const count = typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= LINE_NUMBER_MAX ? n : null;
+    const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= LINE_NUMBER_MAX ? value : null);
+    const count = whole(n);
     const of = typeof call === 'number' ? this.said.get(call) : undefined;
     if (kind === 'done') {
       switch (key) {
@@ -1158,6 +1343,16 @@ export class ToolFrame {
         return this.failed(words.nothing);
       case 'noneTicked':
         return this.failed(words.noneTicked);
+      case 'onlyYours':
+        return this.failed(this.owner.words().anocloudtools.onlyYours);
+      case 'changeBehind':
+        return this.failed(this.owner.words().anocloudtools.changeBehind(count ?? 1));
+      case 'deleteBehind':
+        return this.failed(this.owner.words().anocloudtools.deleteBehind(count ?? 1));
+      case 'goneFromList':
+        return this.failed(this.owner.words().anocloudtools.goneFromList(count ?? 1, whole(gone) ?? 1));
+      case 'ticksGone':
+        return this.failed(this.owner.words().anocloudtools.ticksGone(count ?? 1));
       case 'tooManyTicked':
         return count === null ? null : this.failed(words.tooManyTicked(grouped(count), grouped(PRESS_ENTRIES_MAX)));
       case 'noPhoto':
@@ -1209,10 +1404,21 @@ export class ToolFrame {
     if (res.status === 400 && reason === 'entry too long') return this.failed(words.anotools.tooLong);
     if (res.status === 409 && reason === 'tool is full') {
       const { megabytes } = res.body as { megabytes?: unknown };
-      return this.failed(words.anotools.full(typeof megabytes === 'number' ? megabytes : TOOL_MEGABYTES_MAX));
+      return this.failed(words.anotools.full(this.typeName, typeof megabytes === 'number' ? megabytes : TOOL_MEGABYTES_MAX));
     }
-    // The tool was deleted while its page stood open, in this wallet or by a request that was on its way.
-    if (res.status === 404 && reason === 'tool not found') return this.failed(words.anotools.notYours);
+    // The tool was deleted while its page stood open, in this wallet or by a request that was on its way. An anoCloudTool also ends for somebody who was taken out of it.
+    if (res.status === 404 && reason === 'tool not found') return this.failed(this.cloud === null ? words.anotools.notYours : words.anocloudtools.out);
+    // The owner of an anoCloudTool has changed it since this page opened it.
+    if (this.cloud !== null && res.status === 409 && reason === 'tool changed') {
+      this.toolWasChanged();
+      return this.failed(words.anocloudtools.toolChanged(this.cloud.owner));
+    }
+    // The picture check stopped a photo, or a picture of the tool's own, of an anoCloudTool. The rules sexual, violence and hate have a sentence of their own; every other rule gets the general one, which names no reason.
+    if (res.status === 422 && reason.startsWith(PICTURE_STOPPED)) {
+      const rule = reason.slice(PICTURE_STOPPED.length);
+      const stopped = words.chatRoom;
+      return this.failed(rule === 'sexual' ? stopped.pictureStoppedSexual : rule === 'violence' ? stopped.pictureStoppedViolence : rule === 'hate' ? stopped.pictureStoppedHate : stopped.pictureStopped);
+    }
     // A picture that the masterpod refuses for what it is: no JPEG, PNG or WebP by its first bytes; more bytes or more pixels than it takes; or a file that could not be read as a picture, by the masterpod, which reads its header, or by the server that draws it.
     if (res.status === 400 && reason === 'wrong photo kind') return this.failed(words.keepers.wrongKind);
     if (res.status === 413 && reason === 'photo too large') return this.failed(this.tooLarge());
@@ -1256,8 +1462,8 @@ export class ToolFrame {
     const reason = errorOf(res);
     if (res.status === 400 && reason === 'invalid title') return this.failed(words.titleLong);
     if (res.status === 400 && reason === 'document too long') return this.failed(words.textLong);
-    if (res.status === 409 && reason === 'too many documents') return this.failed(words.documentsFull(grouped(TOOL_DOCUMENTS_MAX)));
-    if (res.status === 404 && reason === 'layout not found') return this.failed(words.layoutGone);
+    if (res.status === 409 && reason === 'too many documents') return this.failed(words.documentsFull(this.typeName, grouped(TOOL_DOCUMENTS_MAX)));
+    if (res.status === 404 && reason === 'layout not found') return this.failed(words.layoutGone(this.typeName));
     return this.refused(res);
   }
 
@@ -1346,7 +1552,13 @@ export class ToolFrame {
       switch (message['what']) {
         case 'press':
         case 'ask':
-          await this.pressed(id, message['what'] === 'ask', message);
+          this.pressing += 1;
+          try {
+            await this.pressed(id, message['what'] === 'ask', message);
+          } finally {
+            this.pressing -= 1;
+            this.settle();
+          }
           return;
         case 'pictures':
           await this.picturesAsked(id, message);
@@ -1389,18 +1601,22 @@ export class ToolFrame {
       }
       case 'find_entries': {
         if (!(await this.counted())) return this.refuse(id, 'toofast');
-        return this.sent(id, row, named(plain, ['filter', 'offset', 'kinds', 'today', 'search']));
+        return this.sent(id, row, named(plain, ['filter', 'offset', 'kinds', 'today', 'search']), message['fills'] === true);
       }
       case 'change_entries': {
         const entryIds = idsOf(plain['entryIds'], 1, PRESS_ENTRIES_MAX);
         if (entryIds === null) return this.refuse(id, 'shape');
+        // In an anoCloudTool the press names what the page shows of each entry, and a change has an id.
+        const shown = this.cloud === null ? null : numbersOf(plain['shown'], entryIds.length);
+        const changeId = plain['changeId'];
+        if (this.cloud !== null && (shown === null || (row.delete !== true && !isId(changeId)))) return this.refuse(id, 'shape');
         if (!(await this.counted())) return this.refuse(id, 'toofast');
-        if (row.delete !== true) return this.sent(id, row, { entryIds, values: plain['values'] });
+        if (row.delete !== true) return this.sent(id, row, { entryIds, values: plain['values'], ...(shown === null ? {} : { shown, changeId }) });
         // The wallet's own box asks before a delete, whatever the frame says.
         if (!(await this.asks(() => this.owner.confirmDelete(entryIds.length)))) return this.refuse(id, 'cancelled');
         // The bar starts here, after the member's yes, and goes when the press has ended: the line is then what the kit last named, and the kit names the press's sentence next, unless the press was a script's own.
         this.owner.line({ kind: 'working' });
-        await this.sent(id, row, { entryIds });
+        await this.sent(id, row, { entryIds, ...(shown === null ? {} : { shown }) });
         this.showLine();
         return;
       }
@@ -1419,7 +1635,7 @@ export class ToolFrame {
       }
       case 'list_documents': {
         if (!(await this.counted())) return this.refuse(id, 'toofast');
-        return this.sent(id, row, named(plain, ['offset']));
+        return this.sent(id, row, named(plain, ['offset']), message['fills'] === true);
       }
       case 'save_picture': {
         if (photo === null) return this.refuse(id, 'shape');
@@ -1448,11 +1664,13 @@ export class ToolFrame {
     }
   }
 
-  /** A press that needs nothing but to be sent: its answer goes back as it came. */
-  private async sent(id: number, row: AnoToolButton, carried: Record<string, unknown>): Promise<void> {
+  /** A press that needs nothing but to be sent: its answer goes back as it came. `fills` is the kit's word that the answer goes into a list of the page (listed). */
+  private async sent(id: number, row: AnoToolButton, carried: Record<string, unknown>, fills = false): Promise<void> {
     const res = await this.press(row, carried);
     if (this.closed) return;
     if (res === null) return this.refuse(id, 'nokey');
+    if (res.ok) this.listed(row, carried, res.body, fills);
+    if (row.skill === 'change_entries') this.wrote('entriesChange', res);
     this.answer(id, res, this.refused(res));
   }
 
@@ -1503,6 +1721,7 @@ export class ToolFrame {
     // Held for an entry that this press made (201). A 200 is the masterpod's answer for an id that it has already, and the frame names the id: the picture of this press may not be that entry's.
     const small = made === null ? null : made.small;
     if (res.ok && res.status === 201 && small !== null && !this.small.has(entryId)) this.small.set(entryId, small);
+    this.wrote('entriesChange', res);
     this.answer(id, res, this.refused(res), res.ok && small !== null ? { small } : {});
   }
 
@@ -1542,6 +1761,7 @@ export class ToolFrame {
     }
     if (this.closed) return;
     if (res === null) return this.refuse(id, 'nokey');
+    this.wrote('documentsChange', res);
     this.answer(id, res, this.documentNotMade(res));
   }
 
@@ -1563,7 +1783,7 @@ export class ToolFrame {
       res = NO_ANSWER;
     }
     if (this.closed) return;
-    if (!res.ok) return this.answer(id, res, res.status === 409 && errorOf(res) === 'too many pictures' ? this.failed(this.owner.words().anotools.picturesFull(TOOL_PICTURES_MAX)) : this.refused(res));
+    if (!res.ok) return this.answer(id, res, res.status === 409 && errorOf(res) === 'too many pictures' ? this.failed(this.owner.words().anotools.picturesFull(this.typeName, TOOL_PICTURES_MAX)) : this.refused(res));
     // The masterpod has a picture now whose head this file does not hold.
     this.picturesRead = false;
     const answered = (res.body as { name?: unknown } | null)?.name;
@@ -1628,7 +1848,7 @@ export class ToolFrame {
     const reason = errorOf(res);
     const description = (carried['values'] as { description?: unknown } | null)?.description;
     if (res.status === 400 && reason === 'invalid values' && typeof description === 'string' && Array.from(description).length > DESCRIPTION_MAX_CHARS) return this.answer(id, res, this.failed(words.descriptionLong));
-    if (res.status === 409 && reason === 'too many layouts') return this.answer(id, res, this.failed(words.layoutsFull(TOOL_LAYOUTS_MAX)));
+    if (res.status === 409 && reason === 'too many layouts') return this.answer(id, res, this.failed(words.layoutsFull(this.typeName, TOOL_LAYOUTS_MAX)));
     this.answer(id, res, this.questionRefused(res, row));
   }
 
@@ -1665,21 +1885,24 @@ export class ToolFrame {
    * answer to the request, or null when nothing had to be asked for or
    * the request said yes. An entry whose small picture did not come or
    * did not open is not asked for again while the page stands.
+   * `documentId` names the document of an anoCloudTool whose photos they
+   * are: a document can hold photos of entries that the lists do not show
+   * this person, which the masterpod hands out for the document alone.
    */
-  private async fetchPictures(entryIds: string[], size: AnoToolPhotoSize): Promise<ApiResponse<unknown> | null> {
+  private async fetchPictures(entryIds: string[], size: AnoToolPhotoSize, documentId: string | null = null): Promise<ApiResponse<unknown> | null> {
     const held = size === 'medium' ? this.medium : this.small;
-    const wanted = entryIds.filter((entryId) => !held.has(entryId) && !(size === 'thumbnail' && this.without.has(entryId)));
+    const wanted = entryIds.filter((entryId) => !held.has(entryId) && !(size === 'thumbnail' && documentId === null && this.without.has(entryId)));
     if (wanted.length === 0) return null;
     let got: { res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null };
     try {
-      got = await this.owner.pictures(wanted, size);
+      got = await this.owner.pictures(wanted, size, documentId);
     } catch {
       got = { res: NO_ANSWER, opened: null };
     }
     if (got.opened === null) return got.res.ok ? NO_ANSWER : got.res;
     for (const one of got.opened) {
       if (one.picture === null) {
-        if (size === 'thumbnail') this.without.add(one.entryId);
+        if (size === 'thumbnail' && documentId === null) this.without.add(one.entryId);
       } else if (!this.closed && !held.has(one.entryId)) {
         held.set(one.entryId, one.picture);
       }
@@ -1815,6 +2038,7 @@ export class ToolFrame {
    */
   private async openDocument(documentId: string): Promise<DocumentClosed> {
     return this.owner.showDocument({
+      typeName: this.typeName,
       read: async () => {
         const res = await this.owner.document(documentId);
         if (res !== null && res.ok && !this.closed && !this.picturesRead && picturesNamed(typeof res.body?.layout?.html === 'string' ? res.body.layout.html : '').length > 0) await this.readPictures();
@@ -1829,7 +2053,12 @@ export class ToolFrame {
         }
         return this.owner.download(documentId, [...new Set(document.entries.filter((entry) => entry.photo === true).map((entry) => entry.entryId))], this.headsNamed(document.layout.html));
       },
-      remove: () => this.owner.deleteDocument(documentId),
+      mayDelete: (document) => this.cloud === null || this.cloud.mine || document.savedBy === this.cloud.me,
+      remove: async () => {
+        const res = await this.owner.deleteDocument(documentId);
+        this.wrote('documentsChange', res);
+        return res;
+      },
     });
   }
 
@@ -1860,7 +2089,7 @@ export class ToolFrame {
     const wanted = entryIds.filter((entryId) => !put(entryId));
     for (let from = 0; from < wanted.length; from += PICTURES_AT_A_TIME) {
       const some = wanted.slice(from, from + PICTURES_AT_A_TIME);
-      if (this.closed || (await this.fetchPictures(some, 'thumbnail')) !== null) all = false;
+      if (this.closed || (await this.fetchPictures(some, 'thumbnail', this.cloud === null ? null : document.documentId)) !== null) all = false;
       for (const entryId of some) {
         if (!put(entryId)) all = false;
       }

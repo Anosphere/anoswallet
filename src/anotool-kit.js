@@ -46,8 +46,9 @@
  * that leaves this frame counts as the kit's word in the wallet's page.
  *
  * The parts of a tool's page that the kit makes work, a photo, a
- * question, a document, a layout, a picture of the tool's own and typed
- * words are told in the head of src/app/anotool-frame.ts.
+ * question, a document, a layout, a picture of the tool's own, typed
+ * words and what an anoCloudTool has beside them are told in the head of
+ * src/app/anotool-frame.ts.
  *
  * No text of this file may hold the letters of an end tag of a script
  * element or of the start of an HTML comment, in a comment either: the
@@ -90,12 +91,17 @@
   /** How many entries one answer of find_entries holds, and how many documents one answer of list_documents: the masterpod's numbers. The next page begins that many further on. */
   const PAGE_ENTRIES = 30;
   const PAGE_DOCUMENTS = 30;
+  /** How many of those pages a list is read on at the most when it is filled again as far as it stood (fillAsFar). */
+  const FILLED_PAGES_MAX = 10;
 
   /** How many small pictures one request asks for at the most: the masterpod's number. */
   const PICTURES_AT_A_TIME = 30;
 
   /** The filter box that holds a sentence to search a tool's photos by. No field of a tool has this name. */
   const SENTENCE = 'sentence';
+
+  /** The parts of an anoCloudTool's page that are for its owner alone: each element that carries this is taken out of the page of everybody else. */
+  const OWNERS = '[data-owner]';
 
   /** A press that the masterpod could not take at that moment is sent again after this long, this many times at the most: a save, with the id that it has, and a search by a sentence. */
   const RESEND_WAIT_MS = 5000;
@@ -220,6 +226,12 @@
   const takeOut = (root) => {
     for (const element of Array.from(root.querySelectorAll(TAKEN_OUT))) element.remove();
     for (const template of Array.from(root.querySelectorAll('template'))) takeOut(template.content);
+  };
+
+  /** Runs `look` for `root` and for the content of every template in it, templates inside templates too. */
+  const everyPart = (root, look) => {
+    look(root);
+    for (const template of Array.from(root.querySelectorAll('template'))) everyPart(template.content, look);
   };
 
   /** What one box of a form gives, or null when it gives nothing. A text, number, date or search input, a textarea and a select give what stands in them. A radio input or a check box gives its value while it is ticked. The spaces are cut off both ends, and a box that is empty then gives nothing. An input of any other kind, a file box among them, is no box. */
@@ -348,6 +360,10 @@
   /** The tool, the names of its layouts, the words "Show more" in the member's language and the language's tag, as the wallet's page handed them in. */
   let tool = null;
   let layouts = [];
+  /** For an anoCloudTool, which several people use together: whether it is this person's own (`mine`), their username (`me`) and the usernames of everybody in it, the owner's first (`people`). Null for an ordinary anoTool. The wallet's page hands the tool in with the fields that this person may see and the rows of the buttons that they may press. */
+  let cloud = null;
+  /** In an anoCloudTool, the number of the last change of each entry that this page was handed, by the entry's id. A change and a delete name it, and the masterpod refuses them when somebody has changed the entry since. A row of a list holds the number that it was filled with; this map is for what a script changes without a row. */
+  const changes = new Map();
   let words = { showMore: 'Show more' };
   let tag = 'en';
   /** The lists of the page, by their names, in the order of the page. Each: its name, the element that carries data-list, its template, its rows, the find that filled it (`last`), where the next page begins (`next`), what a search by a sentence handed out for "Show more" (`search`), the wallet's own button "Show more" (`more`), for a list of documents the name of the button that fills it (`documents`) with its rows (`papers`), and the ids of the ticked entries, or null for a list without a tick box (`ticked`). */
@@ -358,7 +374,7 @@
   const listOfMore = new WeakMap();
   /** For each element that the kit put right into a list of documents for a document: that document's row. */
   const paperOf = new WeakMap();
-  /** For a save, or a making of a document, that may have reached the masterpod although no answer said so (no answer at all, or a status from 500 on): the id that went out, by the button's name and what the press carried, as one text. The same press goes out with that id again, so that the entry is saved once and the document made once. */
+  /** For a save, a making of a document, or in an anoCloudTool a change, that may have reached the masterpod although no answer said so (no answer at all, or a status from 500 on): the id that went out, by the button's name and what the press carried, as one text. The same press goes out with that id again, so that the entry is saved once, the document made once and the change written once. */
   const unanswered = new Map();
   /** The small pictures that the kit shows, by the entry's id, each as an address that this page made from the bytes that it was handed. */
   const small = new Map();
@@ -388,7 +404,7 @@
   /** What the kit last named for the line at the bottom of the screen. */
   let shown = null;
   /** The functions that the tool's script asked to have called. */
-  const listeners = { filled: [], pressed: [] };
+  const listeners = { filled: [], pressed: [], news: [] };
 
   // --- the line at the bottom of the screen ---------------------------------------------------------------------------
 
@@ -434,6 +450,11 @@
   function build() {
     const read = new DOMParser().parseFromString(tool.html, 'text/html');
     takeOut(read);
+    if (cloud !== null) {
+      // The parts for the owner alone go out of everybody else's page. They hold nothing that is kept from the others: the masterpod hands nobody but the owner a value that is the owner's.
+      if (!cloud.mine) everyPart(read, (root) => { for (const element of Array.from(root.querySelectorAll(OWNERS))) element.remove(); });
+      everyPart(read, fillPeople);
+    }
     for (const css of [OWN_CSS, tool.css]) {
       const style = document.createElement('style');
       style.textContent = css;
@@ -468,6 +489,11 @@
     // The frame is as tall as its page and stays so: the wallet's page is told the height at each change, and sets the frame's.
     new ResizeObserver(fit).observe(document.documentElement);
     fit();
+  }
+
+  /** Fills every list of the people in an anoCloudTool under `root` with their usernames, the owner's first, each as an option whose value and words are the username, behind an empty option that picks nobody. */
+  function fillPeople(root) {
+    for (const select of Array.from(root.querySelectorAll('select[data-people]'))) select.replaceChildren(...['', ...cloud.people].map((name) => layoutOption(name)));
   }
 
   let height = -1;
@@ -642,16 +668,16 @@
     return false;
   }
 
-  /** Sends one press, with the moving bar in the line while it is under way. In a tap's work the line is that work's own. A press that belongs to a script's own press, such as the fill of the lists after it, leaves a sentence where it stands. */
-  function send(button, taken) {
+  /** Sends one press, with the moving bar in the line while it is under way. In a tap's work the line is that work's own. A press that belongs to a script's own press, such as the fill of the lists after it, leaves a sentence where it stands. `fills` tells the wallet's page that the answer goes into a list of this page: in an anoCloudTool it holds that list as up to date from then on. */
+  function send(button, taken, fills = false) {
     if (busy || shown === null || shown.kind === 'working') line({ kind: 'working' });
-    return call('press', { button, taken });
+    return call('press', { button, taken, fills });
   }
 
   /** Sends one press, and sends the same press again after RESEND_WAIT_MS, RESENDS times at the most, while `again` says of its answer that the masterpod could not take the press at that moment. The bar moves the whole time. Returns the last answer. An outcome of the wallet's own, with nothing sent, is not sent again. */
-  async function sendAgain(button, taken, again) {
+  async function sendAgain(button, taken, again, fills = false) {
     for (let sent = 0; ; sent += 1) {
-      const res = await send(button, taken);
+      const res = await send(button, taken, fills);
       if (res.ok || res.own !== undefined || sent >= RESENDS || !again(res)) return res;
       await new Promise((resolve) => setTimeout(resolve, RESEND_WAIT_MS));
     }
@@ -712,6 +738,7 @@
     }
     unanswered.delete(tried);
     keepSmall(entryId, res.small);
+    changedHere([entryId], res);
     if (row.keeps_form !== true) {
       own.reset(form);
       // The masterpod deleted this form's typed words with the save: the wallet's page is told that the form was emptied here, and not by the member.
@@ -749,19 +776,36 @@
    * form's boxes into the entries; a box that the member left empty
    * changes nothing. Afterwards the page's lists are filled again, also
    * when the masterpod found one of the entries gone.
+   *
+   * In an anoCloudTool the press also names, for each entry, the number of
+   * its last change as this page shows it. When somebody has changed one of
+   * the entries since, the masterpod writes nothing: the lists are filled
+   * again, so that the member sees that change, and the line says what
+   * happened. What they typed still stands in the form, and their ticks
+   * stand, so a second press makes their change. When one of the entries
+   * does not stand in its list any more, because it was deleted or does
+   * not fit the list's filter now, the line says so. A change carries an id
+   * too: one whose answer did not come goes out under the same id at the
+   * member's next tap, and is written once. A button that works only on
+   * one's own entries says so when an entry of somebody else's is ticked,
+   * and nothing is sent.
    */
   async function change(row, button) {
     const around = rowAround(button);
     const list = row.list === null ? undefined : lists.get(row.list);
-    const entryIds = around !== null ? [around.entryId] : list === undefined ? [] : ticked(list);
+    const worked = around !== null ? [around] : list === undefined ? [] : tickedRows(list);
+    const entryIds = worked.map((one) => one.entryId);
     if (entryIds.length === 0) return failed('noneTicked');
     if (entryIds.length > PRESS_ENTRIES_MAX) return failed('tooManyTicked', { n: entryIds.length });
+    if (worked.some((one) => notReached(row, one))) return failed('onlyYours');
+    const shownAt = cloud === null ? {} : { shown: worked.map((one) => one.change) };
 
     if (row.delete) {
       // No bar while the wallet's box asks: the wallet's page starts it after the member's yes.
-      const res = await call('press', { button: row.name, taken: { entryIds } });
+      const res = await call('press', { button: row.name, taken: { entryIds, ...shownAt } });
       outcome = asAnswer(res);
       if (res.own === 'cancelled') return null;
+      if (changedBefore(res)) return (await goneFromList(worked)) ?? failed('deleteBehind', { n: entryIds.length });
       if (!res.ok) return refused(res);
       afterDelete(entryIds, around === null ? list : undefined);
       await fillAgain({ deleted: entryIds });
@@ -773,18 +817,56 @@
     if (form === null) return failed('failed');
     const values = valuesOf(form, tool.fields);
     if (Object.keys(values).length === 0) return failed('nothing');
-    const res = await send(row.name, { entryIds, values });
+    const taken = { entryIds, values, ...shownAt };
+    const tried = `${row.name}\n${JSON.stringify(taken)}`;
+    const changeId = cloud === null ? null : (unanswered.get(tried) ?? newId());
+    const res = await send(row.name, cloud === null ? taken : { ...taken, changeId });
     outcome = asAnswer(res);
+    if (cloud !== null) triedAfter(tried, changeId, res);
+    if (changedBefore(res)) return (await goneFromList(worked)) ?? failed('changeBehind', { n: entryIds.length });
     if (!res.ok) {
-      if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain();
+      if (notThere(res)) {
+        if (cloud !== null) return (await goneFromList(worked)) ?? refused(res);
+        await fillAgain();
+      }
       return refused(res);
     }
+    changedHere(entryIds, res);
     // A press that worked on a list's ticked entries takes the ticks of that list off.
     if (around === null && list !== undefined) untick(list, null);
-    await fillAgain({ changed: entryIds, values });
+    await fillAgain({ changed: entryIds, values, number: changeOf(res) });
     const changed = res.body !== null && typeof res.body === 'object' ? res.body.changed : undefined;
     return done('changed', { n: typeof changed === 'number' ? changed : entryIds.length });
   }
+
+  /** True when a button whose row works only on one's own entries does not work on this entry: somebody else saved it, and the tool is not this person's own. Never in an ordinary anoTool. */
+  function notReached(row, one) {
+    return cloud !== null && !cloud.mine && row.entries === 'own' && one.savedBy !== cloud.me;
+  }
+
+  /** True for the masterpod's refusal of a change or a delete of an entry that somebody else has changed since this page was shown it. */
+  const changedBefore = (res) => res.status === 409 && errorOf(res) === 'entry changed';
+
+  /** The number of an entry's last change that the answer to a save or a change names, in an anoCloudTool; undefined when it names none. */
+  const changeOf = (res) => (res.body !== null && typeof res.body === 'object' && typeof res.body.change === 'number' ? res.body.change : undefined);
+
+  /** A press of this page saved or changed these entries: the number that its answer names is held for each of them, so that a script can change one that stands in no list. */
+  function changedHere(entryIds, res) {
+    const number = changeOf(res);
+    if (number !== undefined) for (const id of entryIds) changes.set(id, number);
+  }
+
+  /** The masterpod refused a press of an anoCloudTool because somebody else had changed or deleted one of its entries. `worked` are the rows that it worked on, all of one list. The lists are filled again, so that this person sees what was done. Returns the sentence for entries that do not stand in their list any more, which a second press would leave out, or null when all of them do. */
+  async function goneFromList(worked) {
+    const list = Array.from(lists.values()).find((one) => one.rows.includes(worked[0]));
+    const entryIds = worked.map((row) => row.entryId);
+    await fillAgain({ anew: true });
+    const gone = list === undefined ? 0 : entryIds.filter((id) => !list.rows.some((row) => row.entryId === id)).length;
+    return gone === 0 ? null : failed('goneFromList', { n: entryIds.length, gone });
+  }
+
+  /** True for the masterpod's refusal of a press whose entry is not there any more. */
+  const notThere = (res) => res.status === 404 && errorOf(res) === 'entry not found';
 
   /** After a delete of entries. The id of a save that got no answer is kept for a second try (unanswered): once its entry was deleted here it is forgotten. A deleted entry is ticked in no list any more, and a press that worked on the ticked entries of `ofList` takes all the ticks of that list off. */
   function afterDelete(entryIds, ofList) {
@@ -810,6 +892,7 @@
     const res = await call('press', { button: row.name, taken: { entryId: around.entryId } });
     outcome = asAnswer(res);
     if (res.own === 'cancelled') return null;
+    if (cloud !== null && (res.own === 'nokeys' || notThere(res))) return (await goneFromList([around])) ?? refused(res);
     if (res.own === 'nokeys') {
       // The entry is gone, or its photo's file is not there to read: the lists that the masterpod fills are read again.
       await fillAgain();
@@ -817,7 +900,7 @@
     }
     if (!res.ok) {
       // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
-      if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain({ deleted: [around.entryId] });
+      if (notThere(res)) await fillAgain({ deleted: [around.entryId] });
       return refused(res);
     }
     return done(res.status === 201 ? 'keeperMade' : 'keeperAlready');
@@ -876,9 +959,10 @@
     outcome = got.answer;
     const res = got.res;
     if (!res.ok) {
+      if (cloud !== null && around !== null && (res.own === 'nokeys' || notThere(res))) return (await goneFromList([around])) ?? refused(res);
       if (res.own === 'nokeys') await fillAgain();
       // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
-      else if (around !== null && res.status === 404 && errorOf(res) === 'entry not found') await fillAgain({ deleted: [around.entryId] });
+      else if (around !== null && notThere(res)) await fillAgain({ deleted: [around.entryId] });
       return refused(res);
     }
     const ended = got.last;
@@ -1011,8 +1095,10 @@
     for (const [name, texts] of givenOf(own.all(form, BOXES).filter((box) => !own.matches(box, 'select[data-layouts]')))) boxes[name] = texts.join(', ');
     if (!Object.hasOwn(boxes, 'title')) return failed('titleFirst');
     const list = row.list === null ? undefined : lists.get(row.list);
-    const entryIds = list === undefined ? [] : ticked(list);
+    const worked = list === undefined ? [] : tickedRows(list);
+    const entryIds = worked.map((one) => one.entryId);
     if (entryIds.length > PRESS_ENTRIES_MAX) return failed('tooManyTicked', { n: entryIds.length });
+    if (worked.some((one) => notReached(row, one))) return failed('onlyYours');
     const pickedIn = own.all(form, 'select[data-layouts]')[0];
     const picked = pickedIn === undefined ? '' : pickedIn.value;
     const taken = picked === '' ? { boxes, entryIds } : { boxes, entryIds, layout: picked };
@@ -1024,7 +1110,7 @@
     if (!res.ok) {
       if (res.status === 0 || res.status >= 500) unanswered.set(tried, documentId);
       else unanswered.delete(tried);
-      return documentNotMade(res);
+      return documentNotMade(res, worked);
     }
     unanswered.delete(tried);
     if (row.keeps_form !== true) {
@@ -1039,12 +1125,13 @@
   }
 
   /** After a press of "Make a document" that the masterpod refused. For a layout that the tool no longer has, the tool's layouts are read again and stand in the page's lists of layouts as they are now. When an entry is no longer there, the lists are read again. The sentence is the wallet's page's, by the call. */
-  async function documentNotMade(res) {
+  async function documentNotMade(res, worked) {
     const reason = errorOf(res);
     if (res.status === 404 && reason === 'layout not found') {
       const got = await call('layoutNames', {});
       if (got.ok && Array.isArray(got.names)) fillLayouts(got.names.filter((name) => typeof name === 'string'));
-    } else if (res.status === 404 && reason === 'entry not found') {
+    } else if (notThere(res)) {
+      if (cloud !== null && worked.length > 0) return (await goneFromList(worked)) ?? refused(res);
       await fillAgain();
     }
     return refused(res);
@@ -1063,14 +1150,15 @@
    * One press of list_documents for a list of documents, and its answer
    * written into the page: for each document what stands in the list's
    * template, once more, with the document's title in the places that
-   * carry data-title and the day on which it was made in the places that
-   * carry data-day, each as text. With `offset` 0 the rows that stood in
-   * the list are taken out first; with any other the new rows go under
-   * them. The kit's own "Show more" stands under the list while
-   * documents are left.
+   * carry data-title, the day on which it was made in the places that
+   * carry data-day, and in an anoCloudTool the username of whoever made
+   * it in the places that carry data-saved-by, each as text. With
+   * `offset` 0 the rows that stood in the list are taken out first; with
+   * any other the new rows go under them. The kit's own "Show more"
+   * stands under the list while documents are left.
    */
   async function fillDocuments(list, offset) {
-    const res = await send(list.documents, { offset });
+    const res = await send(list.documents, { offset }, true);
     if (!res.ok) return res;
     const found = res.body !== null && typeof res.body === 'object' ? res.body : {};
     if (offset === 0) {
@@ -1083,6 +1171,7 @@
       const copy = list.template.content.cloneNode(true);
       for (const place of Array.from(copy.querySelectorAll('[data-title]'))) place.textContent = typeof one.title === 'string' ? one.title : '';
       for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(one.savedAt, tag);
+      for (const place of Array.from(copy.querySelectorAll('[data-saved-by]'))) place.textContent = typeof one.savedBy === 'string' ? one.savedBy : '';
       const paper = { documentId: one.documentId, nodes: Array.from(copy.childNodes) };
       for (const node of paper.nodes) {
         if (isElement(node)) paperOf.set(node, paper);
@@ -1128,7 +1217,7 @@
   /** The wallet's box for one document has closed. When the document was deleted in it, or when the masterpod said that it is no longer there, every list of documents of the page is filled again, and after a delete the line says so. When the kit's last read of the tool's own pictures failed, they are asked for once more: the box may have read them meanwhile. */
   async function boxClosed(ended) {
     boxOpen = false;
-    if (!picturesOk && tool.buttons.some((one) => one.skill === 'save_picture')) void readPictures();
+    if (!picturesOk && showsOwnPictures()) void readPictures();
     if ((ended !== 'deleted' && ended !== 'gone') || busy) return;
     await work(async () => {
       await fillAllDocuments();
@@ -1286,15 +1375,15 @@
    * by itself, the first button of find_entries whose row names that
    * list, with that button's filter form as the page has it, and for a
    * list of documents the first button of list_documents whose row names
-   * it. A list that no row names stays empty. When a row of the tool
-   * saves a picture of the tool's own, the tool's pictures are asked
+   * it. A list that no row names stays empty. When the page shows
+   * pictures of the tool's own (showsOwnPictures), they are asked
    * for too. The line shows the sentence of a fill that failed, and
    * nothing when all are filled.
    */
   async function fillFirst() {
     let now = null;
-    // The pictures of the tool's own are asked for beside the lists, when a row of the tool saves one.
-    const pictures = tool.buttons.some((one) => one.skill === 'save_picture') ? readPictures() : null;
+    // The pictures of the tool's own are asked for beside the lists.
+    const pictures = showsOwnPictures() ? readPictures() : null;
     for (const list of lists.values()) {
       if (list.documents !== null) {
         const res = await fillDocuments(list, 0);
@@ -1321,21 +1410,48 @@
    * fill that fails now leaves its list as it stood; the line says what
    * the press itself did. A list that a search by a sentence filled is
    * not searched again: `sent` says what the press deleted or changed,
-   * and the list is mended from it (mend).
+   * and the list is mended from it (mend). With `anew` in `sent`, in an
+   * anoCloudTool, it is searched again too, and each list is read on as
+   * far as it stood (fillAsFar): somebody else has changed an entry, and
+   * what they changed has to be seen before a press can change it once
+   * more.
    */
   async function fillAgain(sent = {}) {
     for (const list of lists.values()) {
       if (list.last === null) continue;
-      if (bySentence(list.last.filter)) {
+      if (bySentence(list.last.filter) && sent.anew !== true) {
         mend(list, sent);
         continue;
       }
       try {
-        await fill(list, list.last);
+        if (sent.anew === true) await fillAsFar(list);
+        else await fill(list, list.last);
       } catch {
         // The list stays as it stood.
       }
     }
+  }
+
+  /**
+   * A list of an anoCloudTool, after somebody else has changed something:
+   * it is filled again from its beginning and read on until as many rows
+   * stand there as before and each ticked entry is among them, as far as
+   * the list goes and for two pages more than it had at the most. A press
+   * works on the ticked rows that stand in the page, and it was not this
+   * person who moved them. Returns the last answer, and with `gone` how
+   * many of the ticked entries do not stand in the list any more.
+   */
+  async function fillAsFar(list) {
+    const papers = list.documents !== null;
+    const rows = () => (papers ? list.papers : list.rows);
+    const read = (offset) => (papers ? fillDocuments(list, offset) : fill(list, list.last, offset));
+    const stood = rows().length;
+    const most = Math.min(FILLED_PAGES_MAX, Math.ceil(stood / PAGE_ENTRIES) + 2);
+    const ticked = papers ? [] : tickedRows(list).map((row) => row.entryId);
+    const gone = () => ticked.filter((id) => !list.rows.some((row) => row.entryId === id)).length;
+    let res = await read(0);
+    for (let pages = 1; res.ok && list.next !== null && pages < most && (rows().length < stood || gone() > 0); pages += 1) res = await read(list.next);
+    return { res, gone: res.ok ? gone() : 0 };
   }
 
   /** A list that a search by a sentence filled, after a press that deleted or changed entries: the deleted entries' rows are taken out of it, and the values that the press sent are written into the rows of the changed entries, whose tick boxes follow the ticks that are held for the list. Nothing is asked of the masterpod for it. The place for the list's count then says how many entries the list shows. */
@@ -1352,8 +1468,10 @@
       for (const row of list.rows) {
         if (!changed.has(row.entryId)) continue;
         row.values = { ...row.values, ...sent.values };
+        if (sent.number !== undefined) Object.assign(row, { changedBy: cloud.me, changedAt: new Date().toISOString(), change: sent.number });
         for (const node of row.nodes) {
           if (!isElement(node)) continue;
+          writeWho(row, (selector) => within(node, selector));
           for (const place of within(node, '[data-field]')) place.textContent = valueShown(tool.fields, place.getAttribute('data-field') ?? '', row.values, tag);
           for (const tick of within(node, 'input[data-tick]')) tick.checked = list.ticked !== null && list.ticked.has(row.entryId);
         }
@@ -1383,10 +1501,11 @@
     const search = bySentence(found.filter);
     const fresh = search ? more === null : offset === 0;
     const res = !search
-      ? await send(found.button, { filter: found.filter, offset, kinds: kindsCounted(list) })
-      : await sendAgain(found.button, more === null ? { filter: found.filter, today: ownDay(new Date()) } : { filter: found.filter, search: more }, searchAgain);
+      ? await send(found.button, { filter: found.filter, offset, kinds: kindsCounted(list) }, true)
+      : await sendAgain(found.button, more === null ? { filter: found.filter, today: ownDay(new Date()) } : { filter: found.filter, search: more }, searchAgain, true);
     if (!res.ok) return res;
     const body = res.body !== null && typeof res.body === 'object' ? res.body : {};
+    numbersIn(body.entries);
     if (fresh) {
       for (const row of list.rows) for (const node of row.nodes) node.remove();
       list.rows = [];
@@ -1405,13 +1524,39 @@
     return res;
   }
 
-  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text, with the entry's small picture in its places for a photo when the kit holds it, with the tool's own pictures in their places, and with its tick boxes ticked when the member has ticked the entry in this list. */
+  /** In an anoCloudTool, holds the number of the last change of each of these entries, as an answer handed them out. */
+  function numbersIn(entries) {
+    if (cloud === null) return;
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (entry !== null && typeof entry === 'object' && typeof entry.entryId === 'string' && typeof entry.change === 'number') changes.set(entry.entryId, entry.change);
+    }
+  }
+
+  /** In an anoCloudTool, writes into a row who saved its entry (data-saved-by), and who changed it last and on which day (data-changed-by, data-changed-day), each as text. A part that carries data-changed shows only for an entry that has been changed. `places` gives the elements of the row that fit a selector. */
+  function writeWho(row, places) {
+    if (cloud === null) return;
+    for (const place of places('[data-saved-by]')) place.textContent = row.savedBy;
+    for (const place of places('[data-changed-by]')) place.textContent = row.changedBy ?? '';
+    for (const place of places('[data-changed-day]')) place.textContent = row.changedAt === null ? '' : savedDayShown(row.changedAt, tag);
+    for (const place of places('[data-changed]')) place.hidden = row.changedAt === null;
+  }
+
+  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text, with the entry's small picture in its places for a photo when the kit holds it, with the tool's own pictures in their places, and with its tick boxes ticked when the member has ticked the entry in this list. In an anoCloudTool also with who saved and changed it (writeWho), and without the buttons that do not work on an entry of somebody else's. */
   function addRow(list, entry) {
     const values = entry.values !== null && typeof entry.values === 'object' ? entry.values : {};
     const copy = list.template.content.cloneNode(true);
     for (const place of Array.from(copy.querySelectorAll('[data-field]'))) place.textContent = valueShown(tool.fields, place.getAttribute('data-field') ?? '', values, tag);
     for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(entry.savedAt, tag);
-    const row = { list, entryId: entry.entryId, savedAt: entry.savedAt, photo: entry.photo === true, values, nodes: Array.from(copy.childNodes) };
+    const row = { list, entryId: entry.entryId, savedAt: entry.savedAt, photo: entry.photo === true, values, nodes: [] };
+    if (cloud !== null) {
+      Object.assign(row, { savedBy: typeof entry.savedBy === 'string' ? entry.savedBy : '', changedBy: typeof entry.changedBy === 'string' ? entry.changedBy : null, changedAt: typeof entry.changedAt === 'string' ? entry.changedAt : null, change: typeof entry.change === 'number' ? entry.change : 0 });
+      writeWho(row, (selector) => Array.from(copy.querySelectorAll(selector)));
+      for (const button of Array.from(copy.querySelectorAll('[data-button]'))) {
+        const named = tool.buttons.find((one) => one.name === button.getAttribute('data-button'));
+        if (named !== undefined && notReached(named, row)) button.remove();
+      }
+    }
+    row.nodes = Array.from(copy.childNodes);
     for (const node of row.nodes) {
       if (isElement(node)) rowOf.set(node, row);
     }
@@ -1538,12 +1683,10 @@
     return [...names];
   }
 
-  /** The entries of a list whose tick box is ticked, in the order of the list. */
-  function ticked(list) {
+  /** The rows of a list whose tick box is ticked, in the order of the list. */
+  function tickedRows(list) {
     const isTicked = (box) => box.localName === 'input' && box.type === 'checkbox' && box.checked;
-    return list.rows
-      .filter((row) => row.nodes.some((node) => isElement(node) && ((node.hasAttribute('data-tick') && isTicked(node)) || Array.from(node.querySelectorAll('[data-tick]')).some(isTicked))))
-      .map((row) => row.entryId);
+    return list.rows.filter((row) => row.nodes.some((node) => isElement(node) && ((node.hasAttribute('data-tick') && isTicked(node)) || Array.from(node.querySelectorAll('[data-tick]')).some(isTicked))));
   }
 
   /** Takes the member's ticks off a list: every tick (`entryIds` null), or the ticks of these entries. The tick boxes of the rows that stand in the list follow, and the wallet's page is told the list's ticks anew, as its typed words; `emptied` says that a press of "Make a document" took them off. */
@@ -1564,10 +1707,34 @@
     if (held.size !== before || emptied) typedSay('list', list.name, emptied);
   }
 
+  // --- what others in an anoCloudTool have changed -----------------------------------------------------------------------
+
+  /** "Show" in the wallet's bar over an anoCloudTool: somebody else has saved, changed or deleted something, and every list is filled again as far as it stood (fillAsFar). The lists never do it by themselves: a button beside an entry would move away under a finger. A list that a search by a sentence filled stays as it is. The line shows the sentence of a fill that failed, or says how many ticked entries do not stand in their list any more. Then the script is told, for what it found by itself. While a press is under way, a tap on "Show" does nothing, as a tap on a button: the wallet's page is told when the lists are being filled, and takes the bar's sentence away then. */
+  async function showNews() {
+    if (busy) return;
+    tell({ kind: 'news' });
+    await work(async () => {
+      let now = null;
+      let gone = 0;
+      for (const list of lists.values()) {
+        if (list.documents === null && (list.last === null || bySentence(list.last.filter))) continue;
+        const filled = await fillAsFar(list);
+        if (!filled.res.ok) now = refused(filled.res);
+        gone += filled.gone;
+      }
+      return now ?? (gone === 0 ? null : failed('ticksGone', { n: gone }));
+    });
+    emit('news');
+  }
+
   // --- the pictures of the tool's own -------------------------------------------------------------------------------
 
   /** The kit's last read of the tool's own pictures came: false until one did. */
   let picturesOk = false;
+
+  /** Whether the tool has pictures of its own to show: a button of it saves one. In an anoCloudTool that button can be its owner's alone, so there a place for such a picture counts too, in the page or in a list's template. */
+  const showsOwnPictures = () =>
+    tool.buttons.some((one) => one.skill === 'save_picture') || (cloud !== null && [document, ...Array.from(lists.values(), (list) => list.template.content)].some((root) => root.querySelector('img[data-picture]') !== null));
 
   /** Asks the wallet's page for the pictures of the tool's own, holds each small picture under its name, as an address that this page makes from the bytes, and shows each wherever the page names it. A picture whose small size did not come keeps the small picture that stood under its name, which is the one that was drawn for an upload. Returns the sentence of a request that failed, or null. */
   async function readPictures() {
@@ -1792,6 +1959,7 @@
         triedAfter(tried, entryId, res);
         if (res.ok) {
           keepSmall(entryId, res.small);
+          changedHere([entryId], res);
           await fillAgain();
         }
         return asAnswer(res);
@@ -1801,22 +1969,32 @@
         let carried;
         if (bySentence(filter)) carried = taken.search !== null && typeof taken.search === 'object' ? { filter, search: taken.search } : { filter, today: ownDay(new Date()) };
         else carried = { filter, offset: Number.isSafeInteger(taken.offset) && taken.offset >= 0 ? taken.offset : 0, kinds: Array.isArray(taken.kinds) ? taken.kinds : [] };
-        return asAnswer(await call('press', { button: row.name, taken: carried }));
+        const res = await call('press', { button: row.name, taken: carried });
+        if (res.ok && res.body !== null && typeof res.body === 'object') numbersIn(res.body.entries);
+        return asAnswer(res);
       }
       case 'change_entries': {
         const entryIds = shapedIds(taken.entryIds);
+        // In an anoCloudTool the script can say itself what it was shown of each entry. What it does not say is the number that this page was handed last.
+        const shownAt = cloud === null ? {} : { shown: entryIds.map((id, n) => (Array.isArray(taken.shown) && Number.isSafeInteger(taken.shown[n]) ? taken.shown[n] : (changes.get(id) ?? 0))) };
         if (row.delete) {
-          const res = await call('press', { button: row.name, taken: { entryIds } });
+          const res = await call('press', { button: row.name, taken: { entryIds, ...shownAt } });
           if (res.ok) {
             afterDelete(entryIds, undefined);
             await fillAgain({ deleted: entryIds });
-          }
+          } else if (changedBefore(res)) await fillAgain({ anew: true });
           return asAnswer(res);
         }
         const values = shapedValues(taken.values === undefined ? {} : taken.values);
-        const res = await call('press', { button: row.name, taken: { entryIds, values } });
-        if (res.ok) await fillAgain({ changed: entryIds, values: values !== null && typeof values === 'object' ? values : {} });
-        else if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain();
+        const carried = { entryIds, values, ...shownAt };
+        const tried = cloud === null ? null : triedBy(row, carried, undefined);
+        const changeId = (tried === null ? undefined : unanswered.get(tried)) ?? newId();
+        const res = await call('press', { button: row.name, taken: cloud === null ? carried : { ...carried, changeId } });
+        triedAfter(tried, changeId, res);
+        if (res.ok) {
+          changedHere(entryIds, res);
+          await fillAgain({ changed: entryIds, values: values !== null && typeof values === 'object' ? values : {}, number: changeOf(res) });
+        } else if (changedBefore(res) || notThere(res)) await fillAgain(cloud === null ? {} : { anew: true });
         return asAnswer(res);
       }
       case 'make_keeper': {
@@ -1892,14 +2070,15 @@
     return next;
   }
 
-  /** What a tool's script is handed: one object with six functions. */
-  const anotool = Object.freeze({
-    /** The entries that a list of the page shows at this moment, in its order: for each its id, the moment of its save, its values, whether it has a photo, and its element in the page. */
+  /** What a tool's script is handed, as one object with these six functions. */
+  const functions = {
+    /** The entries that a list of the page shows at this moment, in its order: for each its id, the moment of its save, its values, whether it has a photo, and its element in the page. In an anoCloudTool also the username of who saved it, of who changed it last and the moment of that, both null for an entry that nobody has changed, and the number of its last change. */
     entries: (name) => {
       const list = lists.get(String(name));
-      return list === undefined ? [] : list.rows.map((row) => ({ entryId: row.entryId, savedAt: row.savedAt, values: row.values, photo: row.photo, row: row.nodes.find(isElement) ?? null }));
+      const who = (row) => (cloud === null ? {} : { savedBy: row.savedBy, changedBy: row.changedBy, changedAt: row.changedAt, change: row.change });
+      return list === undefined ? [] : list.rows.map((row) => ({ entryId: row.entryId, savedAt: row.savedAt, values: row.values, photo: row.photo, ...who(row), row: row.nodes.find(isElement) ?? null }));
     },
-    /** The kit calls `fn` after it has filled a list or changed its rows ('filled', with the list's name), and after the work of a button has ended ('pressed', with the button's name and what it answered). */
+    /** The kit calls `fn` after it has filled a list or changed its rows ('filled', with the list's name), after the work of a button has ended ('pressed', with the button's name and what it answered), and in an anoCloudTool after the member tapped "Show" because somebody else had changed something ('news'): the lists are filled again by then, and a script finds again what it found by itself. */
     on: (what, fn) => {
       if (Object.hasOwn(listeners, what) && typeof fn === 'function') listeners[what].push(fn);
     },
@@ -1926,7 +2105,17 @@
     },
     /** The member's own day, as 2026-12-31. */
     today: () => ownDay(new Date()),
-  });
+  };
+
+  /** What the script of an anoCloudTool is handed beside them, in the same object. */
+  const cloudFunctions = {
+    /** The username of the person who has the tool open. */
+    me: () => cloud.me,
+    /** Whether the tool is that person's own. */
+    isOwner: () => cloud.mine,
+    /** The usernames of everybody in the tool, the owner's first. */
+    people: () => [...cloud.people],
+  };
 
   /**
    * Starts the tool's one script, once, when the tool's page stands and
@@ -1956,7 +2145,7 @@
       if (state === 'failed' && !busy) shown = { kind: 'failed' };
     };
     let began = false;
-    self.anotool = anotool;
+    self.anotool = Object.freeze(cloud === null ? functions : { ...functions, ...cloudFunctions });
     self.anotoolScriptBegan = () => {
       began = true;
     };
@@ -1976,6 +2165,7 @@
   /** The tool as the wallet's page handed it in: the page is built, the typed words go back into the boxes, the lists are filled, and then the tool's script is started. The wallet's page is told when the page stands, or that it could not be built. */
   async function opened(message) {
     tool = message.tool;
+    cloud = message.cloud !== null && typeof message.cloud === 'object' ? message.cloud : null;
     layouts = Array.isArray(message.layouts) ? message.layouts.filter((name) => typeof name === 'string') : [];
     if (message.words !== null && typeof message.words === 'object' && typeof message.words.showMore === 'string') words = { showMore: message.words.showMore };
     if (typeof message.tag === 'string') tag = message.tag;
@@ -2010,6 +2200,8 @@
       if (one !== undefined && typeof one.onLine === 'function') one.onLine(message.line);
     } else if (message.kind === 'document') {
       void boxClosed(message.ended);
+    } else if (message.kind === 'news' && tool !== null && cloud !== null) {
+      void showNews();
     } else if (message.kind === 'tool' && tool === null && message.tool !== null && typeof message.tool === 'object') {
       void opened(message);
     }

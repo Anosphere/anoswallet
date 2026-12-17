@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { StickerSet } from '../stickers';
 import { ChatKeys, CryptoService, Envelope, HybridPublicKey, SessionKeys } from './crypto.service';
-import type { RoomsAnswer } from './masterpod-api.service';
+import type { AnoCloudToolNews, RoomsAnswer } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 
 /** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3); since 2026-11-29 also `business`, and since the anoBox `anoBoxNew`, each told at its field. */
@@ -23,6 +23,8 @@ export interface StatusAnswer {
   anoBoxNew?: number;
   /** For a moderator alone: how many help requests are pending, which is how many members wait for a moderator. The masterpod counts it, so it is the same number for every moderator on every device. No other pod's answer has the field, and a masterpod of before sends none. */
   helpPending?: number;
+  /** What is new in the anoCloudTool that the request named, or null when this pod is not in it, or no longer. An answer to a request that named none has no field. */
+  anocloudtool?: AnoCloudToolNews | null;
 }
 
 /** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval or, since the business sites (masterpod spec 41), after the newest report about the business that a moderator upheld. Since the business license (masterpod spec 40; wallet spec 15) it also carries `paidUntil`, the date the pod's license is paid until as the masterpod's row has it, null for a pod that has bought nothing, and `active`, whether that date is still ahead. A masterpod of before sends neither. */
@@ -68,6 +70,9 @@ export interface NotificationItem {
   read: boolean;
   createdAt: string;
   seq?: number;
+  /** For the five kinds of the anoCloudTools alone: the username of whoever did it, and the tool's title, as they were when the masterpod wrote the row. The tool can be gone when the row is read. */
+  username?: string;
+  title?: string;
 }
 
 /** What /list-notifications answers since 2026-11-25 (wallet spec 4.22; masterpod spec 34): the rows, the highest `seq` first, and three numbers of the pod's whole list, whatever the request asked for: `seq`, the highest number among the pod's notifications, 0 when it has none; `count`, how many notifications the pod has; `unread`, how many of them are unread. A masterpod of before sends the rows alone. */
