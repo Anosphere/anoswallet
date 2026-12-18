@@ -1250,23 +1250,102 @@ export interface KeeperSearchMore {
   unread: boolean;
 }
 
-/** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. */
+/** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. For an anoCloudTool, which its owner uses together with the members whom they invite, `cloud` says whether the tool is this pod's own, its owner's username and how many people are in it; it is null for an ordinary anoTool. */
 export interface AnoToolItem {
   toolId: string;
   title: string;
   icon: string;
   colour: string;
+  cloud: { mine: boolean; owner: string; people: number } | null;
 }
 
-/** One field of an anoTool: what one value of an entry is. `name` is what the page's boxes and a list's places carry, `label` is what the member reads, `kind` is text, number, day, choice or tags, and `choices` holds a choice field's choices and is empty for every other kind. */
+/** An invitation to an anoCloudTool as /list-anotools answers it: the tool's id, title, icon and colour; its owner, who invited this pod, and when; and what the wallet has to say before the person accepts: `script`, the tool has a script, and `ai`, some of its buttons ask an AI model. */
+export interface AnoCloudToolInvite {
+  toolId: string;
+  title: string;
+  icon: string;
+  colour: string;
+  owner: Profile;
+  invitedAt: string;
+  script: boolean;
+  ai: boolean;
+}
+
+/** What a person agrees to before an anoCloudTool opens for them: that the tool's script runs on their devices, and that buttons of it send texts or photos to an AI company. */
+export interface AnoCloudToolAgreed {
+  script: boolean;
+  ai: boolean;
+}
+
+/** What /get-anotool answers of an anoCloudTool beside the tool: whether it is this pod's own; its owner's username; the usernames of everybody in it, the owner's first; this pod's copy of the tool's secret, encrypted to its chat keys, 1,725 bytes as hex, which the masterpod cannot open; and `toolChanges`, how often the tool itself has been changed. Every press names that number, and is refused when the tool was changed since. */
+export interface AnoCloudToolOpened {
+  mine: boolean;
+  owner: string;
+  people: string[];
+  secret: string;
+  toolChanges: number;
+}
+
+/** What /get-anotool answers for a tool that opens: the tool whole; `layouts`, the names of its layouts; `typed`, this pod's rows of typed words; the masterpod's two limits for a photo's file; and `cloud`, null for an ordinary anoTool. */
+export interface AnoToolOpened {
+  toolId: string;
+  tool: AnoTool;
+  layouts: string[];
+  typed: AnoToolTyped[];
+  maxPhotoBytes: number;
+  maxPhotoPixels: number;
+  cloud: AnoCloudToolOpened | null;
+}
+
+/** What /get-anotool answers in the place of the tool when this pod has not agreed yet to something that an anoCloudTool of somebody else's has: what it has to agree to, the tool's title and its owner's username. */
+export interface AnoCloudToolAsks {
+  toolId: string;
+  asks: AnoCloudToolAgreed;
+  title: string;
+  owner: string;
+}
+
+/** What /check-anopod-status answers of the anoCloudTool that the request names: how often the tool itself has been changed; the number of the last change of an entry that this pod can see, and of a document; and how many people are in the tool. Null when the pod is not in it, or no longer. */
+export interface AnoCloudToolNews {
+  toolChanges: number;
+  entriesChange: number;
+  documentsChange: number;
+  people: number;
+}
+
+/** One person in an anoCloudTool as /list-anocloudtool-people answers them, with when they joined and whether they are its owner. */
+export interface AnoCloudToolPerson extends Profile {
+  joinedAt: string;
+  owner: boolean;
+}
+
+/** What /list-anocloudtool-people answers: the tool's title; whether it is this pod's own; everybody in it, the owner first; for the owner the open invitations, the oldest first, and an empty list for anybody else; and how many places the tool has, an open invitation counted as one. */
+export interface AnoCloudToolPeople {
+  title: string;
+  mine: boolean;
+  people: AnoCloudToolPerson[];
+  invites: (Profile & { invitedAt: string })[];
+  places: number;
+}
+
+/** The keys of a new anoCloudTool, which this wallet made, as a message to Joy about it carries them, each as hex: the two public halves of the tool's own key pair, to which the masterpod encrypts its photos, 33 and 1,568 bytes; the SHA-256 of the key of its entries; and this pod's own copy of the tool's secret, 1,725 bytes. */
+export interface AnoCloudToolKeys {
+  photoKey: string;
+  photoKeyPq: string;
+  keySha256: string;
+  secret: string;
+}
+
+/** One field of an anoTool: what one value of an entry is. `name` is what the page's boxes and a list's places carry, `label` is what the member reads, `kind` is text, number, day, choice or tags, and `choices` holds a choice field's choices and is empty for every other kind. In an anoCloudTool the kind can also be person, whose value is the username of somebody in the tool, and `who` says who sees the field: everybody, or the owner alone. The masterpod hands a person who is not the owner no field that is the owner's. */
 export interface AnoToolField {
   name: string;
   label: string;
   kind: string;
   choices: string[];
+  who?: 'everybody' | 'owner';
 }
 
-/** The row of one button of an anoTool's page: `name` is what the button carries in the page (data-button), `skill` is the anoSkill that the masterpod runs for it, and the fourteen other keys are that anoSkill's settings. A key that the anoSkill does not use is null, an empty list or false. The three anoSkills for entries use these: save_entry `form`, the form whose boxes are saved, and `keeps_form`; find_entries `list`, the list it fills, `form`, the form whose boxes are the filter, or null for no filter, and `sort_by` and `newest_first`, by which the masterpod puts the list in order; change_entries `list`, the list whose ticked entries it works on, and either `form`, whose boxes hold the new values, or `delete` true. The four anoSkills for documents use these: make_document `form`, whose boxes are the document's texts, `list`, whose ticked entries go with it, `layout`, the name of the layout that its documents are made with, or null when the member picks one in the form's list of layouts, `stays`, whether a finished document stays as it was made or follows later changes of its layout and its entries, and `keeps_form`; list_documents `list`, the list it fills; make_layout `form`, which holds the boxes description and name; save_picture `form`, which holds the photo box, and `picture`, the name under which the picture is kept. `keeps_form` true leaves the row's form as it is after the button's work; false, which a row of before these keys is taken as, empties it. */
+/** The row of one button of an anoTool's page: `name` is what the button carries in the page (data-button), `skill` is the anoSkill that the masterpod runs for it, and the fourteen other keys are that anoSkill's settings. A key that the anoSkill does not use is null, an empty list or false. The three anoSkills for entries use these: save_entry `form`, the form whose boxes are saved, and `keeps_form`; find_entries `list`, the list it fills, `form`, the form whose boxes are the filter, or null for no filter, and `sort_by` and `newest_first`, by which the masterpod puts the list in order; change_entries `list`, the list whose ticked entries it works on, and either `form`, whose boxes hold the new values, or `delete` true. The four anoSkills for documents use these: make_document `form`, whose boxes are the document's texts, `list`, whose ticked entries go with it, `layout`, the name of the layout that its documents are made with, or null when the member picks one in the form's list of layouts, `stays`, whether a finished document stays as it was made or follows later changes of its layout and its entries, and `keeps_form`; list_documents `list`, the list it fills; make_layout `form`, which holds the boxes description and name; save_picture `form`, which holds the photo box, and `picture`, the name under which the picture is kept. `keeps_form` true leaves the row's form as it is after the button's work; false, which a row of before these keys is taken as, empties it. A row of an anoCloudTool has two settings more: `who`, who may press it, everybody in the tool or its owner alone; and `entries`, whether it works on all entries or only on the ones that the person who presses it saved, or for a list of documents on the ones that they made. For the owner every button works on all. */
 export interface AnoToolButton {
   name: string;
   skill: string;
@@ -1284,6 +1363,8 @@ export interface AnoToolButton {
   stays: boolean;
   picture: string | null;
   keeps_form: boolean;
+  who?: 'everybody' | 'owner';
+  entries?: 'all' | 'own';
 }
 
 /** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, its page as two texts, the HTML and the CSS, and `script`, the tool's one script, JavaScript that Joy wrote for it, or an empty text for a tool that has none. The wallet runs a script in the tool's frame and nowhere else (anotool-frame.ts). */
@@ -1303,12 +1384,16 @@ export interface AnoTool {
 /** One value of an entry of an anoTool on the wire: a text for a field of the kind text or choice; the digits as they were typed for a number, as a text; YYYY-MM-DD for a day; a list of texts for tags. */
 export type AnoToolValue = string | string[];
 
-/** One entry as a press of find_entries answers it: its id, the moment at which it was saved, as toISOString() writes one, the values that it holds, by the field's name, and `photo`, whether the entry holds a photo. */
+/** One entry as a press of find_entries answers it: its id, the moment at which it was saved, as toISOString() writes one, the values that it holds, by the field's name, and `photo`, whether the entry holds a photo. In an anoCloudTool also `savedBy`, the username of whoever saved it; `changedBy` and `changedAt`, who changed it last and when, each null for an entry that nobody has changed; and `change`, the number of its last change, which a change or a delete of the entry names. */
 export interface AnoToolEntry {
   entryId: string;
   savedAt: string;
   values: Record<string, AnoToolValue>;
   photo: boolean;
+  savedBy?: string;
+  changedBy?: string | null;
+  changedAt?: string | null;
+  change?: number;
 }
 
 /** What the answer of a search by a sentence hands out as `search` while entries are left to answer: the words and the days that the masterpod made of the sentence; `after`, how many entries of its sorted list are behind the search; `rest`, the ids of the entries that the masterpod has looked through and that were not answered yet, in the sequence in which they are answered; and `unread`, whether the sorted list has entries that it has not looked through. A search that names only a time has nothing in `rest`. "Show more" sends it back as it came: this wallet reads none of its fields. */
@@ -1321,7 +1406,7 @@ export interface AnoToolSearchMore {
   unread: boolean;
 }
 
-/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. A search by a sentence answers in the same form: for a sentence with words to search by, `entries` are ten entries at the most, the ones whose photo the AI server's model named first, then the other entries that the masterpod looked through; for a sentence that names only a time, the entries of those days, 35 at the most; `found` is null, and `sums` and `kinds` are empty; `more` says whether entries are left to answer; and `search` is what "Show more" sends back, or null when none is left. */
+/** What a press of find_entries answers: one page of at most 30 entries; `found`, how many entries passed the filter in all; `sums`, for every number field of the tool the sum over all found entries, a number as a text; `kinds`, for each field that the press named how many different values the found entries have; and `more`, whether entries are left after this page. A search by a sentence answers in the same form: for a sentence with words to search by, `entries` are ten entries at the most, the ones whose photo the AI server's model named first, then the other entries that the masterpod looked through; for a sentence that names only a time, the entries of those days, 35 at the most; `found` is null, and `sums` and `kinds` are empty; `more` says whether entries are left to answer; and `search` is what "Show more" sends back, or null when none is left. In an anoCloudTool the answer of a press that is no search also has `lastChange`, the number of the last change of an entry that this pod can see, as the list holds it. */
 export interface AnoToolFound {
   entries: AnoToolEntry[];
   found: number | null;
@@ -1329,6 +1414,7 @@ export interface AnoToolFound {
   kinds: Record<string, number>;
   more: boolean;
   search?: AnoToolSearchMore | null;
+  lastChange?: number;
 }
 
 /** What the signed request of a press of save_entry says about the entry's photo, whose picture travels beside it as bytes: the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; and the place when the file named one. */
@@ -1348,17 +1434,19 @@ export interface AnoToolTyped {
   bytes: string;
 }
 
-/** One document of an anoTool as a press of list_documents answers it: its id, its title and the moment of its save. */
+/** One document of an anoTool as a press of list_documents answers it: its id, its title and the moment of its save, and in an anoCloudTool `savedBy`, the username of whoever made it. */
 export interface AnoToolDocumentItem {
   documentId: string;
   title: string;
   savedAt: string;
+  savedBy?: string;
 }
 
-/** What a press of list_documents answers: one page of at most 30 documents, the newest first, and `more`, whether documents are left after this page. */
+/** What a press of list_documents answers: one page of at most 30 documents, the newest first, and `more`, whether documents are left after this page. In an anoCloudTool also `lastChange`, the number of the last change of a document that this pod can see, as the list holds it. */
 export interface AnoToolDocuments {
   documents: AnoToolDocumentItem[];
   more: boolean;
+  lastChange?: number;
 }
 
 /** A layout: what a document looks like, as HTML and CSS under a name. */
@@ -1379,11 +1467,14 @@ export interface AnoToolLayout {
  * each with its id, the moment of its save, its values as a press of
  * find_entries hands them out, and whether it has a photo; `sums`, for
  * every number field of the tool its sum over those entries, a number
- * as a text; and `count`, how many entries those are.
+ * as a text; and `count`, how many entries those are. In an anoCloudTool
+ * also `savedBy`, the username of whoever made it: they and the tool's
+ * owner can delete it, and nobody else.
  */
 export interface AnoToolDocument {
   documentId: string;
   title: string;
+  savedBy?: string;
   savedAt: string;
   endsAt: string | null;
   stays: boolean;
@@ -1422,20 +1513,23 @@ export interface AnoToolPress {
   [taken: string]: unknown;
 }
 
-/** A pod's draft as /get-anotool-draft answers it: a tool that Joy made in the tool maker and that the member has not kept yet. `toolId` is the draft's own id and `title` its title. `changes` is null for a new tool, and for a draft that changes a kept tool that tool's id and title. `changedAt` is the moment of Joy's last change of the draft, and `endsAt` the moment at which the masterpod deletes it, 24 hours later; both are texts in the form of ISO 8601, in UTC. */
+/** A pod's draft as /get-anotool-draft answers it: a tool that Joy made in the tool maker and that the member has not kept yet. `toolId` is the draft's own id and `title` its title. `changes` is null for a new tool, and for a draft that changes a kept tool that tool's id and title. `cloud` says that it is an anoCloudTool. `changedAt` is the moment of Joy's last change of the draft, and `endsAt` the moment at which the masterpod deletes it, 24 hours later; both are texts in the form of ISO 8601, in UTC. */
 export interface AnoToolDraft {
   toolId: string;
   title: string;
   changes: { toolId: string; title: string } | null;
+  cloud: boolean;
   changedAt: string;
   endsAt: string;
 }
 
-/** What keeping a draft that changes a kept tool does to what that tool saved, as /get-anotool-draft answers it: `fields`, the labels of the kept tool's fields whose values go out of sight, because the changed tool no longer has the field or has it with another kind; `entries`, how many entries the kept tool holds; and `keeps`, how long the changed tool keeps things when that differs from the kept tool, null when it does not. */
+/** What keeping a draft that changes a kept tool does to what that tool saved, as /get-anotool-draft answers it: `fields`, the labels of the kept tool's fields whose values go out of sight, because the changed tool no longer has the field or has it with another kind; `entries`, how many entries the kept tool holds; `keeps`, how long the changed tool keeps things when that differs from the kept tool, null when it does not; `shown`, in an anoCloudTool the labels of the fields that its owner alone sees and that everybody in it would see with the change; and `opens`, what everybody in it would see all of with the change, where each person sees only their own now. */
 export interface AnoToolDraftEffects {
   fields: string[];
   entries: number;
   keeps: 'one_year' | 'no_end' | null;
+  shown: string[];
+  opens: ('entries' | 'documents')[];
 }
 
 /** Whether the pod can keep a new tool now, as /get-anotool-draft answers it, and why not: it holds its tools in all, `perPod` of them, or it has kept `perDay` tools in the last 24 hours, and `nextAt` is the moment at which the next one is free. A change of a kept tool can always be kept, whatever this says. */
@@ -1524,8 +1618,9 @@ export class MasterpodApiService {
 
   // --- level session ------------------------------------------------------
 
-  checkAnopodStatus(quiet = false): Promise<ApiResponse<StatusAnswer>> {
-    return this.signed('/check-anopod-status', {}, quiet);
+  /** The pod's status. With `anocloudtool`, the id of the anoCloudTool that is on the screen, the answer also says what is new in that tool (StatusAnswer.anocloudtool). */
+  checkAnopodStatus(quiet = false, anocloudtool: string | null = null): Promise<ApiResponse<StatusAnswer>> {
+    return this.signed('/check-anopod-status', anocloudtool === null ? {} : { anocloudtool }, quiet);
   }
 
   getAnopodProfile(anopodId: string, quiet = false): Promise<ApiResponse<Profile>> {
@@ -2409,23 +2504,28 @@ export class MasterpodApiService {
 
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---
   //
-  // All fourteen are for a personal anoPod: a business pod is answered 403
+  // All twenty are for a personal anoPod: a business pod is answered 403
   // not for a business pod. When the masterpod's database gives no answer,
   // each answers 503 anotools unavailable; a press, the two requests for a
   // tool's photos, the request for its own pictures and the download of a
   // document answer so too when the server that draws a photo again, the
-  // AI server or a bucket gives no usable answer. The last three are the
-  // tool maker's: a message to Joy there, the read of the pod's draft,
-  // and the keeping of a draft.
+  // AI server or a bucket gives no usable answer. Three are the tool
+  // maker's: a message to Joy there, the read of the pod's draft, and the
+  // keeping of a draft. The last six are of the people in an anoCloudTool,
+  // a tool that its owner uses together with the members whom they invite.
+  // There every request works for everybody in the tool, as far as the
+  // tool's settings let them; only its owner deletes it, has Joy change it,
+  // and invites and removes people. A tool that the pod is not in, or no
+  // longer, is answered 404 tool not found.
 
-  /** The pod's tools in the order in which they were made, the oldest first: what the anoTools screen draws. */
-  listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
+  /** The pod's tools in the order in which they were made, the oldest first, the anoCloudTools that it is in among them, and the open invitations of this pod, the oldest first: what the anoTools screen draws. */
+  listAnoTools(): Promise<ApiResponse<{ tools: AnoToolItem[]; invites: AnoCloudToolInvite[] }>> {
     return this.signed('/list-anotools', {});
   }
 
-  /** One tool of this pod, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, `typed`, the tool's rows of typed words, and the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: the tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
-  getAnoTool(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[]; maxPhotoBytes: number; maxPhotoPixels: number }>> {
-    return this.signed('/get-anotool', { toolId });
+  /** One tool of this pod, or an anoCloudTool that it is in, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, `typed`, this pod's rows of typed words in it, the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height, and for an anoCloudTool what AnoCloudToolOpened says. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: an ordinary tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. An anoCloudTool of somebody else's that has a script, or a button that asks an AI model, is answered as AnoCloudToolAsks until the pod has agreed to it, which `agreed` says; the masterpod keeps that. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
+  getAnoTool(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks>> {
+    return this.signed('/get-anotool', agreed === undefined ? { toolId } : { toolId, agreed });
   }
 
   /**
@@ -2497,8 +2597,9 @@ export class MasterpodApiService {
    * invalid value: and a field's name, for a value that is not of its
    * field's kind; 400 invalid filter: and a box's name; 400 nothing to
    * save, nothing to change and entry too long; 404 tool not found,
-   * button not found and entry not found; 409 entry id taken, tool is
-   * full and wrong tool key. With a photo also: 503 photos are off; 400
+   * button not found and entry not found; 409 entry id taken, wrong tool
+   * key, and tool is full, which carries `megabytes` beside `error`, how
+   * many a tool holds. With a photo also: 503 photos are off; 400
    * invalid photoBytes and invalid photoSha256; 400 invalid photo, for a
    * picture that is not the one that the signed request names, and for
    * a press whose anoSkill takes none; 400 wrong photo kind, photo
@@ -2521,6 +2622,21 @@ export class MasterpodApiService {
    * the wallet waits for the answer. `picture`, when given, is the
    * picture that travels beside the signed request, as bytes, and the
    * press then names it by `photoBytes` and `photoSha256`.
+   *
+   * In an anoCloudTool every press also carries `toolChanges`, the number
+   * with which the tool was opened: 409 tool changed when its owner has
+   * changed it since, and nothing is done. 403 only the owner may press
+   * this button. A key that is not the tool's is refused at every press,
+   * with 409 wrong tool key. change_entries also takes `shown`, the number
+   * of the last change of each entry as this wallet was shown it, in the
+   * order of `entryIds`, and for a change `changeId`, an id that the wallet
+   * makes for it, 32 random bytes as hex: 409 entry changed, and nothing is
+   * written, when one of the entries was changed since; a change that was
+   * sent a second time under its id is answered as done. The answers to a
+   * save and to a change also have `change`, the number that the entry, or
+   * the entries, carry from then on. A photo, and a picture of the tool's
+   * own, goes through the picture check: 422 picture stopped: and the
+   * rule, and nothing is saved.
    */
   pressAnoToolButton<T>(press: AnoToolPress, timeoutMs: number, picture?: Blob): Promise<ApiResponse<T>> {
     return picture === undefined ? this.signed('/press-anotool-button', press, false, timeoutMs) : this.signedUpload('/press-anotool-button', press, picture, timeoutMs);
@@ -2602,17 +2718,17 @@ export class MasterpodApiService {
     return this.log.postLines(BASE + '/press-anotool-button', sent, onLine, JOY_SILENCE_MS);
   }
 
-  /** One size of the photos of some entries of a tool: the ids of 1 to 30 entries, each once, and `thumbnail`, or `medium` for one entry. The answer holds one for each id, in the order of the ids: that size as it lies in the photo's file, encrypted to the pod's own key, as base64 (CryptoService.openToolPhoto opens it); `picture` is null for an entry that has no photo, that is not there or has ended, and when the masterpod's bucket does not have the file. The request carries no tool's key. 503 photos are off, 400 invalid toolId, invalid entryIds and invalid size, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
-  getAnoToolPhotos(toolId: string, entryIds: string[], size: AnoToolPhotoSize, timeoutMs: number): Promise<ApiResponse<{ photos: { entryId: string; picture: string | null }[] }>> {
-    return this.signed('/get-anotool-photos', { toolId, entryIds, size }, false, timeoutMs);
+  /** One size of the photos of some entries of a tool: the ids of 1 to 30 entries, each once, and `thumbnail`, or `medium` for one entry. The answer holds one for each id, in the order of the ids: that size as it lies in the photo's file, encrypted to the pod's own key, as base64 (CryptoService.openToolPhoto opens it); `picture` is null for an entry that has no photo, that is not there or has ended, and when the masterpod's bucket does not have the file. The request carries no tool's key. 503 photos are off, 400 invalid toolId, invalid entryIds and invalid size, 404 tool not found. In an anoCloudTool the size is encrypted to the tool's own key, and `picture` is null also for an entry that the tool's settings keep from this pod; for the photos of a document that the pod can open, `document` names it, with the tool's key. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolPhotos(toolId: string, entryIds: string[], size: AnoToolPhotoSize, timeoutMs: number, document: { documentId: string; toolKey: string } | null = null): Promise<ApiResponse<{ photos: { entryId: string; picture: string | null }[] }>> {
+    return this.signed('/get-anotool-photos', { toolId, entryIds, size, ...document }, false, timeoutMs);
   }
 
-  /** The heads of the sizes of the photos of some entries of a tool, 1 to 30 ids, each once. The answer holds one for each id, in the order of the ids: `heads`, the first 1,601 bytes of each encrypted size of the entry's photo, in the order of the sizes, each as base64; null as `picture` is null in getAnoToolPhotos. From a head the wallet works out the key of that size (CryptoService.toolPhotoKey), which a press of make_keeper carries. 503 photos are off, 400 invalid toolId and invalid entryIds, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
-  getAnoToolPhotoHeads(toolId: string, entryIds: string[], timeoutMs: number): Promise<ApiResponse<{ photos: { entryId: string; heads: string[] | null }[] }>> {
-    return this.signed('/get-anotool-photo-heads', { toolId, entryIds }, false, timeoutMs);
+  /** The heads of the sizes of the photos of some entries of a tool, 1 to 30 ids, each once. The answer holds one for each id, in the order of the ids: `heads`, the first 1,601 bytes of each encrypted size of the entry's photo, in the order of the sizes, each as base64; null as `picture` is null in getAnoToolPhotos. From a head the wallet works out the key of that size (CryptoService.toolPhotoKey), which a press of make_keeper carries. 503 photos are off, 400 invalid toolId and invalid entryIds, 404 tool not found. In an anoCloudTool as getAnoToolPhotos says, `document` included. `timeoutMs` is how long the wallet waits for the answer. */
+  getAnoToolPhotoHeads(toolId: string, entryIds: string[], timeoutMs: number, document: { documentId: string; toolKey: string } | null = null): Promise<ApiResponse<{ photos: { entryId: string; heads: string[] | null }[] }>> {
+    return this.signed('/get-anotool-photo-heads', { toolId, entryIds, ...document }, false, timeoutMs);
   }
 
-  /** Deletes a tool of this pod, with everything that it saved: 200 { toolId }. From then on every request for that tool is answered 404 tool not found. 400 invalid toolId, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
+  /** Deletes a tool of this pod's own, with everything that was saved in it, an anoCloudTool for everybody in it: 200 { toolId }. From then on every request for that tool is answered 404 tool not found. 400 invalid toolId, 404 tool not found. `timeoutMs` is how long the wallet waits for the answer. */
   deleteAnoTool(toolId: string, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
     return this.signed('/delete-anotool', { toolId }, false, timeoutMs);
   }
@@ -2645,7 +2761,7 @@ export class MasterpodApiService {
     return this.signed('/download-anotool-document', download, true, timeoutMs);
   }
 
-  /** Deletes one document of a tool: 200 { documentId }. Its entries and their photos stay. 400 invalid toolId and invalid documentId, 404 tool not found and document not found. `timeoutMs` is how long the wallet waits for the answer. */
+  /** Deletes one document of a tool: 200 { documentId }. Its entries and their photos stay. 400 invalid toolId and invalid documentId, 404 tool not found and document not found, and in an anoCloudTool 403 not your document for anybody but its maker and the tool's owner. `timeoutMs` is how long the wallet waits for the answer. */
   deleteAnoToolDocument(toolId: string, documentId: string, timeoutMs: number): Promise<ApiResponse<{ documentId: string }>> {
     return this.signed('/delete-anotool-document', { toolId, documentId }, false, timeoutMs);
   }
@@ -2683,7 +2799,11 @@ export class MasterpodApiService {
    * All of it travels in the clear inside the signed request: the
    * masterpod hands it to OpenAI's model, which answers as Joy and makes
    * the tool. No message carries a picture. A message counts as one of
-   * the pod's messages to Joy of the day.
+   * the pod's messages of the day in the tool maker, which the masterpod
+   * counts apart from its messages to Joy. `keys` is for a new anoCloudTool
+   * alone: the keys that this wallet made for it, new ones with every
+   * message, of which the masterpod takes the ones of the message with
+   * which it writes the draft for the first time. They do not go to OpenAI.
    *
    * The answer is read while it arrives (LogService.postLines), each
    * line handed to `onLine` as it comes: `{ text }` for a piece of Joy's
@@ -2704,15 +2824,17 @@ export class MasterpodApiService {
    * kept tool of this pod; 503 tool maker is off; for a new tool while
    * the pod has no draft, 409 too many tools, which carries `perPod`
    * beside `error`, and 429 too many tools today, which carries `nextAt`
-   * and `perDay`; 429 daily limit reached; and 503 anotools unavailable.
+   * and `perDay`; 429 too many messages today, which carries `nextAt`, the
+   * moment at which the masterpod's day ends, and `perDay`, the number of
+   * messages of one day; and 503 anotools unavailable.
    *
    * The wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
    * `leave` ends it from outside, when the member leaves the tool maker:
    * the connection closes, and the masterpod then stops its own request
    * to OpenAI.
    */
-  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
-    const envelope = this.session.sign('/ask-tool-maker', changes === null ? { messages, memory } : { messages, memory, changes });
+  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, keys: AnoCloudToolKeys | null, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
+    const envelope = this.session.sign('/ask-tool-maker', { messages, memory, ...(changes === null ? {} : { changes }), ...(keys === null ? {} : { anocloudtool: keys }) });
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
     return this.log.postLines(BASE + '/ask-tool-maker', envelope, onLine, JOY_SILENCE_MS, leave);
   }
@@ -2727,9 +2849,39 @@ export class MasterpodApiService {
     return this.signed('/keep-anotool', { toolId }, false, timeoutMs);
   }
 
+  /** Who is in an anoCloudTool. 400 invalid toolId, 404 tool not found, also for an ordinary anoTool. `timeoutMs` is how long the wallet waits for the answer, as for the five requests under this one. */
+  listAnoCloudToolPeople(toolId: string, timeoutMs: number): Promise<ApiResponse<AnoCloudToolPeople>> {
+    return this.signed('/list-anocloudtool-people', { toolId }, false, timeoutMs);
+  }
+
+  /** Invites somebody to an anoCloudTool of this pod's own: `secret` is the tool's secret, encrypted to that person's chat keys, 1,725 bytes as hex. 201, or 200 when they have an open invitation to it already. 400 invalid toolId, invalid anopodId and invalid secret; 404 tool not found; 409 tool is a draft, invitee cannot be invited (no personal anoPod with a finished setup), already in the tool, and no place left, which carries `people`, how many the tool has. */
+  inviteToAnoCloudTool(toolId: string, anopodId: string, secret: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/invite-to-anocloudtool', { toolId, anopodId, secret }, false, timeoutMs);
+  }
+
+  /** Takes back an invitation to an anoCloudTool of this pod's own: 200, also when there was none. 400 invalid toolId and invalid anopodId; 404 tool not found; 409 already in the tool when the person has accepted meanwhile. */
+  withdrawAnoCloudToolInvite(toolId: string, anopodId: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/withdraw-anocloudtool-invite', { toolId, anopodId }, false, timeoutMs);
+  }
+
+  /** Answers an invitation to an anoCloudTool, with yes or no, and with a yes what the person agreed to: 200 { toolId }. 400 invalid toolId and invalid accept; 404 invitation not found for a yes to an invitation that is no longer there. */
+  answerAnoCloudToolInvite(toolId: string, accept: boolean, agreed: AnoCloudToolAgreed, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
+    return this.signed('/answer-anocloudtool-invite', accept ? { toolId, accept, agreed } : { toolId, accept }, false, timeoutMs);
+  }
+
+  /** Takes this pod out of an anoCloudTool of somebody else's: 200 { toolId }, also when it was not in it. What it saved there stays. 400 invalid toolId; 409 the owner cannot leave. */
+  leaveAnoCloudTool(toolId: string, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
+    return this.signed('/leave-anocloudtool', { toolId }, false, timeoutMs);
+  }
+
+  /** Takes somebody out of an anoCloudTool of this pod's own: 200, also when they were not in it. What they saved there stays. 400 invalid toolId and invalid anopodId; 404 tool not found. */
+  removeFromAnoCloudTool(toolId: string, anopodId: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/remove-from-anocloudtool', { toolId, anopodId }, false, timeoutMs);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft and the keeping of a draft. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

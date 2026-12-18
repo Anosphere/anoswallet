@@ -63,6 +63,21 @@
   flex: 1;
 }
 
+/* While an anoTool has the whole screen, the top bar and the menu are away (services/anotool-opening.service.ts). */
+.toolbar.away,
+.container.whole .sidenav {
+  display: none;
+}
+
+.container.whole .content {
+  margin: 0 !important;
+  overflow: hidden;
+}
+
+.toolbar.settling {
+  pointer-events: none;
+}
+
 .sidenav {
   width: 240px;
 }

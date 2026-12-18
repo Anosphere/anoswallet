@@ -11,6 +11,8 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { map } from 'rxjs';
 import { askConfirm } from './components/confirm-dialog.component';
 import { NOTIFICATIONS_PAGE, NOTIFICATIONS_POLL_MS } from './constants';
+import { AnoCloudToolsService } from './services/anocloudtools.service';
+import { AnoToolOpeningService } from './services/anotool-opening.service';
 import { ChatService } from './services/chat.service';
 import { ConfigService } from './services/config.service';
 import { LanguageService } from './services/language.service';
@@ -75,6 +77,7 @@ export class App {
   private readonly router = inject(Router);
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
+  private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly navigation = inject(NavigationService);
   private readonly sound = inject(SoundService);
   private readonly dialog = inject(MatDialog);
@@ -86,6 +89,10 @@ export class App {
     { initialValue: false },
   );
   protected readonly menuOpen = signal(false);
+  /** An anoTool has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
+  private readonly opening = inject(AnoToolOpeningService);
+  protected readonly whole = this.opening.whole;
+  protected readonly settling = this.opening.settling;
 
   protected readonly navItems = this.navigation.items;
 
@@ -142,10 +149,12 @@ export class App {
     if (this.polling) return;
     this.polling = true;
     const anoBoxMarks = this.session.anoBoxMarks;
+    // The anoCloudTool that is on the screen, if there is one: the status then also says what is new in it.
+    const shownTool = this.cloudTools.onScreen();
     try {
       const [, status, rooms] = await Promise.all([
         this.readNotifications(),
-        this.api.checkAnopodStatus(true),
+        this.api.checkAnopodStatus(true, shownTool),
         this.session.setupComplete() ? this.chat.refreshNews() : Promise.resolve(null),
       ]);
       if (!this.session.hasSession()) return;
@@ -155,6 +164,7 @@ export class App {
       }
       // The status carries the number of new posts in the anoBox (wallet spec 17.1). A status that was asked for before the answer of a mark of the anoBox came can carry the number of before the mark: it keeps the number the wallet has.
       if (status.ok) this.session.status.set(this.session.anoBoxMarks === anoBoxMarks ? status.body : { ...status.body, anoBoxNew: this.session.anoBoxNew() });
+      if (status.ok) this.cloudTools.heard(shownTool, status.body.anocloudtool);
       // The read of the chat rooms has put its answer into the list in memory already (refreshNews): the sound is given that list as it stands now.
       const list = rooms?.ok ? this.session.chatRooms() : null;
       if (list) this.ring(list);

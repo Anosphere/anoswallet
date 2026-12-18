@@ -2,12 +2,15 @@ import { Injectable, Signal, WritableSignal, inject, signal } from '@angular/cor
 import { PROFILE_READS_AT_ONCE } from '../constants';
 import { MasterpodApiService, Profile } from './masterpod-api.service';
 
+/** How long a profile whose read failed is not read again. */
+const TRY_AGAIN_MS = 30_000;
+
 /**
  * Profiles by anopod id for the avatars (wallet spec 8.3 and 8.6): one
  * /get-anopod-profile per id for the tab's life, quiet, as a signal that is
  * undefined while the read runs, null when the masterpod has no such pod,
  * else the profile with its selfie. A read that fails for another reason
- * answers null and is forgotten, so the next ask tries again. At most
+ * answers null too, and the first ask after TRY_AGAIN_MS tries again. At most
  * PROFILE_READS_AT_ONCE reads are in flight at a time (2026-11-08); the
  * other ids wait in a queue, oldest ask first, so a page with many faces
  * gets them a few at a time and one huge picture delays only its own card.
@@ -46,7 +49,8 @@ export class ProfileCacheService {
     try {
       const res = await this.api.getAnopodProfile(anopodId, true);
       entry.set(res.ok ? res.body : null);
-      if (!res.ok && res.status !== 404) this.cache.delete(anopodId);
+      // Forgotten only later: a face on the screen asks anew as soon as its answer changes, so an entry that is gone by then would be read again and again without a pause.
+      if (!res.ok && res.status !== 404) setTimeout(() => this.cache.delete(anopodId), TRY_AGAIN_MS);
     } finally {
       this.inFlight -= 1;
       this.pump();

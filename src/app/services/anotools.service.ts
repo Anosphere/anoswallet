@@ -2,10 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { JOY_UPLOAD_JPEG, JOY_UPLOAD_SIDE, KEEPER_MEDIUM_JPEG, KEEPER_MEDIUM_SIDE } from '../constants';
 import { IMAGE_CONTENT_TYPES, pictureTypeOf, redrawImage } from '../images';
 import { readPhotoNotes } from '../photo-notes';
-import { CryptoService } from './crypto.service';
+import { AnoCloudToolsService } from './anocloudtools.service';
+import { ChatKeys, CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead } from './log.service';
-import { AnoTool, AnoToolDocument, AnoToolItem, AnoToolPhoto, AnoToolPhotoSize, AnoToolTyped, MasterpodApiService } from './masterpod-api.service';
+import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolInvite, AnoCloudToolOpened, AnoToolDocument, AnoToolItem, AnoToolOpened, AnoToolPhoto, AnoToolPhotoSize, AnoToolTyped, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
 /** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, to the delete of a tool or of a document, to the request for the tool's own pictures, and to a save of typed words. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
@@ -35,6 +36,12 @@ const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 /** The first byte of a row of typed words under its encryption: what follows is the row's text as UTF-8, or that text compressed with the browser's own CompressionStream (deflate with no header). A browser that cannot compress writes the first; one that cannot decompress does not read a row of the second. */
 const TYPED_AS_TEXT = 0;
 const TYPED_DEFLATED = 1;
+
+/** A tool that this wallet has read (/get-anotool), as far as the requests for it need it: its id as the masterpod writes it, and for an anoCloudTool what came with it, this pod's copy of the tool's secret and the number with which the tool was opened among it. `cloud` is null for an ordinary anoTool. */
+export interface OpenedTool {
+  toolId: string;
+  cloud: AnoCloudToolOpened | null;
+}
 
 /** One row of typed words, opened: whether it is a form's or a list's, that form's or list's name, and what the row says, as it was parsed from the row's JSON. */
 export interface OpenedTyped {
@@ -112,6 +119,16 @@ export function toolIcon(name: string): string | null {
  * a pod's tools for the anoTools screen (anotools.page), reads one tool
  * for its own page (anotool.page), sends a press of one of the tool's
  * buttons, and deletes a tool.
+ *
+ * There are two types of tool. An ordinary anoTool is one member's own. An
+ * anoCloudTool is used by its owner together with the members whom they
+ * invite, and has keys of its own (anocloudtools.service): its key of the
+ * entries and its key pair for the photos stand in the places of the two
+ * that this wallet has for an ordinary one, the key that it works out from
+ * the anoPod encryption key, and the pod's chat keys (keysFor). What is
+ * told here of an ordinary tool's keys holds for an anoCloudTool with that
+ * difference. Typed words are encrypted with a key of this pod's own in
+ * both: nobody else in an anoCloudTool gets them.
  *
  * What a tool saved is encrypted at the masterpod with the tool's key,
  * 32 bytes that this wallet works out from the anoPod encryption key and
@@ -198,39 +215,59 @@ export function toolIcon(name: string): string | null {
 @Injectable({ providedIn: 'root' })
 export class AnoToolsService {
   private readonly api = inject(MasterpodApiService);
+  private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly crypto = inject(CryptoService);
   private readonly lang = inject(LanguageService);
   private readonly session = inject(SessionService);
 
-  /** The pod's tools, in the order in which they were made. */
-  list(): Promise<ApiResponse<{ tools: AnoToolItem[] }>> {
+  /** The pod's tools, in the order in which they were made, the anoCloudTools that it is in among them, and the open invitations of this pod to other people's anoCloudTools. */
+  list(): Promise<ApiResponse<{ tools: AnoToolItem[]; invites: AnoCloudToolInvite[] }>> {
     return this.api.listAnoTools();
   }
 
-  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts, its rows of typed words, and the masterpod's two limits for a photo's file. */
-  get(toolId: string): Promise<ApiResponse<{ toolId: string; tool: AnoTool; layouts: string[]; typed: AnoToolTyped[]; maxPhotoBytes: number; maxPhotoPixels: number }>> {
-    return this.api.getAnoTool(toolId);
+  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts, its rows of typed words, the masterpod's two limits for a photo's file, and for an anoCloudTool what came with it; or, for an anoCloudTool of somebody else's, what the person has to agree to first. `agreed` is their yes to it. */
+  get(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks>> {
+    return this.api.getAnoTool(toolId, agreed);
+  }
+
+  /** The two keys of a tool: `key`, of its entries and documents, as hex, which goes with a press, and `photos`, the key pair that opens its photos, or null in a tab with no chat keys. Null when the keys that they come from are not in the wallet's memory, and for an anoCloudTool whose copy of the secret does not open. */
+  private async keysFor(tool: OpenedTool): Promise<{ key: string; photos: ChatKeys | null } | null> {
+    if (tool.cloud !== null) {
+      const keys = await this.cloudTools.keysOf(tool.toolId, tool.cloud.secret);
+      return keys === null ? null : { key: this.crypto.toHex(keys.key), photos: keys.pair };
+    }
+    const encryptionKey = this.session.getEncryptionKey();
+    return encryptionKey === null ? null : { key: this.crypto.toHex(await this.crypto.toolKey(encryptionKey, tool.toolId)), photos: this.session.getChatKeys() };
+  }
+
+  /** The key pair that opens a tool's photos; null when this tab does not hold it. */
+  private async photosKeyFor(tool: OpenedTool): Promise<ChatKeys | null> {
+    return tool.cloud === null ? this.session.getChatKeys() : ((await this.cloudTools.keysOf(tool.toolId, tool.cloud.secret))?.pair ?? null);
+  }
+
+  /** What every press of an anoCloudTool also carries: the number with which its page was opened. The masterpod refuses the press when the tool was changed since. */
+  private opening(tool: OpenedTool): Record<string, unknown> {
+    return tool.cloud === null ? {} : { toolChanges: tool.cloud.toolChanges };
   }
 
   /**
-   * One press of a button of a tool's page whose anoSkill reads or
-   * writes what the tool saved: works out the tool's key, signs the
-   * request and sends it, with what the button's anoSkill takes in
-   * `taken`. `toolId` is the id that the masterpod answered the
-   * tool under. Null when the anoPod encryption key is not in the
-   * wallet's memory: nothing is sent then. `picture`, when given, is the
-   * entry's photo as it travels: the request names it by its number of
-   * bytes and its SHA-256, and it goes beside the request as bytes. A
+   * One press of a button of a tool's page whose anoSkill reads or writes
+   * what the tool saved: works out the tool's key, signs the request and
+   * sends it, with what the button's anoSkill takes in `taken`. `tool` is
+   * the tool as the masterpod answered it. Null when the keys are not in
+   * the wallet's memory: nothing is sent then. `picture`, when given, is
+   * the entry's photo as it travels: the request names it by its number
+   * of bytes and its SHA-256, and it goes beside the request as bytes. A
    * press that got no answer in PRESS_TIMEOUT_MS, or in
    * PHOTO_SAVE_TIMEOUT_MS when it carries a picture, is answered like a
    * request that never arrived, with status 0.
    */
-  async press<T>(toolId: string, button: string, taken: Record<string, unknown>, picture?: Blob): Promise<ApiResponse<T> | null> {
-    const encryptionKey = this.session.getEncryptionKey();
-    if (encryptionKey === null) return null;
-    const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
-    if (picture === undefined) return this.api.pressAnoToolButton<T>({ ...taken, toolId, button, toolKey }, PRESS_TIMEOUT_MS);
-    return this.api.pressAnoToolButton<T>({ ...taken, ...(await this.named(picture)), toolId, button, toolKey }, PHOTO_SAVE_TIMEOUT_MS, picture);
+  async press<T>(tool: OpenedTool, button: string, taken: Record<string, unknown>, picture?: Blob): Promise<ApiResponse<T> | null> {
+    const keys = await this.keysFor(tool);
+    if (keys === null) return null;
+    const press = { ...this.opening(tool), toolId: tool.toolId, button, toolKey: keys.key };
+    if (picture === undefined) return this.api.pressAnoToolButton<T>({ ...taken, ...press }, PRESS_TIMEOUT_MS);
+    return this.api.pressAnoToolButton<T>({ ...taken, ...(await this.named(picture)), ...press }, PHOTO_SAVE_TIMEOUT_MS, picture);
   }
 
   /** How a signed request names the picture that travels beside it: the picture's number of bytes and the SHA-256 of those bytes, as a keeper's request names its photo. */
@@ -247,13 +284,13 @@ export class AnoToolsService {
    * One press of a button that saves a picture of the tool's own: signs
    * the request and sends it, with the picture, drawn at 720 pixels, as
    * bytes beside it. Such a press carries no tool's key: the masterpod
-   * encrypts the picture to the pod's own key, which it has. `toolId` is
-   * the id that the masterpod answered the tool under. A press that got
-   * no answer in PHOTO_SAVE_TIMEOUT_MS is answered like a request that
-   * never arrived, with status 0.
+   * encrypts the picture to the pod's own key, or to the anoCloudTool's,
+   * which it has. `tool` is the tool as the masterpod answered it. A press
+   * that got no answer in PHOTO_SAVE_TIMEOUT_MS is answered like a request
+   * that never arrived, with status 0.
    */
-  async savePicture<T>(toolId: string, button: string, picture: Blob): Promise<ApiResponse<T>> {
-    return this.api.pressAnoToolButton<T>({ ...(await this.named(picture)), toolId, button }, PHOTO_SAVE_TIMEOUT_MS, picture);
+  async savePicture<T>(tool: OpenedTool, button: string, picture: Blob): Promise<ApiResponse<T>> {
+    return this.api.pressAnoToolButton<T>({ ...(await this.named(picture)), ...this.opening(tool), toolId: tool.toolId, button }, PHOTO_SAVE_TIMEOUT_MS, picture);
   }
 
   /**
@@ -262,19 +299,19 @@ export class AnoToolsService {
    * photo, or with the description, the name and the page's names, in
    * `taken`, and hands each line of the answer to `onLine` while the
    * answer arrives (MasterpodApiService.askAnoToolModel says what the
-   * lines are). Such
-   * a press carries no tool's key. `toolId` is the id that the masterpod
-   * answered the tool under. `picture`, when given, is the photo that
+   * lines are). Such a press carries no tool's key. `tool` is the tool as
+   * the masterpod answered it. `picture`, when given, is the photo that
    * goes to the model, as questionPicture made it: the request names it
    * by its number of bytes and its SHA-256, and it goes beside the
-   * request as bytes. The call is given up when nothing arrives
-   * for JOY_SILENCE_MS: before the answer began it is then answered
-   * like a request that never arrived, with status 0, and in the middle
-   * of an answer the reading ends.
+   * request as bytes. The call is given up when nothing arrives for
+   * JOY_SILENCE_MS: before the answer began it is then answered like a
+   * request that never arrived, with status 0, and in the middle of an
+   * answer the reading ends.
    */
-  async ask(toolId: string, button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>> {
-    if (picture === undefined) return this.api.askAnoToolModel({ ...taken, toolId, button }, onLine);
-    return this.api.askAnoToolModel({ ...taken, ...(await this.named(picture)), toolId, button }, onLine, picture);
+  async ask(tool: OpenedTool, button: string, taken: Record<string, unknown>, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>> {
+    const press = { ...this.opening(tool), toolId: tool.toolId, button };
+    if (picture === undefined) return this.api.askAnoToolModel({ ...taken, ...press }, onLine);
+    return this.api.askAnoToolModel({ ...taken, ...(await this.named(picture)), ...press }, onLine, picture);
   }
 
   /**
@@ -330,12 +367,15 @@ export class AnoToolsService {
    * picture of that size, and when what they open to is no picture. The
    * bytes carry the picture's type as it was read off them (pictureOf).
    * `res` is the answer to the request, and `opened` is null when the
-   * request failed.
+   * request failed. `documentId` names the document whose photos they are:
+   * in an anoCloudTool a document can hold photos of entries that the
+   * tool's lists do not show this person, and the masterpod hands those
+   * out to whoever can open the document.
    */
-  async pictures(toolId: string, entryIds: string[], size: AnoToolPhotoSize): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }> {
-    const res = await this.api.getAnoToolPhotos(toolId, entryIds, size, PICTURES_TIMEOUT_MS);
+  async pictures(tool: OpenedTool, entryIds: string[], size: AnoToolPhotoSize, documentId: string | null = null): Promise<{ res: ApiResponse<unknown>; opened: { entryId: string; picture: Blob | null }[] | null }> {
+    const res = await this.api.getAnoToolPhotos(tool.toolId, entryIds, size, PICTURES_TIMEOUT_MS, await this.photosOf(tool, documentId));
     if (!res.ok || !Array.isArray(res.body?.photos)) return { res, opened: null };
-    const chat = this.session.getChatKeys();
+    const chat = await this.photosKeyFor(tool);
     const opened: { entryId: string; picture: Blob | null }[] = [];
     for (const entryId of entryIds) {
       const locked = res.body.photos.find((one) => one?.entryId === entryId)?.picture;
@@ -352,6 +392,13 @@ export class AnoToolsService {
     return { res, opened };
   }
 
+  /** What a request for the photos of a document in an anoCloudTool also carries: the document's id and the tool's key, with which the masterpod reads which entries the document holds. Null for photos of a list, for an ordinary anoTool, and when the keys are not in the wallet's memory. */
+  private async photosOf(tool: OpenedTool, documentId: string | null): Promise<{ documentId: string; toolKey: string } | null> {
+    if (tool.cloud === null || documentId === null) return null;
+    const keys = await this.keysFor(tool);
+    return keys === null ? null : { documentId, toolKey: keys.key };
+  }
+
   /**
    * The keys of the sizes of one entry's photo, for a press of "Make it
    * a keeper", which carries all of them, and for a question to an AI
@@ -365,9 +412,9 @@ export class AnoToolsService {
    * bytes are written over once the key stands in that list as hex;
    * nothing here keeps a key.
    */
-  async photoKeys(toolId: string, entryId: string): Promise<{ res: ApiResponse<unknown>; keys: string[] | null }> {
-    const res = await this.api.getAnoToolPhotoHeads(toolId, [entryId], PRESS_TIMEOUT_MS);
-    const chat = this.session.getChatKeys();
+  async photoKeys(tool: OpenedTool, entryId: string): Promise<{ res: ApiResponse<unknown>; keys: string[] | null }> {
+    const res = await this.api.getAnoToolPhotoHeads(tool.toolId, [entryId], PRESS_TIMEOUT_MS);
+    const chat = await this.photosKeyFor(tool);
     const heads = res.ok && Array.isArray(res.body?.photos) ? res.body.photos.find((one) => one?.entryId === entryId)?.heads : null;
     if (chat === null || !Array.isArray(heads) || heads.length === 0) return { res, keys: null };
     try {
@@ -383,19 +430,19 @@ export class AnoToolsService {
     }
   }
 
-  /** Deletes a tool of this pod, with everything that it saved. */
-  delete(toolId: string): Promise<ApiResponse<{ toolId: string }>> {
-    return this.api.deleteAnoTool(toolId, PRESS_TIMEOUT_MS);
+  /** Deletes a tool of this pod's own, with everything that was saved in it, an anoCloudTool for everybody in it. */
+  async delete(toolId: string): Promise<ApiResponse<{ toolId: string }>> {
+    const res = await this.api.deleteAnoTool(toolId, PRESS_TIMEOUT_MS);
+    if (res.ok) this.cloudTools.forget(toolId);
+    return res;
   }
 
   // --- documents ------------------------------------------------------------------
 
-  /** One document of a tool, for the wallet's box: works out the tool's key, signs the request and sends it. Null when the anoPod encryption key is not in the wallet's memory: nothing is sent then. */
-  async document(toolId: string, documentId: string): Promise<ApiResponse<AnoToolDocument> | null> {
-    const encryptionKey = this.session.getEncryptionKey();
-    if (encryptionKey === null) return null;
-    const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
-    return this.api.getAnoToolDocument(toolId, documentId, toolKey, DOCUMENT_TIMEOUT_MS);
+  /** One document of a tool, for the wallet's box: works out the tool's key, signs the request and sends it. Null when the keys are not in the wallet's memory: nothing is sent then. */
+  async document(tool: OpenedTool, documentId: string): Promise<ApiResponse<AnoToolDocument> | null> {
+    const keys = await this.keysFor(tool);
+    return keys === null ? null : this.api.getAnoToolDocument(tool.toolId, documentId, keys.key, DOCUMENT_TIMEOUT_MS);
   }
 
   /**
@@ -411,19 +458,20 @@ export class AnoToolsService {
    * days and numbers. The answer is made into a file under the name
    * that the masterpod gave it.
    *
-   * `res` is the answer to the download, or to the request for heads
-   * that failed before it; `file` is null when no file came. Null when
-   * the anoPod encryption key is not in the wallet's memory: nothing is
-   * sent then. No key is held after the request: each key's bytes are
-   * written over once the key stands in the request as hex. A photo
-   * whose head did not come, and every photo when this tab holds no
-   * chat keys, goes without a key, and the masterpod then refuses the
-   * download.
+   * `res` is the answer to the download, or to the request for heads that
+   * failed before it; `file` is null when no file came. Null when the
+   * keys are not in the wallet's memory: nothing is sent then. No key is
+   * held after the request: each key's bytes are written over once the
+   * key stands in the request as hex. A photo whose head did not come,
+   * and every photo when this tab holds no chat keys, goes without a key,
+   * and the masterpod then refuses the download.
    */
-  async downloadDocument(toolId: string, documentId: string, entryIds: string[], pictures: { name: string; head: Uint8Array }[]): Promise<{ res: ApiResponse<unknown>; file: File | null } | null> {
-    const encryptionKey = this.session.getEncryptionKey();
-    if (encryptionKey === null) return null;
-    const chat = this.session.getChatKeys();
+  async downloadDocument(tool: OpenedTool, documentId: string, entryIds: string[], pictures: { name: string; head: Uint8Array }[]): Promise<{ res: ApiResponse<unknown>; file: File | null } | null> {
+    const keys = await this.keysFor(tool);
+    if (keys === null) return null;
+    const { toolId } = tool;
+    const chat = keys.photos;
+    const document = await this.photosOf(tool, documentId);
     const keyOf = async (head: Uint8Array): Promise<string | null> => {
       if (chat === null) return null;
       try {
@@ -437,7 +485,7 @@ export class AnoToolsService {
     };
     const photoKeys: { entryId: string; key: string }[] = [];
     for (let from = 0; from < entryIds.length; from += HEADS_AT_A_TIME) {
-      const res = await this.api.getAnoToolPhotoHeads(toolId, entryIds.slice(from, from + HEADS_AT_A_TIME), PRESS_TIMEOUT_MS);
+      const res = await this.api.getAnoToolPhotoHeads(toolId, entryIds.slice(from, from + HEADS_AT_A_TIME), PRESS_TIMEOUT_MS, document);
       if (!res.ok) return { res, file: null };
       for (const one of Array.isArray(res.body?.photos) ? res.body.photos : []) {
         const head = Array.isArray(one?.heads) ? one.heads[SIZE_NUMBER.medium - 1] : null;
@@ -450,9 +498,8 @@ export class AnoToolsService {
       const key = await keyOf(picture.head);
       if (key !== null) pictureKeys.push({ name: picture.name, key });
     }
-    const toolKey = this.crypto.toHex(await this.crypto.toolKey(encryptionKey, toolId));
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const res = await this.api.downloadAnoToolDocument({ toolId, documentId, toolKey, photoKeys, pictureKeys, timeZone, language: this.lang.language() }, DOWNLOAD_TIMEOUT_MS);
+    const res = await this.api.downloadAnoToolDocument({ toolId, documentId, toolKey: keys.key, photoKeys, pictureKeys, timeZone, language: this.lang.language() }, DOWNLOAD_TIMEOUT_MS);
     if (!res.ok || typeof res.body?.docx !== 'string' || typeof res.body.fileName !== 'string') return { res, file: null };
     try {
       // The name is the masterpod's, made from the document's title. Whatever it holds, the file is handed over under a name with no stroke in it that ends as a Word file's does.
@@ -495,10 +542,10 @@ export class AnoToolsService {
    * is the answer to the request, and `pictures` is null when the
    * request failed.
    */
-  async ownPictures(toolId: string): Promise<{ res: ApiResponse<unknown>; pictures: OwnPicture[] | null }> {
-    const res = await this.api.getAnoToolPictures(toolId, PRESS_TIMEOUT_MS);
+  async ownPictures(tool: OpenedTool): Promise<{ res: ApiResponse<unknown>; pictures: OwnPicture[] | null }> {
+    const res = await this.api.getAnoToolPictures(tool.toolId, PRESS_TIMEOUT_MS);
     if (!res.ok || !Array.isArray(res.body?.pictures)) return { res, pictures: null };
-    const chat = this.session.getChatKeys();
+    const chat = await this.photosKeyFor(tool);
     const pictures: OwnPicture[] = [];
     for (const one of res.body.pictures) {
       if (typeof one?.name !== 'string' || typeof one.pictureId !== 'string') continue;

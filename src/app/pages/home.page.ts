@@ -9,7 +9,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
 import { askSpendingReminder } from '../components/spending-reminder.component';
 import { HOME_LISTS_WAIT_MS, HOME_LIST_LINES, HOME_LIST_RETRIES, NOTIFICATIONS_PAGE } from '../constants';
-import { notificationGroupOf, notificationIconOf, notificationWhen } from '../notifications';
+import { notificationGroupOf, notificationIconOf, notificationLabel, notificationWhen } from '../notifications';
 import { AnosApiService, FundProposalItem } from '../services/anos-api.service';
 import { BalancesService } from '../services/balances.service';
 import { ChatService, NO_PREVIEWS, RoomPreviews, withPreviews } from '../services/chat.service';
@@ -246,7 +246,7 @@ function dropKept(): void {
               <a class="row top" [class.fresh]="unreadRow(n, i)" routerLink="/notifications">
                 <span class="disc" [class.alarm]="groupOf(n.kind) === 'security'"><mat-icon>{{ iconOf(n.kind) }}</mat-icon></span>
                 <span class="texts">
-                  <span class="title whole">{{ label(n.kind) }}</span>
+                  <span class="title whole">{{ label(n) }}</span>
                   <span class="when">{{ when(n.createdAt) }}</span>
                 </span>
                 @if (unreadRow(n, i)) {
@@ -498,9 +498,9 @@ export class HomePage {
     return !n.read && index < this.session.unread();
   }
 
-  /** A notification's sentence, from the dictionary; a kind it does not know shows as it is. */
-  protected label(kind: string): string {
-    return this.t().notifications.labels[kind] ?? kind;
+  /** A notification's sentence, from the dictionary (notificationLabel in ../notifications). */
+  protected label(row: NotificationItem): string {
+    return notificationLabel(row, this.t().notifications);
   }
 
   /** The time under a notification's sentence, as the Notifications page words it (notificationWhen in ../notifications). It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */

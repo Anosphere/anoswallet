@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -24,7 +24,9 @@ export interface DocumentData {
  * taps a document's row in one of the tool's lists of documents, and
  * right after a button of the tool made a document (anotool.page,
  * anotool-frame.ts). It fills the screen and scrolls inside itself, and
- * the tool's page stays as it is behind it.
+ * the tool's page stays as it is behind it. It leaves the room free that
+ * a phone needs for its clock, its camera and the line at its lower edge
+ * (env(safe-area-inset-...)).
  *
  * The box opens at once, with a thin moving bar while the document is
  * read. Then it shows the document as its layout says, in a frame of
@@ -43,15 +45,17 @@ export interface DocumentData {
  * A sheet opens only for a tap that is a few seconds old, so the box
  * holds the file that was built last: when the phone opened no sheet,
  * the box says that the Word file is ready, and the next tap on
- * Download hands the held file over inside the tap. The file is held
- * in the page's memory while the box is open, and nowhere else. Delete
+ * Download hands the held file over inside the tap. The file is held in
+ * the page's memory while the box is open, and nowhere else. Delete
  * asks first, with the wallet's confirmation box and its red second
  * button, and closes this box after the masterpod's yes; the page
  * behind then reads its lists of documents again and says that the
- * document was deleted. Close closes the box. A thin bar moves above
- * the buttons while a download or a delete is under way, and what one
- * of them has to say stands there. When the masterpod says that the
- * document is no longer there, the box says so, and only Close is left.
+ * document was deleted. In an anoCloudTool the button stands only for
+ * whoever made the document and for the tool's owner. Close closes the
+ * box. A thin bar moves above the buttons while a download or a delete
+ * is under way, and what one of them has to say stands there. When the
+ * masterpod says that the document is no longer there, the box says so,
+ * and only Close is left.
  *
  * As with the other two boxes, a click outside the box and the Escape
  * key do nothing, the focus goes to the box itself, and a step back in
@@ -91,18 +95,20 @@ export interface DocumentData {
     <mat-dialog-actions align="end">
       @if (shown() !== null && !gone()) {
         <button mat-button type="button" [disabled]="working()" (click)="download()">{{ t().keepers.download }}</button>
-        <button mat-button type="button" [disabled]="working()" (click)="remove()">{{ t().anotools.delete }}</button>
+        @if (mayDelete()) {
+          <button mat-button type="button" [disabled]="working()" (click)="remove()">{{ t().anotools.delete }}</button>
+        }
       }
       <button mat-button type="button" (click)="close()">{{ t().anotools.close }}</button>
     </mat-dialog-actions>
   `,
   styles: `
-    :host { --mat-dialog-with-actions-content-padding: 12px 12px 0; --mat-dialog-actions-padding: 4px 8px; }
-    :host mat-dialog-content { max-height: none; scrollbar-gutter: stable; }
+    :host { --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); --mat-dialog-with-actions-content-padding: 12px 12px 0; --mat-dialog-actions-padding: 4px calc(8px + var(--right)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(8px + var(--left)); }
+    :host mat-dialog-content { max-height: none; margin: env(safe-area-inset-top, 0px) var(--right) 0 var(--left); scrollbar-gutter: stable; }
     .place { min-width: 0; }
     .ends { margin: 12px 4px 0; }
     .error { margin: 12px 4px 0; color: var(--mat-sys-error); }
-    .said { flex: none; }
+    .said { flex: none; margin: 0 var(--right) 0 var(--left); }
     .said p { margin: 0; padding: 8px 16px 0; font-size: 14px; line-height: 1.4; color: var(--mat-sys-on-surface); }
     .said p.error { color: var(--mat-sys-error); }
   `,
@@ -134,6 +140,11 @@ export class DocumentDialogComponent {
   protected readonly said = signal<{ text: string; failed: boolean } | null>(null);
   /** The masterpod said that the document is no longer there: Download and Delete are gone. */
   protected readonly gone = signal(false);
+  /** This person can delete the document: in an anoCloudTool whoever made it can, and the tool's owner. */
+  protected readonly mayDelete = computed(() => {
+    const document = this.shown();
+    return document !== null && this.data.box.mayDelete(document);
+  });
 
   /** The document's frame; null while there is none. */
   private frame: DocumentFrame | null = null;
@@ -243,7 +254,7 @@ export class DocumentDialogComponent {
   protected async remove(): Promise<void> {
     if (this.shown() === null || this.working()) return;
     const words = this.t();
-    const yes = await askConfirm(this.dialog, { title: words.anotools.deleteDocumentTitle, lines: [], notes: [words.anotools.deleteDocumentText], confirmLabel: words.anotools.delete, danger: true });
+    const yes = await askConfirm(this.dialog, { title: words.anotools.deleteDocumentTitle, lines: [], notes: [words.anotools.deleteDocumentText(this.data.box.typeName)], confirmLabel: words.anotools.delete, danger: true });
     if (!yes || this.left) return;
     this.said.set(null);
     this.working.set(true);

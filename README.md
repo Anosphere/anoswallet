@@ -1,6 +1,6 @@
 # wallet
 
-The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them, saves photos as keepers, has small apps of their own made, the anoTools, and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
+The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them, saves photos as keepers, has small apps of their own made, the anoTools, uses some of them together with other members, the anoCloudTools, and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
 
 The browser talks to one address only, the proxy's. The proxy passes each call on to the masterpod, a validator, a keyholder or a signing server. Everything secret lives in the page's memory and dies with the tab; the part "What the browser keeps" names what is written down, and how.
 
@@ -114,10 +114,12 @@ Who sees a page:
 | `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, puts tags on them and saves them as keepers; the page shows the upload until its end. |
 | `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
 | `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download, which fetches the original. |
-| `/anopod/tools` | a pod with a session | anoTools: the pod's small apps as icons on coloured squares, and a round "+", which opens the tool maker for a new one. |
-| `/anopod/tools/new` | a pod with a session | The tool maker for a new anoTool: a chat in which Joy makes the tool, and a tab on which the member tries it and keeps it or throws it away. |
-| `/anopod/tools/:toolId` | a pod with a session | One anoTool in its frame, where its script runs. Its buttons work on entries, ask an AI model and make documents; a menu changes or deletes it. |
-| `/anopod/tools/:toolId/change` | a pod with a session | The tool maker for a change of a kept anoTool: Joy changes it in a chat, and the member tries the change and keeps it or throws it away. |
+| `/anopod/tools` | a pod with a session | anoTools: the pod's small apps and the anoCloudTools that it is in, as icons on coloured squares, the invitations to some, and a round "+" for a new one. |
+| `/anopod/tools/new` | a pod with a session | The tool maker for a new anoTool: a chat in which Joy makes it. The member tries it on the whole screen (`?try=1`) and keeps it or throws it away. |
+| `/anopod/tools/new/anocloudtool` | a pod with a session | The same tool maker for a new anoCloudTool, an anoTool that its owner uses together with the members whom they invite. |
+| `/anopod/tools/:toolId` | a pod with a session | One anoTool on the whole screen, in its frame, where its script runs. The small pill in the corner closes it and has its menu. |
+| `/anopod/tools/:toolId/change` | a pod with a session | The tool maker for a change of a kept anoTool: Joy changes it in a chat, and the member tries the change and keeps it or not. |
+| `/anopod/tools/:toolId/people` | a pod with a session | Who is in an anoCloudTool. Its owner invites members there, takes an invitation back and takes a person out. |
 | `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
 | `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |
 | `/wallet/notes` | a pod with a session | Noted transactions: the pod's notes over every account, with the totals per currency and a download as CSV. |
@@ -213,7 +215,7 @@ In the browser's own database (IndexedDB) the wallet keeps four kinds of blob. E
 
 - The chat with Joy that is under way: one blob in the database `anopod-wallet`, under the anoPod's id, so that a reload of the page does not lose it.
 - Each picture of that chat, one that Joy had made or one that the member sent her: a blob of its own in a second place of the same database (`joy-pictures`, under the anoPod's id and an id that the wallet makes up). The chat's own blob holds only that id and, for a picture of Joy's, the description that she wrote. A picture that the member sent went to the masterpod once, with the message it came with. New chat deletes a chat's pictures with the chat, and they stay after Lock.
-- The chat of the tool maker that is under way: one blob more in the database `anopod-wallet`, beside the chat with Joy, under the anoPod's id and the words `tool-maker`. It holds the messages' words, whether the chat is about a new anoTool or about a change of a kept one, and the id of the tool that waits in the tool maker; it holds no picture. It is deleted when that tool is kept or thrown away, when the tool maker opens for another thing, and when the masterpod no longer has the tool that the chat names. It stays after Lock.
+- The chat of the tool maker that is under way: one blob more in the database `anopod-wallet`, beside the chat with Joy, under the anoPod's id and the words `tool-maker`. It holds the messages' words, whether the chat is about a new anoTool, a new anoCloudTool or a change of a kept tool, and the id of the tool that waits in the tool maker; it holds no picture. It is deleted when that tool is kept or thrown away, when the tool maker opens for another thing, and when the masterpod no longer has the tool that the chat names. It stays after Lock.
 - For each chat room a person has opened, the room's newest 200 messages: one blob for each room, in a database of the rooms' own (`anopod-wallet-chat`, under the anoPod's id and the room's id). A room then shows its messages at once after a reload, and the masterpod is asked only for what is new. A room's blob is deleted when the person is no longer in the room, and it stays after Lock.
 
 ## The wallet servers

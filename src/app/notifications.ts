@@ -1,15 +1,16 @@
 /**
  * The notifications in the wallet (wallet spec 4.22 and 8.2): what the
- * Notifications page and Home's list of the newest notifications (wallet
- * spec 18) share and what needs no service: the five groups of the kinds,
- * each group's icon, and the words for a row's time. Until the Home
- * screen's change all of it stood in pages/notifications.page.ts.
+ * Notifications page and Home's list of the newest notifications
+ * (wallet spec 18) share and what needs no service: the five groups of
+ * the kinds, each group's icon, a row's sentence, and the words for a
+ * row's time. Until the Home screen's change all of it stood in
+ * pages/notifications.page.ts.
  */
 
 /** The five groups of the kinds; the Notifications page has one filter for each, and All. */
 export type NotificationGroup = 'security' | 'chat' | 'cases' | 'vouching' | 'sites';
 
-/** The five groups, which hold thirty-five of the thirty-six kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6, the personal sites' three, wallet spec 19, the two of the comments under a post, wallet spec 20, and the one of a payment on a business's site, wallet spec 21). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. One kind is in none: anotoolEntriesEnding, which tells a person that the oldest entries of one of their anoTools will be deleted in 30 days. Its row stands under All, with the bell. The group Chat also holds helpChatStarted, which tells a member that a moderator has started the chat of their help request. */
+/** The five groups, which hold thirty-five of the forty-one kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6, the personal sites' three, wallet spec 19, the two of the comments under a post, wallet spec 20, and the one of a payment on a business's site, wallet spec 21). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. Six kinds are in none: anotoolEntriesEnding, which tells a person that the oldest entries of one of their anoTools will be deleted in 30 days, and the five of the anoCloudTools: an invitation, the yes or the no to one, that the person was taken out of one, and that one was deleted. Their rows stand under All, with the bell. The group Chat also holds helpChatStarted, which tells a member that a moderator has started the chat of their help request. */
 export const NOTIFICATION_GROUPS: Record<NotificationGroup, string[]> = {
   security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
   chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined', 'helpChatStarted'],
@@ -31,6 +32,12 @@ export function notificationGroupOf(kind: string): NotificationGroup | null {
 export function notificationIconOf(kind: string): string {
   const group = notificationGroupOf(kind);
   return group ? NOTIFICATION_ICONS[group] : 'notifications';
+}
+
+/** A row's sentence (i18n: notifications). The five kinds of the anoCloudTools name who did it and the tool's title, which the masterpod wrote into the row; every other kind has a sentence of its own, and a kind that the wallet does not know shows as it is. */
+export function notificationLabel(row: { kind: string; username?: string; title?: string }, words: { labels: Record<string, string>; toolLabels: Record<string, (who: string, title: string) => string> }): string {
+  const ofTool = Object.hasOwn(words.toolLabels, row.kind) ? words.toolLabels[row.kind] : undefined;
+  return ofTool === undefined ? (words.labels[row.kind] ?? row.kind) : ofTool(row.username ?? '', row.title ?? '');
 }
 
 /** The words for a row's time, as a page hands them (i18n: notifications). */

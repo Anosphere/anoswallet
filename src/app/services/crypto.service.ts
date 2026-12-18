@@ -359,6 +359,8 @@ const INFO = {
   toolKey: 'masterpod/tool-key/v1/',
   /** The first part of the info of the key of an anoTool's typed words, from the anoPod encryption key: the tool's id follows it, as 64 small hex characters (toolTypedKey). The same text stands in front of the authenticated data of each row of typed words (sealToolTyped). */
   toolTyped: 'masterpod/tool-typed/v1/',
+  /** The key of the entries of an anoCloudTool, from the tool's 96 secret bytes (cloudToolKey). */
+  cloudToolKey: 'masterpod/anocloudtool-key/v1',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -1248,13 +1250,35 @@ export class CryptoService {
    *
    * The id is the text that the masterpod answers a tool under, 64 small
    * hex characters, and any other text throws. The same id in capital
-   * letters would give another key, and the masterpod cannot tell a
-   * wrong key at a save: an entry that is saved under another key makes
-   * every later read of that tool's entries fail.
+   * letters would give another key, and the masterpod can tell a wrong
+   * key at a save only while it holds a readable copy of the tool's
+   * entries. At any other time an entry that is saved under another key
+   * makes every later list of that tool fail.
    */
   toolKey(encryptionKey: Uint8Array, toolIdHex: string): Promise<Bytes> {
     if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
     return this.hkdf(encryptionKey, INFO.toolKey + toolIdHex, 32);
+  }
+
+  /**
+   * The secret of a new anoCloudTool, 96 random bytes, with the key pair
+   * that it is: a pair of the chat keys' kind (generateChatKeys), its
+   * P-256 scalar (32) || its ML-KEM-1024 seed (64). An anoCloudTool is
+   * used by several members, so its keys cannot come from one anoPod. The
+   * masterpod encrypts the tool's photos to the pair's public halves, and
+   * the key of the tool's entries is worked out from the secret
+   * (cloudToolKey). chatKeysFromSecret makes the pair again. Each person in
+   * the tool gets the secret encrypted to their own chat keys, in the form
+   * of a personal site's secret (wrapSiteSecret, unwrapSiteSecret).
+   */
+  newCloudToolSecret(): { secret: Bytes; pair: ChatKeys } {
+    const pair = this.generateChatKeys();
+    return { secret: toBuffer(concatBytes(pair.p256Secret, pair.kemSeed)), pair };
+  }
+
+  /** The key of the entries and documents of one anoCloudTool, 32 bytes: HKDF-SHA-256 over the tool's 96 secret bytes, with an empty salt and the info 'masterpod/anocloudtool-key/v1'. It is to an anoCloudTool what toolKey is to an ordinary anoTool: the masterpod is handed it with every press that reads or writes what the tool saved. The secret cannot be worked out from it, so it opens no photo. */
+  cloudToolKey(secret: Uint8Array): Promise<Bytes> {
+    return this.hkdf(secret, INFO.cloudToolKey, 32);
   }
 
   /**
@@ -1312,6 +1336,10 @@ export class CryptoService {
    * its first 1601 bytes: e.public (33) || ct (1568). The key is
    * HKDF(ss1 || ss2, 'masterpod/tool-photo/v1', 32), and it opens that
    * one size of that one photo and nothing else.
+   *
+   * In an anoCloudTool the photo is encrypted to the tool's own key pair,
+   * and that pair (newCloudToolSecret) stands in the place of the pod's
+   * chat keys here and in openToolPhoto.
    *
    * The wallet works it out for two things. It opens a size itself with
    * it (openToolPhoto). And when a member makes a tool's photo a keeper,

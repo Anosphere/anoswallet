@@ -10,13 +10,16 @@
  *
  * What the kit does. It builds the tool's page from the tool's HTML and
  * CSS; fills the lists, their rows, the wallet's own "Show more", the
- * counts and the sums; reads the forms and puts an AI model's answer
+ * counts and the sums, and keeps them up to date in a tool that several
+ * people use together; reads the forms and puts an AI model's answer
  * into them; does the press of a button, which is to pick the row, say
  * what the press carries and send it again where a press is sent again;
  * shows the pictures that it is handed as bytes; says what a form gives
- * at each change; names the sentence for the line at the bottom of the
- * screen; starts the tool's one script and gives it its functions; and
- * tells the wallet's page how tall the tool's page is.
+ * at each change; names the sentence that the wallet shows after a
+ * press; starts the tool's one script and gives it its functions; and
+ * keeps the tool's page clear of what stands over the frame, the
+ * wallet's pill in the top right corner, the phone's keyboard and the
+ * line at the phone's lower edge.
  *
  * What it never does. It holds no key and is handed none. It reaches no
  * address: the frame's policy names none. Everything that needs the
@@ -46,8 +49,9 @@
  * that leaves this frame counts as the kit's word in the wallet's page.
  *
  * The parts of a tool's page that the kit makes work, a photo, a
- * question, a document, a layout, a picture of the tool's own and typed
- * words are told in the head of src/app/anotool-frame.ts.
+ * question, a document, a layout, a picture of the tool's own, typed
+ * words and what an anoCloudTool has beside them are told in the head of
+ * src/app/anotool-frame.ts.
  *
  * No text of this file may hold the letters of an end tag of a script
  * element or of the start of an HTML comment, in a comment either: the
@@ -75,8 +79,12 @@
     }
   }
 
-  /** The wallet's own rules in the frame, in front of the tool's CSS: a white ground, dark letters, and a part that is marked hidden stays hidden whatever the tool's CSS says of its kind of element. */
-  const OWN_CSS = 'html{background:#fff;color:#1c1b1f}[hidden]{display:none!important}';
+  /** The wallet's own rules in the frame, in front of the tool's CSS: dark letters; letters of one size however the phone is held; a page that is pulled beyond its end moves by itself and not the wallet around it; and a part that is marked hidden stays hidden whatever the tool's CSS says of its kind of element. The page's ground has no rule here: white lies behind the frame, and a colour that the tool gives its body fills the whole frame. */
+  const OWN_CSS = 'html{color:#1c1b1f;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:contain}[hidden]{display:none!important}';
+
+  /** The room that a page leaves at the edges of a phone's screen, as CSS names it. A tool's page stands in the part of the screen that the phone leaves free, so there it is nothing. Safari would name a page in a frame the room of the whole screen. */
+  const EDGE = /env\(\s*safe-area-(?:max-)?inset-(top|right|bottom|left)/gi;
+  const EDGES_CSS = ':root{--safe-area-inset-top:0px;--safe-area-inset-right:0px;--safe-area-inset-bottom:0px;--safe-area-inset-left:0px}';
 
   /** The elements that are taken out of a tool's page before it is shown. A script, iframe, frame, object or embed element can run a script file or hold a page of its own. A link or meta element can reach another address, or send the frame there, and a base element changes what the addresses in the page mean. */
   const TAKEN_OUT = 'script, iframe, frame, object, embed, link, meta, base';
@@ -90,12 +98,29 @@
   /** How many entries one answer of find_entries holds, and how many documents one answer of list_documents: the masterpod's numbers. The next page begins that many further on. */
   const PAGE_ENTRIES = 30;
   const PAGE_DOCUMENTS = 30;
+  /** How many of those pages a list is read on at the most when it is filled again as far as it stood (readAsFar). */
+  const FILLED_PAGES_MAX = 10;
+
+  /** An anoCloudTool that updates by itself rests this long after each request that it sent for it, so that a tool with many long lists does not use up what one tool may ask in a minute. */
+  const REST_MS = 500;
+  /** What was read for it waits until no finger has been on the screen and nothing has moved for this long, which is looked at this often, and this many times. */
+  const STILL_MS = 300;
+  const STILL_LOOKS = 20;
+  /** How long it waits at the most for the pictures of new rows, so that a row comes into the page with its picture. */
+  const PICTURES_WAIT_MS = 2000;
+  /** How long after an update has moved something a tap on it does nothing (tooSoon): the person was about to tap what stood there before. */
+  const MOVED_MS = 400;
+  /** What a person can tap by itself, for that. */
+  const TAPPED = 'button, input, select, textarea, label, summary, a';
 
   /** How many small pictures one request asks for at the most: the masterpod's number. */
   const PICTURES_AT_A_TIME = 30;
 
   /** The filter box that holds a sentence to search a tool's photos by. No field of a tool has this name. */
   const SENTENCE = 'sentence';
+
+  /** The parts of an anoCloudTool's page that are for its owner alone: each element that carries this is taken out of the page of everybody else. */
+  const OWNERS = '[data-owner]';
 
   /** A press that the masterpod could not take at that moment is sent again after this long, this many times at the most: a save, with the id that it has, and a search by a sentence. */
   const RESEND_WAIT_MS = 5000;
@@ -197,20 +222,22 @@
 
   /**
    * What the browser itself answers for an element of the page: its
-   * parent, whether it fits a selector and what under it fits one, an
-   * attribute, and for a form its emptying and its look at its own
-   * boxes. They are taken from the prototypes when the kit starts, and
-   * called on the element, never read off the element: a box inside a
-   * form shadows the form's own property of the same name. With a box
-   * named reset, `form.reset` is that box and no function.
+   * parent, whether it fits a selector and what under it fits one, what
+   * stands right in it, an attribute, and for a form its emptying and its
+   * look at its own boxes. They are taken from the prototypes when the
+   * kit starts, and called on the element, never read off the element: a
+   * box inside a form shadows the form's own property of the same name.
+   * With a box named reset, `form.reset` is that box and no function.
    */
   const parentOf = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
+  const nodesOf = Object.getOwnPropertyDescriptor(Node.prototype, 'childNodes').get;
   const elementProto = Element.prototype;
   const formProto = HTMLFormElement.prototype;
   const own = {
     parent: (element) => parentOf.call(element),
     matches: (element, selector) => elementProto.matches.call(element, selector),
     all: (element, selector) => Array.from(elementProto.querySelectorAll.call(element, selector)),
+    nodes: (element) => Array.from(nodesOf.call(element)),
     attribute: (element, name) => elementProto.getAttribute.call(element, name),
     reset: (form) => formProto.reset.call(form),
     reportValidity: (form) => formProto.reportValidity.call(form),
@@ -220,6 +247,12 @@
   const takeOut = (root) => {
     for (const element of Array.from(root.querySelectorAll(TAKEN_OUT))) element.remove();
     for (const template of Array.from(root.querySelectorAll('template'))) takeOut(template.content);
+  };
+
+  /** Runs `look` for `root` and for the content of every template in it, templates inside templates too. */
+  const everyPart = (root, look) => {
+    look(root);
+    for (const template of Array.from(root.querySelectorAll('template'))) everyPart(template.content, look);
   };
 
   /** What one box of a form gives, or null when it gives nothing. A text, number, date or search input, a textarea and a select give what stands in them. A radio input or a check box gives its value while it is ticked. The spaces are cut off both ends, and a box that is empty then gives nothing. An input of any other kind, a file box among them, is no box. */
@@ -348,17 +381,24 @@
   /** The tool, the names of its layouts, the words "Show more" in the member's language and the language's tag, as the wallet's page handed them in. */
   let tool = null;
   let layouts = [];
+  /** For an anoCloudTool, which several people use together: whether it is this person's own (`mine`), their username (`me`) and the usernames of everybody in it, the owner's first (`people`). Null for an ordinary anoTool. The wallet's page hands the tool in with the fields that this person may see and the rows of the buttons that they may press. */
+  let cloud = null;
+  /** In an anoCloudTool, the number of the last change of each entry that this page was handed, by the entry's id. A change and a delete name it, and the masterpod refuses them when somebody has changed the entry since. A row of a list holds the number that it was filled with; this map is for what a script changes without a row. */
+  const changes = new Map();
   let words = { showMore: 'Show more' };
   let tag = 'en';
-  /** The lists of the page, by their names, in the order of the page. Each: its name, the element that carries data-list, its template, its rows, the find that filled it (`last`), where the next page begins (`next`), what a search by a sentence handed out for "Show more" (`search`), the wallet's own button "Show more" (`more`), for a list of documents the name of the button that fills it (`documents`) with its rows (`papers`), and the ids of the ticked entries, or null for a list without a tick box (`ticked`). */
+  /** The lists of the page, by their names, in the order of the page. Each: its name, the element that carries data-list, its template, its rows, the find that filled it (`last`), where the next page begins (`next`), what a search by a sentence handed out for "Show more" (`search`), the wallet's own button "Show more" (`more`), for a list of documents the name of the button that fills it (`documents`) with its rows (`papers`), the ids of the ticked entries, or null for a list without a tick box (`ticked`), how often it was filled (`fills`), and in an anoCloudTool the number of the last change that it holds (`number`). */
   const lists = new Map();
+  /** In an anoCloudTool, the number of the last change of an entry and of a document that this person can see: what there is, as the wallet's page said it last (`there`), and what the tool's script has heard of (`heard`), null until a first number is known. */
+  const there = { entries: 0, documents: 0 };
+  const heard = { entries: null, documents: null };
   /** For each element that the kit put right into a list for an entry: that entry's row. */
   const rowOf = new WeakMap();
   /** For each "Show more" button that the kit put under a list: that list. */
   const listOfMore = new WeakMap();
   /** For each element that the kit put right into a list of documents for a document: that document's row. */
   const paperOf = new WeakMap();
-  /** For a save, or a making of a document, that may have reached the masterpod although no answer said so (no answer at all, or a status from 500 on): the id that went out, by the button's name and what the press carried, as one text. The same press goes out with that id again, so that the entry is saved once and the document made once. */
+  /** For a save, a making of a document, or in an anoCloudTool a change, that may have reached the masterpod although no answer said so (no answer at all, or a status from 500 on): the id that went out, by the button's name and what the press carried, as one text. The same press goes out with that id again, so that the entry is saved once, the document made once and the change written once. */
   const unanswered = new Map();
   /** The small pictures that the kit shows, by the entry's id, each as an address that this page made from the bytes that it was handed. */
   const small = new Map();
@@ -385,16 +425,24 @@
   let busy = false;
   /** What the press that is under way answered, for the functions that a script gave `anotool.on('pressed', ...)`. */
   let outcome = null;
-  /** What the kit last named for the line at the bottom of the screen. */
+  /** What the kit last named for the wallet's line. */
   let shown = null;
   /** The functions that the tool's script asked to have called. */
-  const listeners = { filled: [], pressed: [] };
+  const listeners = { filled: [], pressed: [], news: [] };
+  /** An anoCloudTool is updating by itself at this moment, and when it may do so again. */
+  let updating = false;
+  let restUntil = 0;
+  /** Whether a finger is on the screen or a button of the mouse is down, when the person last touched or scrolled the page, when the page last updated by itself, and where each thing in sight that can be tapped stood before that, from the upper edge. */
+  let touching = false;
+  let touched = 0;
+  let movedAt = -MOVED_MS;
+  let stood = new Map();
 
-  // --- the line at the bottom of the screen ---------------------------------------------------------------------------
+  // --- the wallet's line ----------------------------------------------------------------------------------------------
 
   /**
-   * Names what the wallet's line shows: null for nothing, the moving
-   * bar ({ kind: 'working' }, with `key` for a sentence under it), or
+   * Names what the wallet's line shows: null for nothing, the turning
+   * ring ({ kind: 'working' }, with `key` for a sentence beside it), or
    * one sentence. The kit never writes a sentence. It names one by its
    * key in the wallet's own list, with a number `n` or a field's name
    * `field` where the sentence takes one; or, for a request that was
@@ -430,11 +478,16 @@
 
   // --- the page -----------------------------------------------------------------------------------------------------
 
-  /** Builds the tool's page in the frame's own, empty page: steps 2 to 4 of this file's head, the four listeners, the lists, the lists of layouts, the forms and lists whose typed words are saved, the text boxes' letters and the page's height. */
+  /** Builds the tool's page in the frame's own, empty page: steps 2 to 4 of this file's head, the four listeners, the lists, the lists of layouts, the forms and lists whose typed words are saved, the text boxes' letters and the page's room. */
   function build() {
     const read = new DOMParser().parseFromString(tool.html, 'text/html');
     takeOut(read);
-    for (const css of [OWN_CSS, tool.css]) {
+    if (cloud !== null) {
+      // The parts for the owner alone go out of everybody else's page. They hold nothing that is kept from the others: the masterpod hands nobody but the owner a value that is the owner's.
+      if (!cloud.mine) everyPart(read, (root) => { for (const element of Array.from(root.querySelectorAll(OWNERS))) element.remove(); });
+      everyPart(read, fillPeople);
+    }
+    for (const css of [OWN_CSS + EDGES_CSS, tool.css.replace(EDGE, 'var(--safe-area-inset-$1')]) {
       const style = document.createElement('style');
       style.textContent = css;
       document.head.append(style);
@@ -454,7 +507,7 @@
       // A list that a button of list_documents names is a list of documents. Any other list is one of entries, and the member's ticks are kept for it when its template holds a tick box.
       const documents = tool.buttons.find((one) => one.skill === 'list_documents' && one.list === name)?.name ?? null;
       const ticks = documents === null && template.content.querySelector('input[data-tick]') !== null;
-      lists.set(name, { name, element, template, rows: [], last: null, next: null, search: null, more: null, documents, papers: [], ticked: ticks ? new Set() : null });
+      lists.set(name, { name, element, template, rows: [], last: null, next: null, search: null, more: null, documents, papers: [], ticked: ticks ? new Set() : null, fills: 0, number: 0 });
       if (ticks) typedLists.add(name);
     }
     // The forms whose typed words are saved: each form outside every list's row that a button names, other than one that only buttons of find_entries name. Of two forms of one name the first is the form (formOf).
@@ -465,19 +518,301 @@
     }
     fillLayouts(layouts);
     widen(document);
-    // The frame is as tall as its page and stays so: the wallet's page is told the height at each change, and sets the frame's.
-    new ResizeObserver(fit).observe(document.documentElement);
-    fit();
+    watchRoom();
+    if (cloud !== null) watchHand();
   }
 
-  let height = -1;
-  /** Tells the wallet's page how tall the tool's page is now. */
-  function fit() {
-    const px = Math.ceil(document.documentElement.getBoundingClientRect().height);
-    if (px === height) return;
-    height = px;
-    tell({ kind: 'height', px });
+  /** Fills every list of the people in an anoCloudTool under `root` with their usernames, the owner's first, each as an option whose value and words are the username, behind an empty option that picks nobody. */
+  function fillPeople(root) {
+    for (const select of Array.from(root.querySelectorAll('select[data-people]'))) select.replaceChildren(...['', ...cloud.people].map((name) => layoutOption(name)));
   }
+
+  // --- the page's room ------------------------------------------------------------------------------------------------
+
+  /** What stands over the frame, in pixels, as the wallet's page said last: how much of its height the phone's keyboard covers, how much of its end lies under the line at the phone's lower edge, and the top right corner that the wallet's pill covers. */
+  let room = { covered: 0, foot: 0, corner: { width: 0, height: 0 } };
+  /** The part of the page that was moved down out of the pill's corner, with the space at its top that it had of its own. */
+  let moved = null;
+  /** What the wallet's page was told last of the page's colours, and of whether it runs on (runsOn). */
+  let coloursTold = '';
+  let runsTold = false;
+
+  /** The width of the page, without a scroll bar that stands beside it. */
+  const pageWidth = () => document.documentElement.clientWidth;
+  /** The element at a place of the frame; null where there is none. */
+  const elementAt = (x, y) => document.elementFromPoint(x, y);
+  /** True for a part that goes from one side of the page to the other. */
+  const acrossPage = (place) => place.left <= 0 && place.right >= pageWidth();
+
+  /** The part around `element`, or the element itself, that the tool pins to the screen (position fixed or sticky); null for what scrolls with the page. */
+  function pinnedAround(element) {
+    for (let one = element; one !== null; one = own.parent(one)) if (['fixed', 'sticky'].includes(getComputedStyle(one).position)) return one;
+    return null;
+  }
+
+  /** True for what a person types into: a text box, a textarea, and a part that a tool's script made one. */
+  const isTyped = (box) => isElement(box) && (box.localName === 'textarea' || (box.localName === 'input' && TEXT_INPUTS.has(box.type)) || box.isContentEditable === true);
+
+  /** The box that the cursor stands in; null while nobody types. */
+  const typedIn = () => (isTyped(document.activeElement) ? document.activeElement : null);
+
+  /**
+   * Puts the cursor into a box that a person taps, or whose label they
+   * tap, before the browser does it. The browser would move the whole
+   * screen to bring the box into sight, and Safari tells that move
+   * before it makes it, so the screen would jump. Two things keep it from
+   * moving: the cursor goes in with preventScroll, which Safari 27 does
+   * not heed, and the box is transparent for two frames, because Safari
+   * moves nothing for a box that cannot be seen. The kit brings the box
+   * into sight itself (inSight). The browser then sets the cursor to the
+   * place of the tap, as always.
+   */
+  function cursorInto(box) {
+    if (!isTyped(box) || box === document.activeElement) return;
+    const before = box.style.opacity;
+    box.style.opacity = '0';
+    requestAnimationFrame(() => requestAnimationFrame(() => { box.style.opacity = before; }));
+    box.focus({ preventScroll: true });
+  }
+
+  /**
+   * Tells the wallet's page whether somebody types, and whether the frame
+   * keeps its height while the phone's keyboard is open (`keeps`). It
+   * does for a page that scrolls: the keyboard then covers the end of the
+   * frame, and a menu that the tool has there, as in an app of the phone.
+   * The frame ends above the keyboard for a page that is made as tall as
+   * the screen, and when the box is in a part that the tool pins to the
+   * screen: so a box at the lower edge stands right on the keyboard.
+   */
+  function typingNow() {
+    const box = typedIn();
+    const menu = pinnedAround(elementAt(pageWidth() / 2, innerHeight - 2)) !== null;
+    const tall = !menu && document.documentElement.scrollHeight <= innerHeight && document.body.getBoundingClientRect().bottom >= innerHeight - 1;
+    tell({ kind: 'typing', on: box !== null, keeps: box !== null && !tall && pinnedAround(box) === null });
+    // Into a box, or from one to the next with the keyboard open. The browser moves the page itself right after the cursor, which would end the glide. A window that comes to the front again tells of the box in which the cursor has been all the time: that moves nothing.
+    if (box !== null && box !== cursorIn) setTimeout(inSight, 50);
+    cursorIn = box;
+  }
+
+  /** The box that the cursor went into last, and how high the frame was when its size was looked at last. */
+  let cursorIn = null;
+  let high = innerHeight;
+
+  /** True while the box that the cursor stands in is in sight, in a frame that is so high and of which the keyboard covers so much. Whoever has scrolled away from it is not brought back. */
+  function typedSeen(height) {
+    const place = typedIn()?.getBoundingClientRect();
+    return place !== undefined && place.bottom > 0 && place.top < height - room.covered;
+  }
+
+  /** True for a part of the page that scrolls inside itself. */
+  const scrolls = (box) => box.scrollHeight > box.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(box).overflowY);
+
+  /** Scrolls the page, or a part of it, on by `px` pixels, as far as its end. It names the place to go to: told how far to go (scrollBy), Safari up to iOS 26 takes a page in a frame there twice; and under an open keyboard Safari lets a page go past its end, and takes it back at the next change. */
+  function scrollOn(box, px, behavior = 'instant') {
+    if (px !== 0) (box === document.documentElement ? self : box).scrollTo({ top: Math.min(box.scrollTop + px, box.scrollHeight - box.clientHeight), behavior });
+  }
+
+  /** Brings the box that the cursor stands in into the part of the frame that the keyboard leaves, when it is not there, by scrolling what scrolls around it. Under a keyboard that covers the end of the frame the page glides until the box is in the middle of that part. Beside a frame that gets smaller step by step it moves as far as each step takes. A box in a pinned part stays where the tool has it. */
+  function inSight() {
+    const box = typedIn();
+    if (box === null || pinnedAround(box) !== null) return;
+    const [top, end] = [room.corner.height, innerHeight - room.covered - 16];
+    for (let one = own.parent(box); one !== null; one = own.parent(one)) {
+      const page = one === document.documentElement;
+      if (!page && !scrolls(one)) continue;
+      const place = box.getBoundingClientRect();
+      const middle = room.covered > 0;
+      if (!middle && place.top >= top && place.bottom <= end) return;
+      const by = place.height > end - top || (!middle && place.top < top) ? place.top - top : middle ? (place.top + place.bottom - top - end) / 2 : place.bottom - end;
+      scrollOn(one, by, page && middle ? 'smooth' : 'instant');
+    }
+  }
+
+  /** The wheel of a mouse has turned beside the frame, on a wide window: the page scrolls as if the mouse stood in the middle of it. */
+  function wheeled(px) {
+    let box = elementAt(pageWidth() / 2, innerHeight / 2);
+    while (box !== null && !scrolls(box)) box = own.parent(box);
+    scrollOn(box ?? document.documentElement, px);
+  }
+
+  /** A colour as rgb(r, g, b), in whatever way the tool's CSS names it; null for one that lets what lies behind it through. Each way of writing is worked out once, by drawing one dot in it. */
+  const solid = (() => {
+    const known = new Map();
+    const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    return (colour) => {
+      if (known.has(colour)) return known.get(colour);
+      let dot = /^rgb\(/.test(colour) ? colour : null;
+      if (dot === null && pen !== null) {
+        pen.clearRect(0, 0, 1, 1);
+        pen.fillStyle = 'transparent';
+        pen.fillStyle = colour;
+        pen.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+        dot = a === 255 ? `rgb(${r}, ${g}, ${b})` : null;
+      }
+      known.set(colour, dot);
+      return dot;
+    };
+  })();
+  const paint = (element) => solid(getComputedStyle(element).backgroundColor);
+
+  /** Tells the wallet's page the colours that the screen around the frame takes: the page's own ground, and the colours at its upper and at its lower edge. At an edge only a part counts that goes across the whole page, such as a header or a menu, and not a card that scrolls by. */
+  function coloursNow() {
+    const ground = paint(document.documentElement) ?? paint(document.body) ?? 'rgb(255, 255, 255)';
+    const at = (y) => {
+      for (let one = elementAt(pageWidth() / 2, y); one !== null; one = own.parent(one)) {
+        const colour = acrossPage(one.getBoundingClientRect()) ? paint(one) : null;
+        if (colour !== null) return colour;
+      }
+      return ground;
+    };
+    const now = { ground, top: at(1), bottom: at(innerHeight - 2) };
+    const said = JSON.stringify(now);
+    if (said === coloursTold) return;
+    coloursTold = said;
+    tell({ kind: 'colours', ...now });
+  }
+
+  /** Tells the wallet's page whether the page may run on under the line at the phone's lower edge, as a list does in an app: it may when it scrolls and the tool has pinned nothing there. Else the frame ends above that line. A few places near the lower edge are looked at. */
+  function runsOn() {
+    const pinned = [2, 26, 50].some((up) => [0.12, 0.5, 0.88].some((across) => pinnedAround(elementAt(pageWidth() * across, innerHeight - up)) !== null));
+    const runs = !pinned && document.documentElement.scrollHeight > innerHeight;
+    if (runs === runsTold) return;
+    runsTold = runs;
+    tell({ kind: 'foot', runs });
+  }
+
+  /** What a person reads or taps in the pill's corner: the element that holds it, or null. The corner is looked at in steps of 8 pixels, so a long page costs no more than a short one. What has been scrolled there is left out: it passes. */
+  function inCorner() {
+    const { width, height } = room.corner;
+    const left = pageWidth() - width;
+    const there = new Set();
+    for (let y = 2; y < height; y += 8) for (let x = left + 2; x < pageWidth(); x += 8) there.add(elementAt(x, y));
+    const within = (place) => place.width > 0 && place.height > 0 && place.right > left && place.top < height;
+    for (const one of there) {
+      if (one === null) continue;
+      const words = own.nodes(one).some((node) => {
+        if (node.nodeType !== Node.TEXT_NODE || node.data.trim() === '') return false;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return Array.from(range.getClientRects()).some(within);
+      });
+      if (!words && !own.matches(one, 'img, svg, svg *, canvas, button, input, select, textarea, summary')) continue;
+      let scrolled = false;
+      for (let at = one; at !== null; at = own.parent(at)) if (at.scrollTop !== 0) scrolled = true;
+      if (!scrolled) return one;
+    }
+    return null;
+  }
+
+  /**
+   * Keeps the pill off what a person reads or taps at the top of the
+   * page. When something stands in its corner, the page moves down by
+   * the corner's height: the page as a whole, or inside itself a header
+   * that has a colour of its own, so that the colour still begins at the
+   * upper edge. Where that does not help, because the part is pinned to
+   * the screen or because the page is made as tall as the screen, the
+   * wallet's page has the whole frame begin under the pill. A page that
+   * keeps the corner free stays as it is.
+   */
+  function clearCorner() {
+    if (room.corner.width === 0 || room.corner.height === 0 || moved !== null) return;
+    const found = inCorner();
+    if (found === null) return;
+    const root = document.documentElement;
+    if (pinnedAround(found) === null) {
+      let part = root;
+      for (let one = found; one !== null && one !== document.body; one = own.parent(one)) {
+        const place = one.getBoundingClientRect();
+        if (place.top <= 0 && acrossPage(place) && paint(one) !== null) part = one;
+      }
+      const fits = root.scrollHeight <= innerHeight;
+      moved = { part, space: part.style.paddingTop };
+      part.style.setProperty('padding-top', `calc(${getComputedStyle(part).paddingTop} + ${room.corner.height}px)`, 'important');
+      if (inCorner() === null && !(fits && root.scrollHeight > innerHeight)) return;
+      part.style.setProperty('padding-top', moved.space);
+      moved = null;
+    }
+    tell({ kind: 'corner' });
+  }
+
+  /** Takes what the wallet's page says of the room. The page gets as much more at its end as is covered there, so that all of it can still be scrolled into sight. For another corner the page is looked at anew. */
+  function roomOf(message) {
+    const px = (value) => (typeof value === 'number' && value >= 0 ? value : 0);
+    const corner = { width: px(message.corner?.width), height: px(message.corner?.height) };
+    if (moved !== null && JSON.stringify(corner) !== JSON.stringify(room.corner)) {
+      moved.part.style.setProperty('padding-top', moved.space);
+      moved = null;
+    }
+    const seen = typedSeen(innerHeight);
+    room = { covered: px(message.covered), foot: px(message.foot), corner };
+    const more = Math.max(room.covered, room.foot);
+    document.documentElement.style.paddingBottom = more === 0 ? '' : `${more}px`;
+    look();
+    if (seen) inSight();
+  }
+
+  /** Looks at the page as it stands now. */
+  function look() {
+    if (tool === null) return;
+    clearCorner();
+    coloursNow();
+    runsOn();
+  }
+
+  let looking = false;
+  /** Looks at the page when it is drawn the next time, once for all that happens until then. */
+  function lookSoon() {
+    if (looking) return;
+    looking = true;
+    requestAnimationFrame(() => {
+      looking = false;
+      look();
+    });
+  }
+
+  /** How far the page is scrolled, and for each part of it that a menu switches to (partShown), by its radio input: how far it was when the person left that part. */
+  let scrolled = 0;
+  const leftAt = new Map();
+
+  /**
+   * A menu that the tool pins to the screen shows another part of the
+   * page: a radio input outside every form, as Joy's guide makes such
+   * parts, whose label stands in the menu. The page would stay scrolled
+   * as far as the part before it was. As in an app, each part opens at
+   * its top, and later where the person left it.
+   */
+  function partShown(event) {
+    const part = event.target;
+    if (!isElement(part) || part.localName !== 'input' || part.type !== 'radio' || part.form !== null || !Array.from(part.labels ?? []).some((label) => pinnedAround(label) !== null)) return;
+    const others = own.all(document.documentElement, 'input[type="radio"]').filter((one) => one !== part && one.form === null && one.name === part.name);
+    const before = others.find((one) => leftAt.get(one) === null) ?? others.find((one) => one.defaultChecked);
+    if (before !== undefined) leftAt.set(before, scrolled);
+    self.scrollTo({ top: leftAt.get(part) ?? 0, behavior: 'instant' });
+    // Null stands for the part that shows.
+    leftAt.set(part, null);
+  }
+
+  /** From here on the page's room is looked after: at a tap, a change of a box, a scroll, and when the page or the frame gets another size. */
+  function watchRoom() {
+    document.addEventListener('change', partShown, true);
+    document.addEventListener('scroll', () => { scrolled = document.documentElement.scrollTop; }, { passive: true });
+    for (const what of ['click', 'change', 'scroll']) document.addEventListener(what, lookSoon, { capture: true, passive: true });
+    new ResizeObserver(lookSoon).observe(document.body);
+    addEventListener('resize', () => {
+      const seen = typedSeen(high);
+      high = innerHeight;
+      lookSoon();
+      if (seen) inSight();
+    });
+    document.addEventListener('mousedown', (event) => cursorInto(event.target), true);
+    document.addEventListener('click', (event) => cursorInto(isElement(event.target) ? (event.target.closest('label')?.control ?? null) : null), true);
+    document.addEventListener('focusin', typingNow);
+    // From one box into the next is no end of the typing: where the cursor went is looked at a moment later.
+    document.addEventListener('focusout', () => setTimeout(typingNow, 0));
+  }
+
+  // --- the page's boxes and rows ------------------------------------------------------------------------------------
 
   /** Gives letters of TEXT_BOX_MIN_PX pixels to every text box under `root` whose letters are smaller, in a way that a rule of the tool's CSS marked !important does not undo. */
   function widen(root) {
@@ -544,12 +879,11 @@
 
   /**
    * A press of a button of the tool's page. A button with no row, and one
-   * whose anoSkill the kit does not make work, does nothing; and while
-   * a press of this tool is under way, another tap does nothing. At a
-   * press the cursor leaves the text box that it stood in: a phone's
-   * keyboard closes then, and the line at the bottom of the screen,
-   * which says what the press did, is in sight and not behind the
-   * keyboard. A button that has the focus keeps it.
+   * whose anoSkill the kit does not make work, does nothing; and while a
+   * press of this tool is under way, another tap does nothing. At a press
+   * the cursor leaves the text box that it stood in: a phone's keyboard
+   * closes then, and the whole page is in sight again. A button that has
+   * the focus keeps it.
    */
   async function press(button) {
     const name = button.getAttribute('data-button');
@@ -642,13 +976,13 @@
     return false;
   }
 
-  /** Sends one press, with the moving bar in the line while it is under way. In a tap's work the line is that work's own. A press that belongs to a script's own press, such as the fill of the lists after it, leaves a sentence where it stands. */
+  /** Sends one press, with the turning ring in the line while it is under way. In a tap's work the line is that work's own. A press that belongs to a script's own press, such as the fill of the lists after it, leaves a sentence where it stands. */
   function send(button, taken) {
     if (busy || shown === null || shown.kind === 'working') line({ kind: 'working' });
     return call('press', { button, taken });
   }
 
-  /** Sends one press, and sends the same press again after RESEND_WAIT_MS, RESENDS times at the most, while `again` says of its answer that the masterpod could not take the press at that moment. The bar moves the whole time. Returns the last answer. An outcome of the wallet's own, with nothing sent, is not sent again. */
+  /** Sends one press, and sends the same press again after RESEND_WAIT_MS, RESENDS times at the most, while `again` says of its answer that the masterpod could not take the press at that moment. The ring turns the whole time. Returns the last answer. An outcome of the wallet's own, with nothing sent, is not sent again. */
   async function sendAgain(button, taken, again) {
     for (let sent = 0; ; sent += 1) {
       const res = await send(button, taken);
@@ -712,6 +1046,7 @@
     }
     unanswered.delete(tried);
     keepSmall(entryId, res.small);
+    changedHere([entryId], res);
     if (row.keeps_form !== true) {
       own.reset(form);
       // The masterpod deleted this form's typed words with the save: the wallet's page is told that the form was emptied here, and not by the member.
@@ -749,20 +1084,38 @@
    * form's boxes into the entries; a box that the member left empty
    * changes nothing. Afterwards the page's lists are filled again, also
    * when the masterpod found one of the entries gone.
+   *
+   * In an anoCloudTool the press also names, for each entry, the number of
+   * its last change as this page shows it. When somebody has changed one of
+   * the entries since, the masterpod writes nothing: the lists are filled
+   * again, so that the member sees that change, and the line says what
+   * happened. What they typed still stands in the form, and their ticks
+   * stand, so a second press makes their change. When one of the entries
+   * does not stand in its list any more, because it was deleted or does
+   * not fit the list's filter now, the line says so. A change carries an id
+   * too: one whose answer did not come goes out under the same id at the
+   * member's next tap, and is written once. A button that works only on
+   * one's own entries says so when an entry of somebody else's is ticked,
+   * and nothing is sent.
    */
   async function change(row, button) {
     const around = rowAround(button);
     const list = row.list === null ? undefined : lists.get(row.list);
-    const entryIds = around !== null ? [around.entryId] : list === undefined ? [] : ticked(list);
+    const worked = around !== null ? [around] : list === undefined ? [] : tickedRows(list);
+    const entryIds = worked.map((one) => one.entryId);
     if (entryIds.length === 0) return failed('noneTicked');
     if (entryIds.length > PRESS_ENTRIES_MAX) return failed('tooManyTicked', { n: entryIds.length });
+    if (worked.some((one) => notReached(row, one))) return failed('onlyYours');
+    const shownAt = cloud === null ? {} : { shown: worked.map((one) => one.change) };
 
     if (row.delete) {
-      // No bar while the wallet's box asks: the wallet's page starts it after the member's yes.
-      const res = await call('press', { button: row.name, taken: { entryIds } });
+      // No ring while the wallet's box asks: the wallet's page starts it after the member's yes.
+      const res = await call('press', { button: row.name, taken: { entryIds, ...shownAt } });
       outcome = asAnswer(res);
       if (res.own === 'cancelled') return null;
+      if (changedBefore(res)) return (await goneFromList(worked)) ?? failed('deleteBehind', { n: entryIds.length });
       if (!res.ok) return refused(res);
+      wroteHere('entries', res);
       afterDelete(entryIds, around === null ? list : undefined);
       await fillAgain({ deleted: entryIds });
       const deleted = res.body !== null && typeof res.body === 'object' ? res.body.deleted : undefined;
@@ -773,18 +1126,64 @@
     if (form === null) return failed('failed');
     const values = valuesOf(form, tool.fields);
     if (Object.keys(values).length === 0) return failed('nothing');
-    const res = await send(row.name, { entryIds, values });
+    const taken = { entryIds, values, ...shownAt };
+    const tried = `${row.name}\n${JSON.stringify(taken)}`;
+    const changeId = cloud === null ? null : (unanswered.get(tried) ?? newId());
+    const res = await send(row.name, cloud === null ? taken : { ...taken, changeId });
     outcome = asAnswer(res);
+    if (cloud !== null) triedAfter(tried, changeId, res);
+    if (changedBefore(res)) return (await goneFromList(worked)) ?? failed('changeBehind', { n: entryIds.length });
     if (!res.ok) {
-      if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain();
+      if (notThere(res)) {
+        if (cloud !== null) return (await goneFromList(worked)) ?? refused(res);
+        await fillAgain();
+      }
       return refused(res);
     }
+    changedHere(entryIds, res);
     // A press that worked on a list's ticked entries takes the ticks of that list off.
     if (around === null && list !== undefined) untick(list, null);
-    await fillAgain({ changed: entryIds, values });
+    await fillAgain({ changed: entryIds, values, number: changeOf(res) });
     const changed = res.body !== null && typeof res.body === 'object' ? res.body.changed : undefined;
     return done('changed', { n: typeof changed === 'number' ? changed : entryIds.length });
   }
+
+  /** True when a button whose row works only on one's own entries does not work on this entry: somebody else saved it, and the tool is not this person's own. Never in an ordinary anoTool. */
+  function notReached(row, one) {
+    return cloud !== null && !cloud.mine && row.entries === 'own' && one.savedBy !== cloud.me;
+  }
+
+  /** True for the masterpod's refusal of a change or a delete of an entry that somebody else has changed since this page was shown it. */
+  const changedBefore = (res) => res.status === 409 && errorOf(res) === 'entry changed';
+
+  /** The number of an entry's last change that the answer to a save or a change names, in an anoCloudTool; undefined when it names none. */
+  const changeOf = (res) => (res.body !== null && typeof res.body === 'object' && typeof res.body.change === 'number' ? res.body.change : undefined);
+
+  /** A press of this page saved or changed these entries: the number that its answer names is held for each of them, so that a script can change one that stands in no list. */
+  function changedHere(entryIds, res) {
+    const number = changeOf(res);
+    if (number !== undefined) for (const id of entryIds) changes.set(id, number);
+    wroteHere('entries', res);
+  }
+
+  /** In an anoCloudTool a press of this page wrote something, `of` the entries or the documents. What this person does is no news to the tool's script, unless somebody else did something right before it: the answer names the number of the press and the one before it. */
+  function wroteHere(of, res) {
+    const before = cloud !== null && res.body !== null && typeof res.body === 'object' ? res.body.before : undefined;
+    const number = changeOf(res);
+    if (typeof before === 'number' && number !== undefined && heard[of] !== null && heard[of] >= before && heard[of] < number) heard[of] = number;
+  }
+
+  /** The masterpod refused a press of an anoCloudTool because somebody else had changed or deleted one of its entries. `worked` are the rows that it worked on, all of one list. The lists are filled again, so that this person sees what was done. Returns the sentence for entries that do not stand in their list any more, which a second press would leave out, or null when all of them do. */
+  async function goneFromList(worked) {
+    const list = Array.from(lists.values()).find((one) => one.rows.includes(worked[0]));
+    const entryIds = worked.map((row) => row.entryId);
+    await fillAgain({ anew: true });
+    const gone = list === undefined ? 0 : entryIds.filter((id) => !list.rows.some((row) => row.entryId === id)).length;
+    return gone === 0 ? null : failed('goneFromList', { n: entryIds.length, gone });
+  }
+
+  /** True for the masterpod's refusal of a press whose entry is not there any more. */
+  const notThere = (res) => res.status === 404 && errorOf(res) === 'entry not found';
 
   /** After a delete of entries. The id of a save that got no answer is kept for a second try (unanswered): once its entry was deleted here it is forgotten. A deleted entry is ticked in no list any more, and a press that worked on the ticked entries of `ofList` takes all the ticks of that list off. */
   function afterDelete(entryIds, ofList) {
@@ -810,6 +1209,7 @@
     const res = await call('press', { button: row.name, taken: { entryId: around.entryId } });
     outcome = asAnswer(res);
     if (res.own === 'cancelled') return null;
+    if (cloud !== null && (res.own === 'nokeys' || notThere(res))) return (await goneFromList([around])) ?? refused(res);
     if (res.own === 'nokeys') {
       // The entry is gone, or its photo's file is not there to read: the lists that the masterpod fills are read again.
       await fillAgain();
@@ -817,7 +1217,7 @@
     }
     if (!res.ok) {
       // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
-      if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain({ deleted: [around.entryId] });
+      if (notThere(res)) await fillAgain({ deleted: [around.entryId] });
       return refused(res);
     }
     return done(res.status === 201 ? 'keeperMade' : 'keeperAlready');
@@ -841,8 +1241,8 @@
    * sent.
    *
    * The answer comes line by line, as the wallet's page reads it. The
-   * bar moves the whole time, and while the model searches the web the
-   * line says so under the bar. An answer that is plain text is written
+   * ring turns the whole time, and while the model searches the web the
+   * line says so beside the ring. An answer that is plain text is written
    * into its places (answerPlaces), which are emptied when the press
    * goes out. An answer that fills boxes comes whole in the last line
    * and is put into the boxes then (put). A stream that breaks off with
@@ -876,9 +1276,10 @@
     outcome = got.answer;
     const res = got.res;
     if (!res.ok) {
+      if (cloud !== null && around !== null && (res.own === 'nokeys' || notThere(res))) return (await goneFromList([around])) ?? refused(res);
       if (res.own === 'nokeys') await fillAgain();
       // The entry has ended meanwhile: the lists are read again, and a list that a search by a sentence filled loses its row.
-      else if (around !== null && res.status === 404 && errorOf(res) === 'entry not found') await fillAgain({ deleted: [around.entryId] });
+      else if (around !== null && notThere(res)) await fillAgain({ deleted: [around.entryId] });
       return refused(res);
     }
     const ended = got.last;
@@ -907,7 +1308,7 @@
    * line as it was read (`last`: { stop, values }, { error }, or null
    * when none came), and `answer`, the whole as a tool's script reads
    * it: { ok, text, values } or { ok: false, error }. `onText` gets the
-   * text so far at each piece, and the line says under the bar when the
+   * text so far at each piece, and the line says beside the ring when the
    * model searches the web.
    */
   async function asked(row, taken, onText) {
@@ -1011,8 +1412,10 @@
     for (const [name, texts] of givenOf(own.all(form, BOXES).filter((box) => !own.matches(box, 'select[data-layouts]')))) boxes[name] = texts.join(', ');
     if (!Object.hasOwn(boxes, 'title')) return failed('titleFirst');
     const list = row.list === null ? undefined : lists.get(row.list);
-    const entryIds = list === undefined ? [] : ticked(list);
+    const worked = list === undefined ? [] : tickedRows(list);
+    const entryIds = worked.map((one) => one.entryId);
     if (entryIds.length > PRESS_ENTRIES_MAX) return failed('tooManyTicked', { n: entryIds.length });
+    if (worked.some((one) => notReached(row, one))) return failed('onlyYours');
     const pickedIn = own.all(form, 'select[data-layouts]')[0];
     const picked = pickedIn === undefined ? '' : pickedIn.value;
     const taken = picked === '' ? { boxes, entryIds } : { boxes, entryIds, layout: picked };
@@ -1024,7 +1427,7 @@
     if (!res.ok) {
       if (res.status === 0 || res.status >= 500) unanswered.set(tried, documentId);
       else unanswered.delete(tried);
-      return documentNotMade(res);
+      return documentNotMade(res, worked);
     }
     unanswered.delete(tried);
     if (row.keeps_form !== true) {
@@ -1033,18 +1436,20 @@
       if (list !== undefined) untick(list, null, true);
       typedSay('form', row.form, true);
     }
+    wroteHere('documents', res);
     await fillAllDocuments();
     made = documentId;
     return done('documentMade');
   }
 
   /** After a press of "Make a document" that the masterpod refused. For a layout that the tool no longer has, the tool's layouts are read again and stand in the page's lists of layouts as they are now. When an entry is no longer there, the lists are read again. The sentence is the wallet's page's, by the call. */
-  async function documentNotMade(res) {
+  async function documentNotMade(res, worked) {
     const reason = errorOf(res);
     if (res.status === 404 && reason === 'layout not found') {
       const got = await call('layoutNames', {});
       if (got.ok && Array.isArray(got.names)) fillLayouts(got.names.filter((name) => typeof name === 'string'));
-    } else if (res.status === 404 && reason === 'entry not found') {
+    } else if (notThere(res)) {
+      if (cloud !== null && worked.length > 0) return (await goneFromList(worked)) ?? refused(res);
       await fillAgain();
     }
     return refused(res);
@@ -1063,39 +1468,55 @@
    * One press of list_documents for a list of documents, and its answer
    * written into the page: for each document what stands in the list's
    * template, once more, with the document's title in the places that
-   * carry data-title and the day on which it was made in the places that
-   * carry data-day, each as text. With `offset` 0 the rows that stood in
-   * the list are taken out first; with any other the new rows go under
-   * them. The kit's own "Show more" stands under the list while
-   * documents are left.
+   * carry data-title, the day on which it was made in the places that
+   * carry data-day, and in an anoCloudTool the username of whoever made
+   * it in the places that carry data-saved-by, each as text. With
+   * `offset` 0 the rows that stood in the list are taken out first; with
+   * any other the new rows go under them. The kit's own "Show more"
+   * stands under the list while documents are left.
    */
   async function fillDocuments(list, offset) {
     const res = await send(list.documents, { offset });
     if (!res.ok) return res;
-    const found = res.body !== null && typeof res.body === 'object' ? res.body : {};
+    const found = bodyOf(res);
     if (offset === 0) {
       for (const paper of list.papers) for (const node of paper.nodes) node.remove();
       list.papers = [];
     }
-    const held = new Set(list.papers.map((paper) => paper.documentId));
-    for (const one of Array.isArray(found.documents) ? found.documents : []) {
-      if (one === null || typeof one !== 'object' || typeof one.documentId !== 'string' || held.has(one.documentId)) continue;
-      const copy = list.template.content.cloneNode(true);
-      for (const place of Array.from(copy.querySelectorAll('[data-title]'))) place.textContent = typeof one.title === 'string' ? one.title : '';
-      for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(one.savedAt, tag);
-      const paper = { documentId: one.documentId, nodes: Array.from(copy.childNodes) };
-      for (const node of paper.nodes) {
-        if (isElement(node)) paperOf.set(node, paper);
-      }
-      showToolPictures(copy);
-      list.element.append(copy);
+    const stands = new Set(list.papers.map((paper) => paper.documentId));
+    for (const one of foundIn(found, 'documents', 'documentId')) {
+      if (stands.has(one.documentId)) continue;
+      const paper = paperFor(list, one);
+      list.element.append(...paper.nodes);
       list.papers.push(paper);
     }
+    list.fills += 1;
     list.next = found.more === true ? offset + PAGE_DOCUMENTS : null;
+    if (offset === 0) numbered(list, found);
     placeMore(list);
     emit('filled', list.name);
     return res;
   }
+
+  /** One document as a row of a list of documents. The row is in no page yet. */
+  function paperFor(list, one) {
+    const copy = document.importNode(list.template.content, true);
+    for (const place of Array.from(copy.querySelectorAll('[data-title]'))) place.textContent = typeof one.title === 'string' ? one.title : '';
+    for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(one.savedAt, tag);
+    for (const place of Array.from(copy.querySelectorAll('[data-saved-by]'))) place.textContent = typeof one.savedBy === 'string' ? one.savedBy : '';
+    const paper = { documentId: one.documentId, nodes: Array.from(copy.childNodes) };
+    for (const node of paper.nodes) {
+      if (isElement(node)) paperOf.set(node, paper);
+    }
+    showToolPictures(copy);
+    return paper;
+  }
+
+  /** What an answer holds, as an object; empty for an answer with none. */
+  const bodyOf = (res) => (res.body !== null && typeof res.body === 'object' ? res.body : {});
+
+  /** The entries, or the documents, that the body of an answer holds under `name`: each that has an id under `id`. */
+  const foundIn = (body, name, id) => (Array.isArray(body[name]) ? body[name].filter((one) => one !== null && typeof one === 'object' && typeof one[id] === 'string') : []);
 
   /** Every list of documents of the page, filled again from its newest document on: after a document was made or deleted. A fill that fails leaves its list as it stood. */
   async function fillAllDocuments() {
@@ -1128,7 +1549,7 @@
   /** The wallet's box for one document has closed. When the document was deleted in it, or when the masterpod said that it is no longer there, every list of documents of the page is filled again, and after a delete the line says so. When the kit's last read of the tool's own pictures failed, they are asked for once more: the box may have read them meanwhile. */
   async function boxClosed(ended) {
     boxOpen = false;
-    if (!picturesOk && tool.buttons.some((one) => one.skill === 'save_picture')) void readPictures();
+    if (!picturesOk && showsOwnPictures()) void readPictures();
     if ((ended !== 'deleted' && ended !== 'gone') || busy) return;
     await work(async () => {
       await fillAllDocuments();
@@ -1144,7 +1565,7 @@
    * that make documents, read from the page (documentNames). With no
    * description, or with no name, the line asks for it, and nothing is
    * sent. The answer comes line by line, as a question's does; it has
-   * no line of text, and the bar moves until its last line. After that
+   * no line of text, and the ring turns until its last line. After that
    * line the line says that the layout is made, and the wallet's page
    * puts under it what the model wrote about a thing that it left out,
    * from the stream that it read itself; the name under which the
@@ -1286,15 +1707,15 @@
    * by itself, the first button of find_entries whose row names that
    * list, with that button's filter form as the page has it, and for a
    * list of documents the first button of list_documents whose row names
-   * it. A list that no row names stays empty. When a row of the tool
-   * saves a picture of the tool's own, the tool's pictures are asked
+   * it. A list that no row names stays empty. When the page shows
+   * pictures of the tool's own (showsOwnPictures), they are asked
    * for too. The line shows the sentence of a fill that failed, and
    * nothing when all are filled.
    */
   async function fillFirst() {
     let now = null;
-    // The pictures of the tool's own are asked for beside the lists, when a row of the tool saves one.
-    const pictures = tool.buttons.some((one) => one.skill === 'save_picture') ? readPictures() : null;
+    // The pictures of the tool's own are asked for beside the lists.
+    const pictures = showsOwnPictures() ? readPictures() : null;
     for (const list of lists.values()) {
       if (list.documents !== null) {
         const res = await fillDocuments(list, 0);
@@ -1321,17 +1742,26 @@
    * fill that fails now leaves its list as it stood; the line says what
    * the press itself did. A list that a search by a sentence filled is
    * not searched again: `sent` says what the press deleted or changed,
-   * and the list is mended from it (mend).
+   * and the list is mended from it (mend). With `anew` in `sent`, in an
+   * anoCloudTool, it is searched again too, and each list is read on as
+   * far as it stood (readAsFar): somebody else has changed an entry, and
+   * what they changed has to be seen before a press can change it once
+   * more.
    */
   async function fillAgain(sent = {}) {
     for (const list of lists.values()) {
       if (list.last === null) continue;
-      if (bySentence(list.last.filter)) {
+      const sentence = bySentence(list.last.filter);
+      if (sentence && sent.anew !== true) {
         mend(list, sent);
         continue;
       }
       try {
-        await fill(list, list.last);
+        if (sent.anew !== true || sentence) await fill(list, list.last);
+        else {
+          const read = await readAsFar(list);
+          if (read !== null) inPlace(() => writeAgain(list, read));
+        }
       } catch {
         // The list stays as it stood.
       }
@@ -1352,8 +1782,10 @@
       for (const row of list.rows) {
         if (!changed.has(row.entryId)) continue;
         row.values = { ...row.values, ...sent.values };
+        if (sent.number !== undefined) Object.assign(row, { changedBy: cloud.me, changedAt: new Date().toISOString(), change: sent.number });
         for (const node of row.nodes) {
           if (!isElement(node)) continue;
+          writeWho(row, (selector) => within(node, selector));
           for (const place of within(node, '[data-field]')) place.textContent = valueShown(tool.fields, place.getAttribute('data-field') ?? '', row.values, tag);
           for (const tick of within(node, 'input[data-tick]')) tick.checked = list.ticked !== null && list.ticked.has(row.entryId);
         }
@@ -1386,18 +1818,25 @@
       ? await send(found.button, { filter: found.filter, offset, kinds: kindsCounted(list) })
       : await sendAgain(found.button, more === null ? { filter: found.filter, today: ownDay(new Date()) } : { filter: found.filter, search: more }, searchAgain);
     if (!res.ok) return res;
-    const body = res.body !== null && typeof res.body === 'object' ? res.body : {};
+    const body = bodyOf(res);
+    const entries = foundIn(body, 'entries', 'entryId');
+    numbersIn(entries);
     if (fresh) {
       for (const row of list.rows) for (const node of row.nodes) node.remove();
       list.rows = [];
     }
-    const held = new Set(list.rows.map((row) => row.entryId));
-    for (const entry of Array.isArray(body.entries) ? body.entries : []) {
-      if (entry !== null && typeof entry === 'object' && typeof entry.entryId === 'string' && !held.has(entry.entryId)) addRow(list, entry);
+    const stands = new Set(list.rows.map((row) => row.entryId));
+    for (const entry of entries) {
+      if (stands.has(entry.entryId)) continue;
+      const row = rowFor(list, entry);
+      list.element.append(...row.nodes);
+      list.rows.push(row);
     }
     widen(list.element);
+    list.fills += 1;
     list.next = !search && body.more === true ? offset + PAGE_ENTRIES : null;
     list.search = search ? (body.search ?? null) : null;
+    if (fresh) numbered(list, body);
     placeMore(list);
     writeCounts(list, search ? null : body);
     void askPictures();
@@ -1405,13 +1844,51 @@
     return res;
   }
 
-  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text, with the entry's small picture in its places for a photo when the kit holds it, with the tool's own pictures in their places, and with its tick boxes ticked when the member has ticked the entry in this list. */
-  function addRow(list, entry) {
+  /** In an anoCloudTool, holds the number of the last change of each of these entries, as an answer handed them out. */
+  function numbersIn(entries) {
+    if (cloud === null) return;
+    for (const entry of entries) if (typeof entry.change === 'number') changes.set(entry.entryId, entry.change);
+  }
+
+  /** A list was filled from its beginning. In an anoCloudTool the answer names the last change that the list now holds; a further page of it leaves that number, because what was changed between the two is not seen in the first page. */
+  function numbered(list, body) {
+    list.number = typeof body.lastChange === 'number' ? body.lastChange : 0;
+    knows(kindOf(list), body);
+  }
+
+  /** In an anoCloudTool, the first that the page shows, or that the tool's script reads by itself, `of` the entries or the documents: the script is told of what comes after it. */
+  function knows(of, body) {
+    if (typeof body.lastChange === 'number') heard[of] ??= body.lastChange;
+  }
+
+  /** What a list shows, as `there` and `heard` name it. */
+  const kindOf = (list) => (list.documents === null ? 'entries' : 'documents');
+
+  /** In an anoCloudTool, writes into a row who saved its entry (data-saved-by), and who changed it last and on which day (data-changed-by, data-changed-day), each as text. A part that carries data-changed shows only for an entry that has been changed. `places` gives the elements of the row that fit a selector. */
+  function writeWho(row, places) {
+    if (cloud === null) return;
+    for (const place of places('[data-saved-by]')) place.textContent = row.savedBy;
+    for (const place of places('[data-changed-by]')) place.textContent = row.changedBy ?? '';
+    for (const place of places('[data-changed-day]')) place.textContent = row.changedAt === null ? '' : savedDayShown(row.changedAt, tag);
+    for (const place of places('[data-changed]')) place.hidden = row.changedAt === null;
+  }
+
+  /** One entry as a row of a list: what stands in the list's template, once more, with the entry's values written into its places, each as text, with the entry's small picture in its places for a photo when the kit holds it, with the tool's own pictures in their places, and with its tick boxes ticked when the member has ticked the entry in this list. In an anoCloudTool also with who saved and changed it (writeWho), and without the buttons that do not work on an entry of somebody else's. The row stands in no page yet. It is made as a part of this one all the same (importNode), so that the browser can open its picture before that. */
+  function rowFor(list, entry) {
     const values = entry.values !== null && typeof entry.values === 'object' ? entry.values : {};
-    const copy = list.template.content.cloneNode(true);
+    const copy = document.importNode(list.template.content, true);
     for (const place of Array.from(copy.querySelectorAll('[data-field]'))) place.textContent = valueShown(tool.fields, place.getAttribute('data-field') ?? '', values, tag);
     for (const place of Array.from(copy.querySelectorAll('[data-day]'))) place.textContent = savedDayShown(entry.savedAt, tag);
-    const row = { list, entryId: entry.entryId, savedAt: entry.savedAt, photo: entry.photo === true, values, nodes: Array.from(copy.childNodes) };
+    const row = { list, entryId: entry.entryId, savedAt: entry.savedAt, photo: entry.photo === true, values, nodes: [] };
+    if (cloud !== null) {
+      Object.assign(row, { savedBy: typeof entry.savedBy === 'string' ? entry.savedBy : '', changedBy: typeof entry.changedBy === 'string' ? entry.changedBy : null, changedAt: typeof entry.changedAt === 'string' ? entry.changedAt : null, change: typeof entry.change === 'number' ? entry.change : 0 });
+      writeWho(row, (selector) => Array.from(copy.querySelectorAll(selector)));
+      for (const button of Array.from(copy.querySelectorAll('[data-button]'))) {
+        const named = tool.buttons.find((one) => one.name === button.getAttribute('data-button'));
+        if (named !== undefined && notReached(named, row)) button.remove();
+      }
+    }
+    row.nodes = Array.from(copy.childNodes);
     for (const node of row.nodes) {
       if (isElement(node)) rowOf.set(node, row);
     }
@@ -1422,8 +1899,7 @@
     showToolPictures(copy);
     const picture = row.photo ? small.get(row.entryId) : undefined;
     if (picture !== undefined) showSmall(row, picture);
-    list.element.append(copy);
-    list.rows.push(row);
+    return row;
   }
 
   // --- the pictures -------------------------------------------------------------------------------------------------
@@ -1451,20 +1927,20 @@
    * not hold, 30 in a request at the most, and shows each in every row
    * of every list that shows its entry. A picture comes as bytes, and
    * the address that shows it is made here, in the frame. It is no
-   * press: no bar moves for it, and a tap works meanwhile. An entry that
+   * press: no ring turns for it, and a tap works meanwhile. An entry that
    * is asked for at this moment is not asked for by a second call. After
    * a request that failed, its pictures stay empty and are asked for
    * again when a list is filled next, and the line says the sentence of
    * that failure; a press's own sentence is not painted over by it. A
    * picture that did not come, or did not open, stays empty while the
-   * page stands.
+   * page stands. With `rows`, rows that stand in no list yet, it asks for
+   * theirs. With `quiet`, for an update that nobody asked for, a request
+   * that failed says nothing.
    */
-  async function askPictures() {
+  async function askPictures({ rows = null, quiet = false } = {}) {
     const wanted = new Set();
-    for (const list of lists.values()) {
-      for (const row of list.rows) {
-        if (row.photo && !small.has(row.entryId) && !asking.has(row.entryId) && !without.has(row.entryId)) wanted.add(row.entryId);
-      }
+    for (const row of rows ?? Array.from(lists.values()).flatMap((list) => list.rows)) {
+      if (row.photo && !small.has(row.entryId) && !asking.has(row.entryId) && !without.has(row.entryId)) wanted.add(row.entryId);
     }
     const ids = [...wanted];
     for (const id of ids) asking.add(id);
@@ -1472,7 +1948,7 @@
       const some = ids.slice(from, from + PICTURES_AT_A_TIME);
       const got = await call('pictures', { entryIds: some, size: 'thumbnail' });
       for (const id of some) asking.delete(id);
-      const now = Array.isArray(got.pictures) ? null : picturesRefused(got);
+      const now = Array.isArray(got.pictures) || quiet ? null : picturesRefused(got);
       if (now !== null) {
         // While a press is under way the sentence waits for its end (work); after a press that said something it is left out.
         if (busy) picturesLine = now;
@@ -1538,12 +2014,10 @@
     return [...names];
   }
 
-  /** The entries of a list whose tick box is ticked, in the order of the list. */
-  function ticked(list) {
+  /** The rows of a list whose tick box is ticked, in the order of the list. */
+  function tickedRows(list) {
     const isTicked = (box) => box.localName === 'input' && box.type === 'checkbox' && box.checked;
-    return list.rows
-      .filter((row) => row.nodes.some((node) => isElement(node) && ((node.hasAttribute('data-tick') && isTicked(node)) || Array.from(node.querySelectorAll('[data-tick]')).some(isTicked))))
-      .map((row) => row.entryId);
+    return list.rows.filter((row) => row.nodes.some((node) => isElement(node) && ((node.hasAttribute('data-tick') && isTicked(node)) || Array.from(node.querySelectorAll('[data-tick]')).some(isTicked))));
   }
 
   /** Takes the member's ticks off a list: every tick (`entryIds` null), or the ticks of these entries. The tick boxes of the rows that stand in the list follow, and the wallet's page is told the list's ticks anew, as its typed words; `emptied` says that a press of "Make a document" took them off. */
@@ -1564,10 +2038,234 @@
     if (held.size !== before || emptied) typedSay('list', list.name, emptied);
   }
 
+  // --- what others in an anoCloudTool have changed -----------------------------------------------------------------------
+
+  /**
+   * An anoCloudTool updates by itself. Every few seconds the wallet's page
+   * says what the last change of an entry and of a document is that this
+   * person can see (`there`). Each list that does not hold it yet is read
+   * again (readAsFar), and the pictures of its new rows are waited for
+   * (pictured). Then all of them are written at once (writeAgain), at a
+   * moment in which the person touches and scrolls nothing (still), with
+   * what they look at left where it is (inPlace). What they type and what
+   * they have ticked stays. A list that a search by a sentence filled is
+   * not searched again. At the end the tool's script is told, for what it
+   * found by itself.
+   *
+   * Nothing shows of it: no ring turns, every button works meanwhile, and
+   * a read that fails says nothing. While a press is under way no list is
+   * written, because the press works on the rows that stand there, and a
+   * list that was filled meanwhile holds something newer. Whatever is left
+   * out here comes the next time that the wallet's page says something.
+   * One sentence can come of it: that an entry which this person had
+   * ticked does not stand in its list any more.
+   */
+  async function update() {
+    const now = { ...there };
+    const behind = Array.from(lists.values()).filter((list) => list.number < now[kindOf(list)] && (list.documents !== null || (list.last !== null && !bySentence(list.last.filter))));
+    for (const of of Object.keys(heard)) heard[of] ??= now[of];
+    const tells = listeners.news.length > 0 && Object.keys(heard).some((of) => heard[of] < now[of]);
+    if (busy || updating || (behind.length === 0 && !tells) || performance.now() < restUntil) return;
+    updating = true;
+    try {
+      const reads = [];
+      for (const list of behind) {
+        const { fills } = list;
+        const read = await readAsFar(list);
+        restUntil = Math.max(restUntil, performance.now()) + REST_MS * (read?.requests ?? 1);
+        if (read !== null) reads.push({ list, fills, read });
+      }
+      await Promise.race([pictured(reads.flatMap(({ read }) => read.rows).filter((row) => row.photo && !row.nodes.some((node) => node.isConnected))), new Promise((resolve) => setTimeout(resolve, PICTURES_WAIT_MS))]);
+      for (let looks = 0; looks < STILL_LOOKS && !still(); looks += 1) await new Promise((resolve) => setTimeout(resolve, STILL_MS));
+      if (busy || !still()) return;
+      let gone = 0;
+      inPlace(() => {
+        for (const { list, fills, read } of reads) if (list.fills === fills) gone += writeAgain(list, read);
+      });
+      if (gone > 0) line(failed('ticksGone', { n: gone }));
+      if (tells) {
+        Object.assign(heard, now);
+        emit('news');
+      }
+    } finally {
+      updating = false;
+    }
+  }
+
+  /**
+   * Reads a list of an anoCloudTool again because somebody else has
+   * changed something: from its beginning, until there are as many rows
+   * as stand in it and each ticked entry is among them, and to its end
+   * when its end stands in the page, for two pages more than it has at
+   * the most. A press works on the ticked rows that stand in the page,
+   * and it was not this person who moved them.
+   *
+   * Nothing is written here. Returns what the list is to hold, or null
+   * when a request failed: its rows in their order (`rows`), what the first
+   * answer says of the whole list (`body`), where its next page begins
+   * (`next`), and how many requests it took. The row of an entry that
+   * nobody has changed is the one that stands in the page, and is not made
+   * anew: so a part of it that the person has opened stays open, its
+   * picture does not flicker, and what a script has written into it still
+   * stands there. Every other row is new and in no page yet.
+   */
+  async function readAsFar(list) {
+    const papers = list.documents !== null;
+    const [name, id, page] = papers ? ['documents', 'documentId', PAGE_DOCUMENTS] : ['entries', 'entryId', PAGE_ENTRIES];
+    const before = papers ? list.papers : list.rows;
+    const whole = list.next === null;
+    const most = Math.min(FILLED_PAGES_MAX, Math.ceil(before.length / page) + 2);
+    const ticked = papers ? [] : tickedRows(list).map((row) => row.entryId);
+    const found = new Map();
+    let first = null;
+    for (let requests = 1; ; requests += 1) {
+      const offset = (requests - 1) * page;
+      const res = await call('press', papers ? { button: list.documents, taken: { offset } } : { button: list.last.button, taken: { filter: list.last.filter, offset, kinds: kindsCounted(list) } });
+      if (!res.ok) return null;
+      const body = bodyOf(res);
+      first ??= body;
+      for (const one of foundIn(body, name, id)) if (!found.has(one[id])) found.set(one[id], one);
+      const enough = !whole && found.size >= before.length && ticked.every((one) => found.has(one));
+      if (body.more !== true || enough || requests >= most) {
+        const same = (one) => before.find((row) => row[id] === one[id] && (papers || row.change === one.change));
+        const rows = Array.from(found.values(), (one) => same(one) ?? (papers ? paperFor(list, one) : rowFor(list, one)));
+        // A list with more rows than are read again keeps its end as it stood.
+        const rest = body.more === true && found.size < before.length ? before.slice(before.findLastIndex((row) => found.has(row[id])) + 1) : [];
+        return { rows: [...rows, ...rest], body: first, next: rest.length > 0 ? list.next : body.more === true ? offset + page : null, requests };
+      }
+    }
+  }
+
+  /** Gets the small pictures of these rows, which stand in no page yet, and puts each into its row. It resolves when they are there and the browser has opened them, so that the rows have their full height at once. */
+  async function pictured(rows) {
+    if (rows.length === 0) return;
+    await askPictures({ rows, quiet: true });
+    for (const row of rows) if (small.has(row.entryId)) showSmall(row, small.get(row.entryId));
+    await Promise.all(rows.flatMap((row) => row.nodes.filter(isElement)).flatMap((node) => within(node, 'img')).map((image) => image.decode().catch(() => undefined)));
+  }
+
+  /** Writes into a list of an anoCloudTool what was read of it (readAsFar). A row that stands in the page already is not moved without need. Returns how many ticked entries do not stand in the list any more. */
+  function writeAgain(list, { rows, body, next }) {
+    const papers = list.documents !== null;
+    const ticked = papers ? [] : tickedRows(list);
+    for (const row of papers ? list.papers : list.rows) if (!rows.includes(row)) for (const node of row.nodes) node.remove();
+    let after = null;
+    for (const node of rows.flatMap((row) => row.nodes).reverse()) {
+      if (node.parentNode !== list.element || node.nextSibling !== after) list.element.insertBefore(node, after);
+      after = node;
+    }
+    if (papers) list.papers = rows;
+    else list.rows = rows;
+    list.fills += 1;
+    list.next = next;
+    numbered(list, body);
+    placeMore(list);
+    if (!papers) {
+      for (const row of rows) {
+        changes.set(row.entryId, row.change);
+        // The person can have ticked the entry, or taken its tick off, since the row was made.
+        for (const node of row.nodes) if (isElement(node)) for (const tick of within(node, 'input[data-tick]')) tick.checked = list.ticked !== null && list.ticked.has(row.entryId);
+      }
+      widen(list.element);
+      writeCounts(list, body);
+      void askPictures({ quiet: true });
+    }
+    emit('filled', list.name);
+    return ticked.filter((one) => !rows.some((row) => row.entryId === one.entryId)).length;
+  }
+
+  /** A tap in the moment after an update, on something that stood somewhere else before it or was not there: the person meant what stood there. The tap is stopped before the tool's script and the kit hear of it. A press of a key is no such tap. */
+  function tooSoon(event) {
+    if (!event.isTrusted || event.detail === 0 || performance.now() - movedAt > MOVED_MS || !isElement(event.target)) return;
+    const thing = event.target.closest(TAPPED) ?? (rowAround(event.target) ?? paperAround(event.target))?.nodes.find(isElement);
+    if (thing === undefined || Math.abs(thing.getBoundingClientRect().top - (stood.get(thing) ?? Number.NEGATIVE_INFINITY)) <= 4) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  /** Notices the person's finger, or the button of their mouse, and what they scroll. */
+  function watchHand() {
+    addEventListener('click', tooSoon, true);
+    const hand = (event) => {
+      touching = event.type === 'mousedown' || (event.touches?.length ?? 0) > 0;
+      touched = performance.now();
+    };
+    for (const what of ['touchstart', 'touchend', 'touchcancel', 'mousedown', 'mouseup']) document.addEventListener(what, hand, { capture: true, passive: true });
+    document.addEventListener('scroll', () => { touched = performance.now(); }, { capture: true, passive: true });
+  }
+
+  /** True while the person touches nothing, nothing scrolls, and no words of the page are marked. Marked words, and a finger whose end the page was never told of, count for ten seconds. */
+  function still() {
+    const since = performance.now() - touched;
+    return since > STILL_MS && (since > 10_000 || (!touching && (getSelection()?.isCollapsed ?? true)));
+  }
+
+  /** Does `write`, which changes the lists of the page although the person pressed nothing, and leaves what they look at where it is on the screen (staysIn): the page, or the part of it that scrolls, is scrolled by as much as the lists have moved it. Chrome, and Safari from iOS 27 on, do a part of this by themselves, right when the kit asks where things stand; the kit does what is left. */
+  function inPlace(write) {
+    const page = document.documentElement;
+    const boxes = new Set();
+    for (const list of lists.values()) for (let one = list.element; one !== null && one !== page; one = own.parent(one)) if (scrolls(one)) boxes.add(one);
+    boxes.add(page);
+    const stays = Array.from(boxes, (box) => [box, staysIn(box)]);
+    const rows = Array.from(lists.values()).flatMap((list) => [...list.rows, ...list.papers]);
+    stood = new Map();
+    for (const thing of [...own.all(document.body, TAPPED), ...rows.flatMap((row) => row.nodes.filter(isElement).slice(0, 1))]) {
+      const place = thing.getBoundingClientRect();
+      if (place.height > 0 && place.bottom > 0 && place.top < innerHeight) stood.set(thing, place.top);
+    }
+    write();
+    for (const [box, by] of stays) scrollOn(box, by());
+    movedAt = performance.now();
+  }
+
+  /**
+   * What stays where it is on the screen when the lists of the page change
+   * by themselves, inside one part of the page that scrolls: the box that
+   * the person types in, while it is in sight; else, at the end of that
+   * part, its end, as in a chat; and else the first thing in sight that
+   * still stands there afterwards. At the beginning of that part nothing
+   * is held, so that a new entry comes into sight. Returns a function
+   * that says afterwards, in pixels, how far the part has to be scrolled
+   * for it.
+   */
+  function staysIn(box) {
+    const inside = (one) => {
+      for (let at = one; at !== null; at = own.parent(at)) {
+        if (at === box) return true;
+        if (['fixed', 'sticky'].includes(getComputedStyle(at).position)) return false;
+      }
+      return false;
+    };
+    const topOf = (one) => one.getBoundingClientRect().top;
+    const place = box === document.documentElement ? { left: 0, right: pageWidth(), top: 0, bottom: innerHeight } : box.getBoundingClientRect();
+    const cursor = typedSeen(innerHeight) ? typedIn() : null;
+    if (cursor !== null && inside(cursor) && cursor.getBoundingClientRect().bottom > place.top && topOf(cursor) < place.bottom) {
+      const top = topOf(cursor);
+      return () => topOf(cursor) - top;
+    }
+    if (Math.abs(box.scrollTop) < 2) return () => 0;
+    const toEnd = () => box.scrollHeight - box.clientHeight - box.scrollTop;
+    if (toEnd() < 2) return toEnd;
+    const seen = new Map();
+    for (let y = Math.max(0, place.top) + 2; y < Math.min(innerHeight, place.bottom); y += 8) {
+      const one = elementAt((place.left + place.right) / 2, y);
+      if (one === null || seen.has(one) || !inside(one) || Array.from(lists.values()).some((list) => one.contains(list.element))) continue;
+      seen.set(one, topOf(one));
+    }
+    return () => {
+      for (const [one, top] of seen) if (one.isConnected) return topOf(one) - top;
+      return 0;
+    };
+  }
+
   // --- the pictures of the tool's own -------------------------------------------------------------------------------
 
   /** The kit's last read of the tool's own pictures came: false until one did. */
   let picturesOk = false;
+
+  /** Whether the tool has pictures of its own to show: a button of it saves one. In an anoCloudTool that button can be its owner's alone, so there a place for such a picture counts too, in the page or in a list's template. */
+  const showsOwnPictures = () =>
+    tool.buttons.some((one) => one.skill === 'save_picture') || (cloud !== null && [document, ...Array.from(lists.values(), (list) => list.template.content)].some((root) => root.querySelector('img[data-picture]') !== null));
 
   /** Asks the wallet's page for the pictures of the tool's own, holds each small picture under its name, as an address that this page makes from the bytes, and shows each wherever the page names it. A picture whose small size did not come keeps the small picture that stood under its name, which is the one that was drawn for an upload. Returns the sentence of a request that failed, or null. */
   async function readPictures() {
@@ -1754,7 +2452,7 @@
   /** The ids that a script hands over, as a list. */
   const shapedIds = (sent) => (Array.isArray(sent) ? sent.filter((id) => typeof id === 'string') : []);
 
-  /** A script's presses under way: the wallet's bar moves while there is one, and goes when the last has ended, unless a sentence stands in the line. Before a press that the wallet's own box asks about first (`asks`) the kit names no bar: the wallet's page starts it after the member's yes. */
+  /** A script's presses under way: the ring turns while there is one, and goes when the last has ended, unless a sentence stands in the line. Before a press that the wallet's own box asks about first (`asks`) the kit names no ring: the wallet's page starts it after the member's yes. */
   let under = 0;
   const begun = (asks) => {
     under += 1;
@@ -1792,6 +2490,7 @@
         triedAfter(tried, entryId, res);
         if (res.ok) {
           keepSmall(entryId, res.small);
+          changedHere([entryId], res);
           await fillAgain();
         }
         return asAnswer(res);
@@ -1801,22 +2500,36 @@
         let carried;
         if (bySentence(filter)) carried = taken.search !== null && typeof taken.search === 'object' ? { filter, search: taken.search } : { filter, today: ownDay(new Date()) };
         else carried = { filter, offset: Number.isSafeInteger(taken.offset) && taken.offset >= 0 ? taken.offset : 0, kinds: Array.isArray(taken.kinds) ? taken.kinds : [] };
-        return asAnswer(await call('press', { button: row.name, taken: carried }));
+        const res = await call('press', { button: row.name, taken: carried });
+        if (res.ok) {
+          numbersIn(foundIn(bodyOf(res), 'entries', 'entryId'));
+          knows('entries', bodyOf(res));
+        }
+        return asAnswer(res);
       }
       case 'change_entries': {
         const entryIds = shapedIds(taken.entryIds);
+        // In an anoCloudTool the script can say itself what it was shown of each entry. What it does not say is the number that this page was handed last.
+        const shownAt = cloud === null ? {} : { shown: entryIds.map((id, n) => (Array.isArray(taken.shown) && Number.isSafeInteger(taken.shown[n]) ? taken.shown[n] : (changes.get(id) ?? 0))) };
         if (row.delete) {
-          const res = await call('press', { button: row.name, taken: { entryIds } });
+          const res = await call('press', { button: row.name, taken: { entryIds, ...shownAt } });
           if (res.ok) {
+            wroteHere('entries', res);
             afterDelete(entryIds, undefined);
             await fillAgain({ deleted: entryIds });
-          }
+          } else if (changedBefore(res)) await fillAgain({ anew: true });
           return asAnswer(res);
         }
         const values = shapedValues(taken.values === undefined ? {} : taken.values);
-        const res = await call('press', { button: row.name, taken: { entryIds, values } });
-        if (res.ok) await fillAgain({ changed: entryIds, values: values !== null && typeof values === 'object' ? values : {} });
-        else if (res.status === 404 && errorOf(res) === 'entry not found') await fillAgain();
+        const carried = { entryIds, values, ...shownAt };
+        const tried = cloud === null ? null : triedBy(row, carried, undefined);
+        const changeId = (tried === null ? undefined : unanswered.get(tried)) ?? newId();
+        const res = await call('press', { button: row.name, taken: cloud === null ? carried : { ...carried, changeId } });
+        triedAfter(tried, changeId, res);
+        if (res.ok) {
+          changedHere(entryIds, res);
+          await fillAgain({ changed: entryIds, values: values !== null && typeof values === 'object' ? values : {}, number: changeOf(res) });
+        } else if (changedBefore(res) || notThere(res)) await fillAgain(cloud === null ? {} : { anew: true });
         return asAnswer(res);
       }
       case 'make_keeper': {
@@ -1831,6 +2544,7 @@
         const res = await call('press', { button: row.name, taken: { documentId, ...carried } });
         triedAfter(tried, documentId, res);
         if (res.ok) {
+          wroteHere('documents', res);
           await fillAllDocuments();
           openDocument(documentId);
         }
@@ -1838,6 +2552,7 @@
       }
       case 'list_documents': {
         const res = await call('press', { button: row.name, taken: { offset: Number.isSafeInteger(taken.offset) && taken.offset >= 0 ? taken.offset : 0 } });
+        if (res.ok) knows('documents', bodyOf(res));
         return asAnswer(res);
       }
       case 'save_picture': {
@@ -1892,14 +2607,15 @@
     return next;
   }
 
-  /** What a tool's script is handed: one object with six functions. */
-  const anotool = Object.freeze({
-    /** The entries that a list of the page shows at this moment, in its order: for each its id, the moment of its save, its values, whether it has a photo, and its element in the page. */
+  /** What a tool's script is handed, as one object with these six functions. */
+  const functions = {
+    /** The entries that a list of the page shows at this moment, in its order: for each its id, the moment of its save, its values, whether it has a photo, and its element in the page. In an anoCloudTool also the username of who saved it, of who changed it last and the moment of that, both null for an entry that nobody has changed, and the number of its last change. */
     entries: (name) => {
       const list = lists.get(String(name));
-      return list === undefined ? [] : list.rows.map((row) => ({ entryId: row.entryId, savedAt: row.savedAt, values: row.values, photo: row.photo, row: row.nodes.find(isElement) ?? null }));
+      const who = (row) => (cloud === null ? {} : { savedBy: row.savedBy, changedBy: row.changedBy, changedAt: row.changedAt, change: row.change });
+      return list === undefined ? [] : list.rows.map((row) => ({ entryId: row.entryId, savedAt: row.savedAt, values: row.values, photo: row.photo, ...who(row), row: row.nodes.find(isElement) ?? null }));
     },
-    /** The kit calls `fn` after it has filled a list or changed its rows ('filled', with the list's name), and after the work of a button has ended ('pressed', with the button's name and what it answered). */
+    /** The kit calls `fn` after it has filled a list or changed its rows ('filled', with the list's name), after the work of a button has ended ('pressed', with the button's name and what it answered), and in an anoCloudTool after somebody else has changed something ('news'): the lists show it by then, and a script finds again what it found by itself. */
     on: (what, fn) => {
       if (Object.hasOwn(listeners, what) && typeof fn === 'function') listeners[what].push(fn);
     },
@@ -1926,7 +2642,17 @@
     },
     /** The member's own day, as 2026-12-31. */
     today: () => ownDay(new Date()),
-  });
+  };
+
+  /** What the script of an anoCloudTool is handed beside them, in the same object. */
+  const cloudFunctions = {
+    /** The username of the person who has the tool open. */
+    me: () => cloud.me,
+    /** Whether the tool is that person's own. */
+    isOwner: () => cloud.mine,
+    /** The usernames of everybody in the tool, the owner's first. */
+    people: () => [...cloud.people],
+  };
 
   /**
    * Starts the tool's one script, once, when the tool's page stands and
@@ -1956,7 +2682,7 @@
       if (state === 'failed' && !busy) shown = { kind: 'failed' };
     };
     let began = false;
-    self.anotool = anotool;
+    self.anotool = Object.freeze(cloud === null ? functions : { ...functions, ...cloudFunctions });
     self.anotoolScriptBegan = () => {
       began = true;
     };
@@ -1976,6 +2702,7 @@
   /** The tool as the wallet's page handed it in: the page is built, the typed words go back into the boxes, the lists are filled, and then the tool's script is started. The wallet's page is told when the page stands, or that it could not be built. */
   async function opened(message) {
     tool = message.tool;
+    cloud = message.cloud !== null && typeof message.cloud === 'object' ? message.cloud : null;
     layouts = Array.isArray(message.layouts) ? message.layouts.filter((name) => typeof name === 'string') : [];
     if (message.words !== null && typeof message.words === 'object' && typeof message.words.showMore === 'string') words = { showMore: message.words.showMore };
     if (typeof message.tag === 'string') tag = message.tag;
@@ -1985,6 +2712,8 @@
       tell({ kind: 'built', ok: false });
       return;
     }
+    look();
+    tell({ kind: 'stands' });
     // The typed words go back into the boxes before the lists are filled, and no button works until both are done.
     await work(async () => {
       typedBack(message.typed);
@@ -2010,6 +2739,13 @@
       if (one !== undefined && typeof one.onLine === 'function') one.onLine(message.line);
     } else if (message.kind === 'document') {
       void boxClosed(message.ended);
+    } else if (message.kind === 'news' && tool !== null && cloud !== null) {
+      for (const of of Object.keys(there)) if (typeof message[of] === 'number') there[of] = message[of];
+      void update();
+    } else if (message.kind === 'room') {
+      roomOf(message);
+    } else if (message.kind === 'wheel' && typeof message.px === 'number') {
+      wheeled(message.px);
     } else if (message.kind === 'tool' && tool === null && message.tool !== null && typeof message.tool === 'object') {
       void opened(message);
     }
