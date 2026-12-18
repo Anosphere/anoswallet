@@ -2799,7 +2799,8 @@ export class MasterpodApiService {
    * All of it travels in the clear inside the signed request: the
    * masterpod hands it to OpenAI's model, which answers as Joy and makes
    * the tool. No message carries a picture. A message counts as one of
-   * the pod's messages to Joy of the day. `keys` is for a new anoCloudTool
+   * the pod's messages of the day in the tool maker, which the masterpod
+   * counts apart from its messages to Joy. `keys` is for a new anoCloudTool
    * alone: the keys that this wallet made for it, new ones with every
    * message, of which the masterpod takes the ones of the message with
    * which it writes the draft for the first time. They do not go to OpenAI.
@@ -2823,7 +2824,9 @@ export class MasterpodApiService {
    * kept tool of this pod; 503 tool maker is off; for a new tool while
    * the pod has no draft, 409 too many tools, which carries `perPod`
    * beside `error`, and 429 too many tools today, which carries `nextAt`
-   * and `perDay`; 429 daily limit reached; and 503 anotools unavailable.
+   * and `perDay`; 429 too many messages today, which carries `nextAt`, the
+   * moment at which the masterpod's day ends, and `perDay`, the number of
+   * messages of one day; and 503 anotools unavailable.
    *
    * The wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
    * `leave` ends it from outside, when the member leaves the tool maker:

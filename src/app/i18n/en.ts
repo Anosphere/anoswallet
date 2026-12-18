@@ -2350,6 +2350,7 @@ export const en = {
     nextInHours: (hours: number) => `You can make the next one in about ${hours} hour${hours === 1 ? '' : 's'}.`,
     nextInMinutes: (minutes: number) => `You can make the next one in about ${minutes} minute${minutes === 1 ? '' : 's'}.`,
     full: (most: number) => `Your anoPod holds ${most} anoTools, and that is the most it can hold. Delete an anoTool that you no longer use.`,
+    messagesToday: (perDay: number, time: string, tomorrow: boolean) => `You have sent Joy ${perDay} message${perDay === 1 ? '' : 's'} in the tool maker today, which is the most for one day. You can write to her here again ${tomorrow ? 'tomorrow ' : ''}after ${time}.`,
     keepChangeTitle: 'Keep this change?',
     keepChangeText: (_name: string, title: string) => `"${title}" takes its new form. Everything that it saved stays.`,
     keepChangeFields: (_name: string, labels: string, fields: number, entries: number) => (entries === 0 ? `The box${fields === 1 ? '' : 'es'} ${labels} ${fields === 1 ? 'is' : 'are'} no longer part of it.` : `The box${fields === 1 ? '' : 'es'} ${labels} ${fields === 1 ? 'is' : 'are'} no longer part of it, and what its ${entries} ${entries === 1 ? 'entry holds' : 'entries hold'} in ${fields === 1 ? 'it' : 'them'} is no longer shown.`),

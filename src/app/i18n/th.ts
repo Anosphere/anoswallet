@@ -2343,6 +2343,7 @@ export const th: Words = {
     nextInHours: (hours: number) => `คุณจะสร้าง anoTool ตัวถัดไปได้ในอีกประมาณ ${hours} ชั่วโมง`,
     nextInMinutes: (minutes: number) => `คุณจะสร้าง anoTool ตัวถัดไปได้ในอีกประมาณ ${minutes} นาที`,
     full: (most: number) => `anoPod ของคุณมี anoTool ${most} ตัวแล้ว ซึ่งเป็นจำนวนสูงสุดที่มีได้ โปรดลบ anoTool ที่คุณไม่ใช้แล้ว`,
+    messagesToday: (perDay: number, time: string, tomorrow: boolean) => `วันนี้คุณส่งข้อความถึง Joy ในหน้าสร้าง anoTool ครบ ${perDay} ข้อความแล้ว ซึ่งเป็นจำนวนสูงสุดต่อวัน คุณเขียนถึง Joy ที่นี่ได้อีกครั้ง${tomorrow ? 'พรุ่งนี้' : ''}หลัง ${time}`,
     keepChangeTitle: 'ใช้การแก้ไขนี้หรือไม่',
     keepChangeText: (name: string, title: string) => `"${title}" จะเปลี่ยนเป็นแบบใหม่ ทุกอย่างที่ ${name} นี้บันทึกไว้ยังอยู่ครบ`,
     keepChangeFields: (name: string, labels: string, fields: number, entries: number) => (entries === 0 ? `ช่อง ${labels} จะไม่อยู่ใน ${name} นี้อีก` : `ช่อง ${labels} จะไม่อยู่ใน ${name} นี้อีก และสิ่งที่ ${entries} รายการบันทึกไว้ในช่องดังกล่าวจะไม่แสดงอีก`),

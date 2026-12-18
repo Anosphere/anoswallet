@@ -622,13 +622,17 @@ export class ToolMakerService {
     return read;
   }
 
-  /** The sentence for a refusal of /ask-tool-maker: the tool maker's own, Joy's own for the four that /ask-joy answers too, and anything else as the wallet shows every refusal. */
+  /** The sentence for a refusal of /ask-tool-maker: the tool maker's own, among them the one for the day's number of messages, Joy's own for the two that /ask-joy answers too, and anything else as the wallet shows every refusal. */
   private refusalWords(res: ApiResponse<unknown>): string {
     const words = this.lang.words();
     const reason = (res.body as Partial<ApiError> | null)?.error;
     if (reason === 'tool maker is off') return words.toolMaker.off;
     if (res.status === 404 && reason === 'tool not found') return words.anotools.notYours;
-    if (reason === 'daily limit reached') return words.joy.dailyLimit(this.nextDay());
+    if (res.status === 429 && reason === 'too many messages today') {
+      const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
+      const end = this.dayEnd(nextAt);
+      if (typeof perDay === 'number') return words.toolMaker.messagesToday(perDay, end.time, end.tomorrow);
+    }
     if (reason === 'conversation too long') return words.joy.messageTooLong;
     if (reason === 'memory too long') return words.joy.memoryTooLong;
     if (reason === 'invalid toolId' || reason === 'anotools unavailable') return words.anotools.failed;
@@ -643,11 +647,12 @@ export class ToolMakerService {
     return words.cutOff;
   }
 
-  /** When the masterpod's day ends, as a time of the member's own clock: the count of messages is for a day of UTC, and the tool maker shares it with Joy's own chat. */
-  private nextDay(): string {
+  /** When the masterpod's day ends, as a time of the member's own clock, and whether that time lies on the day after today by that clock: the tool maker's messages are counted for a day of UTC, apart from Joy's own chat, and the refusal names the moment at which that day ends. When it names none, the day ends at the next midnight of UTC. */
+  private dayEnd(nextAt: unknown): { time: string; tomorrow: boolean } {
     const now = new Date();
-    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-    return next.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' });
+    const named = typeof nextAt === 'string' ? new Date(nextAt) : new Date(Number.NaN);
+    const end = Number.isNaN(named.getTime()) ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)) : named;
+    return { time: end.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' }), tomorrow: end.toDateString() !== now.toDateString() };
   }
 
   /** The chat as it stands goes into the browser's database, encrypted, with what it is about and the draft's id; an empty chat takes the pod's entry out. Without the encryption key, and where the browser refuses its database, the chat is held here alone, until the tool maker is opened the next time. */
