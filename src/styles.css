@@ -24,3 +24,31 @@ code {
   --mat-button-outlined-outline-color: var(--mat-sys-error);
   --mat-button-text-label-text-color: var(--mat-sys-error);
 }
+
+/* An anoTool grows out of its icon and shrinks back into it (src/app/services/anotool-opening.service.ts): the browser's own fading between the two pages is off, and the page that moves stands in front. No other way in the wallet is drawn like this. */
+.anotool-motion::view-transition-old(root),
+.anotool-motion::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  transform-origin: 0 0;
+}
+
+.anotool-closing::view-transition-old(root) {
+  z-index: 1;
+}
+
+.anotool-motion::view-transition-group(anotool-icon) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.3, 0.7, 0.1, 1);
+}
+
+/* The menu of the pill over an anoTool (src/app/components/anotool-screen.component.ts). */
+.anotool-menu.mat-mdc-menu-panel {
+  --mat-menu-container-shape: 16px;
+  min-width: 240px;
+}
+
+/* Its first entry has the focus when it opens, and is drawn like the others. */
+.anotool-menu .mat-mdc-menu-item.cdk-program-focused:not([disabled]) {
+  background: none;
+}

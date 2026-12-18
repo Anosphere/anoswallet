@@ -37,7 +37,12 @@ import { SessionService } from '../services/session.service';
  * invitation that is not answered yet takes one.
  *
  * The page reads the people when it opens, at "Refresh", and after each of
- * the three. It is read again at every opening and holds nothing.
+ * the three. It also reads them by itself when somebody has answered an
+ * invitation, has left or was taken out: it names the tool as the one on
+ * the screen, so the wallet's request of every few seconds brings how many
+ * people are in it, and whether this person still is
+ * (anocloudtools.service). It is read again at every opening and holds
+ * nothing.
  */
 @Component({
   selector: 'app-anocloudtool-people-page',
@@ -164,8 +169,10 @@ export class AnoCloudToolPeoplePage {
     const now = this.found();
     return now !== null && now.people.length + now.invites.length >= now.places;
   });
-  /** The reads counted, so that an answer that comes after a newer read began, or after the page was left, is dropped. */
+  /** The reads counted, so that an answer that comes after a newer read began is dropped. */
   private reads = 0;
+  /** The page was left: an answer that comes now changes nothing. */
+  private left = false;
 
   constructor() {
     effect(() => {
@@ -177,23 +184,38 @@ export class AnoCloudToolPeoplePage {
         void this.load();
       });
     });
+    // An answer to an invitation, and another number of people in the tool.
+    let told = this.cloudTools.told();
+    effect(() => {
+      const [now, heard] = [this.cloudTools.told(), this.cloudTools.news()];
+      const found = untracked(this.found);
+      const other = heard !== null && heard.toolId === untracked(this.toolId) && found !== null && heard.news?.people !== found.people.length;
+      if (now !== told || other) untracked(() => void this.load(true));
+      told = now;
+    });
     inject(DestroyRef).onDestroy(() => {
-      this.reads += 1;
+      this.left = true;
+      this.cloudTools.onScreen.set(null);
     });
   }
 
-  /** Reads the people. What stands on the screen stays until the answer is there. */
-  protected async load(): Promise<void> {
+  /** Reads the people. What stands on the screen stays until the answer is there, and after a read that the page made by itself (`quiet`) also when none came. After such a read the sentence that somebody is invited goes: they may have answered. */
+  protected async load(quiet = false): Promise<void> {
     const read = ++this.reads;
-    this.trouble.set(null);
+    if (!quiet) this.trouble.set(null);
     const res = await this.cloudTools.people(this.toolId());
-    if (read !== this.reads) return;
+    if (read !== this.reads || this.left) return;
     const words = this.t();
-    if (res.ok && Array.isArray(res.body?.people)) this.found.set(res.body);
-    else {
+    const out = res.status === 404 && errorOf(res) === 'tool not found';
+    const ok = res.ok && Array.isArray(res.body?.people);
+    if (ok) {
+      this.found.set(res.body);
+      if (quiet) this.said.update((one) => (one?.failed ? one : null));
+    } else if (out || !quiet) {
       this.found.set(null);
-      this.trouble.set(res.status === 404 && errorOf(res) === 'tool not found' ? words.anocloudtools.out : words.anocloudtools.peopleFailed);
+      this.trouble.set(out ? words.anocloudtools.out : words.anocloudtools.peopleFailed);
     }
+    if (ok || out) this.cloudTools.onScreen.set(ok ? this.toolId() : null);
   }
 
   /** "Find": the person with the username that was typed. */

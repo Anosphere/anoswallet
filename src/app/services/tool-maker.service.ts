@@ -166,7 +166,7 @@ export class ToolMakerService {
   readonly draft = signal<AnoToolDraft | null>(null);
   /** The draft as it was read for the try-out; null while there is none, and while it is being read for the first time. */
   readonly tool = signal<MakerTool | null>(null);
-  /** The read of the draft for the try-out failed: the tab says so, with Retry. */
+  /** The read of the draft for the try-out failed: the screen of the try-out says so, with Retry. */
   readonly toolFailed = signal(false);
 
   /** The pod whose tool maker is held here; null while none is. */

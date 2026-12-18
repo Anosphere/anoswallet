@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -9,6 +9,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { askWhoFor } from '../components/who-for-dialog.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
+import { AnoToolOpeningService } from '../services/anotool-opening.service';
 import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse } from '../services/log.service';
@@ -21,25 +22,29 @@ const DONE_LINE_MS = 4000;
 /** And how long the sentence that a new anoCloudTool was kept stays there: it says how people are invited to it, which takes longer to read. */
 const KEPT_CLOUD_LINE_MS = 10_000;
 
+/** How long "Decline" does nothing after an invitation has come by itself. */
+const CAME_MS = 500;
+
 /**
  * The anoTools screen, at /anopod/tools: a person's anoTools, the small
  * apps of their own that live in their anoPod. It is reached by the icon
- * anoTools of the anoPod page (anopod.page), by the arrow at the top of
- * a tool's own page (anotool.page) and of the tool maker
- * (tool-maker.page), and after a tool was kept or deleted.
+ * anoTools of the anoPod page (anopod.page), by X in the pill over a
+ * tool (anotool.page), by the arrow of the tool maker (tool-maker.page),
+ * and after a tool was kept or deleted.
  *
  * Under the title stands one sentence that says what an anoTool is, and
  * under it the pod's tools in the order in which they were made
  * (/list-anotools), as many in a row as fit: each an icon on a square
  * of the tool's colour, with the tool's title under it. A tap opens the
- * tool on a page of its own. A tool that Joy made and that the member
- * has not kept yet is not among them: it waits in the tool maker. After
- * the tools stands a round "+", which asks who the new tool is for
- * (who-for-dialog.component) and opens the tool maker for an anoTool or
- * for an anoCloudTool. A pod that has no tool reads that it has none,
- * and has the "+". A read that fails shows one sentence with Retry and
- * no "+", which is what a business pod sees: the masterpod refuses it
- * the read.
+ * tool on the whole screen: it grows out of its icon, and shrinks back
+ * into it when it is closed (anotool-opening.service). A tool that Joy
+ * made and that the member has not kept yet is not among them: it waits
+ * in the tool maker. After the tools stands a round "+", which asks who
+ * the new tool is for (who-for-dialog.component) and opens the tool
+ * maker for an anoTool or for an anoCloudTool. A pod that has no tool
+ * reads that it has none, and has the "+". A read that fails shows one
+ * sentence with Retry and no "+", which is what a business pod sees:
+ * the masterpod refuses it the read.
  *
  * An anoCloudTool is a tool that its owner uses together with the members
  * whom they invite. It stands among the others with a small mark of two
@@ -54,11 +59,14 @@ const KEPT_CLOUD_LINE_MS = 10_000;
  *
  * When the screen opens right after a tool was kept in the tool maker,
  * the line at the bottom of the screen says so for DONE_LINE_MS. It is
- * the wallet's own line, as the page of one tool has it. It also says what
- * became of an answer to an invitation.
+ * the wallet's own. It also says what became of an answer to an
+ * invitation.
  *
- * The page holds nothing between two openings: the tools are read again
- * each time.
+ * The tools and the invitations are read at every opening, and again by
+ * themselves when a notification of an anoCloudTool comes, such as an
+ * invitation. Back from a tool the screen stands at once as it was, from
+ * the page's memory (anotool-opening.service), and is read anew behind
+ * that.
  */
 @Component({
   selector: 'app-anotools-page',
@@ -109,7 +117,7 @@ const KEPT_CLOUD_LINE_MS = 10_000;
           }
           <div class="grid">
             @for (tool of list; track tool.toolId) {
-              <a class="tool" [routerLink]="['/anopod/tools', tool.toolId]">
+              <a class="tool" [routerLink]="['/anopod/tools', tool.toolId]" [state]="{ fromTools: true }" [attr.data-tool]="tool.toolId">
                 <span class="square" [class.dark]="iconDark(tool.colour)" [style.background-color]="colour(tool.colour)">
                   @if (icon(tool.icon); as name) {
                     <mat-icon>{{ name }}</mat-icon>
@@ -176,6 +184,7 @@ export class AnoToolsPage {
   private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly dialog = inject(MatDialog);
   private readonly maker = inject(ToolMakerService);
+  private readonly opening = inject(AnoToolOpeningService);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly t = inject(LanguageService).words;
@@ -190,6 +199,8 @@ export class AnoToolsPage {
   protected readonly failed = signal(false);
   /** The reads counted, so an answer that comes after a newer read began, or after the page was left, is dropped. */
   private reads = 0;
+  /** When an invitation came by itself the last time. */
+  private came = -CAME_MS;
   /** What the line at the bottom of the screen says; null while it shows nothing. */
   protected readonly line = signal<string | null>(null);
   /** What takes the sentence out of the line again. */
@@ -203,11 +214,25 @@ export class AnoToolsPage {
   protected readonly icon = toolIcon;
 
   constructor() {
-    void this.load();
+    // Back from a tool the screen stands at once as it was, and its lists are read anew behind it.
+    const before = this.opening.kept();
+    if (before !== null) {
+      this.tools.set(before.tools);
+      this.invites.set(before.invites);
+    }
+    void this.load(before !== null);
+    // An invitation that arrives while the screen is open shows by itself, and a tool that this pod is no longer in goes.
+    let told = this.cloudTools.told();
+    effect(() => {
+      const now = this.cloudTools.told();
+      if (now !== told) untracked(() => void this.load(true));
+      told = now;
+    });
     // A tool was kept in the tool maker right before this screen opened: the line says so, under the page's own column, and goes away by itself.
     let watcher: ResizeObserver | null = null;
     const kept = this.maker.takeKeptTool();
     afterNextRender(() => {
+      if (before !== null) this.scroller()?.scrollTo({ top: before.scrolled });
       const place = () => {
         const column = this.host.nativeElement.getBoundingClientRect();
         this.lineLeft.set(column.left);
@@ -220,10 +245,17 @@ export class AnoToolsPage {
       if (kept === 'anocloudtool') this.say(this.t().anocloudtools.kept, KEPT_CLOUD_LINE_MS);
     });
     inject(DestroyRef).onDestroy(() => {
+      const tools = this.tools();
+      if (tools !== null) this.opening.keep({ tools, invites: this.invites(), scrolled: this.scroller()?.scrollTop ?? 0 });
       this.reads += 1;
       watcher?.disconnect();
       clearTimeout(this.lineTimer);
     });
+  }
+
+  /** The shell's own box, in which the wallet's pages scroll. */
+  private scroller(): Element | null {
+    return this.host.nativeElement.closest('mat-sidenav-content');
   }
 
   /** Reads the pod's tools and its open invitations: when the page opens, at Retry, and after an answer to an invitation, when what stands on the screen stays until the new lists are there (`quiet`). */
@@ -234,9 +266,11 @@ export class AnoToolsPage {
     const res = await this.anotools.list();
     if (read !== this.reads) return;
     if (res.ok && Array.isArray(res.body?.tools)) {
+      const invites = Array.isArray(res.body.invites) ? res.body.invites : [];
+      if (quiet && invites.length > this.invites().length) this.came = performance.now();
       this.tools.set(res.body.tools);
-      this.invites.set(Array.isArray(res.body.invites) ? res.body.invites : []);
-    } else if (!quiet) this.failed.set(true);
+      this.invites.set(invites);
+    } else if (!quiet || this.tools() === null) this.failed.set(true);
   }
 
   /** The round "+": asks who the new tool is for, and opens the tool maker for that type. */
@@ -249,13 +283,14 @@ export class AnoToolsPage {
   protected async accept(invite: AnoCloudToolInvite): Promise<void> {
     const words = this.t().anocloudtools;
     const owner = invite.owner.username;
-    const notes = [words.acceptOwner(owner), words.acceptStays, ...(invite.script ? [words.acceptScript] : []), ...(invite.ai ? [words.acceptAi] : []), words.acceptBirth];
+    const notes = [words.acceptOwner(owner), words.acceptStays, ...(invite.script ? [words.acceptScript] : []), ...(invite.ai ? [words.acceptAi] : [])];
     if (!(await askConfirm(this.dialog, { title: words.acceptTitle(invite.title, owner), lines: [], notes, confirmLabel: this.t().common.accept }))) return;
     await this.answer(() => this.cloudTools.answer(invite.toolId, true, { script: invite.script, ai: invite.ai }), words.accepted(invite.title));
   }
 
-  /** "Decline": the invitation goes, and the owner is told. */
+  /** "Decline": the invitation goes, and the owner is told. An invitation that has just come by itself has moved the tools down: a tap in that moment was meant for one of them. */
   protected async decline(invite: AnoCloudToolInvite): Promise<void> {
+    if (performance.now() - this.came < CAME_MS) return;
     await this.answer(() => this.cloudTools.answer(invite.toolId, false, { script: false, ai: false }), null);
   }
 

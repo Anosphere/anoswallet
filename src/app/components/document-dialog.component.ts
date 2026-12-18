@@ -24,7 +24,9 @@ export interface DocumentData {
  * taps a document's row in one of the tool's lists of documents, and
  * right after a button of the tool made a document (anotool.page,
  * anotool-frame.ts). It fills the screen and scrolls inside itself, and
- * the tool's page stays as it is behind it.
+ * the tool's page stays as it is behind it. It leaves the room free that
+ * a phone needs for its clock, its camera and the line at its lower edge
+ * (env(safe-area-inset-...)).
  *
  * The box opens at once, with a thin moving bar while the document is
  * read. Then it shows the document as its layout says, in a frame of
@@ -101,12 +103,12 @@ export interface DocumentData {
     </mat-dialog-actions>
   `,
   styles: `
-    :host { --mat-dialog-with-actions-content-padding: 12px 12px 0; --mat-dialog-actions-padding: 4px 8px; }
-    :host mat-dialog-content { max-height: none; scrollbar-gutter: stable; }
+    :host { --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); --mat-dialog-with-actions-content-padding: 12px 12px 0; --mat-dialog-actions-padding: 4px calc(8px + var(--right)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(8px + var(--left)); }
+    :host mat-dialog-content { max-height: none; margin: env(safe-area-inset-top, 0px) var(--right) 0 var(--left); scrollbar-gutter: stable; }
     .place { min-width: 0; }
     .ends { margin: 12px 4px 0; }
     .error { margin: 12px 4px 0; color: var(--mat-sys-error); }
-    .said { flex: none; }
+    .said { flex: none; margin: 0 var(--right) 0 var(--left); }
     .said p { margin: 0; padding: 8px 16px 0; font-size: 14px; line-height: 1.4; color: var(--mat-sys-on-surface); }
     .said p.error { color: var(--mat-sys-error); }
   `,

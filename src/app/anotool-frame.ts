@@ -82,9 +82,9 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  *
  * - It hears a message only from the window of the frame that it made,
  *   and sends only to that window.
- * - A message is an object whose `kind` is one of eight: ready, built,
- *   call, typed, line, show, height and script. Anything else is
- *   dropped.
+ * - A message is an object whose `kind` is one of twelve: ready,
+ *   stands, built, call, typed, line, show, colours, typing, corner,
+ *   foot and script. Anything else is dropped.
  * - A call's `id` is a whole number. Its `button` has the form of a
  *   row's name and is a row of the tool as the wallet's page read it:
  *   the anoSkill and its settings are that row's, never the message's.
@@ -96,10 +96,10 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  *   has at most 100, and a request for pictures names at most 30.
  * - A name of a form or of a list is one that a row of the tool names,
  *   and a text of typed words has at most 100,000 bytes.
- * - A height is a number from 0 to 200,000.
- * - A sentence for the line at the bottom of the screen is named by its
- *   key, from a fixed list, and its only parameters are a whole number
- *   and the name of a field; the words are the wallet's dictionary's
+ * - A colour is written rgb(r, g, b), with three whole numbers.
+ * - A sentence that the wallet says of a press is named by its key,
+ *   from a fixed list, and its only parameters are a whole number and
+ *   the name of a field; the words are the wallet's dictionary's
  *   (worded). The sentence for a request that the masterpod refused is
  *   picked here, from the answer that this file received itself.
  * - Nothing of a message is ever written into the wallet's page as
@@ -121,23 +121,36 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  *   are not counted.
  *
  * The messages. From the frame: `ready`, the kit has started, taken
- * once; `built` { ok }, the tool's page stands and its lists are
- * filled, or the page could not be built; `call` { id, what, ... }, the
- * kit asks for something that needs the wallet, and one `answer` with
- * the same id comes back; `typed` { place, name, text, emptied }, what
- * a form gives or which entries of a list are ticked, after a change;
- * `line` { line }, what the line at the bottom of the screen is to
- * show; `show` { what, id }, open the wallet's box for one photo or
- * for one document; `height` { px }; and `script` { state }, how the
- * start of the tool's script went. To the frame: `tool`, the answer to
- * `ready`, sent once, with the tool (title, HTML, CSS, script, fields,
- * rows), the names of its layouts, its typed words as the wallet opened
- * them, the words "Show more" in the member's language, the language's
- * tag, whether the script is to run, and for an anoCloudTool who is in
- * it; `answer` { id, res }; `line` { id, line }, one line of an AI
- * model's answer while the answer of the call `id` arrives; `document`
- * { documentId, ended }, the box for a document has closed; and `news`,
- * the member tapped "Show" over an anoCloudTool.
+ * once; `stands`, the tool's page stands, with its lists still empty;
+ * `built` { ok }, its lists are filled too, or the page could not be
+ * built; `call` { id, what, ... }, the kit asks for something that
+ * needs the wallet, and one `answer` with the same id comes back;
+ * `typed` { place, name, text, emptied }, what a form gives or which
+ * entries of a list are ticked, after a change; `line` { line }, what
+ * the wallet is to say of a press (ToolLine); `show` { what, id }, open
+ * the wallet's box for one photo or for one document; `colours`,
+ * `typing`, `corner` and `foot`, for the screen around the frame
+ * (ToolScreen); and `script` { state }, how the start of the tool's
+ * script went. To the frame: `tool`, the answer to `ready`, sent once,
+ * with the tool (title, HTML, CSS, script, fields, rows), the names of
+ * its layouts, its typed words as the wallet opened them, the words
+ * "Show more" in the member's language, the language's tag, whether the
+ * script is to run, and for an anoCloudTool who is in it; `answer` {
+ * id, res }; `line` { id, line }, one line of an AI model's answer
+ * while the answer of the call `id` arrives; `document` { documentId,
+ * ended }, the box for a document has closed; `room`, what stands over
+ * the frame (FrameRoom); `wheel` { px }, the wheel of a mouse turned
+ * beside it; and `news` { entries, documents }, for an anoCloudTool the
+ * numbers of the last change of an entry and of a document that there
+ * are.
+ *
+ * The frame fills the screen, and the tool's page scrolls inside it, so
+ * a part that the tool pins to an edge stays there. Two things stand
+ * over the frame, the wallet's pill in the top right corner and the
+ * phone's keyboard. The screen around the frame (ToolScreen) says how
+ * much room they take, and the kit keeps what a person reads or taps
+ * clear of them. The kit tells the screen the colours of the page, for
+ * what lies around the frame, and whether somebody types.
  *
  * A call is one of five (`what`). `press` and `ask` name a row
  * (`button`) and what its anoSkill takes (`taken`): `press` for the
@@ -220,18 +233,19 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  * kit asks for the small pictures after the list is filled, 30 at a
  * time, and only for those that it does not hold. This file sends that
  * request for the pictures that it does not hold itself, opens each
- * with the pod's own key, holds the opened pictures by the entry's id
- * while the tool's page stands, and hands them into the frame as bytes:
- * an address that the wallet's page made does not load in the frame, so
- * the kit makes the address that shows a picture. A photo that stands
- * in two lists is asked for once, and after a save the picture that
- * the wallet drew for the save, one of 720 pixels, goes back with the
- * answer and is held under the new entry's id, so nothing is asked for.
- * A tool that keeps the full photo is sent the file as it is: nothing is
- * drawn, and the small picture is asked for as any other. A tap on a small
- * picture has this file open the wallet's own box with the picture of
- * 720 pixels, which goes into the frame only when the tool's script
- * asks for it. The full photo is never handed to the wallet.
+ * with the pod's own key, in an anoCloudTool with the tool's own key
+ * pair, holds the opened pictures by the entry's id while the tool's
+ * page stands, and hands them into the frame as bytes: an address that
+ * the wallet's page made does not load in the frame, so the kit makes
+ * the address that shows a picture. A photo that stands in two lists is
+ * asked for once, and after a save the picture that the wallet drew for
+ * the save, one of 720 pixels, goes back with the answer and is held
+ * under the new entry's id, so nothing is asked for. A tool that keeps
+ * the full photo is sent the file as it is: nothing is drawn, and the
+ * small picture is asked for as any other. A tap on a small picture has
+ * this file open the wallet's own box with the picture of 720 pixels,
+ * which goes into the frame only when the tool's script asks for it.
+ * The full photo is never handed to the wallet.
  *
  * A filter form can hold a box named sentence. When the member has typed
  * into it, the press of that form's button is a search of the tool's
@@ -344,18 +358,13 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  * Others change what stands in its lists at any time. A press of "Change
  * or delete entries" names the number of each entry's last change as the
  * page shows it, and the masterpod refuses the press when somebody has
- * changed the entry since. The lists do not move by themselves: the
- * wallet's bar over the tool says that something has changed, and "Show"
- * has the kit fill them again. This file knows it from two numbers. The
- * answer that fills a list names the last change that the list holds
- * (listed), and the wallet's request of every few seconds brings the last
- * change that there is (told). What this person saves themselves is no
- * news. The page's lists are filled again after it, so while a press is
- * under way, and until a moment after it, the bar is left as it is
- * (settle). What a script of the tool found by itself is not read again,
- * and counts as up to date when nobody else changed anything in between
- * (wrote). When the owner has changed the tool itself, every press of the
- * page is refused, and the bar offers to open the tool again.
+ * changed the entry since. And the page updates by itself: the wallet's
+ * request of every few seconds brings the numbers of the last change of
+ * an entry and of a document that this person can see (told), this file
+ * hands them into the frame, and the kit holds them against what each
+ * list of the page shows and reads again what is behind (update, in the
+ * kit). When the owner has changed the tool itself, every press of the
+ * page is refused, and the wallet offers to open the tool again.
  *
  * A script that never stops. On a phone the frame's page runs in the
  * browser process of the wallet's page, so a tool's script that never
@@ -381,7 +390,7 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  * and the form of typed words. A comment at each names its twin.
  */
 
-/** The line at the bottom of the screen, which is the wallet's own: the moving bar while a press is under way, with a sentence under it while that press has one to say ("Searching the web…"); a sentence that says what was done, with a note under it when there is more to read, which is what an AI model wrote about a thing that it left out of a new layout; or a sentence that says what went wrong. */
+/** The wallet's line, which is what the wallet itself says of a press, in its pill over the tool (components/anotool-screen.component.ts): a turning ring while the press is under way, with a sentence beside it while that press has one to say ("Searching the web…"); a sentence that says what was done, with a note under it when there is more to read, which is what an AI model wrote about a thing that it left out of a new layout; or a sentence that says what went wrong. */
 export type ToolLine = { kind: 'working'; text?: string } | { kind: 'done'; text: string; note?: string } | { kind: 'failed'; text: string };
 
 /** What this file is told of an anoCloudTool: whether it is this person's own (`mine`), their username (`me`), its owner's, and the usernames of everybody in it, the owner's first. Null stands for an ordinary anoTool. */
@@ -392,8 +401,41 @@ export interface CloudFacts {
   people: string[];
 }
 
-/** What is new in an anoCloudTool, for the wallet's bar over it: somebody else has saved, changed or deleted something that the page's lists do not show yet (`changed`), or the owner has changed the tool itself (`tool`). */
-export type CloudNews = 'changed' | 'tool';
+/** The colours of a tool's page, each as rgb(r, g, b): its ground, and what stands at its upper and at its lower edge from one side to the other, such as a header or a menu. */
+export interface FrameColours {
+  ground: string;
+  top: string;
+  bottom: string;
+}
+
+/** What stands over the frame, in pixels: how much of its height the phone's keyboard covers, how much of its end lies under the line at the phone's lower edge, and the top right corner of it that the wallet's pill covers. */
+export interface FrameRoom {
+  covered: number;
+  foot: number;
+  corner: { width: number; height: number };
+}
+
+/**
+ * The screen that shows the frame (components/anotool-screen.component.ts):
+ * the place for it, and what the frame tells of its page, so that the
+ * screen around it fits.
+ */
+export interface ToolScreen {
+  /** Where the frame goes: an empty element of the screen's own. */
+  place(): HTMLElement;
+  /** The frame that stands there from now on, or null when it was taken away. The screen tells it how much room there is (ToolFrame.room). */
+  holds(frame: ToolFrame | null): void;
+  /** The tool's page stands. Its lists are being filled. */
+  stands(): void;
+  /** The colours of the page have changed. */
+  coloured(colours: FrameColours): void;
+  /** Somebody types in a box of the page. `keeps` says that the frame keeps its height meanwhile, because the tool's page scrolls: the keyboard then covers the end of it. Null when nobody types any more. */
+  typing(typing: { keeps: boolean } | null): void;
+  /** Something of the page stands under the pill and cannot be moved inside the page: the frame is to begin under the pill. */
+  cornerTaken(): void;
+  /** The page may run on under the line at the phone's lower edge, because it scrolls and has nothing pinned there; or the frame is to end above that line. */
+  runsOn(runs: boolean): void;
+}
 
 /** The name of a tool's type, as the wallet's sentences say it in every language. */
 export function typeName(cloud: boolean): string {
@@ -470,10 +512,10 @@ export interface ToolOwner {
   typed(): Promise<OpenedTyped[]>;
   /** Saves the typed words of one form, or the ticks of one list, at the masterpod: `text` is what they are, as JSON, which is encrypted before it is sent; null has the masterpod delete the row. Null when the anoPod encryption key is not in the wallet's memory, so that nothing was sent. */
   saveTyped(kind: 'form' | 'list', name: string, text: string | null): Promise<ApiResponse<unknown> | null>;
-  /** Shows the line at the bottom of the screen; null takes it away. */
+  /** Shows what the wallet says of a press; null takes it away. */
   line(line: ToolLine | null): void;
-  /** Tells the page what is new in an anoCloudTool, for its bar over the tool; null when the page shows everything. Never called for an ordinary anoTool. */
-  news(news: CloudNews | null): void;
+  /** The owner of an anoCloudTool has changed the tool itself since this page opened it. Called once, and never for an ordinary anoTool. */
+  changed(): void;
   /** The wallet's words in the language on screen. */
   words(): Words;
   /** The locale tag of the language on screen, for a day. */
@@ -495,8 +537,8 @@ const TAKEN_MAX_CHARS = 200_000;
 /** How many bytes a text of typed words has at the most: the masterpod's own bound. */
 const TYPED_MAX_BYTES = 100_000;
 
-/** How tall the frame is made at the most, in pixels. */
-const HEIGHT_MAX_PX = 200_000;
+/** The form in which the kit names a colour. */
+const COLOUR = /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/;
 
 /** The form of a row's name, and of the name of a form or of a list: the masterpod's two forms. */
 const BUTTON_NAME = /^[a-z][a-z0-9_]{0,19}$/;
@@ -570,17 +612,8 @@ const KEEPERS_PER_DAY = 40;
 const SMALL_QUESTIONS_PER_DAY = 200;
 const LARGE_QUESTIONS_PER_DAY = 50;
 
-/** The filter box that holds a sentence to search a tool's photos by: the kit's SENTENCE. */
-const SENTENCE = 'sentence';
-
 /** How the masterpod's refusal of a picture that the picture check stopped begins; the rule's name follows it. */
 const PICTURE_STOPPED = 'picture stopped: ';
-
-/** How the name of what a script of an anoCloudTool found by itself begins among the lists whose numbers are held; the button's name follows it. No list of a page has a space in its name. */
-const BY = 'by ';
-
-/** How long after the last press of an anoCloudTool's page its bar is left as it is: the kit fills the lists again after a press, one after the other. */
-const SETTLED_MS = 1_000;
 
 /** How long "Open it again" waits at the most for the saves of typed words that it sends first. */
 const TYPED_ARRIVE_MS = 5_000;
@@ -923,19 +956,21 @@ const NO_ANSWER: ApiResponse<unknown> = { ok: false, status: 0, body: null };
  * through the page's services (ToolOwner), draws a picked photo anew
  * and works out a photo's keys, opens the boxes of the wallet's own,
  * opens every picture and holds it while the tool's page stands, saves
- * the typed words, shows the line at the bottom of the screen from the
- * wallet's own dictionary, counts the frame's requests, keeps the mark
- * of a tool with a script, and sets the frame's height. Everything it
+ * the typed words, says what a press did from the wallet's own
+ * dictionary, counts the frame's requests, keeps the mark of a tool
+ * with a script, and passes on between the frame and the screen around
+ * it what each has to know of the other (ToolScreen). Everything it
  * holds is in this object, for as long as the page of the tool stands,
  * and `close` hands the address of every picture that it made one for
  * back to the browser. Between two openings it keeps one thing, in the
  * browser's storage: the list of stopped scripts, which names a tool by
  * its id with a short hash of its script and holds nothing that the
- * tool saved (the functions below the class). What the masterpod answered is also in the wallet's activity
- * log, in the page's memory, among the newest calls, as every call's
- * answer is. Of an AI model's answer the log holds the status and how
- * many lines came, and none of its words; the download of a document's
- * Word file and the saves of typed words are not in the log.
+ * tool saved (the functions below the class). What the masterpod
+ * answered is also in the wallet's activity log, in the page's memory,
+ * among the newest calls, as every call's answer is. Of an AI model's
+ * answer the log holds the status and how many lines came, and none of
+ * its words; the download of a document's Word file and the saves of
+ * typed words are not in the log.
  */
 export class ToolFrame {
   private readonly frame: HTMLIFrameElement;
@@ -979,21 +1014,16 @@ export class ToolFrame {
   private waiting = 0;
   /** What the kit last named for the line, in the wallet's own words. */
   private kitLine: ToolLine | null = null;
+  /** What stands over the frame, as the screen said it last. */
+  private roomNow: FrameRoom = { covered: 0, foot: 0, corner: { width: 0, height: 0 } };
   /** For the newest calls that failed: the sentence that this file picked from the answer that it received, or null for an answer that has none; and for a call that had a layout made, what the AI model wrote about a thing that it left out. The kit names a sentence by its call. */
   private readonly said = new Map<number, { line: ToolLine | null; note: string }>();
   /** The sentence of a script with a fault was shown: it is shown once. */
   private faultSaid = false;
   /** The mark of this tool stands in the browser's storage. */
   private marked = false;
-  /** In an anoCloudTool, for each list of the page, and for each button with which a script finds entries or documents by itself: whether it holds entries or documents, and the number of the last change that it holds. A list that a search by a sentence filled is not among them. */
-  private readonly lists = new Map<string, { of: 'entriesChange' | 'documentsChange'; number: number }>();
-  /** The numbers of the last changes that there are, as the wallet's request of every few seconds brought them last. */
-  private newest: AnoCloudToolNews | null = null;
   /** The owner has changed the tool since this page opened it. */
   private toolChanged = false;
-  /** How many presses of this page are under way, and what looks at the numbers again a moment after the last. */
-  private pressing = 0;
-  private settled: ReturnType<typeof setTimeout> | undefined;
   /** The page of the tool was left: an answer that comes now changes nothing. */
   private closed = false;
 
@@ -1006,7 +1036,7 @@ export class ToolFrame {
    * for an anoCloudTool who is in it, and is null for an ordinary anoTool.
    */
   constructor(
-    private readonly place: HTMLElement,
+    private readonly screen: ToolScreen,
     private readonly toolId: string,
     private readonly tool: AnoTool,
     private readonly owner: ToolOwner,
@@ -1023,13 +1053,14 @@ export class ToolFrame {
     this.typeName = typeName(cloud !== null);
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
-    frame.setAttribute('scrolling', 'no');
     frame.setAttribute('src', FRAME_FILE);
     frame.title = tool.title;
     frame.style.display = 'block';
     frame.style.width = '100%';
-    frame.style.height = '0';
+    frame.style.height = '100%';
     frame.style.border = '0';
+    // White lies behind a tool that names no colour for its page.
+    frame.style.background = '#fff';
     this.frame = frame;
   }
 
@@ -1042,7 +1073,8 @@ export class ToolFrame {
     const typed = this.owner.typed().catch((): OpenedTyped[] => []);
     this.handIn = () => void typed.then((rows) => this.hand(rows));
     window.addEventListener('message', this.hears);
-    this.place.append(this.frame);
+    this.screen.place().append(this.frame);
+    this.screen.holds(this);
     this.readyTimer = setTimeout(() => {
       if (!this.ready) this.builtDone?.(false);
     }, READY_WAIT_MS);
@@ -1057,12 +1089,12 @@ export class ToolFrame {
     this.closed = true;
     this.builtDone?.(true);
     clearTimeout(this.readyTimer);
-    clearTimeout(this.settled);
     window.removeEventListener('message', this.hears);
     document.removeEventListener('visibilitychange', this.sees);
     window.removeEventListener('pagehide', this.leaves);
     this.unmark();
     this.frame.remove();
+    this.screen.holds(null);
     for (const address of this.addresses.values()) URL.revokeObjectURL(address);
     this.addresses.clear();
     this.small.clear();
@@ -1101,9 +1133,6 @@ export class ToolFrame {
       case 'typed':
         this.typedSaid(said);
         return;
-      case 'news':
-        this.shows();
-        return;
       case 'line':
         this.kitLine = this.worded(said['line']);
         this.showLine();
@@ -1113,11 +1142,23 @@ export class ToolFrame {
       case 'show':
         void this.shown(said);
         return;
-      case 'height': {
-        const px = said['px'];
-        if (typeof px === 'number' && px >= 0 && px <= HEIGHT_MAX_PX) this.frame.style.height = `${Math.ceil(px)}px`;
+      case 'stands':
+        if (this.ready) this.screen.stands();
+        return;
+      case 'colours': {
+        const { ground, top, bottom } = said;
+        if ([ground, top, bottom].every((colour) => typeof colour === 'string' && COLOUR.test(colour))) this.screen.coloured({ ground: ground as string, top: top as string, bottom: bottom as string });
         return;
       }
+      case 'typing':
+        this.screen.typing(said['on'] === true ? { keeps: said['keeps'] === true } : null);
+        return;
+      case 'corner':
+        this.screen.cornerTaken();
+        return;
+      case 'foot':
+        this.screen.runsOn(said['runs'] === true);
+        return;
       case 'script':
         // A script that ended with a fault at its start: the line says so, once.
         if (said['state'] === 'failed' && this.runs() && !this.faultSaid) {
@@ -1131,6 +1172,18 @@ export class ToolFrame {
         // Any other kind is dropped.
         return;
     }
+  }
+
+  /** Tells the frame what stands over it. A frame whose kit has not started yet is told right before the tool. */
+  room(room: FrameRoom): void {
+    if (JSON.stringify(room) === JSON.stringify(this.roomNow)) return;
+    this.roomNow = room;
+    if (this.ready) this.post({ kind: 'room', ...room });
+  }
+
+  /** The wheel of a mouse turned beside the frame: the tool's page scrolls by as much. */
+  wheel(px: number): void {
+    if (this.ready) this.post({ kind: 'wheel', px });
   }
 
   /** True when the tool has a script and it is to run. */
@@ -1150,6 +1203,7 @@ export class ToolFrame {
       }
     }
     const runs = this.runs();
+    this.post({ kind: 'room', ...this.roomNow });
     this.post({
       kind: 'tool',
       tool: { title: this.tool.title, html: this.tool.html, css: this.tool.css, script: runs ? this.script : '', fields: this.tool.fields, buttons: this.cloud === null ? this.tool.buttons : [...this.rows.values()] },
@@ -1199,70 +1253,19 @@ export class ToolFrame {
 
   // --- what others in an anoCloudTool have changed --------------------------------
 
-  /** The wallet's request of every few seconds brought what is new in this anoCloudTool. `opened` is the number with which the page opened the tool: a higher one says that the owner has changed the tool since. */
+  /** The wallet's request of every few seconds brought what is new in this anoCloudTool. The numbers of the last changes go into the frame, whose kit holds them against what the page's lists show and reads again what is behind. `opened` is the number with which the page opened the tool: a higher one says that the owner has changed the tool since. */
   told(news: AnoCloudToolNews, opened: number): void {
     if (this.closed || this.cloud === null) return;
-    this.newest = news;
     // Not merely another number: an answer that was asked for before the owner's change can come after the page has opened the changed tool.
     if (news.toolChanges > opened) this.toolWasChanged();
-    else if (this.pressing === 0 && this.settled === undefined) this.look();
+    else this.post({ kind: 'news', entries: news.entriesChange, documents: news.documentsChange });
   }
 
-  /** "Show" in the bar: the kit fills the lists again, unless a press is under way, and says when it begins (shows). */
-  show(): void {
-    this.post({ kind: 'news' });
-  }
-
-  /** The kit fills the lists again after a tap on "Show": the bar's sentence goes. The kit tells the script as well, so what the script found by itself is no longer held: what it finds again gets its number anew. */
-  private shows(): void {
-    if (this.cloud === null || this.toolChanged) return;
-    for (const key of [...this.lists.keys()]) if (key.startsWith(BY)) this.lists.delete(key);
-    this.owner.news(null);
-  }
-
-  /** The owner has changed the tool since this page opened it: every press of the page is refused from now on, and the bar offers to open the tool again. */
+  /** The owner has changed the tool since this page opened it: every press of the page is refused from now on, and the wallet offers to open the tool again. */
   private toolWasChanged(): void {
     if (this.cloud === null || this.toolChanged || this.closed) return;
     this.toolChanged = true;
-    this.owner.news('tool');
-  }
-
-  /** A press that finds entries or lists documents was answered: its number is held, as what stands in the page since. When the kit said that the press fills a list of the page (`fills`), it is that list's, and else it is what a script found by itself through this button. A further page of a list leaves the number of its first page: what was changed between the two is not seen in the first. A list that a search by a sentence filled has no number, and nothing is told for it: "Show" does not search again. */
-  private listed(row: AnoToolButton, carried: Record<string, unknown>, body: unknown, fills: boolean): void {
-    if (this.cloud === null || (row.skill !== 'find_entries' && row.skill !== 'list_documents')) return;
-    const list = fills && row.list !== null ? row.list : `${BY}${row.name}`;
-    const sentence = (carried['filter'] as Record<string, unknown> | undefined)?.[SENTENCE];
-    if (typeof sentence === 'string' && sentence.trim() !== '') {
-      this.lists.delete(list);
-      return;
-    }
-    const number = (body as { lastChange?: unknown } | null)?.lastChange;
-    if (carried['offset'] === 0 && typeof number === 'number') this.lists.set(list, { of: row.skill === 'find_entries' ? 'entriesChange' : 'documentsChange', number });
-  }
-
-  /** A press of this page has written something, `of` entries or documents. The page's lists are filled again after it. What a script found by itself is not, and it counts as up to date when it already held the last change that this person could see before this one: the answer names both. */
-  private wrote(of: 'entriesChange' | 'documentsChange', res: ApiResponse<unknown>): void {
-    if (this.cloud === null || !res.ok) return;
-    const { change, before } = (res.body ?? {}) as { change?: unknown; before?: unknown };
-    if (typeof change !== 'number' || typeof before !== 'number') return;
-    for (const [key, list] of this.lists) if (key.startsWith(BY) && list.of === of && list.number >= before && list.number < change) list.number = change;
-  }
-
-  /** A press of the page has ended: a moment later, when the kit has filled the lists again, the numbers are looked at. */
-  private settle(): void {
-    if (this.cloud === null || this.closed) return;
-    clearTimeout(this.settled);
-    this.settled = setTimeout(() => {
-      this.settled = undefined;
-      if (this.pressing === 0) this.look();
-    }, SETTLED_MS);
-  }
-
-  /** Holds what the lists show against what there is, and tells the page whether somebody else has changed something since. */
-  private look(): void {
-    const { newest } = this;
-    if (this.closed || this.toolChanged || newest === null) return;
-    this.owner.news([...this.lists.values()].some((list) => list.number < newest[list.of]) ? 'changed' : null);
+    this.owner.changed();
   }
 
   /** Before the tool is opened again because its owner has changed it: sends what is unsent of the typed words, and waits until it has arrived, TYPED_ARRIVE_MS at the most. So what this person typed stands in every box that the changed tool still has. */
@@ -1277,9 +1280,9 @@ export class ToolFrame {
     await Promise.race([Promise.all([...this.typedPlaces.values()].map((place) => place.idle)), new Promise((resolve) => setTimeout(resolve, TYPED_ARRIVE_MS))]);
   }
 
-  // --- the line at the bottom of the screen ---------------------------------------
+  // --- the wallet's line ----------------------------------------------------------
 
-  /** Shows the line: what the kit last named, in the wallet's own words, or, while requests of the frame wait for the next minute, the moving bar with the sentence that the tool is asking too fast. */
+  /** Shows the line: what the kit last named, in the wallet's own words, or, while requests of the frame wait for the next minute, the ring with the sentence that the tool is asking too fast. */
   private showLine(): void {
     if (this.closed) return;
     this.owner.line(this.waiting > 0 ? { kind: 'working', text: this.owner.words().anotools.tooFast(this.typeName) } : this.kitLine);
@@ -1288,7 +1291,7 @@ export class ToolFrame {
   /**
    * What the kit named for the line, in the wallet's own words: null for
    * nothing, and for anything that is not in its form. The kit names the
-   * moving bar, with the words on a web search under it by their key; a
+   * ring, with the words on a web search beside it by their key; a
    * sentence by its key in the two lists below, whose only parameters
    * are two whole numbers, `n` and `gone`, and, for the sentence of a box
    * that is not filled in right, a field's name, whose label is taken from
@@ -1552,13 +1555,7 @@ export class ToolFrame {
       switch (message['what']) {
         case 'press':
         case 'ask':
-          this.pressing += 1;
-          try {
-            await this.pressed(id, message['what'] === 'ask', message);
-          } finally {
-            this.pressing -= 1;
-            this.settle();
-          }
+          await this.pressed(id, message['what'] === 'ask', message);
           return;
         case 'pictures':
           await this.picturesAsked(id, message);
@@ -1601,7 +1598,7 @@ export class ToolFrame {
       }
       case 'find_entries': {
         if (!(await this.counted())) return this.refuse(id, 'toofast');
-        return this.sent(id, row, named(plain, ['filter', 'offset', 'kinds', 'today', 'search']), message['fills'] === true);
+        return this.sent(id, row, named(plain, ['filter', 'offset', 'kinds', 'today', 'search']));
       }
       case 'change_entries': {
         const entryIds = idsOf(plain['entryIds'], 1, PRESS_ENTRIES_MAX);
@@ -1614,7 +1611,7 @@ export class ToolFrame {
         if (row.delete !== true) return this.sent(id, row, { entryIds, values: plain['values'], ...(shown === null ? {} : { shown, changeId }) });
         // The wallet's own box asks before a delete, whatever the frame says.
         if (!(await this.asks(() => this.owner.confirmDelete(entryIds.length)))) return this.refuse(id, 'cancelled');
-        // The bar starts here, after the member's yes, and goes when the press has ended: the line is then what the kit last named, and the kit names the press's sentence next, unless the press was a script's own.
+        // The ring starts here, after the member's yes, and goes when the press has ended: the line is then what the kit last named, and the kit names the press's sentence next, unless the press was a script's own.
         this.owner.line({ kind: 'working' });
         await this.sent(id, row, { entryIds, ...(shown === null ? {} : { shown }) });
         this.showLine();
@@ -1635,7 +1632,7 @@ export class ToolFrame {
       }
       case 'list_documents': {
         if (!(await this.counted())) return this.refuse(id, 'toofast');
-        return this.sent(id, row, named(plain, ['offset']), message['fills'] === true);
+        return this.sent(id, row, named(plain, ['offset']));
       }
       case 'save_picture': {
         if (photo === null) return this.refuse(id, 'shape');
@@ -1664,13 +1661,11 @@ export class ToolFrame {
     }
   }
 
-  /** A press that needs nothing but to be sent: its answer goes back as it came. `fills` is the kit's word that the answer goes into a list of the page (listed). */
-  private async sent(id: number, row: AnoToolButton, carried: Record<string, unknown>, fills = false): Promise<void> {
+  /** A press that needs nothing but to be sent: its answer goes back as it came. */
+  private async sent(id: number, row: AnoToolButton, carried: Record<string, unknown>): Promise<void> {
     const res = await this.press(row, carried);
     if (this.closed) return;
     if (res === null) return this.refuse(id, 'nokey');
-    if (res.ok) this.listed(row, carried, res.body, fills);
-    if (row.skill === 'change_entries') this.wrote('entriesChange', res);
     this.answer(id, res, this.refused(res));
   }
 
@@ -1721,14 +1716,13 @@ export class ToolFrame {
     // Held for an entry that this press made (201). A 200 is the masterpod's answer for an id that it has already, and the frame names the id: the picture of this press may not be that entry's.
     const small = made === null ? null : made.small;
     if (res.ok && res.status === 201 && small !== null && !this.small.has(entryId)) this.small.set(entryId, small);
-    this.wrote('entriesChange', res);
     this.answer(id, res, this.refused(res), res.ok && small !== null ? { small } : {});
   }
 
   /** "Make it a keeper". The wallet's own box asks first, whatever the frame says. Then the heads of the photo's sizes are read, the key of each size is worked out from its head, and the press carries those keys: with them the masterpod opens that one photo and saves it as a keeper. The keys are not held after the press, and none reaches the frame. */
   private async kept(id: number, row: AnoToolButton, entryId: string): Promise<void> {
     if (!(await this.asks(() => this.owner.confirmKeeper()))) return this.refuse(id, 'cancelled');
-    // The bar starts here, after the member's yes, and goes when the press has ended (the delete above says why).
+    // The ring starts here, after the member's yes, and goes when the press has ended (the delete above says why).
     this.owner.line({ kind: 'working' });
     try {
       const found = await this.owner.photoKeys(entryId);
@@ -1761,7 +1755,6 @@ export class ToolFrame {
     }
     if (this.closed) return;
     if (res === null) return this.refuse(id, 'nokey');
-    this.wrote('documentsChange', res);
     this.answer(id, res, this.documentNotMade(res));
   }
 
@@ -2009,7 +2002,7 @@ export class ToolFrame {
    * entry's small picture, opened, and held while the page stands. Null
    * when it did not come or did not open. When the request itself
    * failed, the line says the sentence of that failure, unless a press
-   * is under way, whose bar stays.
+   * is under way, whose ring stays.
    */
   private async mediumOf(entryId: string): Promise<string | null> {
     const failed = await this.fetchPictures([entryId], 'medium');
@@ -2054,11 +2047,7 @@ export class ToolFrame {
         return this.owner.download(documentId, [...new Set(document.entries.filter((entry) => entry.photo === true).map((entry) => entry.entryId))], this.headsNamed(document.layout.html));
       },
       mayDelete: (document) => this.cloud === null || this.cloud.mine || document.savedBy === this.cloud.me,
-      remove: async () => {
-        const res = await this.owner.deleteDocument(documentId);
-        this.wrote('documentsChange', res);
-        return res;
-      },
+      remove: () => this.owner.deleteDocument(documentId),
     });
   }
 

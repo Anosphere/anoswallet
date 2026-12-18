@@ -77,6 +77,7 @@ import { attestingGuard } from './attesting.guard';
 import { businessEditionMatch, businessPodMatch } from './business.match';
 import { moderationGuard } from './moderation.guard';
 import { recoveryGuard } from './recovery.guard';
+import { closesTool, opensTool } from './services/anotool-opening.service';
 import { sessionGuard } from './session.guard';
 
 /**
@@ -162,7 +163,7 @@ export const routes: Routes = [
   // The tool maker for a new tool stands in front of anopod/tools/:toolId: the router takes the first match, and that route would otherwise take "new" for a tool's id.
   { path: 'anopod/tools/new', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/new/anocloudtool', component: ToolMakerPage, canActivate: [sessionGuard], data: { cloud: true }, title: 'Tool maker' },
-  { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard], title: 'anoTool' },
+  { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard, opensTool], canDeactivate: [closesTool], title: 'anoTool' },
   { path: 'anopod/tools/:toolId/change', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/:toolId/people', component: AnoCloudToolPeoplePage, canActivate: [sessionGuard], title: 'People in an anoCloudTool' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },

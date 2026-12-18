@@ -1,26 +1,25 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Router, RouterLink } from '@angular/router';
+import { Title } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { CloudNews, ToolFrame, ToolLine, ToolOwner, scriptRunAgain, scriptStopped, stoppedScriptsLook, typeName } from '../anotool-frame';
-import { AnoCloudToolBarComponent } from '../components/anocloudtool-bar.component';
+import { ToolFrame, ToolLine, ToolOwner, scriptRunAgain, scriptStopped, stoppedScriptsLook, typeName } from '../anotool-frame';
+import { AnoToolScreenComponent, ScreenEntry } from '../components/anotool-screen.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
-import { AnoToolsService, OpenedTool, maxPhotoOf, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
+import { AnoToolOpeningService } from '../services/anotool-opening.service';
+import { AnoToolsService, OpenedTool, maxPhotoOf } from '../services/anotools.service';
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolOpened, AnoTool } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 import { ToolMakerService } from '../services/tool-maker.service';
 
-/** How long a sentence that says what a press did stays in the line at the bottom of the screen. A sentence that says what went wrong stays until the next press, and so does one with a note under it, which takes longer to read. */
+/** How long a sentence that says what a press did stays. A sentence that says what went wrong stays until the next press, and so does one with a note under it, which takes longer to read. */
 const DONE_LINE_MS = 4000;
 
 /**
@@ -31,43 +30,47 @@ const DONE_LINE_MS = 4000;
  * after a change of the tool was kept or thrown away and by its arrow,
  * and by its address.
  *
- * At the top stands a row of the wallet's own: an arrow that leads back
- * to the anoTools screen, the tool's icon on its square, its title, and
- * at its end a button with three dots, which opens a menu. The menu has
- * two entries, and a third while the tool is on this device's list of
- * stopped scripts. "Change this anoTool" opens the tool maker on this tool,
- * where the member tells Joy what to change. "Delete this anoTool": the
- * wallet's confirmation box asks, with the red second button, the tool
- * is deleted with everything that it saved (/delete-anotool), and the
- * anoTools screen opens. A tool that was read and whose page the wallet
- * cannot build has that row too, with the sentence that the tool could
- * not be loaded under it: so the member can delete such a tool, or have
- * Joy change it.
+ * The tool has the whole screen (anotool-screen.component), as an app of
+ * the phone has it: the wallet's top bar and menu are away, and the
+ * wallet's own part of the screen is the small pill in the top right
+ * corner. Its X closes the tool, and the anoTools screen opens. The
+ * phone's own step back leads to the page from which the tool was opened,
+ * which is mostly that screen. The three dots open a menu. "Change this
+ * anoTool" opens the tool maker on this tool, where the member tells Joy
+ * what to change. "Delete this anoTool": the wallet's confirmation box
+ * asks, with the red second button, the tool is deleted with everything
+ * that it saved (/delete-anotool), and the anoTools screen opens. A
+ * third entry is there while the tool is on this device's list of
+ * stopped scripts. A tool that was read and whose page the wallet cannot
+ * build has the pill with its menu too, and the sentence that the tool
+ * could not be loaded stands in its place: so the member can delete such
+ * a tool, or have Joy change it.
  *
- * Under that row is the tool's own page, in a frame. The tool's words,
- * its language and its look are the tool's, and so is its script, when
- * Joy wrote one for it. The page reads the tool (/get-anotool), with
- * the names of its layouts and its typed words, and hands it to
- * anotool-frame.ts, which makes the frame and does what a tool's page
- * needs the wallet for; inside the frame the wallet's kit
- * (src/anotool-kit.js) makes the tool's buttons work, fills its lists,
- * shows its pictures and starts its script. That file's head says what
- * the frame is, how a tool's page gets into it, and that nothing of the
- * wallet can be reached from inside it. This page makes neither the
- * frame nor anything in it through its template.
+ * The tool's own page stands in a frame. The tool's words, its language
+ * and its look are the tool's, and so is its script, when Joy wrote one
+ * for it. The page reads the tool (/get-anotool), with the names of its
+ * layouts and its typed words, and hands it to anotool-frame.ts, which
+ * makes the frame and does what a tool's page needs the wallet for;
+ * inside the frame the wallet's kit (src/anotool-kit.js) makes the
+ * tool's buttons work, fills its lists, shows its pictures and starts
+ * its script. That file's head says what the frame is, how a tool's
+ * page gets into it, and that nothing of the wallet can be reached from
+ * inside it. This page makes neither the frame nor anything in it
+ * through its template.
  *
  * An anoCloudTool is a tool that its owner uses together with the members
- * whom they invite. Under its row at the top stands the wallet's own bar
- * (anocloudtool-bar.component), which stays on the screen while the tool
- * scrolls: whose tool it is, how many people are in it, that others can
- * read what is saved there, and what is new. The menu has "People", which
- * opens the page of the people in the tool
+ * whom they invite. At the top of its menu stands whose tool it is, how
+ * many people are in it, and that others can read what is saved there.
+ * The menu has "People", which opens the page of the people in the tool
  * (anocloudtool-people.page). "Change this anoCloudTool" and "Delete this
  * anoCloudTool" are its owner's; anybody else has "Leave this
  * anoCloudTool" in their place. While the tool is on the screen, the
- * wallet's request of every few seconds names it (app.ts). When its answer
- * says that this person is no longer in the tool, or that the tool was
- * deleted, the tool is closed and one sentence says so. When the owner's
+ * wallet's request of every few seconds names it (app.ts), and what
+ * somebody else has saved, changed or deleted shows in the tool by itself
+ * (anotool-frame.ts). When the answer says that this person is no longer
+ * in the tool, or that the tool was deleted, the tool is closed and one
+ * sentence says so. When its owner has changed the tool itself, a sentence
+ * under the pill says so, with the button "Open it again". When the owner's
  * change gave the tool its first script, or its first button that asks an
  * AI model, the masterpod hands the tool to anybody else only after their
  * yes: in the tool's place stands what is new, over two buttons, "Open"
@@ -80,28 +83,23 @@ const DONE_LINE_MS = 4000;
  * and its page opens with no frame: one sentence says that the tool's
  * script stopped the wallet the last time, over three buttons. "Open
  * without its script" shows the tool in its frame with the script left
- * out, under a line that says so; the other two are the menu's "Change
- * this anoTool" and "Delete this anoTool", or "Leave this anoCloudTool"
- * for somebody who does not own it. While the tool is on the list, the
- * menu has the entry "Run its script again", which takes it off the
- * list and opens it with its script. A tool whose script Joy has
- * changed since is off the list by itself.
+ * out, and the wallet says so under the pill; the other two are the
+ * menu's "Change this anoTool" and "Delete this anoTool", or "Leave
+ * this anoCloudTool" for somebody who does not own it. While the tool
+ * is on the list, the menu has the entry "Run its script again", which
+ * takes it off the list and opens it with its script. A tool whose
+ * script Joy has changed since is off the list by itself.
  *
- * Six more things on the screen are the wallet's own, in the wallet's
- * language. The line at the bottom of the screen shows a thin moving bar
- * while a press is under way, and then one sentence: what was done,
- * which goes away after DONE_LINE_MS, or what went wrong, which stays
- * until the next press. When the page opens right after a change of
- * the tool was kept in the tool maker, the line says so. Under the
- * sentence that a layout was made
+ * More on the screen is the wallet's own, in the wallet's language. The
+ * pill says what a press does: a small ring turns in it while the press
+ * is under way, and then one sentence comes out of it or stands under
+ * it: what was done, which goes away after DONE_LINE_MS, or what went
+ * wrong, which stays until the next press or until it is tapped away.
+ * When the page opens right after a change of the tool was kept in the
+ * tool maker, it says so. Under the sentence that a layout was made
  * stands, as text, what the AI model wrote about a thing that it left
- * out, and that line stays until the next press too. While an AI model
- * that a button asked searches
- * the web, the line says so under the bar. It stands at the bottom of
- * the screen wherever the page is scrolled to, as wide as the page's
- * own column, and the page is that much longer at its end while the
- * line shows, so that a button at the end of a tool's page can be
- * scrolled out from under it.
+ * out, and that stays until the next press too. While an AI model that
+ * a button asked searches the web, the pill says so beside the ring.
  * The box that asks before a delete of entries is the wallet's
  * confirmation box, with the red second button. The box that asks
  * before a photo is made a keeper is the confirmation box too; for a
@@ -112,8 +110,10 @@ const DONE_LINE_MS = 4000;
  * opens at a tap on a document's row of a list of documents and after a
  * button made a document: it fills the screen, shows the document as
  * its layout says, and has Download, which hands the document's Word
- * file over, Delete and Close. And "Show more" under a list, which
- * the wallet's kit puts into the tool's page inside the frame.
+ * file over, Delete, in an anoCloudTool only for whoever made the
+ * document and for the tool's owner, and Close. And "Show more" under a
+ * list, which the wallet's kit puts into the tool's page inside the
+ * frame.
  *
  * A tool that did not come has one sentence with Retry in its place. An
  * address that names no tool of this pod says that the tool is not in
@@ -125,114 +125,61 @@ const DONE_LINE_MS = 4000;
  */
 @Component({
   selector: 'app-anotool-page',
-  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatMenuModule, MatProgressBarModule, AnoCloudToolBarComponent],
+  imports: [AnoToolScreenComponent, MatButtonModule],
   template: `
-    <mat-card appearance="outlined">
-      <div class="top">
-        <a mat-icon-button routerLink="/anopod/tools" [attr.aria-label]="t().anotools.back"><mat-icon>arrow_back</mat-icon></a>
-        @if (tool(); as shown) {
-          <span class="square" [class.dark]="iconDark(shown.colour)" [style.background-color]="colour(shown.colour)">
-            @if (icon(shown.icon); as name) {
-              <mat-icon>{{ name }}</mat-icon>
-            }
-          </span>
-          <h1 class="name">{{ shown.title }}</h1>
-          <button mat-icon-button type="button" class="more" [matMenuTriggerFor]="menu" [attr.aria-label]="t().anotools.more"><mat-icon>more_vert</mat-icon></button>
-          <mat-menu #menu="matMenu">
-            @if (cloud() !== null) {
-              <button mat-menu-item type="button" (click)="openPeople()">{{ t().anocloudtools.people }}</button>
-            }
-            @if (mine()) {
-              <button mat-menu-item type="button" (click)="changeTool()">{{ t().anotools.changeTool(name()) }}</button>
-            }
-            @if (held()) {
-              <button mat-menu-item type="button" (click)="runAgain()">{{ t().anotools.runScriptAgain }}</button>
-            }
-            @if (mine()) {
-              <button mat-menu-item type="button" (click)="deleteTool(shown.title)">{{ t().anotools.deleteTool(name()) }}</button>
-            } @else {
-              <button mat-menu-item type="button" (click)="leaveTool(shown.title)">{{ t().anocloudtools.leave }}</button>
-            }
-          </mat-menu>
-        } @else if (asked(); as asked) {
-          <h1 class="name">{{ asked.title }}</h1>
-        }
-      </div>
-      @if (cloud(); as shared) {
-        <app-anocloudtool-bar [owner]="shared.owner" [people]="people()" [news]="news()" (show)="showNews()" (openAgain)="openAgain()" />
-      }
+    <app-anotool-screen
+      [title]="title()"
+      [icon]="face()?.icon ?? null"
+      [colour]="face()?.colour ?? null"
+      [about]="about()"
+      [entries]="entries()"
+      [notice]="changedBy()"
+      [line]="line()"
+      [instead]="instead()"
+      (closed)="close()"
+      (noticed)="openAgain()"
+    >
       @if (trouble() === 'gone') {
         <p class="error">{{ t().anotools.notYours }}</p>
       } @else if (trouble() === 'out') {
         <p class="error">{{ t().anocloudtools.out }}</p>
       } @else if (trouble() === 'failed') {
         <p class="error">{{ t().anotools.toolFailed(name()) }}</p>
-        <button mat-button type="button" class="retry" (click)="load()">{{ t().common.retry }}</button>
+        <button mat-button type="button" (click)="load()">{{ t().common.retry }}</button>
       } @else if (asked(); as asked) {
-        <p class="stopped">{{ t().anocloudtools.toolChanged(asked.owner) }}</p>
+        <h1>{{ asked.title }}</h1>
+        <p>{{ t().anocloudtools.toolChanged(asked.owner) }}</p>
         @if (asked.asks.script) {
-          <p class="stopped">{{ t().anocloudtools.acceptScript }}</p>
+          <p>{{ t().anocloudtools.acceptScript }}</p>
         }
         @if (asked.asks.ai) {
-          <p class="stopped">{{ t().anocloudtools.acceptAi }}</p>
+          <p>{{ t().anocloudtools.acceptAi }}</p>
         }
         <div class="choices">
           <button mat-flat-button type="button" (click)="load(asked.asks)">{{ t().anocloudtools.open }}</button>
           <button mat-stroked-button type="button" (click)="leaveTool(asked.title)">{{ t().anocloudtools.leave }}</button>
         </div>
-      } @else if (tool() === null) {
-        <mat-progress-bar mode="indeterminate" />
       } @else if (held() && !plain()) {
-        <p class="stopped">{{ mine() ? t().anotools.scriptStopped(name()) : t().anocloudtools.scriptStopped }}</p>
+        <h1>{{ title() }}</h1>
+        <p>{{ mine() ? t().anotools.scriptStopped(name()) : t().anocloudtools.scriptStopped }}</p>
         <div class="choices">
           <button mat-flat-button type="button" (click)="openWithout()">{{ t().anotools.openWithoutScript }}</button>
           @if (mine()) {
             <button mat-stroked-button type="button" (click)="changeTool()">{{ t().anotools.changeTool(name()) }}</button>
-            <button mat-stroked-button type="button" (click)="deleteTool(tool()?.title ?? '')">{{ t().anotools.deleteTool(name()) }}</button>
+            <button mat-stroked-button type="button" (click)="deleteTool(title())">{{ t().anotools.deleteTool(name()) }}</button>
           } @else {
-            <button mat-stroked-button type="button" (click)="leaveTool(tool()?.title ?? '')">{{ t().anocloudtools.leave }}</button>
+            <button mat-stroked-button type="button" (click)="leaveTool(title())">{{ t().anocloudtools.leave }}</button>
           }
         </div>
-      } @else if (plain()) {
-        <p class="without">{{ t().anotools.withoutScript(name()) }}</p>
       }
-      <div #place class="place"></div>
-    </mat-card>
-    <div class="room" [style.height.px]="lineHeight()"></div>
-    <div #strip class="line" role="status" [style.left.px]="lineLeft()" [style.width.px]="lineWidth()">
-      @if (line(); as now) {
-        @if (now.kind === 'working') {
-          <mat-progress-bar mode="indeterminate" [attr.aria-label]="t().anotools.working" />
-          @if (now.text; as under) {
-            <p>{{ under }}</p>
-          }
-        } @else {
-          <p>{{ now.text }}</p>
-          @if (now.kind === 'done' && now.note; as note) {
-            <p class="note">{{ note }}</p>
-          }
-        }
-      }
-    </div>
+    </app-anotool-screen>
   `,
   styles: `
-    :host { display: block; max-width: 720px; margin: 0 auto; }
-    mat-card { overflow: clip; }
-    .top { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px 4px 4px; }
-    .square { flex: none; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; }
-    .square.dark { color: #1c1b1f; }
-    .square mat-icon { width: 20px; height: 20px; font-size: 20px; }
-    .name { margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
-    .more { flex: none; margin-left: auto; margin-right: -8px; }
-    .error { margin: 8px 16px; color: var(--mat-sys-error); }
-    .retry { align-self: flex-start; margin: 0 8px 8px; }
-    .stopped { margin: 12px 16px 0; line-height: 1.4; }
-    .choices { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 16px; }
-    .without { margin: 0; padding: 8px 16px; font-size: 14px; line-height: 1.4; color: var(--mat-sys-on-surface-variant); }
-    .place { border-top: 1px solid var(--mat-sys-outline-variant); }
-    .line { position: fixed; bottom: 0; z-index: 5; box-sizing: border-box; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--mat-sys-inverse-surface); color: var(--mat-sys-inverse-on-surface); }
-    .line p { margin: 0; padding: 12px 16px; font-size: 14px; line-height: 1.4; }
-    .line p.note { padding-top: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    :host { display: block; }
+    h1 { margin: 0 0 12px; font-size: 1.25rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+    p { margin: 0 0 12px; line-height: 1.4; }
+    .error { color: var(--mat-sys-error); }
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; }
   `,
 })
 export class AnoToolPage {
@@ -244,16 +191,16 @@ export class AnoToolPage {
   private readonly dialog = inject(MatDialog);
   private readonly keepers = inject(KeepersService);
   private readonly lang = inject(LanguageService);
+  private readonly location = inject(Location);
   private readonly maker = inject(ToolMakerService);
+  private readonly opening = inject(AnoToolOpeningService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionService);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tab = inject(Title);
   protected readonly t = this.lang.words;
 
-  /** Where the frame goes: an empty element of this page's own. The frame itself is made by anotool-frame.ts, with the browser's own calls. */
-  private readonly place = viewChild.required<ElementRef<HTMLElement>>('place');
-  /** The line at the bottom of the screen. */
-  private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip');
+  /** The whole screen with its pill, which holds the place of the frame. The frame itself is made by anotool-frame.ts, with the browser's own calls. */
+  private readonly screen = viewChild.required(AnoToolScreenComponent);
 
   /** The tool that the page shows; null until it is read. */
   protected readonly tool = signal<AnoTool | null>(null);
@@ -261,8 +208,8 @@ export class AnoToolPage {
   protected readonly cloud = signal<AnoCloudToolOpened | null>(null);
   /** How many people are in the anoCloudTool now. */
   protected readonly people = signal(1);
-  /** What is new in the anoCloudTool, for its bar; null while the page shows everything. */
-  protected readonly news = signal<CloudNews | null>(null);
+  /** The owner has changed the anoCloudTool since this page opened it. */
+  private readonly changed = signal(false);
   /** The tool is this person's own: always so for an ordinary anoTool. */
   protected readonly mine = computed(() => this.cloud()?.mine ?? true);
   /** The name of the tool's type, for the sentences. */
@@ -273,15 +220,41 @@ export class AnoToolPage {
   protected readonly trouble = signal<'gone' | 'failed' | 'out' | null>(null);
   /** The tool is on this device's list of stopped scripts with the script that it has: its script is held back, and the menu offers to run it again. */
   protected readonly held = signal(false);
-  /** The member chose to open such a tool without its script: it stands in its frame with the script left out, under the line that says so. */
+  /** The member chose to open such a tool without its script: it stands in its frame with the script left out, and the wallet says so under the pill. */
   protected readonly plain = signal(false);
-  /** What the line at the bottom of the screen shows; null while it shows nothing. */
+  /** What the wallet says of a press; null while it says nothing. */
   protected readonly line = signal<ToolLine | null>(null);
-  /** The line's place on the screen: the left edge and the width of this page's own column. */
-  protected readonly lineLeft = signal(0);
-  protected readonly lineWidth = signal(0);
-  /** How high the line is now: the page is that much longer at its end. */
-  protected readonly lineHeight = signal(0);
+  /** Something stands in the tool's place: a sentence, or a question before the tool opens. */
+  protected readonly instead = computed(() => this.trouble() !== null || this.asked() !== null || (this.held() && !this.plain()));
+  /** The tool as the anoTools screen showed it last. */
+  private readonly seen = computed(() => this.opening.item(this.toolId()));
+  /** The tool's title, icon and colour: as they were read, and until then as they stood on the anoTools screen. */
+  protected readonly face = computed(() => this.tool() ?? this.seen());
+  protected readonly title = computed(() => this.face()?.title ?? this.asked()?.title ?? '');
+  /** For the top of the menu: whose anoCloudTool it is, how many people are in it, and that others can read what is saved there. Null for an ordinary anoTool. */
+  protected readonly about = computed(() => {
+    const words = this.t().anocloudtools;
+    const cloud = this.cloud();
+    return cloud === null ? null : `${words.whose(cloud.owner, this.people())} ${this.people() === 1 ? words.invitedRead : words.othersRead}`;
+  });
+  /** The sentence that the owner has changed the tool itself, with its button; null while there is nothing of it to say. */
+  protected readonly changedBy = computed(() => {
+    const words = this.t().anocloudtools;
+    const cloud = this.cloud();
+    return cloud === null || !this.changed() ? null : { text: words.toolChanged(cloud.owner), button: words.openAgain };
+  });
+  /** The menu of the pill. A tool that did not come, or that this person is no longer in, has none. */
+  protected readonly entries = computed<ScreenEntry[]>(() => {
+    const words = this.t();
+    const title = this.title();
+    if (this.tool() === null) return [];
+    return [
+      ...(this.cloud() === null ? [] : [{ label: words.anocloudtools.people, run: () => this.openPeople() }]),
+      ...(this.mine() ? [{ label: words.anotools.changeTool(this.name()), run: () => this.changeTool() }] : []),
+      ...(this.held() ? [{ label: words.anotools.runScriptAgain, run: () => this.runAgain() }] : []),
+      this.mine() ? { label: words.anotools.deleteTool(this.name()), run: () => void this.deleteTool(title) } : { label: words.anocloudtools.leave, run: () => void this.leaveTool(title) },
+    ];
+  });
 
   /** The frame with the tool's page; null while there is none. */
   private frame: ToolFrame | null = null;
@@ -289,12 +262,8 @@ export class AnoToolPage {
   private shownId: string | null = null;
   /** The loads counted, so a tool that comes after another one was asked for, or after the page was left, is dropped. */
   private loads = 0;
-  /** What takes a sentence out of the line after DONE_LINE_MS. */
+  /** What takes a sentence away after DONE_LINE_MS. */
   private lineTimer: ReturnType<typeof setTimeout> | undefined;
-
-  protected readonly colour = toolColour;
-  protected readonly iconDark = toolIconDark;
-  protected readonly icon = toolIcon;
 
   constructor() {
     // The tool is read when the page opens, and again when the address names another one.
@@ -319,22 +288,11 @@ export class AnoToolPage {
         this.frame?.told(heard.news, cloud.toolChanges);
       });
     });
-    // The line keeps the place of the page's own column while the window changes, and the page's end keeps the line's height.
-    let watcher: ResizeObserver | null = null;
-    afterNextRender(() => {
-      watcher = new ResizeObserver(() => {
-        this.placeLine();
-        this.lineHeight.set(this.strip().nativeElement.offsetHeight);
-      });
-      watcher.observe(this.host.nativeElement);
-      watcher.observe(this.strip().nativeElement);
-    });
     inject(DestroyRef).onDestroy(() => {
       this.loads += 1;
       this.cloudTools.onScreen.set(null);
       this.frame?.close();
       this.frame = null;
-      watcher?.disconnect();
       clearTimeout(this.lineTimer);
     });
   }
@@ -348,7 +306,7 @@ export class AnoToolPage {
     this.shownId = null;
     this.tool.set(null);
     this.cloud.set(null);
-    this.news.set(null);
+    this.changed.set(false);
     this.asked.set(null);
     this.trouble.set(null);
     this.held.set(false);
@@ -380,6 +338,7 @@ export class AnoToolPage {
     const typed = Array.isArray(body.typed) ? body.typed : [];
     this.tool.set(tool);
     this.shownId = toolId;
+    this.tab.setTitle(typeName(cloud !== null));
     if (cloud !== null) {
       this.cloud.set(cloud);
       this.people.set(cloud.people.length);
@@ -428,19 +387,19 @@ export class AnoToolPage {
       typed: () => this.anotools.typedOpen(toolId, typed),
       saveTyped: (kind, name, text) => this.anotools.typedSave(toolId, kind, name, text),
       line: (line) => this.show(line),
-      news: (news) => {
-        if (load === this.loads) this.news.set(news);
+      changed: () => {
+        if (load === this.loads) this.changed.set(true);
       },
       words: () => this.t(),
       tag: () => this.lang.tag(),
     };
     const facts = cloud === null ? null : { mine: cloud.mine, me: this.session.username(), owner: cloud.owner, people: cloud.people };
-    const frame = new ToolFrame(this.place().nativeElement, toolId, tool, owner, layouts, !held, facts);
+    const frame = new ToolFrame(this.screen(), toolId, tool, owner, layouts, !held, facts);
     this.frame = frame;
     try {
       await frame.open();
     } catch {
-      // A tool whose page cannot be built, and one whose frame did not load, is a tool that did not come. Its row at the top stays, with the menu, so that the member can delete the tool or have Joy change it.
+      // A tool whose page cannot be built, and one whose frame did not load, is a tool that did not come. The pill stays, with its menu, so that the member can delete the tool or have Joy change it.
       if (load !== this.loads) return;
       frame.close();
       this.frame = null;
@@ -448,14 +407,24 @@ export class AnoToolPage {
       this.trouble.set('failed');
       return;
     }
+    if (held && load === this.loads) this.show({ kind: 'failed', text: this.t().anotools.withoutScript(this.name()) });
     // The line of a kept change, unless the first fill of the tool's lists left a sentence of its own.
     if (changed && load === this.loads && this.line() === null) this.show({ kind: 'done', text: this.t().toolMaker.keptChange(this.name()) });
+  }
+
+  /** X in the pill: the step back to the anoTools screen, or that screen in this page's place when the tool was reached another way. */
+  protected close(): void {
+    if ((this.location.getState() as { fromTools?: unknown } | null)?.fromTools === true) this.location.back();
+    else void this.router.navigate(['/anopod/tools'], { replaceUrl: true });
   }
 
   /** This person is no longer in the anoCloudTool on the screen, or its owner has deleted it: the tool is closed with every box that is open over it, its secret is forgotten, and one sentence says what happened. */
   private out(): void {
     this.loads += 1;
-    if (this.shownId !== null) this.cloudTools.forget(this.shownId);
+    if (this.shownId !== null) {
+      this.cloudTools.forget(this.shownId);
+      this.opening.forget(this.shownId);
+    }
     this.cloudTools.onScreen.set(null);
     this.dialog.closeAll();
     this.frame?.close();
@@ -463,18 +432,13 @@ export class AnoToolPage {
     this.shownId = null;
     this.tool.set(null);
     this.cloud.set(null);
-    this.news.set(null);
+    this.changed.set(false);
     this.held.set(false);
     this.show(null);
     this.trouble.set('out');
   }
 
-  /** "Show" in the bar: the kit fills the tool's lists again, and the bar's sentence goes when it begins (anotool-frame.ts). */
-  protected showNews(): void {
-    this.frame?.show();
-  }
-
-  /** "Open it again" in the bar: the tool is read and shown as its owner has changed it. What this person has typed and not saved goes to the masterpod first, so that it stands in every box that the changed tool still has. */
+  /** "Open it again" under the pill: the tool is read and shown as its owner has changed it. What this person has typed and not saved goes to the masterpod first, so that it stands in every box that the changed tool still has. */
   protected async openAgain(): Promise<void> {
     const load = this.loads;
     this.show({ kind: 'working' });
@@ -498,8 +462,10 @@ export class AnoToolPage {
     this.show({ kind: 'working' });
     const res = await this.cloudTools.leave(toolId);
     if (load !== this.loads) return;
-    if (res.ok) void this.router.navigate(['/anopod/tools']);
-    else this.show({ kind: 'failed', text: this.t().anotools.failed });
+    if (res.ok) {
+      this.opening.forget(toolId);
+      this.close();
+    } else this.show({ kind: 'failed', text: this.t().anotools.failed });
   }
 
   /** "Open without its script", under the sentence of a stopped script: the tool is read again and shown in its frame with its script left out. */
@@ -527,9 +493,9 @@ export class AnoToolPage {
    * for an anoCloudTool with how many others lose it. Then the tool is
    * deleted with everything that it saved, its photos too, and the
    * anoTools screen opens, which reads the pod's tools anew. A delete
-   * that the masterpod refused says so in the line at the bottom of the
-   * screen: that the tool is not in the pod, when it was deleted before,
-   * and for anything else that this did not work.
+   * that the masterpod refused says so under the pill: that the tool is
+   * not in the pod, when it was deleted before, and for anything else
+   * that this did not work.
    */
   protected async deleteTool(title: string): Promise<void> {
     const words = this.t().anotools;
@@ -543,25 +509,18 @@ export class AnoToolPage {
     const res = await this.anotools.delete(toolId);
     if (load !== this.loads) return;
     if (res.ok) {
-      void this.router.navigate(['/anopod/tools']);
+      this.opening.forget(toolId);
+      this.close();
       return;
     }
     const reason = (res.body as { error?: unknown } | null)?.error;
     this.show({ kind: 'failed', text: res.status === 404 && reason === 'tool not found' ? (this.cloud() === null ? words.notYours : this.t().anocloudtools.out) : words.failed });
   }
 
-  /** Shows the line at the bottom of the screen, or takes it away with null. A sentence that says what was done goes away by itself, unless a note stands under it. */
+  /** Says what a press did or is doing, or nothing more with null. A sentence that says what was done goes away by itself, unless a note stands under it. */
   private show(line: ToolLine | null): void {
     clearTimeout(this.lineTimer);
-    this.placeLine();
     this.line.set(line);
     if (line?.kind === 'done' && !line.note) this.lineTimer = setTimeout(() => this.line.set(null), DONE_LINE_MS);
-  }
-
-  /** Puts the line under the page's own column. */
-  private placeLine(): void {
-    const column = this.host.nativeElement.getBoundingClientRect();
-    this.lineLeft.set(column.left);
-    this.lineWidth.set(column.width);
   }
 }

@@ -12,6 +12,7 @@ import { map } from 'rxjs';
 import { askConfirm } from './components/confirm-dialog.component';
 import { NOTIFICATIONS_PAGE, NOTIFICATIONS_POLL_MS } from './constants';
 import { AnoCloudToolsService } from './services/anocloudtools.service';
+import { AnoToolOpeningService } from './services/anotool-opening.service';
 import { ChatService } from './services/chat.service';
 import { ConfigService } from './services/config.service';
 import { LanguageService } from './services/language.service';
@@ -88,6 +89,10 @@ export class App {
     { initialValue: false },
   );
   protected readonly menuOpen = signal(false);
+  /** An anoTool has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
+  private readonly opening = inject(AnoToolOpeningService);
+  protected readonly whole = this.opening.whole;
+  protected readonly settling = this.opening.settling;
 
   protected readonly navItems = this.navigation.items;
 

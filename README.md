@@ -115,10 +115,10 @@ Who sees a page:
 | `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
 | `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download, which fetches the original. |
 | `/anopod/tools` | a pod with a session | anoTools: the pod's small apps and the anoCloudTools that it is in, as icons on coloured squares, the invitations to some, and a round "+" for a new one. |
-| `/anopod/tools/new` | a pod with a session | The tool maker for a new anoTool: a chat in which Joy makes the tool, and a tab on which the member tries it and keeps it or throws it away. |
+| `/anopod/tools/new` | a pod with a session | The tool maker for a new anoTool: a chat in which Joy makes it. The member tries it on the whole screen (`?try=1`) and keeps it or throws it away. |
 | `/anopod/tools/new/anocloudtool` | a pod with a session | The same tool maker for a new anoCloudTool, an anoTool that its owner uses together with the members whom they invite. |
-| `/anopod/tools/:toolId` | a pod with a session | One anoTool in its frame, where its script runs. Its buttons work on entries, ask an AI model and make documents; a menu changes or deletes it. |
-| `/anopod/tools/:toolId/change` | a pod with a session | The tool maker for a change of a kept anoTool: Joy changes it in a chat, and the member tries the change and keeps it or throws it away. |
+| `/anopod/tools/:toolId` | a pod with a session | One anoTool on the whole screen, in its frame, where its script runs. The small pill in the corner closes it and has its menu. |
+| `/anopod/tools/:toolId/change` | a pod with a session | The tool maker for a change of a kept anoTool: Joy changes it in a chat, and the member tries the change and keeps it or not. |
 | `/anopod/tools/:toolId/people` | a pod with a session | Who is in an anoCloudTool. Its owner invites members there, takes an invitation back and takes a person out. |
 | `/license` | a business pod | The License page: whether the business is active and until when, what a month costs, and the payment of the license. |
 | `/payments` | a business pod | The Payments page: the account that receives, the pay buttons, and who paid on the business's site. |

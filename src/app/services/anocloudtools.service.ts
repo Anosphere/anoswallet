@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ChatKeys, CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, reasonOf } from './log.service';
@@ -43,8 +43,9 @@ interface CloudToolKeys {
  * the wallet sends every few seconds (app.ts, /check-anopod-status) names
  * it, and the answer says whether somebody has changed something in it,
  * whether its owner has changed the tool itself, how many people are in
- * it, and whether this pod still is. The page of the tool says which tool
- * that is (onScreen) and reads what came (news).
+ * it, and whether this pod still is. The page of the tool, and the page of
+ * the people in it, say which tool that is (onScreen) and read what came
+ * (news).
  */
 @Injectable({ providedIn: 'root' })
 export class AnoCloudToolsService {
@@ -60,10 +61,12 @@ export class AnoCloudToolsService {
   /** This pod's copies of the secrets that were forgotten here (forget), as hex: none of them is opened again by a request that was under way at that moment. Whoever is invited once more gets another copy. */
   private readonly forgotten = new Set<string>();
 
-  /** The id of the anoCloudTool whose page is on the screen; null while there is none. */
+  /** The id of the anoCloudTool whose page, or whose people, are on the screen; null while there is none. */
   readonly onScreen = signal<string | null>(null);
   /** The newest answer on the tool that was on the screen when it was asked for: that tool's id and what is new in it, or null in `news` when this pod is not in it, or no longer. */
   readonly news = signal<{ toolId: string; news: AnoCloudToolNews | null } | null>(null);
+  /** The number of this pod's newest notification of an anoCloudTool: an invitation, an answer to one, or that the pod is no longer in a tool. The anoTools screen and the page of the people in a tool read their lists again when another one comes. */
+  readonly told = computed(() => this.session.notifications()?.find((one) => one.kind.startsWith('anocloudtool'))?.notificationNumber ?? null);
 
   constructor() {
     // The session ended, or another pod unlocked in this tab: everything here is dropped.
