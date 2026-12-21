@@ -9,6 +9,7 @@ import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { MatStepperModule } from '@angular/material/stepper';
 import { Router } from '@angular/router';
+import { AgreeTicksComponent } from '../components/agree-ticks.component';
 import { CameraComponent, Photo } from '../components/camera.component';
 import { USERNAME_DEBOUNCE_MS } from '../constants';
 import { countryOptions } from '../countries';
@@ -33,7 +34,9 @@ const MAX_CHARS = 100;
  * is picked beforehand, because the kind cannot be changed later), its
  * name, its country and, for a registered one, its registration number. The
  * username, checked as typed. A picture for the business, taken with the
- * camera or picked from the phone. Then one button. The payload carries
+ * camera or picked from the phone. Then the two boxes of every sign-up
+ * (agree-ticks.component.ts) and one button, which is off until both are
+ * ticked; the request says nothing of them. The payload carries
  * `business` and no first and last name: the business's name stands where
  * a person's two names stand. The passkey is made under this address's own
  * name (the proxy's RP_ID in the business edition), so it is a passkey of
@@ -44,7 +47,7 @@ const MAX_CHARS = 100;
  */
 @Component({
   selector: 'app-business-create-page',
-  imports: [FormsModule, MatStepperModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatRadioModule, MatButtonModule, MatCardModule, MatProgressBarModule, CameraComponent],
+  imports: [FormsModule, MatStepperModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatRadioModule, MatButtonModule, MatCardModule, MatProgressBarModule, CameraComponent, AgreeTicksComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header><mat-card-title>{{ t().businessCreate.title }}</mat-card-title></mat-card-header>
@@ -112,6 +115,7 @@ const MAX_CHARS = 100;
               <button mat-flat-button type="button" (click)="continue()">{{ t().common.continue }}</button>
             } @else {
               <p>{{ t().businessCreate.passkeyHint }}</p>
+              <app-agree-ticks [(terms)]="agreedTerms" [(adult)]="adult" [disabled]="busy()" />
               @if (busy()) {
                 <mat-progress-bar mode="indeterminate"></mat-progress-bar>
               }
@@ -120,7 +124,7 @@ const MAX_CHARS = 100;
               }
               <div>
                 <button mat-button type="button" matStepperPrevious [disabled]="busy()">{{ t().common.back }}</button>
-                <button mat-flat-button type="button" (click)="create()" [disabled]="busy()">{{ t().businessCreate.createButton }}</button>
+                <button mat-flat-button type="button" (click)="create()" [disabled]="busy() || !bothTicked()">{{ t().businessCreate.createButton }}</button>
               </div>
             }
           </mat-step>
@@ -159,6 +163,9 @@ export class BusinessCreatePage {
   protected readonly usernameHint = signal(this.t().create.usernameRule);
   protected readonly usernameAvailable = signal(false);
   protected readonly picture = signal<Photo | null>(null);
+  /** The two boxes of the last step, as the person has ticked them: the Terms of Service with the Privacy Policy, and being an adult. */
+  protected readonly agreedTerms = signal(false);
+  protected readonly adult = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly created = signal(false);
@@ -174,6 +181,11 @@ export class BusinessCreatePage {
     const number = this.registrationNumber().trim();
     return number !== '' && Array.from(number).length <= MAX_CHARS;
   });
+
+  /** True once both boxes of the last step are ticked: the button that makes the business pod is off until then. */
+  protected bothTicked(): boolean {
+    return this.agreedTerms() && this.adult();
+  }
 
   constructor() {
     // The username check, debounced 400 ms, as typed: the personal Create page's.
@@ -212,7 +224,7 @@ export class BusinessCreatePage {
     const picture = this.picture();
     const country = this.country();
     const kind = this.kind();
-    if (!picture || !country || !kind || !this.factsDone()) return;
+    if (!picture || !country || !kind || !this.factsDone() || !this.bothTicked()) return;
     this.busy.set(true);
     this.error.set(null);
     try {

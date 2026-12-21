@@ -54,7 +54,7 @@ Home shows a greeting, the list "Things to do" [สิ่งที่ต้อ�
 
 A passkey is what unlocks an anoPod. It is made when the anoPod is made. The device keeps it and opens it with the member's face, fingerprint or screen lock. A passkey made on a phone is kept with the member's Apple or Google account, so another device signed in to the same account has it too. A member can add more passkeys on the Passkeys page.
 
-The first page has the title "Your anoPod" [anoPod ของคุณ], the buttons "Log in" [เข้าสู่ระบบ] and "Create account" [สร้างบัญชี], and the line "Lost your passkey?" with the link "Recover account" [กู้คืนบัญชี].
+The first page has the title "Your anoPod" [anoPod ของคุณ], the buttons "Log in" [เข้าสู่ระบบ] and "Create account" [สร้างบัญชี], and the line "Lost your passkey?" with the link "Recover account" [กู้คืนบัญชี]. Below them are two links, "Terms of Service" [ข้อกำหนดการให้บริการ] and "Privacy Policy" [นโยบายความเป็นส่วนตัว]. Each opens its document, a page of anocloud.com, in a new tab.
 
 "Log in" makes the device show its passkeys for the wallet, and the member picks the one with their username. After a login the wallet opens on the first of these that applies: the Vouching page until the member is vouched, or for a business pod its page of the approval; the Identity page until setup is complete; the recovery selfie while none is on file; the recovery details until a photo of an ID and three details are on file; otherwise Home.
 
@@ -75,6 +75,7 @@ A new member goes through five things in a fixed order. A login brings the membe
 1. The page "Create your anoPod" [สร้าง anoPod ของคุณ], from the button "Create account" [สร้างบัญชี] on the first page. Four steps: the name, the username, a selfie, and the button "Create anoPod" [สร้าง anoPod].
    - A username has 3 to 32 characters: the letters a to z, the digits 0 to 9 and the underscore. The page checks it while it is typed and says whether it is available or taken.
    - The selfie goes on the public profile, so that seeds and friends can recognise the member. It is taken with the camera or picked from the phone's photos.
+   - Above the button are two boxes to tick, and the button stays off until both are ticked. The first says that the member agrees to the "Terms of Service" [ข้อกำหนดการให้บริการ] and has read the "Privacy Policy" [นโยบายความเป็นส่วนตัว]; the two names are links, and each opens its document in a new tab. The second says "I am at least 18 years old, and I am an adult under the law of the place where I live."
    - "Create anoPod" makes the passkey, with the device's screen lock or biometrics. Then "Continue" [ดำเนินการต่อ] leads to vouching.
 2. Vouching, on the page "Get vouched" [รับการรับรอง]. Someone who already has an anoPod confirms that they know the new member. It takes two vouches from seeds, or one vouch from a super seed. A seed is someone a super seed has vouched for, and a member whom a super seed vouches for becomes a seed too.
    - The member asks people they know for their username, types it in and presses "Search" [ค้นหา]. The person's card shows their photo and whether they can vouch. "Send request" [ส่งคำขอ] sends the request, and the person approves or declines.
@@ -97,7 +98,7 @@ It is used at the business address, business.wallet.anocloud.com, never at the p
 It is made in this order:
 
 1. First the person needs a personal anoPod whose setup is complete: a moderator will write to them there.
-2. "Create business pod" opens a page with four steps: the business (its kind, name, country and, if registered, its registration number), a username, a picture (the logo, or a photo of the person), and the button "Create business pod", which makes the passkey. The kind, the name, the country and the registration number cannot be changed later.
+2. "Create business pod" opens a page with four steps: the business (its kind, name, country and, if registered, its registration number), a username, a picture (the logo, or a photo of the person), and the button "Create business pod", which makes the passkey. Above that button are the same two boxes to tick as on a person's page, and the button stays off until both are ticked. The kind, the name, the country and the registration number cannot be changed later.
 3. The approval, on the page "Get your business pod approved" [ขออนุมัติ business pod ของคุณ] (menu entry "Approval" [การอนุมัติ]). No seed vouches for a business pod: two moderators approve it. The person types the username of their own personal anoPod, presses "Search" [ค้นหา], checks that the photo and the name are theirs, and presses the button "This is me. Send the request." [นี่คือฉัน ส่งคำขอ] The page then counts how many of the 2 moderators have approved.
    - What to expect, as the page says it: a moderator sends a chat request to that personal anoPod, and the person logs in to the personal wallet, opens Chat and accepts it. The moderator may ask questions or set up a video call, and may ask to see an ID or the business's paperwork there. A moderator's username starts with the word moderator, and a moderator never asks for anos.
    - A request cannot be changed or taken back, also not when the wrong anoPod was named. One moderator can decline it, and then the person can ask again.
@@ -657,7 +658,7 @@ A chat with one person and a group chat have a button with a video camera at the
 
 ### Help: a chat with the moderators
 
-Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back.
+Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back. Under the page's box are the two links "Terms of Service" [ข้อกำหนดการให้บริการ] and "Privacy Policy" [นโยบายความเป็นส่วนตัว], as on the first page.
 
 - A moderator then starts a help chat with the member and asks how they can help. The member is in it at once, with nothing to accept: the wallet plays its sound, the notification "A moderator has started your help chat." arrives, and the Help page names the moderator and has the button "Open the chat" [เปิดแชท]. In the Chat list the chat reads "Help chat" [แชทช่วยเหลือ]. Other moderators can join it.
 - In a help chat nobody is invited, no message can be edited or deleted, and nobody can leave while it goes on. Only a moderator ends it.

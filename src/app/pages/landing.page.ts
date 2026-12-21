@@ -4,6 +4,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
+import { LegalLinksComponent } from '../components/legal-links.component';
 import { ConfigService } from '../services/config.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
@@ -20,6 +21,9 @@ import { unlockWithPasskey } from '../unlock';
  * picker is what says whether a passkey exists; with none, the
  * authenticator's own message shows and the page suggests Create. In
  * Thai, the button Switch to English under the card (wallet spec 8.8).
+ * Under them, in every edition and in both languages, one small line with
+ * the links to the Terms of Service and to the Privacy Policy
+ * (legal-links.component.ts).
  * In the business edition (wallet spec 14.3) the page has words of its
  * own: it is the first page of a business pod, and its passkeys are the
  * business address's own. Which edition this is comes with the
@@ -28,7 +32,7 @@ import { unlockWithPasskey } from '../unlock';
  */
 @Component({
   selector: 'app-landing-page',
-  imports: [MatCardModule, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink],
+  imports: [MatCardModule, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink, LegalLinksComponent],
   template: `
     <mat-card appearance="outlined" class="landing">
       <mat-card-content class="body">
@@ -54,6 +58,7 @@ import { unlockWithPasskey } from '../unlock';
     @if (lang.language() === 'th') {
       <p class="switch"><button mat-button type="button" (click)="lang.useEnglish()">Switch to English</button></p>
     }
+    <app-legal-links />
   `,
   styles: `
     .landing { max-width: 560px; margin: 24px auto; }
@@ -63,7 +68,7 @@ import { unlockWithPasskey } from '../unlock';
     .subtitle { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--mat-sys-on-surface-variant); text-wrap: balance; }
     .subtitle:lang(th) { text-wrap: pretty; }
     mat-progress-bar, .error { margin-top: 24px; }
-    .switch { text-align: center; margin: 0 0 24px; }
+    .switch { text-align: center; margin: 0 0 8px; }
     .actions { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
     .actions button, .actions a { height: 48px; font-size: 1rem; }
     .actions mat-icon { font-size: 20px; width: 20px; height: 20px; }

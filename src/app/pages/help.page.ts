@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
+import { LegalLinksComponent } from '../components/legal-links.component';
 import { HELP_POLL_MS } from '../constants';
 import { ChatService } from '../services/chat.service';
 import { LanguageService } from '../services/language.service';
@@ -48,10 +49,14 @@ import { SessionService } from '../services/session.service';
  * when the pod has no help request and the list still holds a help chat
  * of its own as current, the chat list is read (chat.service's
  * readForHelpChat).
+ *
+ * At the page's foot, under the card, stand the links to the Terms of
+ * Service and to the Privacy Policy (legal-links.component.ts), in every
+ * state of the page.
  */
 @Component({
   selector: 'app-help-page',
-  imports: [MatCardModule, MatButtonModule, MatProgressSpinnerModule],
+  imports: [MatCardModule, MatButtonModule, MatProgressSpinnerModule, LegalLinksComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header>
@@ -80,6 +85,7 @@ import { SessionService } from '../services/session.service';
         }
       </mat-card-content>
     </mat-card>
+    <app-legal-links />
   `,
   styles: `
     .fetching { display: flex; align-items: center; gap: 12px; }

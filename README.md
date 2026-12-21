@@ -89,11 +89,11 @@ Who sees a page:
 
 | Address | Who sees it | What it is |
 | --- | --- | --- |
-| `/` | everybody | The first page: Log in with a passkey, Create account and Recover account. |
+| `/` | everybody | The first page: Log in with a passkey, Create account and Recover account. Under them, the links to the Terms of Service and the Privacy Policy on the public site. |
 | `/recover` | everybody | Two cards: "I'm locked out" starts a recovery, and "Continue a recovery" logs in to a recovery case with the passkey made for it. |
 | `/recover/open` | everybody | The locked-out walk: find your passkey first, then the birth record, a contact email and phone, a new passkey, and the case is opened. |
 | `/recover/case` | a recovery session | The person's recovery: the case's status and timeline and, once enough shares are in, the finish that gets them back in and moves their money. |
-| `/create` | everybody | Create an anoPod: the names, a username, a selfie and a passkey. In the business edition: the business's facts, a username, a picture and a passkey. |
+| `/create` | everybody | Create an anoPod: the names, a username, a selfie, two ticks and a passkey. In the business edition: the business's facts, a username, a picture, two ticks and a passkey. |
 | `/vouching` | a pod with a session | Until vouched: find a seed and ask for a vouch. A business pod asks the moderators here and sees where its request stands. |
 | `/identity` | a pod with a session | The birth record: nine answers that make the public ledger id and the lookup id on the device; the answers are sent nowhere. |
 | `/setup` | a pod with a session | Setup: deposits the backup code with the keyholders and stores the pod's keys and blobs on the masterpod. |
@@ -160,7 +160,7 @@ Who sees a page:
 | `/moderation/:caseId` | a moderator | One recovery case: the person, the timeline, Schedule, the two buckets, Sign off, Dismiss and the banker packet. |
 | `/business-pods` | a moderator | The business pods that ask to be approved, each with Approve and Decline, and the open reports about a business. |
 | `/help-requests` | a moderator | The members who ask for help: the pending and the current help requests, with Start chat, Join chat and End chat. |
-| `/help` | a pod with a session | Help: a member asks the moderators for help and sees where the help request stands; a moderator then starts a chat. |
+| `/help` | a pod with a session | Help: a member asks the moderators for help and sees where the help request stands; a moderator then starts a chat. Its foot links to the terms and privacy policy. |
 | `/attesting` | an attestor | Attesting: the trades, the disputes and the recoveries that wait for attestors, each with its case. |
 | `/attesting/trade/:caseId` | an attestor | One case on an assisted trade: the person, the trade, the two buckets, Attest and Send to the validators. |
 | `/attesting/dispute/:caseId` | an attestor | One case on a disputed escrow: both parties, the evidence, Verdict and Send to the validators. |
