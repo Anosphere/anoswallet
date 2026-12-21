@@ -63,7 +63,7 @@
   flex: 1;
 }
 
-/* While an anoTool has the whole screen, the top bar and the menu are away (services/anotool-opening.service.ts). */
+/* While an anoTool or a video call has the whole screen, the top bar and the menu are away (services/anotool-opening.service.ts). */
 .toolbar.away,
 .container.whole .sidenav {
   display: none;

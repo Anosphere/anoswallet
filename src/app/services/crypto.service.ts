@@ -361,6 +361,8 @@ const INFO = {
   toolTyped: 'masterpod/tool-typed/v1/',
   /** The key of the entries of an anoCloudTool, from the tool's 96 secret bytes (cloudToolKey). */
   cloudToolKey: 'masterpod/anocloudtool-key/v1',
+  /** The first part of the info of a video call's key, from the chat's room key: the call's id follows it, as 64 small hex characters (callKey). */
+  callKey: 'masterpod/chat-call-key/v1/',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -732,6 +734,17 @@ export class CryptoService {
   }
 
   // --- rooms and messages -------------------------------------------------
+
+  /**
+   * The key of one video call in a chat: 32 bytes, from the chat's room
+   * key and the call's id. Every wallet in the call derives the same key,
+   * and the frames of picture and sound are encrypted with it before they
+   * leave the browser. Neither the masterpod nor the media server has a
+   * chat's room key, so neither can derive it.
+   */
+  callKey(roomKey: Uint8Array, callId: string): Promise<Bytes> {
+    return this.hkdf(roomKey, `${INFO.callKey}${callId}`, 32);
+  }
 
   /** A room key, 32 random bytes, made by the room's creator. */
   newRoomKey(): Bytes {

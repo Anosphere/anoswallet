@@ -1,0 +1,14 @@
+/* The TypeScript settings of the wallet's one worker, src/app/call-e2ee.worker.ts: the worker of a video call's end-to-end encryption. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "WebWorker"
+    ],
+    "types": []
+  },
+  "include": [
+    "src/**/*.worker.ts"
+  ]
+}

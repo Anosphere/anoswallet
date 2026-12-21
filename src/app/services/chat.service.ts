@@ -490,6 +490,21 @@ export class ChatService {
     return this.otherMembers(room)[0] ?? room.invited[0] ?? this.ownerGone(room);
   }
 
+  /** True for a chat in which a video call can be started: a chat with one person or a group chat, which is a private room that is about no listing and no attestor case and is no help chat. The masterpod holds the same rule (/start-chat-call). */
+  hasCalls(room: RoomItem): boolean {
+    return room.type === 'private' && !room.listingId && !room.caseId && !room.help;
+  }
+
+  /** The line about the video call that is running in a chat: who started it, by the chat's list of members; null for a chat with no call. */
+  callLine(room: RoomItem): string | null {
+    const call = room.call;
+    if (!call) return null;
+    const words = this.lang.words().call;
+    if (call.startedBy === this.session.anopodId()) return words.youStarted;
+    const starter = room.members.find((member) => member.anopodId === call.startedBy);
+    return starter ? words.startedBy(starter.username) : words.running;
+  }
+
   /** True for a marketplace chat: a private room about a listing. An old marketplace room, which has the type `marketplace`, is none. */
   isMarketChat(room: RoomItem): boolean {
     return room.type === 'private' && !!room.listing;

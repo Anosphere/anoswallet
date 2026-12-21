@@ -640,6 +640,21 @@ A tap on one of the member's own messages opens "Edit" [แก้ไข] and "De
 
 In a chat about a listing and in a chat about a case no message can be edited or deleted, by anyone. Those chats can be evidence.
 
+### Video calls
+
+A chat with one person and a group chat have a button with a video camera at the top, beside the three dots: "Video call" [วิดีโอคอล]. A public room, a chat about a listing, a chat about a case and a help chat have none.
+
+- The button opens a page with the picture of the member's own camera, a switch for the microphone, a switch for the camera, and "Start call" [เริ่มวิดีโอคอล]. The phone asks whether the wallet may use the camera and the microphone. Nobody is told anything before the member taps "Start call".
+- The other people in the chat learn of the call only while their wallet is open. Then their wallet plays its sound, the chat's row in the list reads "Video call" with the button "Join" [เข้าร่วม], and the open chat has a bar at the top, for example "N started a video call", with the same button. No phone rings, and no notification is sent. "Join" leads to the same page, where the button is "Join call" [เข้าร่วมวิดีโอคอล]. Every member of the chat can start a call, and every member can join it.
+- The call has the whole screen. At its lower edge are the microphone, the camera, and a red button that leaves the call. A phone, like every device with more than one camera, also has a switch between the front and the back camera there. A person whose camera is off shows as their selfie with their username. The person who is speaking has a green border. A phone shows 6 people at a time and a wider screen 16. A swipe shows the next ones, and somebody who speaks comes to the first page. Everybody is heard all the time.
+- A call takes 50 people. One more reads "This call is full".
+- A member who answered the phone's question with no can join all the same, and then only watches and listens. To be seen and heard, they open the page again and allow both.
+- While the wallet is not on the screen, the phone gives it no picture of the camera, and the others see the member's selfie.
+- When the connection is cut, the screen says "Reconnecting…", and the call comes back by itself. When it does not come back, the screen says "The call was lost" and has "Join again" [เข้าร่วมอีกครั้ง].
+- The red button takes the member out and nobody else. Closing the wallet, loading its page again and the end of the login do the same. The call is over when the last person has left it, and within about a minute the chat stops showing it. Nobody can end a call for the others or take a person out of one. A member who leaves the chat during a call stays in that call until they leave it.
+- Picture and sound are encrypted on the device, as the messages are: only the members of the chat can see and hear a call. Nothing of a call is recorded, and afterwards the chat shows nothing of it.
+- The wallet has no sharing of the screen.
+
 ### Help: a chat with the moderators
 
 Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back.
