@@ -21,6 +21,7 @@ import { AttestingPage } from './pages/attesting.page';
 import { BusinessCreatePage } from './pages/business-create.page';
 import { BusinessPodsPage } from './pages/business-pods.page';
 import { BusinessVouchingPage } from './pages/business-vouching.page';
+import { CallPage } from './pages/call.page';
 import { CasesPage } from './pages/cases.page';
 import { ChatNewPage } from './pages/chat-new.page';
 import { ChatPage } from './pages/chat.page';
@@ -184,6 +185,8 @@ export const routes: Routes = [
       { path: ':chatRoomId', component: ChatRoomPage, title: 'Chat' },
     ],
   },
+  // The page of a video call in a chat stands outside the chat's own pages: in the call it has the whole screen.
+  { path: 'call/:chatRoomId', component: CallPage, canActivate: [sessionGuard], title: 'Video call' },
   { path: 'anobox', component: AnoBoxPage, canActivate: [sessionGuard], title: 'anoBox' },
   { path: 'sites', component: SitesPage, canActivate: [sessionGuard], title: 'Sites' },
   { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },

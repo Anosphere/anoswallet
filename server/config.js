@@ -10,6 +10,9 @@
  * network/testnet.env on the testnet) and reach the browser through
  * /api/config. SPENDING_REMINDER_ANOS is the limit of the spending account
  * reminder, in whole anos, and reaches the browser the same way.
+ * LIVEKIT_URL is the media server's address, to which a page connects for
+ * a video call: the masterpod's LIVEKIT_URL. This program reads it for one
+ * thing, the page's content security policy, which names that address.
  */
 
 function list(name, fallback) {
@@ -47,6 +50,22 @@ function oneOf(name, allowed, fallback) {
   return value;
 }
 
+/**
+ * The media server's address: ws:// or wss://, a host and maybe a port,
+ * with no path; a trailing slash is dropped. Null when the variable is
+ * not set or empty: the page's policy then names no media server, and a
+ * page cannot connect to one. Anything else is refused at boot.
+ */
+function mediaUrl(name) {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === '') return null;
+  const address = value.trim().replace(/\/+$/, '');
+  if (!/^wss?:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$/.test(address)) {
+    throw new Error(`${name} must be ws:// or wss://, a host and maybe a port, with no path`);
+  }
+  return address;
+}
+
 /** A variable's trimmed value; `fallback` when it is unset. An empty value is refused at boot. */
 function text(name, fallback) {
   const value = process.env[name];
@@ -78,6 +97,8 @@ export const config = Object.freeze({
   lockOffsetMinutes: integer('LOCK_OFFSET_MINUTES', 1),
   /** The limit of the spending account reminder, in whole anos, answered to the browser by /api/config: after a login the wallet tells a person once when their spending accounts hold more than this many anos that are free to send. */
   spendingReminderAnos: integer('SPENDING_REMINDER_ANOS', 5000),
+  /** The media server's address for video calls, the masterpod's LIVEKIT_URL, or null: the one address beyond this program's own that a wallet page may connect to (pagePolicy in server/app.js). */
+  livekitUrl: mediaUrl('LIVEKIT_URL'),
   distDir: process.env.DIST_DIR ?? 'dist/wallet/browser',
   /** How long a backend has to answer, in milliseconds. */
   proxyTimeoutMs: 120_000,

@@ -143,6 +143,9 @@ interface ListLine {
                     @if (line.closed) {
                       <span class="label">{{ doneWord() }}</span>
                     }
+                    @if (room.call) {
+                      <span class="join" role="link" tabindex="0" (click)="joinCall($event, room)" (keydown.enter)="joinCall($event, room)">{{ t().call.join }}</span>
+                    }
                   </span>
                 </span>
               </a>
@@ -192,6 +195,7 @@ interface ListLine {
     .marks { display: flex; align-items: center; gap: 6px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mat-sys-primary); }
     .label { font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 10px; background: var(--mat-sys-surface-container-high); color: var(--mat-sys-on-surface-variant); white-space: nowrap; }
+    .join { font-size: 12px; font-weight: 500; padding: 3px 12px; border-radius: 12px; background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); white-space: nowrap; cursor: pointer; }
     .row.unread .title { font-weight: 700; }
     .row.unread .line { color: var(--mat-sys-on-surface); }
     .row.closed .title { color: var(--mat-sys-on-surface-variant); }
@@ -309,10 +313,18 @@ export class ChatPage {
     });
   }
 
-  /** The second line of a room's row: the newest message as one line (chat.service's preview), and for a marketplace chat whose listing's owner is not in the chat the line that says so. */
+  /** The second line of a room's row: the newest message as one line (chat.service's preview), and for a marketplace chat whose listing's owner is not in the chat the line that says so. While a video call is running in the room, the words "Video call" stand there, with Join at the row's right. */
   protected lineOf(room: RoomItem): string {
+    if (room.call) return this.t().call.inList;
     const gone = this.chat.ownerGone(room);
     return gone ? this.t().chatRoom.notHere(gone.username) : this.chat.preview(room, this.opened());
+  }
+
+  /** Join, in the row of a chat in which a video call is running: the page of that call opens, in the place of the conversation that a tap on the row opens. */
+  protected joinCall(event: Event, room: RoomItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    void this.router.navigate(['/call', room.chatRoomId]);
   }
 
   /** Opens the newest message of each room whose preview this page does not hold yet (chat.service's openPreviews), and adds what was opened to what the page holds. */

@@ -535,6 +535,21 @@ export interface RoomItem {
   tradeTextUntil?: number;
   /** The help request that the room is the help chat of (RoomHelp), null for every other room. A masterpod of before sends no such field: a missing one reads as null. */
   help?: RoomHelp | null;
+  /** The video call that is running in the room (RoomCall), null for a room with none. A masterpod of before sends no such field: a missing one reads as null. */
+  call?: RoomCall | null;
+}
+
+/** What /list-chat-rooms hands out with a room in which a video call is running: the call's id, the pod that started it and when. The masterpod writes the call when a member starts it and finds out by itself that it has ended, some seconds after the last person left it. */
+export interface RoomCall {
+  callId: string;
+  startedBy: string;
+  startedAt: string;
+}
+
+/** What /start-chat-call and /join-chat-call answer: the call, the media server's address, and this pod's access token for that one call, which is good for about a minute. */
+export interface CallEntry extends RoomCall {
+  url: string;
+  token: string;
 }
 
 /** What /list-chat-rooms hands out with a help chat: the help request that the room is the chat of, where it stands, and the member who asked, who is named here also once they have left the ended chat. `deletedAfter` is null while the help request is current; for an ended one it is the moment before which the masterpod deletes nothing of the chat. */
@@ -2039,6 +2054,16 @@ export class MasterpodApiService {
   /** A moderator who has a help invite joins the chat of a current help request. 200 with the chat's id, also for a moderator who is in the chat already. 409 help chat ended, 409 help chat not started, 404 no help invite. */
   joinHelpChat(helpRequestId: string): Promise<ApiResponse<{ helpRequestId: string; chatRoomId: string }>> {
     return this.signed('/join-help-chat', { helpRequestId });
+  }
+
+  /** Starts a video call in a chat with one person or a group chat; when a call is running there already, the answer is that call's, as for joinChatCall. 201 or 200 with the call, the media server's address and this pod's access token. 403 no calls in this chat, 409 call full, 503 when calls are off or the media server gives no answer. */
+  startChatCall(chatRoomId: string): Promise<ApiResponse<CallEntry>> {
+    return this.signed('/start-chat-call', { chatRoomId });
+  }
+
+  /** Joins the video call that is running in a chat. 200 as for startChatCall. 404 call not found, 409 call ended, 409 call full, 503 when calls are off or the media server gives no answer. */
+  joinChatCall(chatRoomId: string, callId: string): Promise<ApiResponse<CallEntry>> {
+    return this.signed('/join-chat-call', { chatRoomId, callId });
   }
 
   /** A moderator ends the chat of a current help request. 200, also when it was ended already. 403 your own help request, 409 help chat not started. */

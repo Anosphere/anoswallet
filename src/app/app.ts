@@ -13,6 +13,7 @@ import { askConfirm } from './components/confirm-dialog.component';
 import { NOTIFICATIONS_PAGE, NOTIFICATIONS_POLL_MS } from './constants';
 import { AnoCloudToolsService } from './services/anocloudtools.service';
 import { AnoToolOpeningService } from './services/anotool-opening.service';
+import { CallService } from './services/call.service';
 import { ChatService } from './services/chat.service';
 import { ConfigService } from './services/config.service';
 import { LanguageService } from './services/language.service';
@@ -56,7 +57,8 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * when the room list holds a new message from someone else, unless that
  * conversation is the page on the screen, or a new invite or join
  * request, or a help chat that a moderator has started for this pod's
- * own help request. Since 2026-11-22 (wallet spec 8.1; the plan is
+ * own help request, or a video call that somebody else has started in
+ * one of this pod's chats. Since 2026-11-22 (wallet spec 8.1; the plan is
  * forclaude/wallet-refresh-plan-1.md) the shell also shows the
  * Update button in the top bar while the wallet's server has a newer
  * build (update.service.ts), tells a person whose login has ended, with
@@ -77,6 +79,7 @@ export class App {
   private readonly router = inject(Router);
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
+  private readonly call = inject(CallService);
   private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly navigation = inject(NavigationService);
   private readonly sound = inject(SoundService);
@@ -89,7 +92,7 @@ export class App {
     { initialValue: false },
   );
   protected readonly menuOpen = signal(false);
-  /** An anoTool has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
+  /** An anoTool or a video call has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
   private readonly opening = inject(AnoToolOpeningService);
   protected readonly whole = this.opening.whole;
   protected readonly settling = this.opening.settling;
@@ -139,7 +142,7 @@ export class App {
 
   private polling = false;
   /** What the shell has rung for already, for the pod of this session: the position of each room's newest message (since 2026-11-24; until then the room's highest position, which an edit or a delete of a message raises too), and the ids of the invites and join requests. Null with no session, and until the first answer of one. */
-  private heard: { anopodId: string; positions: Map<string, number>; requests: Set<string> } | null = null;
+  private heard: { anopodId: string; positions: Map<string, number>; requests: Set<string>; calls: Set<string> } | null = null;
 
   private async poll(): Promise<void> {
     if (!this.session.hasSession()) {
@@ -227,7 +230,9 @@ export class App {
    * it did not know. The first read of a session rings for nothing, and so
    * does a room that is new to the list, with one exception: a help chat
    * that this pod asked for rings when it arrives, since that is the
-   * moment a moderator has started it. Until 2026-11-24 the list was the
+   * moment a moderator has started it. A video call that the shell did not
+   * know rings once, on whatever page the person is, unless this pod
+   * started it or this page is in it. Until 2026-11-24 the list was the
    * answer of /list-chat-rooms itself; since then it is the list in
    * memory, after the read's answer was put into it (4.17). Since
    * 2026-11-24, too (forclaude/chat-edit-delete-plan-1.md; 4.19), a room
@@ -243,10 +248,16 @@ export class App {
     const onScreen = document.visibilityState === 'visible' ? this.router.url : '';
     const positions = new Map<string, number>();
     const requests = new Set<string>();
+    const calls = new Set<string>();
     let news = false;
     for (const room of list.rooms) {
       const position = room.lastMessage?.position ?? 0;
       positions.set(room.chatRoomId, position);
+      if (room.call) {
+        calls.add(room.call.callId);
+        // A video call that somebody else started since the read before, unless this page is in it already.
+        if (before !== null && !before.calls.has(room.call.callId) && room.call.startedBy !== me && !this.call.isOwn(room.call.callId)) news = true;
+      }
       const known = before?.positions.get(room.chatRoomId);
       // A help chat that this pod asked for is new to the list: a moderator has started it.
       if (known === undefined && before !== null && room.help?.member.anopodId === me) news = true;
@@ -257,7 +268,7 @@ export class App {
       requests.add(id);
       if (before !== null && !before.requests.has(id)) news = true;
     }
-    this.heard = { anopodId: me, positions, requests };
+    this.heard = { anopodId: me, positions, requests, calls };
     if (news) this.sound.chime();
   }
 
@@ -269,13 +280,16 @@ export class App {
    * The login has ended (2026-11-22, wallet spec 8.1): the masterpod no
    * longer takes this page's session keys. The status is asked once more
    * first, so that a read which was on its way while this tab logged in
-   * anew (Setup, the finish of a recovery) is not taken for the end. Then
-   * the box "You are logged out", with one button; whatever closes it, the
-   * wallet locks and loads its page again. The poll waits meanwhile.
+   * anew (Setup, the finish of a recovery) is not taken for the end. A
+   * video call is left at that moment, before the box: behind the box the
+   * others would go on seeing and hearing this person. Then the box "You
+   * are logged out", with one button; whatever closes it, the wallet locks
+   * and loads its page again. The poll waits meanwhile.
    */
   private async loggedOut(): Promise<void> {
     const again = await this.api.checkAnopodStatus(true);
     if (!this.session.hasSession() || !loginEnded(again)) return;
+    await this.call.close();
     const words = this.t().shell;
     await askConfirm(this.dialog, { title: words.loggedOutTitle, lines: [], notes: [words.loggedOutText], confirmLabel: words.ok, single: true });
     await this.lock();

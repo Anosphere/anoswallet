@@ -32,7 +32,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * an anoTool's frame loads carries two of them and no X-Frame-Options,
  * because the wallet's own page shows that one file in a frame. The page
  * also gets its
- * content security policy (PAGE_POLICY), which says where a wallet page
+ * content security policy (pagePolicy), which says where a wallet page
  * may take its scripts, style rules, fonts and pictures from; whether a
  * browser holds a page to it or only reports is said where createApp
  * sets it. The frame's file gets a policy of its own in its place
@@ -126,6 +126,16 @@ const PAGE_HEADERS = Object.freeze({
  * fetch of an encrypted picture under /site-pictures (wallet spec 19.3).
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
+ * It also holds for a worker, since no rule here names workers: the
+ * worker that encrypts a video call is a file of the build.
+ *
+ * One address beyond this program's own can stand in connect-src: the
+ * media server's (config.livekitUrl), to which a page connects for a
+ * video call. It stands there twice, once as it is, for the WebSocket,
+ * and once with http in the place of ws, for the plain request that the
+ * call's library sends there when a connection has failed. Chrome does
+ * not let the WebSocket's entry stand for both. With no media server
+ * set, connect-src names this program's own address alone.
  *
  * No rule here names frames, so the first rule holds for them: a frame
  * in a wallet page shows a file of this program's own address and
@@ -134,17 +144,19 @@ const PAGE_HEADERS = Object.freeze({
  * sending itself to another address, and from opening the phone's other
  * apps. No later change may name more for frames.
  */
-const PAGE_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
+function pagePolicy(livekitUrl) {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    livekitUrl === null ? "connect-src 'self'" : `connect-src 'self' ${livekitUrl} ${livekitUrl.replace(/^ws/, 'http')}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
 
 /** The tag by which the build's anotool-frame.html loads the kit, the wallet's own code for an anoTool's page, as a second file. */
 const KIT_TAG = '<script src="/anotool-kit.js"></script>';
@@ -447,12 +459,13 @@ export function createApp(config) {
   app.disable('x-powered-by');
 
   // The page's safety headers on every answer (PAGE_HEADERS), and with
-  // them the page's content security policy (PAGE_POLICY), in force: the
+  // them the page's content security policy (pagePolicy), in force: the
   // browser blocks what the policy does not allow. Under /api the lines
   // below write API_HEADERS's own policy over it.
+  const policy = pagePolicy(config.livekitUrl);
   app.use((req, res, next) => {
     res.set(PAGE_HEADERS);
-    res.set('Content-Security-Policy', PAGE_POLICY);
+    res.set('Content-Security-Policy', policy);
     next();
   });
 

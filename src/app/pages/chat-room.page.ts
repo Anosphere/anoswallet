@@ -338,6 +338,9 @@ const REST_CHECK_MS = 40;
           <div class="title">{{ chat.title(room) }}</div>
           <div class="line">{{ membersLine(room) }}</div>
         </div>
+        @if (chat.hasCalls(room)) {
+          <a mat-icon-button [routerLink]="['/call', room.chatRoomId]" [state]="{ fromChat: true }" [attr.aria-label]="t().call.button"><mat-icon>videocam</mat-icon></a>
+        }
         <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="t().chatRoom.more"><mat-icon>more_vert</mat-icon></button>
         <mat-menu #menu="matMenu">
           @if (canInvite()) {
@@ -358,6 +361,13 @@ const REST_CHECK_MS = 40;
           }
         </mat-menu>
       </header>
+      @if (chat.callLine(room); as line) {
+        <div class="call-bar">
+          <mat-icon>videocam</mat-icon>
+          <span class="call-line">{{ line }}</span>
+          <a mat-flat-button [routerLink]="['/call', room.chatRoomId]" [state]="{ fromChat: true }">{{ t().call.join }}</a>
+        </div>
+      }
       @if (showInvite()) {
         <div class="panel form">
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ t().chatRoom.inviteByUsername }}</mat-label><input matInput [ngModel]="inviteName()" (ngModelChange)="inviteName.set($event)" (keyup.enter)="findInvitee()" autocapitalize="none" autocorrect="off" spellcheck="false" /></mat-form-field>
@@ -564,6 +574,8 @@ const REST_CHECK_MS = 40;
   styles: `
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; position: relative; }
     .head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--mat-sys-outline-variant); }
+    .call-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+    .call-line { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .back { display: none; }
     .texts { flex: 1; min-width: 0; }
     .title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
