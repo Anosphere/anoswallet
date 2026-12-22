@@ -119,11 +119,12 @@ export class ModerationPage {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const res = await this.api.listRecoveryCases(this.statuses());
+      const statuses = this.statuses();
+      const res = await this.api.listRecoveryCases(statuses);
       if (res.ok) {
         this.cases.set(res.body.cases);
-        // A good read: the cases read that are open or in review are what the menu's number counts, and this device has seen them all now (wallet spec 8.1, 2026-11-12).
-        this.workBadge.seeModeration(openCaseIds(res.body.cases));
+        // The menu's number counts the cases that wait: the ones that are open or in review. A good read whose filter showed both statuses holds them all, and hands them over. A read with a narrower filter says nothing of how many wait, so the number stays as it was.
+        if (statuses.includes('open') && statuses.includes('inReview')) this.workBadge.seeModeration(openCaseIds(res.body.cases));
       } else this.error.set(moderationError(res, '/list-recovery-cases', this.t()));
     } finally {
       this.busy.set(false);

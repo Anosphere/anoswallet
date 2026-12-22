@@ -6,7 +6,7 @@ import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
 import { WorkBadgeService } from './work-badge.service';
 
-/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; since 2026-11-12 Moderation and Attesting too: the things on the page that this device has not seen yet, from work-badge.service.ts; wallet spec 8.1; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"; and Help requests: how many members wait for a moderator, which the masterpod counts and sends with the status). */
+/** One entry of the side navigation and one Home tile; `badge` is a count drawn at its right (Chat: the unread rooms; Notifications: the unread notifications; wallet spec 8.2; Moderation, Business pods and Attesting: how many things wait on the page, from work-badge.service.ts; since the anoBox, wallet spec 17.1, the anoBox too: the posts that arrived since the pod last opened it, which the masterpod counts to ANOBOX_NEW_MAX at the most, so the count can be the text "99+"; and Help requests: how many members wait for a moderator, which the masterpod counts and sends with the status). */
 export interface NavItem {
   path: string;
   label: string;

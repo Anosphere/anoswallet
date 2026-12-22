@@ -291,13 +291,17 @@ export class ChatService {
   }
 
   /**
-   * The members' seen positions that the open conversation's read brought
-   * (2026-11-24; wallet spec 4.17; /list-messages with `seenSince`),
-   * written into that room's entry of the list in memory, where the
-   * conversation reads them for "Seen" and "Seen by". A position is only
-   * ever raised. An entry for a pod that the list does not hold as a
-   * member of the room is passed over: that room comes whole with the next
-   * read of the list. The list is set anew only when a position rose.
+   * Members' seen positions, written into that room's entry of the list
+   * in memory. Two callers bring them. The open conversation's read brings
+   * the positions that changed (/list-messages with `seenSince`), and the
+   * conversation reads the other members' there for "Seen" and "Seen by".
+   * And the open conversation hands over this pod's own position, as the
+   * masterpod answered it to /mark-messages-seen: the room is unread while
+   * its newest message stands above that number (session.unreadRooms). A
+   * position is only ever raised. An entry for a pod that the list does
+   * not hold as a member of the room is passed over: that room comes whole
+   * with the next read of the list. The list is set anew only when a
+   * position rose.
    */
   putSeen(chatRoomId: string, seen: SeenItem[]): void {
     const list = this.session.chatRooms();

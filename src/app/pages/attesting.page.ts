@@ -357,7 +357,7 @@ export class AttestingPage {
       this.cases.set(cases.body);
       this.recoveries.set(recoveries.body.cases);
       this.error.set(null);
-      // Everything was read: the rows of the three lists are what the menu's number counts, and this device has seen them all now (wallet spec 8.1, 2026-11-12).
+      // Everything was read: the rows of the three lists are what the menu's number counts, the things that wait on this page.
       this.workBadge.seeAttesting(attestingWorkIds(this.attesting.trades(), this.attesting.disputes(), recoveries.body.cases));
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : String(err));
