@@ -49,7 +49,10 @@ export interface ToolsShown {
  * a phone say how much room its camera and the line at its lower edge
  * need (env(safe-area-inset-...)). The page of a video call
  * (pages/call.page.ts) sets `whole` too, for as long as the person is in
- * the call. And the lists of the anoTools
+ * the call, and so do the streamer's page of a live stream
+ * (pages/go-live.page.ts), while the live stream runs, and the
+ * whole-screen view of a live picture
+ * (components/live-post.component.ts). And the lists of the anoTools
  * screen are kept here, in the page's memory, until the session ends:
  * so that screen stands again at once when a tool closes, with the icon
  * into which the tool shrinks, and reads its lists anew behind it.
@@ -60,7 +63,7 @@ export class AnoToolOpeningService {
   private readonly router = inject(Router);
   private readonly session = inject(SessionService);
 
-  /** A tool has the whole screen, or a video call has (pages/call.page.ts sets it). */
+  /** A tool has the whole screen, or a video call has (pages/call.page.ts sets it), or a live stream has (pages/go-live.page.ts and components/live-post.component.ts set it). */
   readonly whole = signal(false);
   /** The page has the whole screen of the phone, with the parts under its clock and its line. It follows `whole` once the motion has ended. */
   readonly covers = signal(false);

@@ -90,6 +90,39 @@ export const ANOBOX_FOLDER_NAME_MAX_CHARS = 40;
 /** A mark of the anoBox that got no answer is sent again this many times at the most, each time after the shell has read the status (wallet spec 17.2). */
 export const ANOBOX_MARK_RESENDS = 3;
 
+/** The size at which the camera is read for a live stream of a site (the plan is forclaude/live-streams-plan-1.md): at most 1,280 by 720, which is 720 by 1,280 from a phone that is held upright. The library sends it in three sizes, and the media server hands each viewer the size that fits their screen and their connection. */
+export const LIVE_CAMERA = { width: 1280, height: 720 } as const;
+
+/** After "Start the live stream" the streamer's wallet asks the masterpod to write the live stream's post, again every LIVE_ANNOUNCE_EVERY_MS for LIVE_ANNOUNCE_FOR_MS at the most: the masterpod writes it once the media server says that the streamer's picture or sound is there. */
+export const LIVE_ANNOUNCE_EVERY_MS = 1_000;
+export const LIVE_ANNOUNCE_FOR_MS = 15_000;
+
+/** The place of a live picture has to be in sight for this long before the wallet connects to the media server: a member who scrolls past sends nothing and is not counted as a viewer. */
+export const LIVE_START_AFTER_MS = 1_000;
+
+/** How much of the place of a live picture has to be on the screen for it to count as in sight: half of it. */
+export const LIVE_PLACE_IN_SIGHT = 0.5;
+
+/** A live picture that could not be shown is tried again after this long, for as long as its post is in sight. */
+export const LIVE_RETRY_MS = 30_000;
+
+/** A live picture whose sound is off stops after this long without a touch on the page: its place then shows a play button, and the wallet leaves the live stream. */
+export const LIVE_IDLE_MS = 300_000;
+
+/** How often a wallet that is connected to a live stream reads the media server's number of people in it, which the media server sends to every connected wallet by itself. */
+export const LIVE_COUNT_EVERY_MS = 1_000;
+
+/** The streamer's screen shows this many of the newest comments. */
+export const LIVE_STREAMER_COMMENTS = 3;
+
+/** The status request names at most this many live streams whose posts are on the screen: the masterpod looks at that many. */
+export const LIVE_STATUS_MAX = 50;
+/** A page reads its newest posts by itself at most this many times for one live stream whose post is not on its screen, and no sooner than LIVE_READ_APART_MS after the read before: a read that failed, or that came a moment before the post, is made again, and a post that never comes is not asked for at every status answer. */
+export const LIVE_READS = 3;
+export const LIVE_READ_APART_MS = 4000;
+/** A tap on the live picture counts for nothing this long after the whole-screen view has opened: the second of two quick taps on the button for the whole screen lands on the picture, where it would turn the sound off again. */
+export const LIVE_WHOLE_TAP_MS = 500;
+
 /** Each of Home's three lists, the anoBox, Chat and Notifications, shows this many lines at the most (wallet spec 18). It is also the `limit` of Home's read of /list-anobox. */
 export const HOME_LIST_LINES = 3;
 

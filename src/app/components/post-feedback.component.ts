@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { COMMENT_MAX_CHARS, SITE_COMMENTS_PAGE } from '../constants';
 import { ConfigService } from '../services/config.service';
 import { LanguageService } from '../services/language.service';
+import { LiveStatusService } from '../services/live-status.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
 import { MasterpodApiService, SiteCommentItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
@@ -59,6 +60,15 @@ type CommentsAnswer = ApiResponse<{ comments: SiteCommentItem[]; total: number }
  * closes them, and a later opening reads them afresh. While they are
  * open, a read of the page's own list reads them again too.
  *
+ * Under the post of a live stream that runs (the plan is
+ * forclaude/live-streams-plan-1.md) the comments arrive by themselves.
+ * The status request that the shell sends every five seconds says how
+ * many comments stand under the post and which is the newest
+ * (live-status.service). When that has changed, the number beside
+ * Comments follows, and comments that are open are read again, quietly:
+ * the send button does not wait for such a read, a read that fails says
+ * nothing, and the next change brings the comments.
+ *
  * Above the comments is a box to write one, with the chat's stickers
  * button, the smiling face, when the masterpod has stickers. The button
  * opens the stickers under the box, the sets in a row and the tapped
@@ -99,7 +109,8 @@ type CommentsAnswer = ApiResponse<{ comments: SiteCommentItem[]; total: number }
  * so the reads behind it get their turn. While a read is on its way or
  * waits, the send button, the stickers and a reply box's button wait,
  * so that a comment which went through and does not show yet is not
- * sent a second time. The newest comments are joined to older ones on
+ * sent a second time; the quiet reads under a running live stream's
+ * post are no such reads. The newest comments are joined to older ones on
  * the screen only when the two parts touch, so that no comment between
  * them is passed over. A comment that this pod deleted or took down is
  * kept off the screen also when a read that began before brings it once
@@ -281,12 +292,15 @@ export class PostFeedbackComponent {
   readonly likedAt = input(false);
   /** How many reads of its list of posts the page has drawn. The three values go onto the screen anew at each of them, also when a read brings the values of the read before, and comments that are open are read again. */
   readonly listed = input(0);
+  /** The post's live stream while it runs, by its id; null for every other post. The comments under such a post arrive by themselves. */
+  readonly liveStreamId = input<string | null>(null);
   /** An answer of one of this component's buttons has come, or a read of the comments. The page counts it among the answers of its own buttons, so that a read of its list which was on its way, and which may hold the three values of before, is made again. */
   readonly answered = output<void>();
 
   protected readonly session = inject(SessionService);
   protected readonly config = inject(ConfigService);
   private readonly api = inject(MasterpodApiService);
+  private readonly liveStatus = inject(LiveStatusService);
   private readonly siteKeys = inject(SiteKeysService);
   private readonly stickers = inject(StickersService);
   private readonly dialog = inject(MatDialog);
@@ -355,6 +369,8 @@ export class PostFeedbackComponent {
   private readonly removedIds = new Set<string>();
   /** The page's count of its list's reads as the effect saw it last. */
   private listedSeen: number | null = null;
+  /** Where the comments under a running live stream's post stood when the status request last said so: how many, and the running number of the newest one that answers none. */
+  private liveAt: string | null = null;
   private left = false;
 
   constructor() {
@@ -370,6 +386,21 @@ export class PostFeedbackComponent {
         this.liked.set(liked);
         if (this.listedSeen !== null && listed !== this.listedSeen && this.open()) void this.load(true);
         this.listedSeen = listed;
+      });
+    });
+    // Under the post of a running live stream: the status request says where the comments stand. When that has changed, the number follows, and open comments are read again, quietly.
+    effect(() => {
+      const id = this.liveStreamId();
+      const news = id === null ? undefined : this.liveStatus.news().get(id);
+      untracked(() => {
+        if (!news) return;
+        const at = `${news.comments}/${news.newestComment}`;
+        if (at === this.liveAt) return;
+        const first = this.liveAt === null;
+        this.liveAt = at;
+        if (!this.open()) this.count.set(news.comments);
+        // The first word of the status request names what the page's list brought, unless a comment came between the two.
+        else if (!first || news.comments !== this.count()) void this.load(true, 'list', null, true);
       });
     });
     inject(DestroyRef).onDestroy(() => (this.left = true));
@@ -513,11 +544,16 @@ export class PostFeedbackComponent {
    * SITE_COMMENTS_READ_TIMEOUT_MS has failed in this way too. A read
    * that is refused for good, for a pod that no longer follows or a post
    * that is gone, says so and has no Retry. A good read takes the line
-   * of its place away, and the page is told of it.
+   * of its place away, and the page is told of it. A `quiet` read, under
+   * the post of a running live stream, takes its turn as every read
+   * does, but the buttons do not wait for it, and when it fails nothing
+   * is said.
    */
-  private read(at: string, said: string | null, ask: () => Promise<CommentsAnswer>, place: (answer: Thread[]) => void): Promise<void> {
-    this.waiting += 1;
-    this.loading.set(true);
+  private read(at: string, said: string | null, ask: () => Promise<CommentsAnswer>, place: (answer: Thread[]) => void, quiet = false): Promise<void> {
+    if (!quiet) {
+      this.waiting += 1;
+      this.loading.set(true);
+    }
     const fail = (reason: string, forGood = false): void => {
       this.say(at, forGood ? reason : (said ?? reason));
       if (forGood) {
@@ -535,19 +571,22 @@ export class PostFeedbackComponent {
         if (this.left) return;
         if (!res.ok) {
           // A pod that no longer follows, and a post that is gone: asking once more brings the same.
-          fail(this.sentenceOf(res), ['not a follower', 'post not found'].includes(refusalOf(res) ?? ''));
+          if (!quiet) fail(this.sentenceOf(res), ['not a follower', 'post not found'].includes(refusalOf(res) ?? ''));
           return;
         }
         this.say(at, null);
         place(answer);
         this.count.set(res.body.total);
         this.loaded.set(true);
-        this.answered.emit();
+        // A quiet read, which the page makes by itself while a live stream runs, is no answer of a button: the page's own read of its list goes on as it was.
+        if (!quiet) this.answered.emit();
       } catch (err) {
-        if (!this.left) fail(err instanceof Error ? err.message : String(err));
+        if (!this.left && !quiet) fail(err instanceof Error ? err.message : String(err));
       } finally {
-        this.waiting -= 1;
-        if (this.waiting === 0) this.loading.set(false);
+        if (!quiet) {
+          this.waiting -= 1;
+          if (this.waiting === 0) this.loading.set(false);
+        }
       }
     };
     this.chain = this.chain.then(run);
@@ -583,11 +622,11 @@ export class PostFeedbackComponent {
    * box is emptied. A read that was asked for while the comment was
    * still on its way may not hold it, and settles nothing.
    */
-  private load(keepOlder: boolean, at = 'list', said: string | null = null): Promise<void> {
+  private load(keepOlder: boolean, at = 'list', said: string | null = null, quiet = false): Promise<void> {
     return this.read(
       at,
       said,
-      () => this.api.listSiteComments(this.postId(), { limit: SITE_COMMENTS_PAGE + 1 }),
+      () => this.api.listSiteComments(this.postId(), { limit: SITE_COMMENTS_PAGE + 1 }, quiet),
       (answer) => {
         const before = this.threads();
         const below = answer.length > SITE_COMMENTS_PAGE;
@@ -607,6 +646,7 @@ export class PostFeedbackComponent {
           if (sent !== null && this.text().trim() === sent && fresh.some((thread) => thread.top.from.anopodId === this.session.anopodId() && thread.top.text === sent && thread.top.seq > this.unseenAfter)) this.text.set('');
         }
       },
+      quiet,
     );
   }
 

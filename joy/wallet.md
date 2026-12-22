@@ -168,7 +168,7 @@ From the top:
 - The business's pay buttons (see Paying on a business's site).
 - "Report business" [รายงานธุรกิจ], for everybody but the business itself. It opens a box: the member writes what is wrong and presses "Send the report" [ส่งรายงาน]. A moderator reads the report and may write to the member in a chat. One moderator closes it, as upheld or dismissed, and a notification tells the member which. The business is not told who sent it. A member can have one open report about a business at a time.
 - "About": the few lines the business wrote about itself.
-- "Posts", the newest first, 20 at a time with "Show older" [แสดงรายการเก่ากว่า]: the time, the word "edited" after a change, the text and the pictures. The page reads when it opens and at "Refresh", never by itself.
+- "Posts", the newest first, 20 at a time with "Show older" [แสดงรายการเก่ากว่า]: the time, the word "edited" after a change, the text and the pictures. The page reads when it opens and at "Refresh". By itself it reads only when the site goes live (see Live streams).
 
 An address of no site says "There is no such site. A business has a site once two moderators have approved it and it has paid its license for the first time. A person has a site once they have created one."
 
@@ -221,7 +221,7 @@ Every edition of the wallet has the tab "People" and the personal site's page.
 Under every post stand two buttons: a thumb with the number of likes, and a speech bubble with the number of comments. They are there on a business's site, on a personal site and in the anoBox. Home shows neither.
 
 - A like: one tap on the thumb likes the post, and a second tap takes the like back. The thumb is grey, and has the wallet's main colour on a tinted ground while the member likes the post. Nobody is told of a like, and nobody is shown who likes a post, only how many do.
-- The comments: a tap on the speech bubble opens them under the post, and a second tap closes them. On top is the box "Write a comment" with a send button, and the stickers button of the chat when there are stickers: a tap on a sticker sends it as a comment at once. A line under the box says who can read the comment. Then come the comments, the newest first, 20 at a time, with "Show older comments" [ดูความคิดเห็นที่เก่ากว่า]. Nothing is read by itself.
+- The comments: a tap on the speech bubble opens them under the post, and a second tap closes them. On top is the box "Write a comment" with a send button, and the stickers button of the chat when there are stickers: a tap on a sticker sends it as a comment at once. A line under the box says who can read the comment. Then come the comments, the newest first, 20 at a time, with "Show older comments" [ดูความคิดเห็นที่เก่ากว่า]. Nothing is read by itself, except under a live stream that runs (see Live streams).
 - A comment is a text of up to 1,000 characters or one sticker. It has no picture. It cannot be changed, only deleted. One anoPod writes at most 200 comments in 24 hours.
 - Who can like and comment: on a business's site every anoPod whose setup is complete, a follower or not. On a personal site the owner and the followers.
 - Who can read a comment: on a business's site everyone in the anoSphere, with the writer's name and picture. On a personal site only the owner and the followers, who see the writer's name and picture too.
@@ -232,6 +232,40 @@ Under every post stand two buttons: a thumb with the number of likes, and a spee
 Two notifications, in the group "Sites". "A post on your site has new comments." comes once for a post until the member has opened the Notifications page, and leads to the member's own site. "A site replied to your comment." leads to the site that replied.
 
 When something does not work, the page says so where the member is looking: the member no longer follows the site, or the post is no longer there (the member then presses Refresh); the comment is no longer there; the member has written as many comments as one anoPod can in 24 hours; a comment cannot be read. When the wallet could not see whether a comment was sent, the member looks at the comments before sending it again. When it was sent and does not show yet, the member presses "Retry" [ลองอีกครั้ง] and does not send it again. While the comments are being read, the send button, the stickers and a reply box's button wait. A read with no answer in 15 seconds says so in red, with "Retry".
+
+## Live streams
+
+A live stream is the owner of a site sending the picture of their camera and the sound of their microphone to members who watch, as it happens. A business goes live on its site while its license is paid, and a person on their personal site. A live stream is a post: it arrives in the followers' anoBoxes like every post, and it stays on the site afterwards. Nothing is recorded, so nobody can watch it later.
+
+### Watching a live stream
+
+- The post says "Live now", and under these words is the live picture. It starts by itself, without sound, once it has been on the screen for about a second. Until then, and whenever there is no picture, its place shows the site's own picture.
+- A tap on the live picture turns the sound on, and a second tap turns it off. Of two live pictures on the screen only one has its sound on.
+- On the live picture stand the number of viewers, such as "37 watching", a loudspeaker, and a button for the whole screen. The whole-screen view turns the sound on and has a button that goes back to the post. The phone's own step back does the same.
+- A member counts as a viewer while any part of the post is on the screen. When the member scrolls the post away, opens another page, switches to another app or locks the phone, the wallet leaves the live stream. The picture starts again, without sound, when it is back on the screen. The sound goes on while the member reads or writes comments under the picture.
+- Nobody sees who is watching, the streamer included: only how many are.
+- Who can watch: on a business's site every anoPod whose setup is complete. On a personal site only its followers.
+- While a wallet is open, the post of a followed site that goes live appears in the anoBox by itself, and the wallet plays its sound once, unless the sound is turned off. On the open page of a site the post appears by itself too. Home's anoBox list shows the post with the words "Live now". A wallet that is not open is told nothing.
+- While a live stream runs, the comments under it arrive by themselves: the number goes up, and open comments show a new one within about five seconds.
+- A live stream takes 500 viewers. One more reads "This live stream is full." and gets in by itself when there is room.
+- "The connection of the live stream was lost. Waiting for it to come back." means that a connection is gone, the streamer's or the member's own. The wallet waits, and the picture comes back by itself when the connection does. When the streamer stays away for two minutes, the live stream ends.
+- "The live stream cannot be shown right now." means that the picture could not be fetched. The wallet tries again by itself every half minute while the post is on the screen.
+- A play button on the picture's place: one tap starts the picture. It shows when the page was not touched for five minutes and the picture's sound is off, on an iPhone in Low Power Mode, and when the member watches the same live stream in another window.
+- While the streamer has the camera off, the place shows the site's picture, and the sound goes on.
+- After the end the post says for how long the site was live and how many members watched, such as "Was live for 45 minutes." "112 watched." Members can still like it and comment under it.
+
+### Going live
+
+- On its own site page the owner has "Go live" [ไลฟ์สด] beside "Post" [โพสต์]. It opens a page with the picture of the owner's own camera, a switch for the microphone, a switch for the camera, a box for a few words on what the live stream is about, and "Start the live stream" [เริ่มไลฟ์สด]. The phone asks whether the wallet may use the camera and the microphone, and a live stream needs at least one of the two. Nobody is told anything before the tap on "Start the live stream".
+- The words in the box become the post's text. The box can stay empty, and the text can be changed later with "Edit" [แก้ไข].
+- The streamer's screen has the whole screen: the owner's own picture, the word "LIVE", how many are watching, the newest three comments, and at the lower edge the microphone, the camera, on a phone the switch between the front and the back camera, and a red button.
+- The red button asks once and then ends the live stream for everybody. The page then says for how long the owner was live and how many watched.
+- When the connection is cut, the screen says "Reconnecting…", and the live stream comes back by itself. When it does not come back, the screen says "The live stream was lost." and has "Back to your live stream" [กลับไปที่ไลฟ์สดของคุณ].
+- Leaving the page, closing the wallet and an empty battery do not end the live stream at once. The owner has two minutes to come back: the live stream's post on their own site has "Back to your live stream". After two minutes without the owner the live stream ends by itself. When it has ended, "Back to your live stream" says so and starts no new one.
+- "Live streams are not available right now." means that live streams do not work at that moment. "The live stream could not be started." means that the owner's picture and sound did not get through within about 15 seconds. In both cases no post was written, and nobody was told.
+- A live stream is one of the 100 posts that a site takes in 24 hours.
+- Deleting the post of a running live stream ends it. A moderator can take down the post of a business's live stream, which ends it too, and the business can go live again right away. No moderator can take down a personal site's.
+- A personal site's live stream is encrypted on the device, as its posts are: only the owner and the followers can see and hear it. A business's live stream is public, like its posts.
 
 ## Paying on a business's site
 
@@ -284,8 +318,8 @@ A plain send from the Wallet page to a business's account arrives with no name a
 The anoBox is where the posts of the sites a member follows arrive, the newest first, each whole as on its site. A post arrives when a followed site writes it, so nothing of before the follow arrives. The posts of a personal site arrive from the owner's approval on.
 
 - The menu entry "anoBox" stands after "Chat" [แชท] and before "Sites" [ไซต์] in every wallet. Its number counts the posts that arrived since the member last opened the anoBox, and reads 99+ from a hundred on. Opening the anoBox itself clears it, not a folder that opens after a step back in the browser. No single post is read or unread.
-- A new post gives no notification and no sound.
-- The page reads when it opens, at a tap on a chip and at its buttons, and nothing by itself. While it is open and posts arrive, a line says so, such as "2 new posts have arrived.", with the button "Show" [แสดง].
+- A new post gives no notification and no sound. A live stream is the exception: the wallet plays its sound once (see Live streams).
+- The page reads when it opens, at a tap on a chip and at its buttons, and by itself only when a followed site goes live. While it is open and posts arrive, a line says so, such as "2 new posts have arrived.", with the button "Show" [แสดง].
 
 ### The page
 
@@ -757,7 +791,7 @@ A member types their birth record again and presses "Check" [ตรวจสอ�
 
 ### "Sound: on" [เสียง: เปิด]
 
-A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open, and when a moderator starts the help chat that the member asked for. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
+A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open, when a video call starts in one of the member's chats, when a site that the member follows goes live, and when a moderator starts the help chat that the member asked for. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
 
 ### "Security alerts" [การแจ้งเตือนความปลอดภัย]
 

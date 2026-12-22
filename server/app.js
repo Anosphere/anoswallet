@@ -127,13 +127,15 @@ const PAGE_HEADERS = Object.freeze({
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  * It also holds for a worker, since no rule here names workers: the
- * worker that encrypts a video call is a file of the build.
+ * worker that encrypts a video call, and a personal site's live stream,
+ * is a file of the build.
  *
  * One address beyond this program's own can stand in connect-src: the
  * media server's (config.livekitUrl), to which a page connects for a
- * video call. It stands there twice, once as it is, for the WebSocket,
- * and once with http in the place of ws, for the plain request that the
- * call's library sends there when a connection has failed. Chrome does
+ * video call and for a live stream of a site. It stands there twice,
+ * once as it is, for the WebSocket, and once with http in the place of
+ * ws, for the plain request that the library of the calls and the live
+ * streams sends there when a connection has failed. Chrome does
  * not let the WebSocket's entry stand for both. With no media server
  * set, connect-src names this program's own address alone.
  *

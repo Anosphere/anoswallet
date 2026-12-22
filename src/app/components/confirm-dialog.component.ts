@@ -139,7 +139,10 @@ export interface ConfirmData {
  * (wallet spec 20) two more, each with the red second button and none
  * with the passkey, both under a post (post-feedback.component.ts):
  * before the delete of a comment, and before a moderator's take-down of
- * a comment on a business's site.
+ * a comment on a business's site. Since the live streams of the sites
+ * (the plan is forclaude/live-streams-plan-1.md) one more, with the red
+ * second button and no passkey: on the streamer's screen before the
+ * live stream is ended for everybody (go-live.page.ts).
  */
 @Component({
   selector: 'app-confirm-dialog',

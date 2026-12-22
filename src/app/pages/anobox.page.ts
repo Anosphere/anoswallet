@@ -10,10 +10,12 @@ import { MatInputModule } from '@angular/material/input';
 import { NavigationSkipped, NavigationSkippedCode, Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { LivePostComponent } from '../components/live-post.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { ANOBOX_FOLDER_NAME_MAX_CHARS, ANOBOX_MARK_RESENDS, ANOBOX_PAGE } from '../constants';
 import { LanguageService } from '../services/language.service';
+import { LiveStatusService } from '../services/live-status.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
 import { AnoBoxFolderItem, AnoBoxPostItem, MasterpodApiService, SiteKeyItem } from '../services/masterpod-api.service';
 import { anoBoxCount } from '../services/navigation.service';
@@ -62,6 +64,19 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  * above the posts says how many, with Show, which reads the list again.
  * A tap on the menu's entry while a folder is on the screen shows the
  * anoBox itself.
+ *
+ * Since the live streams of the sites (the plan is
+ * forclaude/live-streams-plan-1.md) one read is made that no tap asks
+ * for: when the status names a running live stream of a followed site
+ * whose post is not on the screen, the newest posts of the anoBox's own
+ * list are read by the page itself, and the ones that are newer than
+ * the newest post on the screen are put on top (loadNewest). A read that
+ * did not bring the post is made again with a later status answer, three
+ * times at the most for one live stream. The posts further down stay,
+ * also the ones that Show older brought, and the mark follows as after
+ * every read. A post that is a live stream's has the live
+ * picture in it, or the words on how long it was live
+ * (live-post.component).
  *
  * A post is drawn as on its site: the day, the text, the pictures, each
  * a plain picture tag by its address (sitePictureSrc), with the business
@@ -121,7 +136,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  */
 @Component({
   selector: 'app-anobox-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LockedPictureComponent, PostFeedbackComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent],
   template: `
     <section class="page">
       <header class="head">
@@ -238,6 +253,9 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
         } @else if (post.body) {
           <p class="text">{{ post.body }}</p>
         }
+        @if (post.liveStream; as live) {
+          <app-live-post [live]="live" [siteId]="post.site.anopodId" [siteName]="post.site.name" [username]="post.site.username" [personal]="post.site.kind === 'personal'" />
+        }
         @if (post.pictures.length > 0) {
           <div class="pictures" [class.single]="post.pictures.length === 1">
             @for (picture of post.pictures; track picture.number) {
@@ -302,7 +320,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
           </div>
         }
         @if (feedbackFor(post)) {
-          <app-post-feedback [postId]="post.postId" [siteId]="post.site.anopodId" [personal]="post.site.kind === 'personal'" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" (answered)="feedbackAnswered()" />
+          <app-post-feedback [postId]="post.postId" [siteId]="post.site.anopodId" [personal]="post.site.kind === 'personal'" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" [liveStreamId]="post.liveStream?.liveStreamId ?? null" (answered)="feedbackAnswered()" />
         }
       </article>
     </ng-template>
@@ -350,6 +368,7 @@ export class AnoBoxPage {
   private readonly api = inject(MasterpodApiService);
   private readonly siteKeys = inject(SiteKeysService);
   private readonly dialog = inject(MatDialog);
+  private readonly liveStatus = inject(LiveStatusService);
   private readonly injector = inject(Injector);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
@@ -464,6 +483,19 @@ export class AnoBoxPage {
       this.session.status();
       untracked(() => {
         if (this.pendingMark !== null && !this.marking()) void this.mark(this.pendingMark, true);
+      });
+    });
+    // The status names a running live stream of a followed site whose post is not on the screen: the newest posts of the anoBox's own list are read and put on top. It is looked at with every status answer; how often one live stream is read for is the status service's rule (mayRead).
+    effect(() => {
+      this.session.status();
+      const live = this.liveStatus.live();
+      const ready = this.folder() === null && this.loaded() && !this.loading();
+      untracked(() => {
+        if (!ready) return;
+        const shown = new Set(this.posts().map((post) => post.liveStream?.liveStreamId));
+        const missing = live.filter((one) => !shown.has(one.liveStreamId));
+        // Every missing one is asked, so that each of them counts this read as one of its own.
+        if (missing.filter((one) => this.liveStatus.mayRead(one.liveStreamId)).length > 0) void this.loadNewest();
       });
     });
     void this.load('top');
@@ -627,6 +659,48 @@ export class AnoBoxPage {
       if (!this.left && read === this.reads) this.listError.set({ text: err instanceof Error ? err.message : String(err), at });
     } finally {
       if (read === this.reads) this.loading.set(false);
+    }
+  }
+
+  /**
+   * The newest posts of the anoBox's own list, read by the page itself
+   * when a followed site has gone live: the first ANOBOX_PAGE posts, put
+   * on top of the posts on the screen. A post that stands on the screen
+   * takes the values that came, and the posts further down stay, also the
+   * ones that Show older brought. The mark follows as after every read
+   * of this list. When the screen holds no post, when none of the posts
+   * that came stands on it, since more than a page of posts has arrived,
+   * and when a button's answer came meanwhile, the list is read as Show
+   * reads it. A read that fails says nothing: no tap asked for it, and
+   * the line "new posts have arrived" with Show stands as before.
+   */
+  private async loadNewest(): Promise<void> {
+    if (this.left || this.loading() || this.folder() !== null) return;
+    if (this.posts().length === 0) return this.load('top');
+    const read = this.reads;
+    const answers = this.answers;
+    let whole = false;
+    this.loading.set(true);
+    try {
+      const res = await this.api.listAnoBox({ limit: ANOBOX_PAGE });
+      const opened = res.ok ? await this.siteKeys.openPosts(res.body.posts, (post) => post.site.anopodId, res.body.siteKeys) : [];
+      if (this.left || read !== this.reads || this.folder() !== null || !res.ok) return;
+      const shown = new Set(this.posts().map((post) => post.postId));
+      if (answers !== this.answers || !opened.some((post) => shown.has(post.postId))) {
+        whole = true;
+        return;
+      }
+      const came = new Map(opened.map((post) => [post.postId, post]));
+      // New is what arrived after the newest post on the screen. A post that came and is older, as one that moved up into the first page because a post above it was deleted or moved into a folder, is not put on top.
+      const newest = Math.max(...this.posts().map((post) => post.seq));
+      this.posts.update((list) => [...opened.filter((post) => !shown.has(post.postId) && post.seq > newest), ...list.map((post) => came.get(post.postId) ?? post)]);
+      // `listed` stays: a post that stands on the screen keeps what its own buttons have shown since, as a like of this pod.
+      if (opened[0].seq > res.body.seenSeq) void this.mark(opened[0].seq);
+    } catch {
+      // Nothing is said: the next read brings the posts.
+    } finally {
+      if (read === this.reads) this.loading.set(false);
+      if (whole) void this.load('top');
     }
   }
 

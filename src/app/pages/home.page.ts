@@ -15,6 +15,8 @@ import { BalancesService } from '../services/balances.service';
 import { ChatService, NO_PREVIEWS, RoomPreviews, withPreviews } from '../services/chat.service';
 import { JoyService } from '../services/joy.service';
 import { LanguageService } from '../services/language.service';
+import { LiveStatusService } from '../services/live-status.service';
+import { liveMinutes } from '../services/live.service';
 import { reasonOf } from '../services/log.service';
 import { AnoBoxPostItem, MasterpodApiService, RoomItem } from '../services/masterpod-api.service';
 import { NavigationService, anoBoxCount } from '../services/navigation.service';
@@ -315,6 +317,7 @@ function dropKept(): void {
 })
 export class HomePage {
   protected readonly session = inject(SessionService);
+  private readonly liveStatus = inject(LiveStatusService);
   private readonly navigation = inject(NavigationService);
   private readonly balances = inject(BalancesService);
   private readonly masterpod = inject(MasterpodApiService);
@@ -479,12 +482,20 @@ export class HomePage {
     if (more && !this.left) this.opened.update((held) => withPreviews(held, more));
   }
 
-  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has. A post of a personal site that this wallet could not open (wallet spec 19) reads as a chat's message that cannot be read does. */
+  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has. A post of a personal site that this wallet could not open (wallet spec 19) reads as a chat's message that cannot be read does. The post of a live stream that runs reads "Live now", and one that has ended and has no words reads for how long it was live (the plan is forclaude/live-streams-plan-1.md). */
   protected postLine(post: AnoBoxPostItem): string {
+    if (post.liveStream && post.liveStream.endedAt === null && this.stillLive(post.liveStream.liveStreamId)) return this.t().live.liveNow;
     if (post.unreadable) return this.t().chat.cannotRead;
     const text = post.body.replace(/\s+/g, ' ').trim();
     if (text) return startOf(text, POST_LINE_CHARS);
+    // The post of a live stream that has no words: for how long it was live, or that it has ended when the list does not know its end yet.
+    if (post.liveStream) return post.liveStream.endedAt === null ? this.t().live.thisEnded : this.t().live.wasLive(liveMinutes(post.liveStream.startedAt, post.liveStream.endedAt));
     return post.pictures.length > 0 ? this.t().home.postPictures(post.pictures.length) : '';
+  }
+
+  /** True while the status request that the shell sends every five seconds names the live stream among the running ones of this pod's anoBox, and until the first such answer of the session has come: the list of this page is read when the page opens, and a live stream can end afterwards. */
+  private stillLive(liveStreamId: string): boolean {
+    return !this.liveStatus.answered() || this.liveStatus.live().some((one) => one.liveStreamId === liveStreamId);
   }
 
   /** A post's time, as the chat list words a time (chat.service's shortWhen): today the time, then "Yesterday", the weekday, the date. It reads the day (chat.today), so the words are drawn again when the day changes. */

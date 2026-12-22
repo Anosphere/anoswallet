@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { StickerSet } from '../stickers';
 import { ChatKeys, CryptoService, Envelope, HybridPublicKey, SessionKeys } from './crypto.service';
-import type { AnoCloudToolNews, RoomsAnswer } from './masterpod-api.service';
+import type { AnoCloudToolNews, LiveNow, LiveStreamNews, RoomsAnswer } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 
 /** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3); since 2026-11-29 also `business`, and since the anoBox `anoBoxNew`, each told at its field. */
@@ -25,6 +25,12 @@ export interface StatusAnswer {
   helpPending?: number;
   /** What is new in the anoCloudTool that the request named, or null when this pod is not in it, or no longer. An answer to a request that named none has no field. */
   anocloudtool?: AnoCloudToolNews | null;
+  /** The running live streams whose posts are in this pod's anoBox (the plan is forclaude/live-streams-plan-1.md); a pod that has not finished its setup and a masterpod of before send no field. */
+  live?: LiveNow[];
+  /** The running live stream of the site that the request named, which this pod is handed, or null. An answer to a request that named none has no field. */
+  siteLive?: { liveStreamId: string } | null;
+  /** What is new in the live streams that the request named, the ones of them that this pod is handed. An answer to a request that named none has no field. */
+  liveStreams?: LiveStreamNews[];
 }
 
 /** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval or, since the business sites (masterpod spec 41), after the newest report about the business that a moderator upheld. Since the business license (masterpod spec 40; wallet spec 15) it also carries `paidUntil`, the date the pod's license is paid until as the masterpod's row has it, null for a pod that has bought nothing, and `active`, whether that date is still ahead. A masterpod of before sends neither. */
