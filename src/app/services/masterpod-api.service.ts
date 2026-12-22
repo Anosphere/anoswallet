@@ -1596,6 +1596,37 @@ export interface AnoToolDraftEffects {
   opens: ('entries' | 'documents')[];
 }
 
+/**
+ * Where a pod's last message in the tool maker stands, as
+ * /get-tool-maker-message answers it. `messageId` is the id that the
+ * wallet made for the message and sent with it, 32 hex characters.
+ * `changes` and `cloud` say what the message is about: the id of the
+ * kept tool that it is to change, or null for a new tool, and whether
+ * that is an anoCloudTool. `state` is `working` while Joy's work on the
+ * message is under way at the masterpod, `done` when her answer ended,
+ * `failed` when it failed, or the masterpod's process that worked on it
+ * has ended, and `stopped` when the member stopped it. `making` is true
+ * once Joy has begun to hand a tool over, and `tool` when a hand-over
+ * of this message was taken and the pod's draft is written. `answer` is
+ * Joy's answer, encrypted to the pod's chat keys, as base64
+ * (CryptoService.openToolMakerAnswer opens it); it is null while the
+ * message is under way, and for a message whose process has ended.
+ * `startedAt` is the moment at which the masterpod took the message and
+ * `endedAt` the moment at which Joy's work ended, or null; both are
+ * texts in the form of ISO 8601, in UTC.
+ */
+export interface ToolMakerMessage {
+  messageId: string;
+  changes: string | null;
+  cloud: boolean;
+  state: 'working' | 'done' | 'failed' | 'stopped';
+  making: boolean;
+  tool: boolean;
+  answer: string | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+
 /** Whether the pod can keep a new tool now, as /get-anotool-draft answers it, and why not: it holds its tools in all, `perPod` of them, or it has kept `perDay` tools in the last 24 hours, and `nextAt` is the moment at which the next one is free. A change of a kept tool can always be kept, whatever this says. */
 export type AnoToolKeep = { can: true } | { can: false; reason: 'too many tools'; perPod: number } | { can: false; reason: 'too many tools today'; nextAt: string; perDay: number };
 
@@ -2893,8 +2924,11 @@ export class MasterpodApiService {
   /**
    * One message of a member in the tool maker: the chat's words, oldest
    * first, with the member's new message last, in the form that askJoy
-   * sends them, the opened memory file as text, and `changes`, the id of
-   * the kept tool that the member wants changed, or null for a new tool.
+   * sends them, the opened memory file as text, `changes`, the id of
+   * the kept tool that the member wants changed, or null for a new tool,
+   * and `message`, an id that the wallet made for this message, 32 hex
+   * characters: the masterpod's word on where the message stands names
+   * it (getToolMakerMessage).
    * All of it travels in the clear inside the signed request: the
    * masterpod hands it to OpenAI's model, which answers as Joy and makes
    * the tool. No message carries a picture. A message counts as one of
@@ -2912,8 +2946,9 @@ export class MasterpodApiService {
    * and the pod's draft is written under that id, 64 hex characters,
    * which can come more than once in one answer; then one last line,
    * `{ done: true, stop }` for an answer that ended (`stop` a JoyStop),
-   * or `{ error }` for one that failed: `joy busy`, `joy unavailable` or
-   * `joy was cut off`. An answer that ended can hold no words at all:
+   * `{ error }` for one that failed: `joy busy`, `joy unavailable` or
+   * `joy was cut off`, or `{ stopped: true }` for one that the member
+   * stopped (stopToolMaker). An answer that ended can hold no words at all:
    * Joy then used every request that one message has without answering.
    * A draft that was written stays when the answer fails after it.
    *
@@ -2925,17 +2960,44 @@ export class MasterpodApiService {
    * beside `error`, and 429 too many tools today, which carries `nextAt`
    * and `perDay`; 429 too many messages today, which carries `nextAt`, the
    * moment at which the masterpod's day ends, and `perDay`, the number of
-   * messages of one day; and 503 anotools unavailable.
+   * messages of one day; 409 joy is still answering, while the pod's
+   * message before is still under way at the masterpod; 400 invalid
+   * message; and 503 anotools unavailable.
    *
    * The wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
-   * `leave` ends it from outside, when the member leaves the tool maker:
-   * the connection closes, and the masterpod then stops its own request
-   * to OpenAI.
+   * `leave` ends the reading from outside, when the member leaves the
+   * tool maker: the connection closes. Neither stops Joy: once the
+   * masterpod has taken a message, it carries her work to its end
+   * whether this wallet is connected or not.
    */
-  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, keys: AnoCloudToolKeys | null, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
-    const envelope = this.session.sign('/ask-tool-maker', { messages, memory, ...(changes === null ? {} : { changes }), ...(keys === null ? {} : { anocloudtool: keys }) });
+  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, keys: AnoCloudToolKeys | null, message: string, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
+    const envelope = this.session.sign('/ask-tool-maker', { messages, memory, message, ...(changes === null ? {} : { changes }), ...(keys === null ? {} : { anocloudtool: keys }) });
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
     return this.log.postLines(BASE + '/ask-tool-maker', envelope, onLine, JOY_SILENCE_MS, leave);
+  }
+
+  /**
+   * Where the pod's last message in the tool maker stands: `message` is
+   * a ToolMakerMessage, or null for a pod that sent none in the last 24
+   * hours. The request carries nothing. 503 anotools unavailable.
+   * `timeoutMs` is how long the wallet waits for the answer.
+   *
+   * The call is not on the Log page (quiet), as the wallet's reads that
+   * come every few seconds are not. It goes out when the tool maker
+   * opens, and then every 5 seconds while Joy is at work on a message
+   * whose answer this wallet does not read itself; once when a message's
+   * request got no answer, and after a message was refused because the
+   * one before is still under way; every second, ten times at the most,
+   * after the member's yes to stopping a message about another thing;
+   * and from the address to which the notification of an answer leads.
+   */
+  getToolMakerMessage(timeoutMs: number): Promise<ApiResponse<{ message: ToolMakerMessage | null }>> {
+    return this.signed('/get-tool-maker-message', {}, true, timeoutMs);
+  }
+
+  /** Asks the masterpod to stop the pod's message in the tool maker that carries this id: Joy's work on it ends within about 5 seconds, and a draft that was written by then stays. 200 { message }, the pod's ToolMakerMessage as it stands right after the stop was written, which still says `working`; a message that has ended, and another id than the pod's last message has, are answered the same way and stop nothing. 400 invalid message; 503 anotools unavailable. `timeoutMs` is how long the wallet waits for the answer. */
+  stopToolMaker(message: string, timeoutMs: number): Promise<ApiResponse<{ message: ToolMakerMessage | null }>> {
+    return this.signed('/stop-tool-maker', { message }, false, timeoutMs);
   }
 
   /** The pod's draft, the tool that Joy made in the tool maker and that the member has not kept yet: `draft` is null when the pod has none; `effects` says, for a draft that changes a kept tool, what keeping it does to what that tool saved, and is null otherwise; `keep` says whether the pod can keep a new tool now. The request carries nothing. 503 anotools unavailable. `timeoutMs` is how long the wallet waits for the answer. */
@@ -2980,7 +3042,7 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of where the pod's last message in the tool maker stands and the stop of that message, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

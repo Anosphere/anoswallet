@@ -284,6 +284,7 @@ export const th: Words = {
       sitePaymentReceived: 'คุณได้รับการชำระเงินบนไซต์ของคุณ',
       anotoolEntriesEnding: 'รายการที่เก่าที่สุดใน anoTool หนึ่งของคุณจะถูกลบในอีก 30 วัน หลังจากนั้น แต่ละรายการจะถูกลบเมื่อครบหนึ่งปีนับจากวันที่บันทึก',
       helpChatStarted: 'ผู้ดูแลคนหนึ่งเริ่มแชทช่วยเหลือของคุณแล้ว',
+      toolMakerAnswered: 'Joy ตอบคุณในหน้าสร้าง anoTool แล้ว',
     },
     toolLabels: {
       anocloudtoolInvite: (who: string, title: string) => `${who} เชิญคุณใช้ "${title}"`,
@@ -2427,6 +2428,10 @@ export const th: Words = {
     waitingTitle: (name: string) => `ทิ้ง ${name} ที่รออยู่หรือไม่`,
     waitingText: (_name: string, title: string) => `"${title}" อยู่ในหน้าสร้าง anoTool และยังไม่ได้เก็บ หากคุณดำเนินการต่อ "${title}" จะถูกทิ้ง`,
     scriptStopped: (name: string) => `ครั้งที่แล้วสคริปต์ของ ${name} นี้ทำให้กระเป๋าเงินหยุดทำงาน คุณสามารถลองใช้ ${name} นี้โดยไม่ใช้สคริปต์ และบอก Joy ว่าต้องการเปลี่ยนอะไร`,
+    stopJoy: 'หยุด Joy',
+    stillAnswering: 'Joy ยังตอบข้อความล่าสุดของคุณที่นี่ไม่เสร็จ คุณเขียนถึง Joy ได้อีกครั้งเมื่อ Joy ตอบเสร็จแล้ว',
+    workingTitle: 'หยุด Joy หรือไม่',
+    workingText: (name: string) => `Joy ยังทำ ${name} อีกตัวหนึ่งที่คุณขอไว้ไม่เสร็จ หากคุณดำเนินการต่อ Joy จะหยุดทำ`,
   },
   anocloudtools: {
     whoTitle: 'anoTool นี้สำหรับใคร',

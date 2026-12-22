@@ -273,6 +273,7 @@ export const en = {
       sitePaymentReceived: 'You received a payment on your site.',
       anotoolEntriesEnding: 'The oldest entries of one of your anoTools will be deleted in 30 days. After that, each entry is deleted one year after it was saved.',
       helpChatStarted: 'A moderator has started your help chat.',
+      toolMakerAnswered: 'Joy has answered you in the tool maker.',
     } as Record<string, string>,
     toolLabels: {
       anocloudtoolInvite: (who: string, title: string) => `${who} invited you to "${title}".`,
@@ -2434,6 +2435,10 @@ export const en = {
     waitingTitle: (name: string) => `Throw the waiting ${name} away?`,
     waitingText: (_name: string, title: string) => `"${title}" is in the tool maker and is not kept yet. If you go on, it is thrown away.`,
     scriptStopped: (name: string) => `This ${name}'s script stopped the wallet the last time. You can try the ${name} without its script, and tell Joy what to change.`,
+    stopJoy: 'Stop Joy',
+    stillAnswering: 'Joy is still answering your last message here. You can write to her again when she has finished.',
+    workingTitle: 'Stop Joy?',
+    workingText: (name: string) => `Joy is still at work on another ${name} that you asked her for. If you go on, she stops.`,
   },
   anocloudtools: {
     whoTitle: 'Who is this anoTool for?',

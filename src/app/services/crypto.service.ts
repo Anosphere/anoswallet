@@ -376,6 +376,9 @@ const KEEPER_LABEL = 'masterpod/keeper/v1';
 /** The label of the encryption of an anoTool's photo: the HKDF info of the key of each of its sizes, and what stands in front of the authenticated data of each size; the masterpod, which encrypts a tool's photo, uses the same bytes. */
 const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
 
+/** The label of the encryption of Joy's answer to a message in the tool maker: the HKDF info of its key, and what stands in front of its authenticated data; the masterpod, which encrypts the answer, uses the same bytes. */
+const TOOL_MAKER_ANSWER_LABEL = 'masterpod/tool-maker-answer/v1';
+
 /** The authenticated data of one row of an anoTool's typed words: the label of typed words, the row's kind, a stroke and its name, as UTF-8, and behind them the tool's id, 32 bytes. The kind is one of two words and the id has a fixed length at the end, so no two rows have the same bytes. */
 function toolTypedAad(kind: 'form' | 'list', name: string, toolIdHex: string): Uint8Array {
   if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
@@ -1264,6 +1267,32 @@ export class CryptoService {
     const aad = concatBytes(utf8ToBytes(KEEPER_LABEL), hexToBytes(keeperIdHex), new Uint8Array([size]));
     const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
     return new Uint8Array(plaintext);
+  }
+
+  /**
+   * Joy's answer to a message in the tool maker, as the masterpod hands
+   * it out to a wallet that did not read the answer itself, opened with
+   * the pod's chat keys. The masterpod encrypted it to the pod's chat
+   * public key when Joy's work had ended, in the form of a keeper's size
+   * (openKeeper) with a label of its own, and cannot open it. The key is
+   * HKDF(ss1 || ss2, 'masterpod/tool-maker-answer/v1', 32). The
+   * authenticated data is that label, the pod's id (32 bytes) and the
+   * message's id (16 bytes), so bytes that are handed out as the answer
+   * to another message, or as another pod's, do not open. Returns what
+   * is inside, as text: JSON with Joy's words, and for an answer that
+   * ended how it ended. Throws when the keys are not the pod's or the
+   * bytes are not the answer to that message.
+   */
+  async openToolMakerAnswer(locked: Uint8Array, chat: ChatKeys, anopodIdHex: string, messageIdHex: string): Promise<string> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`answer too short: ${locked.length} bytes`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, locked.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(locked.subarray(P256_PUBLIC_BYTES, head), chat.kemSecret);
+    const key = await this.hkdf(concatBytes(ss1, ss2), TOOL_MAKER_ANSWER_LABEL, 32);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(TOOL_MAKER_ANSWER_LABEL), hexToBytes(anopodIdHex), hexToBytes(messageIdHex));
+    const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(locked.subarray(head, head + IV_BYTES)), additionalData: toBuffer(aad) }, aesKey, toBuffer(locked.subarray(head + IV_BYTES)));
+    return this.fromUtf8(new Uint8Array(plaintext));
   }
 
   /**
