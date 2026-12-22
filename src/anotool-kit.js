@@ -16,7 +16,8 @@
  * what the press carries and send it again where a press is sent again;
  * shows the pictures that it is handed as bytes; says what a form gives
  * at each change; names the sentence that the wallet shows after a
- * press; starts the tool's one script and gives it its functions; and
+ * press; runs the libraries that the tool's script uses, starts the
+ * tool's one script and gives it its functions; and
  * keeps the tool's page clear of what stands over the frame, the
  * wallet's pill in the top right corner, the phone's keyboard and the
  * line at the phone's lower edge.
@@ -42,7 +43,10 @@
  * A tool's text never goes into innerHTML, srcdoc or document.write, and
  * nothing that the masterpod answers is ever written as HTML: every
  * value goes in as text. A tool's one script is the only code of a tool
- * that runs, and it runs because the kit starts it (startScript).
+ * that runs, and it runs because the kit starts it (startScript). Before
+ * it the kit runs the libraries that the tool names (runLibrary): code
+ * of the wallet's own files, which the wallet's page fetched from the
+ * wallet's server and handed in as text, and never a text of a tool.
  *
  * The kit is no longer out of a tool's reach: the tool's script runs
  * beside it in the same page and can change everything here. So nothing
@@ -72,6 +76,15 @@
   // WebRTC is taken away before anything of a tool is in the page: it is the browser's built-in way to open a connection to another device, and the frame's policy cannot refuse it. A tool's script cannot bring it back: the one place with a fresh copy is the window of a further frame, and the browser closes that window to a page that belongs to no address.
   for (const name of Object.getOwnPropertyNames(self)) {
     if (!/RTCPeerConnection$/.test(name)) continue;
+    try {
+      Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false });
+    } catch {
+      // The browser does not let go of it.
+    }
+  }
+
+  // No worker runs in this frame: the frame's policy names none (worker-src, server/app.js), and it has to stay so. Where a worker was let run in a trial, Safari on an iPhone gave it the browser's cache store, which the page in this frame is refused: a tool could keep a note on the phone there, outside the anoPod, and a second tool's worker read the first tool's note. But the browser still hands a script the name Worker, and a worker that is made then never starts: a library that finds the name waits for its worker for ever. So the two names are taken away before anything of a tool or a library runs. A library that finds none works in the page itself, as Tone.js and canvas-confetti do. Nothing leans on the names staying away: a worker that a script made all the same would not start, by the policy.
+  for (const name of ['Worker', 'SharedWorker']) {
     try {
       Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false });
     } catch {
@@ -132,8 +145,11 @@
   /** The letters of a text box are at least this many pixels high: Safari zooms into the page when a box with smaller letters is tapped. */
   const TEXT_BOX_MIN_PX = 16;
 
-  /** The kinds of input that are text boxes. With radio inputs and check boxes they are the inputs that are boxes of a form. */
-  const TEXT_INPUTS = new Set(['text', 'number', 'date', 'search']);
+  /** The kinds of input that a person types into, or picks a day or a time in: for these the kit looks after the keyboard, the cursor and the size of the letters. */
+  const TEXT_INPUTS = new Set(['text', 'number', 'date', 'search', 'tel', 'email', 'url', 'time', 'datetime-local', 'month', 'week']);
+
+  /** The kinds of input that give a form a value: those, and three that nobody types into, a slider, a colour and a hidden box, into which a tool's script puts a value. With radio inputs and check boxes they are the inputs that are boxes of a form. The masterpod's check takes these kinds in a tool's page, and the photo box (INPUT_TYPES in masterpodsoftware, src/anotools/anotools.check.js). */
+  const VALUE_INPUTS = new Set([...TEXT_INPUTS, 'range', 'color', 'hidden']);
 
   /** The boxes of a form: every input, textarea and select that carries a name. Which of them give a value is `given`'s matter. */
   const BOXES = 'input[name], textarea[name], select[name]';
@@ -255,12 +271,12 @@
     for (const template of Array.from(root.querySelectorAll('template'))) everyPart(template.content, look);
   };
 
-  /** What one box of a form gives, or null when it gives nothing. A text, number, date or search input, a textarea and a select give what stands in them. A radio input or a check box gives its value while it is ticked. The spaces are cut off both ends, and a box that is empty then gives nothing. An input of any other kind, a file box among them, is no box. */
+  /** What one box of a form gives, or null when it gives nothing. An input of one of the kinds of VALUE_INPUTS, a textarea and a select give what stands in them; a slider and a colour box always hold a value. A radio input or a check box gives its value while it is ticked. The spaces are cut off both ends, and a box that is empty then gives nothing. An input of any other kind, a file box among them, is no box. */
   const given = (box) => {
     if (box.localName === 'input') {
       if (box.type === 'checkbox' || box.type === 'radio') {
         if (!box.checked) return null;
-      } else if (!TEXT_INPUTS.has(box.type)) {
+      } else if (!VALUE_INPUTS.has(box.type)) {
         return null;
       }
     }
@@ -268,10 +284,10 @@
     return text === '' ? null : text;
   };
 
-  /** True for an element that is a box of a form: a text, number, date or search input, a radio input, a check box, a textarea or a select. */
+  /** True for an element that is a box of a form: an input of one of the kinds of VALUE_INPUTS, a radio input, a check box, a textarea or a select. */
   const isBox = (box) => {
     if (box.localName !== 'input') return box.localName === 'textarea' || box.localName === 'select';
-    return box.type === 'checkbox' || box.type === 'radio' || TEXT_INPUTS.has(box.type);
+    return box.type === 'checkbox' || box.type === 'radio' || VALUE_INPUTS.has(box.type);
   };
 
   /** What boxes give, by the box's name, each name with the values of its boxes in the order in which they came. */
@@ -1350,9 +1366,10 @@
 
   /**
    * Puts one text of an answer into the boxes of `form` that carry
-   * `name`, each by its kind. A text, number, date or search box and a
-   * textarea get the text; a number box or a date box takes only what
-   * the browser takes as a number or a date, and stays as it was for any
+   * `name`, each by its kind. An input of one of the kinds of
+   * VALUE_INPUTS and a textarea get the text; a box that takes only one
+   * form of text, such as a number, a day or a time, takes only what
+   * the browser takes as that, and stays as it was for any
    * other text. A select picks the option whose value is the text, or
    * else the one whose words are the text; with no such option it stays
    * as it is. Of radio inputs the one whose value is the text is ticked.
@@ -1375,7 +1392,7 @@
         if (box.value === text) box.checked = true;
       } else if (box.type === 'checkbox') {
         box.checked = pieces.includes(box.value);
-      } else if (TEXT_INPUTS.has(box.type)) {
+      } else if (VALUE_INPUTS.has(box.type)) {
         const before = box.value;
         box.value = text;
         if (box.value === '') box.value = before;
@@ -2672,6 +2689,26 @@
    * browser did not run the script at all. A fault that comes later,
    * in a timer or at a tap, says nothing.
    */
+  /**
+   * Runs one library that the tool's script uses, before the script. The
+   * library's text is a file of the wallet's own, which the wallet's page
+   * fetched from the wallet's server and handed in with the tool. The
+   * browser loads it from a blob: address, as the tool's script is
+   * loaded, as an ordinary script of this page: so the library puts its
+   * one name into the page, such as Chart, where the script finds it.
+   * Resolves when the browser has run it, with false when the browser
+   * could not load it.
+   */
+  function runLibrary(text) {
+    return new Promise((done) => {
+      const script = document.createElement('script');
+      script.addEventListener('load', () => done(true));
+      script.addEventListener('error', () => done(false));
+      script.src = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+      document.head.append(script);
+    });
+  }
+
   function startScript(code) {
     let said = false;
     const say = (state) => {
@@ -2699,7 +2736,7 @@
 
   // --- what the wallet's page says ----------------------------------------------------------------------------------
 
-  /** The tool as the wallet's page handed it in: the page is built, the typed words go back into the boxes, the lists are filled, and then the tool's script is started. The wallet's page is told when the page stands, or that it could not be built. */
+  /** The tool as the wallet's page handed it in: the page is built, the typed words go back into the boxes, the lists are filled, and then the libraries that the tool's script uses are run, in their order, and the script is started. The wallet's page is told when the page stands, or that it could not be built. */
   async function opened(message) {
     tool = message.tool;
     cloud = message.cloud !== null && typeof message.cloud === 'object' ? message.cloud : null;
@@ -2720,8 +2757,11 @@
       return fillFirst();
     });
     tell({ kind: 'built', ok: true });
-    if (message.run === true && typeof tool.script === 'string' && tool.script !== '') startScript(tool.script);
-    else tell({ kind: 'script', state: 'none' });
+    if (message.run === true && typeof tool.script === 'string' && tool.script !== '') {
+      // The libraries come with the tool, each as the text of its file, in the order in which the tool names them. Each has run before the next one starts, and all of them before the script.
+      for (const text of Array.isArray(message.libraries) ? message.libraries : []) if (typeof text === 'string') await runLibrary(text);
+      startScript(tool.script);
+    } else tell({ kind: 'script', state: 'none' });
   }
 
   addEventListener('message', (event) => {
