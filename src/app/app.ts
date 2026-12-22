@@ -17,8 +17,11 @@ import { CallService } from './services/call.service';
 import { ChatService } from './services/chat.service';
 import { ConfigService } from './services/config.service';
 import { LanguageService } from './services/language.service';
+import { LiveStatusService } from './services/live-status.service';
+import { LiveWatchService } from './services/live-watch.service';
+import { LiveService } from './services/live.service';
 import { ApiError, ApiResponse } from './services/log.service';
-import { MasterpodApiService, RoomsAnswer } from './services/masterpod-api.service';
+import { LiveNow, MasterpodApiService, RoomsAnswer } from './services/masterpod-api.service';
 import { NavigationService } from './services/navigation.service';
 import { SessionService } from './services/session.service';
 import { SoundService } from './services/sound.service';
@@ -58,7 +61,9 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * conversation is the page on the screen, or a new invite or join
  * request, or a help chat that a moderator has started for this pod's
  * own help request, or a video call that somebody else has started in
- * one of this pod's chats. Since 2026-11-22 (wallet spec 8.1; the plan is
+ * one of this pod's chats, or a live stream that a site which this pod
+ * follows has started (the plan is forclaude/live-streams-plan-1.md).
+ * Since 2026-11-22 (wallet spec 8.1; the plan is
  * forclaude/wallet-refresh-plan-1.md) the shell also shows the
  * Update button in the top bar while the wallet's server has a newer
  * build (update.service.ts), tells a person whose login has ended, with
@@ -81,6 +86,10 @@ export class App {
   private readonly chat = inject(ChatService);
   private readonly call = inject(CallService);
   private readonly cloudTools = inject(AnoCloudToolsService);
+  private readonly liveStatus = inject(LiveStatusService);
+  private readonly liveStream = inject(LiveService);
+  /** The viewers' side of the live streams. The shell makes it at the wallet's start, so that it hears the page's touches from then on (its five minutes without a touch), and has every live picture leave at the end of a login. */
+  private readonly liveWatch = inject(LiveWatchService);
   private readonly navigation = inject(NavigationService);
   private readonly sound = inject(SoundService);
   private readonly dialog = inject(MatDialog);
@@ -92,7 +101,7 @@ export class App {
     { initialValue: false },
   );
   protected readonly menuOpen = signal(false);
-  /** An anoTool or a video call has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
+  /** An anoTool, a video call or a live stream has the whole screen: neither the top bar nor the menu shows. Right after it has closed the top bar takes no tap (settling). */
   private readonly opening = inject(AnoToolOpeningService);
   protected readonly whole = this.opening.whole;
   protected readonly settling = this.opening.settling;
@@ -144,9 +153,13 @@ export class App {
   /** What the shell has rung for already, for the pod of this session: the position of each room's newest message (since 2026-11-24; until then the room's highest position, which an edit or a delete of a message raises too), and the ids of the invites and join requests. Null with no session, and until the first answer of one. */
   private heard: { anopodId: string; positions: Map<string, number>; requests: Set<string>; calls: Set<string> } | null = null;
 
+  /** The running live streams of followed sites that the shell has rung for already, or seen in the first status answer of this pod's session. Null with no session, and until that first answer. */
+  private heardLive: { anopodId: string; ids: Set<string> } | null = null;
+
   private async poll(): Promise<void> {
     if (!this.session.hasSession()) {
       this.heard = null;
+      this.heardLive = null;
       return;
     }
     if (this.polling) return;
@@ -154,10 +167,12 @@ export class App {
     const anoBoxMarks = this.session.anoBoxMarks;
     // The anoCloudTool that is on the screen, if there is one: the status then also says what is new in it.
     const shownTool = this.cloudTools.onScreen();
+    // The site whose page is on the screen and the live streams whose posts are on it, if there are any: the status then also says whether that site is live, and for each of those live streams its number of viewers, its end and where its comments stand.
+    const shownLive = this.liveStatus.asked();
     try {
       const [, status, rooms] = await Promise.all([
         this.readNotifications(),
-        this.api.checkAnopodStatus(true, shownTool),
+        this.api.checkAnopodStatus(true, shownTool, shownLive),
         this.session.setupComplete() ? this.chat.refreshNews() : Promise.resolve(null),
       ]);
       if (!this.session.hasSession()) return;
@@ -168,6 +183,10 @@ export class App {
       // The status carries the number of new posts in the anoBox (wallet spec 17.1). A status that was asked for before the answer of a mark of the anoBox came can carry the number of before the mark: it keeps the number the wallet has.
       if (status.ok) this.session.status.set(this.session.anoBoxMarks === anoBoxMarks ? status.body : { ...status.body, anoBoxNew: this.session.anoBoxNew() });
       if (status.ok) this.cloudTools.heard(shownTool, status.body.anocloudtool);
+      if (status.ok) {
+        this.liveStatus.heard(shownLive, status.body);
+        if (status.body.live !== undefined) this.ringLive(status.body.live);
+      }
       // The read of the chat rooms has put its answer into the list in memory already (refreshNews): the sound is given that list as it stands now.
       const list = rooms?.ok ? this.session.chatRooms() : null;
       if (list) this.ring(list);
@@ -272,6 +291,25 @@ export class App {
     if (news) this.sound.chime();
   }
 
+  /**
+   * The sound for a live stream (the plan is
+   * forclaude/live-streams-plan-1.md): one chime when the status names a
+   * running live stream of a followed site that no status answer of this
+   * session has named before. The first answer of a session rings for
+   * nothing, so a login plays no sound for the sites that are live at
+   * that moment.
+   */
+  private ringLive(live: LiveNow[]): void {
+    const me = this.session.anopodId();
+    if (me === null) return;
+    const before = this.heardLive !== null && this.heardLive.anopodId === me ? this.heardLive.ids : null;
+    const ids = live.map((one) => one.liveStreamId);
+    const news = before !== null && ids.some((id) => !before.has(id));
+    // Every live stream that the status has named in this session is kept: one whose post the member moves into a folder and back, which the status leaves out meanwhile, rings no second time.
+    this.heardLive = { anopodId: me, ids: new Set([...(before ?? []), ...ids]) };
+    if (news) this.sound.chime();
+  }
+
   protected navigated(): void {
     if (this.handset()) this.menuOpen.set(false);
   }
@@ -281,8 +319,12 @@ export class App {
    * longer takes this page's session keys. The status is asked once more
    * first, so that a read which was on its way while this tab logged in
    * anew (Setup, the finish of a recovery) is not taken for the end. A
-   * video call is left at that moment, before the box: behind the box the
-   * others would go on seeing and hearing this person. Then the box "You
+   * video call is left at that moment, before the box, and so is the
+   * streamer's page of a live stream: behind the box the others would
+   * go on seeing and hearing this person. Every live picture that this
+   * wallet watches leaves its live stream then too: behind the box it
+   * would play on, and this member would go on being counted. Then the
+   * box "You
    * are logged out", with one button; whatever closes it, the wallet locks
    * and loads its page again. The poll waits meanwhile.
    */
@@ -290,6 +332,8 @@ export class App {
     const again = await this.api.checkAnopodStatus(true);
     if (!this.session.hasSession() || !loginEnded(again)) return;
     await this.call.close();
+    await this.liveStream.close();
+    this.liveWatch.leaveAll();
     const words = this.t().shell;
     await askConfirm(this.dialog, { title: words.loggedOutTitle, lines: [], notes: [words.loggedOutText], confirmLabel: words.ok, single: true });
     await this.lock();

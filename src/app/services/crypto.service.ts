@@ -363,6 +363,8 @@ const INFO = {
   cloudToolKey: 'masterpod/anocloudtool-key/v1',
   /** The first part of the info of a video call's key, from the chat's room key: the call's id follows it, as 64 small hex characters (callKey). */
   callKey: 'masterpod/chat-call-key/v1/',
+  /** The first part of the info of the key of a personal site's live stream, from the site's 96 secret bytes: the live stream's id follows it, as 64 small hex characters (liveStreamKey). */
+  liveStreamKey: 'masterpod/site-live-stream-key/v1/',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -1209,6 +1211,18 @@ export class CryptoService {
   /** The key that the texts of a personal site's posts and of the comments under them are under: HKDF(the site's 96 secret bytes, 'masterpod/site-text/v1', 32). A post's text, or a comment's, goes under it as a chat message goes under a room key (encryptText, decryptText). */
   siteTextKey(secret: Uint8Array): Promise<Bytes> {
     return this.hkdf(secret, INFO.siteText, 32);
+  }
+
+  /**
+   * The key of one live stream of a personal site: 32 bytes, from the
+   * site's 96 secret bytes and the live stream's id. The owner's wallet
+   * and the wallet of every follower whom the owner approved derive the
+   * same key, and the frames of picture and sound are encrypted with it
+   * before they leave the streamer's browser. Neither the masterpod nor
+   * the media server has a site's secret, so neither can derive it.
+   */
+  liveStreamKey(secret: Uint8Array, liveStreamId: string): Promise<Bytes> {
+    return this.hkdf(secret, `${INFO.liveStreamKey}${liveStreamId}`, 32);
   }
 
   /** The authenticated data of one picture of a personal site's post: the label, the post's id (32 bytes) and the picture's number (one byte). The masterpod encrypts the picture with these bytes, so a picture that comes under another post's address or another number does not open. */

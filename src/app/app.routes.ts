@@ -28,6 +28,7 @@ import { ChatPage } from './pages/chat.page';
 import { ChatRequestsPage } from './pages/chat-requests.page';
 import { ChatRoomPage } from './pages/chat-room.page';
 import { CreatePage } from './pages/create.page';
+import { GoLivePage } from './pages/go-live.page';
 import { DaoNewPage } from './pages/dao-new.page';
 import { DaoProposalPage } from './pages/dao-proposal.page';
 import { DaoPage } from './pages/dao.page';
@@ -106,7 +107,10 @@ import { sessionGuard } from './session.guard';
  * the followers page of a personal site, and the About page, at
  * /sites/personal/<the personal anoPod's id>/about for a person and at
  * /sites/<the business pod's id>/about for a business; the personal one
- * tells the page so with its data. Since paying on a business site
+ * tells the page so with its data. The same holds for the streamer's
+ * page of a live stream (the plan is forclaude/live-streams-plan-1.md),
+ * at /sites/personal/<the personal anoPod's id>/live and at
+ * /sites/<the business pod's id>/live. Since paying on a business site
  * (wallet spec 21) a business's site has the payment screen under it,
  * /sites/<the business pod's id>/pay for the open Pay and /sites/<the
  * business pod's id>/pay/<a pay button's id> for a pay button, in every
@@ -192,8 +196,11 @@ export const routes: Routes = [
   { path: 'sites/personal/:anopodId', component: PersonalSitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'sites/personal/:anopodId/followers', component: SiteFollowersPage, canActivate: [sessionGuard], title: 'Followers' },
   { path: 'sites/personal/:anopodId/about', component: SiteAboutPage, canActivate: [sessionGuard], data: { personal: true }, title: 'About' },
+  // The streamer's page of a live stream of a site: while the live stream runs it has the whole screen.
+  { path: 'sites/personal/:anopodId/live', component: GoLivePage, canActivate: [sessionGuard], data: { personal: true }, title: 'Live stream' },
   { path: 'sites/:anopodId', component: SitePage, canActivate: [sessionGuard], title: 'Site' },
   { path: 'sites/:anopodId/about', component: SiteAboutPage, canActivate: [sessionGuard], title: 'About' },
+  { path: 'sites/:anopodId/live', component: GoLivePage, canActivate: [sessionGuard], title: 'Live stream' },
   { path: 'sites/:anopodId/pay', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'sites/:anopodId/pay/:buttonId', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },

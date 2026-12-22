@@ -135,8 +135,7 @@ const REST_CHECK_MS = 40;
  * line) and the round Send. A sent message shows at once as a pale bubble
  * marked "Sending" and gets its tick from the answer. Room keys come from
  * ChatService; an account id in a message shows in code font with a copy
- * button (8.5). The room is marked seen when it opens and when new
- * messages show. A private room about a listing shows its two traders the
+ * button (8.5). A private room about a listing shows its two traders the
  * pinned listing card (8.7) between the header and the thread, fed with
  * the account ids found in the messages (2026-11-06); anyone else in such
  * a room is a guest and gets no card (2026-11-12). The card tells the page
@@ -165,8 +164,13 @@ const REST_CHECK_MS = 40;
  * conversation is on the screen the page tells the masterpod how far
  * this pod has read (/mark-messages-seen, masterpod spec 21): after
  * opening, after each poll and after a send, and never from a hidden
- * tab. The seen mark of the sentence further up is another thing: this
- * device's own list, for the unread dot. Since 2026-11-22 the Members
+ * tab. The masterpod answers this pod's seen position in the room, and
+ * the page writes it into the room's entry of the chat list in memory
+ * (tellSeen). The room's unread dot goes by that number
+ * (session.unreadRooms), so a chat that was read on one device is read
+ * on every device, and a chat whose conversation is open in a hidden tab
+ * stays unread until the page is on the screen again and its next read
+ * has told the masterpod. Since 2026-11-22 the Members
  * list is at most half the conversation high and its rows scroll inside
  * it; it draws MEMBERS_PAGE people, the members before the invited, and
  * as many more each time the reader comes near its end; and in a room of
@@ -1169,8 +1173,8 @@ export class ChatRoomPage {
    * rows after the copy's highest position: the request of the 3-second
    * read, with `limit` NEW_ROWS_LIMIT and `seenSince` 0. The answer goes
    * into the thread through `take`, as a 3-second read's does. Then the
-   * room is marked seen up to the highest position and the masterpod is
-   * told (tellSeen), also when the answer held no row. When that read
+   * masterpod is told how far this pod has read, up to the highest
+   * position (tellSeen), also when the answer held no row. When that read
    * fails, the copy stays on the screen under the red line, and the
    * timer's read asks again. An answer that is full, NEW_ROWS_LIMIT rows,
    * means there may be more: the copy is dropped, the page stops being
@@ -1222,7 +1226,6 @@ export class ChatRoomPage {
       if (news.body.messages.length < NEW_ROWS_LIMIT) {
         await this.take(room, news.body);
         if (this.openedFor !== room.chatRoomId) return;
-        this.session.markSeen(room.chatRoomId, this.newest);
         void this.tellSeen();
         return;
       }
@@ -1251,7 +1254,6 @@ export class ChatRoomPage {
     this.canLoadOlder.set(res.body.messages.length === MESSAGES_PAGE);
     this.ready = true;
     this.arrival.set('here');
-    this.session.markSeen(room.chatRoomId, this.newest);
     this.scrollToBottom();
     void this.tellSeen();
     this.keep();
@@ -1308,8 +1310,8 @@ export class ChatRoomPage {
    * failed goes (readWorked). The members' seen positions are taken, also
    * from an answer with no row. The rows are opened and put into the
    * thread, which follows them only when the reader is near the bottom;
-   * the highest position moves up; the room is marked seen on this
-   * device; and the thread is handed over as the room's copy (keep).
+   * the highest position moves up; and the thread is handed over as the
+   * room's copy (keep).
    * Nothing is put when the thread was begun anew while the rows were
    * opened.
    */
@@ -1324,7 +1326,6 @@ export class ChatRoomPage {
     this.put(room, read, false);
     this.newest = Math.max(this.newest, read.highest);
     if (this.oldest === 0) this.oldest = read.lowest;
-    this.session.markSeen(room.chatRoomId, this.newest);
     if (follow) this.scrollToBottom();
     this.keep();
   }
@@ -1414,8 +1415,14 @@ export class ChatRoomPage {
    * masterpod spec 21): the newest position shown, when it is above what
    * this page told before, and only while the page is on the screen
    * (document.visibilityState is visible), so a chat left open in a
-   * hidden tab does not say Seen. A call that fails is made again at the
-   * timer's next tick. A 404, a masterpod of before, ends the telling.
+   * hidden tab does not say Seen. The masterpod answers this pod's seen
+   * position in the room, which goes into the room's entry of the chat
+   * list in memory (chat.service's putSeen): the room's unread dot, its
+   * bold row, Home's list and the number on the Chat entry go by it
+   * (session.unreadRooms), so they go when this answer has come, and not
+   * before. A call that fails is made again at the timer's next tick. A
+   * 404, a masterpod of before, ends the telling; with such a masterpod
+   * every room whose newest message is by someone else stays unread.
    */
   private async tellSeen(): Promise<void> {
     const room = this.room();
@@ -1423,8 +1430,13 @@ export class ChatRoomPage {
     if (document.visibilityState !== 'visible' || this.newest <= this.toldSeen) return;
     const position = this.newest;
     this.toldSeen = position;
+    const me = this.session.anopodId();
     const res = await this.api.markMessagesSeen(room.chatRoomId, position);
-    if (res.ok) return;
+    if (res.ok) {
+      // The answer is this pod's own position: it is written only while this pod is still the one that is logged in.
+      if (me !== null && this.session.anopodId() === me) this.chat.putSeen(room.chatRoomId, [{ anopodId: me, seenPosition: res.body.seenPosition }]);
+      return;
+    }
     if (res.status === 404) this.seenOff = true;
     else if (this.openedFor === room.chatRoomId && this.toldSeen === position) this.toldSeen = 0;
   }
@@ -1608,7 +1620,6 @@ export class ChatRoomPage {
         this.sentLately.set(recentStickers(this.stickers.sets()));
       }
       this.messages.update((list) => list.map((m) => (m === pending ? sent : m)));
-      this.session.markSeen(room.chatRoomId, res.body.position);
       this.keep();
       await this.poll(false);
       void this.tellSeen();

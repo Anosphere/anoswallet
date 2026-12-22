@@ -135,7 +135,8 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  * with the tool (title, HTML, CSS, script, fields, rows), the names of
  * its layouts, its typed words as the wallet opened them, the words
  * "Show more" in the member's language, the language's tag, whether the
- * script is to run, and for an anoCloudTool who is in it; `answer` {
+ * script is to run, the texts of the libraries that the script uses,
+ * and for an anoCloudTool who is in it; `answer` {
  * id, res }; `line` { id, line }, one line of an AI model's answer
  * while the answer of the call `id` arrives; `document` { documentId,
  * ended }, the box for a document has closed; `room`, what stands over
@@ -168,10 +169,13 @@ import type { AnoCloudToolNews, AnoTool, AnoToolButton, AnoToolDocument, AnoTool
  * The parts of a tool's page that the kit makes work:
  *
  *   <form data-form="NAME">       a form: its boxes are read at a press
- *   a box                         a text, number, date or search input, a
- *                                 textarea, a select, radio inputs or
- *                                 check boxes, each with a name, inside
- *                                 a form
+ *   a box                         an input that a member types into or
+ *                                 picks in (text, number, date, search,
+ *                                 tel, email, url, time, datetime-local,
+ *                                 month, week), a slider (range), a
+ *                                 colour, a hidden input, a textarea, a
+ *                                 select, radio inputs or check boxes,
+ *                                 each with a name, inside a form
  *   the photo box                 <input type="file" name="photo"> inside
  *                                 a form: a tap opens the phone's own
  *                                 photo picker, and the picked photo is
@@ -524,6 +528,39 @@ export interface ToolOwner {
 
 /** The address of the file that a tool's frame loads: the wallet's server program sends it, with the kit in it and a policy of its own (server/app.js). */
 const FRAME_FILE = '/anotool-frame.html';
+
+/**
+ * The ready-made libraries that a tool's script can use, by the names
+ * under which a tool names them, each with its file in the wallet's
+ * build: public/anotool-libraries/, which the wallet's server program
+ * hands out under /anotool-libraries/. A file's name holds the
+ * library's version, and a file never changes under its name, so a
+ * browser keeps it. The names are the masterpod's (LIBRARIES in
+ * masterpodsoftware, src/anotools/anotools.check.js), and Joy's guide
+ * tells her each one (joy/anotools.md): a library that is added, or a
+ * new version of one, is a new file there, a line here and a line in
+ * each of those two.
+ */
+const LIBRARY_FILES: Record<string, string> = {
+  three: 'three-0.188.0.js',
+  chart: 'chart-4.6.3.js',
+  matter: 'matter-0.20.0.js',
+  tone: 'tone-15.1.22.js',
+  lucide: 'lucide-1.94.0.js',
+  confetti: 'confetti-1.9.4.js',
+};
+
+/** One library's file as text, fetched from the wallet's own address; null when the wallet has no library of that name, when the file did not come, and when what came is no script, as a page that a server sends in the place of a missing file. */
+async function libraryText(name: string): Promise<string | null> {
+  const file = Object.hasOwn(LIBRARY_FILES, name) ? LIBRARY_FILES[name] : undefined;
+  if (file === undefined) return null;
+  try {
+    const res = await fetch(`/anotool-libraries/${file}`);
+    return res.ok && /javascript/.test(res.headers.get('content-type') ?? '') ? await res.text() : null;
+  } catch {
+    return null;
+  }
+}
 
 /** A frame that has not said `ready` this long after it was made is a tool that could not be loaded. */
 const READY_WAIT_MS = 10_000;
@@ -978,6 +1015,8 @@ export class ToolFrame {
   private readonly rows = new Map<string, AnoToolButton>();
   /** The tool's script as the wallet's page read it, or an empty text for a tool that has none. */
   private readonly script: string;
+  /** The names of the libraries that the tool's script uses, as the wallet's page read them with the tool, in their order. */
+  private readonly libraries: string[];
   /** The name of the tool's type, for the line's sentences. */
   private readonly typeName: string;
   /** What hears the frame's messages, the wallet going to the back and to the front, and the page being left. */
@@ -1050,6 +1089,7 @@ export class ToolFrame {
       if (typeof row?.name === 'string' && !this.rows.has(row.name)) this.rows.set(row.name, row);
     }
     this.script = typeof tool.script === 'string' ? tool.script : '';
+    this.libraries = Array.isArray(tool.libraries) ? tool.libraries.filter((name): name is string => typeof name === 'string') : [];
     this.typeName = typeName(cloud !== null);
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -1064,14 +1104,20 @@ export class ToolFrame {
     this.frame = frame;
   }
 
-  /** Puts the frame into its place and, when the kit in it has started, hands it the tool, with the tool's typed words as they were opened meanwhile. It resolves when the tool's page stands and its lists are filled, or when the page of the tool was left meanwhile. It throws for a tool that could not be loaded: a frame that did not say `ready` in READY_WAIT_MS, and a page that the kit could not build. */
+  /** Puts the frame into its place and, when the kit in it has started, hands it the tool, with the tool's typed words as they were opened meanwhile and, for a tool whose script runs, with the libraries that the script uses as they were fetched meanwhile. It resolves when the tool's page stands and its lists are filled, or when the page of the tool was left meanwhile. It throws for a tool that could not be loaded: a frame that did not say `ready` in READY_WAIT_MS, a page that the kit could not build, and a tool one of whose libraries did not come, since its script would run into a fault without it. */
   async open(): Promise<void> {
     const built = new Promise<boolean>((done) => {
       this.builtDone = done;
     });
     // The tool's rows of typed words are opened while the frame's file loads.
     const typed = this.owner.typed().catch((): OpenedTyped[] => []);
-    this.handIn = () => void typed.then((rows) => this.hand(rows));
+    // The files of the libraries that the tool's script uses are fetched from the wallet's own address meanwhile, each once for one opening. A tool whose script does not run needs none.
+    const libraries = Promise.all((this.runs() ? this.libraries : []).map((name) => libraryText(name)));
+    this.handIn = () =>
+      void Promise.all([typed, libraries]).then(([rows, texts]) => {
+        if (texts.every((text): text is string => text !== null)) this.hand(rows, texts);
+        else this.builtDone?.(false);
+      });
     window.addEventListener('message', this.hears);
     this.screen.place().append(this.frame);
     this.screen.holds(this);
@@ -1191,8 +1237,8 @@ export class ToolFrame {
     return this.run && this.script !== '';
   }
 
-  /** Hands the tool into the frame, once, as the answer to `ready`: the tool's title, page, script, fields and rows (in an anoCloudTool the rows that this person may press), the names of its layouts, its typed words as they were opened, the words "Show more" in the member's language, the language's tag, whether the script is to run, and for an anoCloudTool who is in it. A script that is not to run is left out. For a tool whose script runs, the mark is written, and it follows the wallet to the back and to the front from here on. */
-  private hand(rows: OpenedTyped[]): void {
+  /** Hands the tool into the frame, once, as the answer to `ready`: the tool's title, page, script, fields and rows (in an anoCloudTool the rows that this person may press), the names of its layouts, its typed words as they were opened, the words "Show more" in the member's language, the language's tag, whether the script is to run, the texts of the libraries that the script uses, in the order in which the tool names them, and for an anoCloudTool who is in it. A script that is not to run is left out, and its libraries with it. For a tool whose script runs, the mark is written, and it follows the wallet to the back and to the front from here on. */
+  private hand(rows: OpenedTyped[], libraries: string[]): void {
     if (this.closed) return;
     for (const row of rows) {
       if (row.kind === 'form') {
@@ -1213,6 +1259,7 @@ export class ToolFrame {
       words: { showMore: this.owner.words().anotools.showMore },
       tag: this.owner.tag(),
       run: runs,
+      libraries: runs ? libraries : [],
     });
     if (!runs) return;
     this.mark();

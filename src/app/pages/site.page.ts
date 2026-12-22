@@ -9,6 +9,7 @@ import { Router, RouterLink } from '@angular/router';
 import { millionthsToAnos } from '../amounts';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { LivePostComponent } from '../components/live-post.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, REPORT_MAX_CHARS, SITE_POSTS_PAGE } from '../constants';
 import { countryName } from '../countries';
@@ -16,6 +17,7 @@ import { redrawImage } from '../images';
 import { ConfigService } from '../services/config.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
+import { LiveStatusService } from '../services/live-status.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
 import { Image, MasterpodApiService, PersonalSiteItem, SiteItem, SitePostItem } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
@@ -103,10 +105,22 @@ interface PickedPicture {
  * inside that post, where the person is looking. A read that was on its
  * way while a button's answer came is made again, so it cannot put back
  * what the button changed.
+ *
+ * Since the live streams of the sites (the plan is
+ * forclaude/live-streams-plan-1.md) the box for a new post has one more
+ * button, "Go live", which opens the streamer's page (go-live.page). A
+ * post that is a live stream's has the live picture in it, or the words
+ * on how long it was live (live-post.component); its text may be empty,
+ * and its owner may empty it. While this page is open, the status
+ * request that the shell sends every five seconds says whether the site
+ * is live (live-status.service): when a live stream appears whose post
+ * is not on the screen, the page reads the site's newest posts by itself
+ * and puts them on top of the posts on the screen (loadNewest). That is
+ * the one read here that no tap asks for.
  */
 @Component({
   selector: 'app-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, PostFeedbackComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, LivePostComponent, PostFeedbackComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -207,6 +221,7 @@ interface PickedPicture {
             <input #file type="file" name="pictures" accept="image/*" multiple hidden (change)="picturesChosen($event)" />
             <button mat-stroked-button type="button" (click)="file.click()" [disabled]="posting() || preparing() || picked().length >= picturesMax">{{ t().site.addPictures }}</button>
             <button mat-flat-button type="button" (click)="post()" [disabled]="posting() || preparing() || busy() || (!postText().trim() && picked().length === 0)">{{ t().site.post }}</button>
+            <a mat-stroked-button [routerLink]="['/sites', s.anopodId, 'live']"><mat-icon>videocam</mat-icon> {{ t().live.goLive }}</a>
           </div>
           @if (preparing()) {
             <p class="muted">{{ t().site.preparing }}</p>
@@ -234,11 +249,14 @@ interface PickedPicture {
                 <textarea matInput rows="4" [maxlength]="postMax" [ngModel]="editText()" (ngModelChange)="editText.set($event)"></textarea>
               </mat-form-field>
               <div class="buttons">
-                <button mat-flat-button type="button" (click)="saveEdit(post)" [disabled]="busy() || editText() === post.body || (!editText().trim() && post.pictures.length === 0)">{{ t().common.save }}</button>
+                <button mat-flat-button type="button" (click)="saveEdit(post)" [disabled]="busy() || editText() === post.body || (!editText().trim() && post.pictures.length === 0 && !post.liveStream)">{{ t().common.save }}</button>
                 <button mat-button type="button" (click)="editing.set(null)" [disabled]="busy()">{{ t().common.cancel }}</button>
               </div>
             } @else if (post.body) {
               <p class="text">{{ post.body }}</p>
+            }
+            @if (post.liveStream; as live) {
+              <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [own]="own()" />
             }
             @if (post.pictures.length > 0) {
               <div class="pictures" [class.one]="post.pictures.length === 1">
@@ -270,7 +288,7 @@ interface PickedPicture {
               </div>
             }
             @if (!post.takenDown && post.likes !== undefined) {
-              <app-post-feedback [postId]="post.postId" [siteId]="s.anopodId" [owner]="own()" [writes]="!own() || s.active" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" (answered)="feedbackAnswered()" />
+              <app-post-feedback [postId]="post.postId" [siteId]="s.anopodId" [owner]="own()" [writes]="!own() || s.active" [likesAt]="post.likes" [commentsAt]="post.comments ?? 0" [likedAt]="post.liked ?? false" [listed]="listed()" [liveStreamId]="post.liveStream?.liveStreamId ?? null" (answered)="feedbackAnswered()" />
             }
           </article>
         } @empty {
@@ -347,6 +365,7 @@ export class SitePage {
   private readonly api = inject(MasterpodApiService);
   private readonly crypto = inject(CryptoService);
   private readonly dialog = inject(MatDialog);
+  private readonly liveStatus = inject(LiveStatusService);
   private readonly router = inject(Router);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
@@ -418,12 +437,23 @@ export class SitePage {
         this.reportNote.set(null);
         this.reportError.set(null);
         this.editing.set(null);
+        this.liveStatus.site.set(this.anopodId());
         void this.load();
+      });
+    });
+    // The status request says that this site is live with a live stream whose post is not on the screen: the newest posts are read and put on top. It is looked at with every status answer; how often one live stream is read for is the status service's rule (mayRead).
+    effect(() => {
+      const heard = this.liveStatus.siteLive();
+      untracked(() => {
+        if (heard === null || heard.liveStreamId === null || heard.site !== this.anopodId()) return;
+        if (this.loadingPosts() || this.posts().some((post) => post.liveStream?.liveStreamId === heard.liveStreamId)) return;
+        if (this.liveStatus.mayRead(heard.liveStreamId)) void this.loadNewest();
       });
     });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
       this.dropPicked();
+      if (this.liveStatus.site() === this.anopodId()) this.liveStatus.site.set(null);
     });
   }
 
@@ -507,6 +537,46 @@ export class SitePage {
       if (read === this.reads) this.error.set(err instanceof Error ? err.message : String(err));
     } finally {
       if (read === this.reads) this.loadingPosts.set(false);
+    }
+  }
+
+  /**
+   * The newest posts of the site, read by the page itself when the site
+   * has gone live: the first SITE_POSTS_PAGE posts, put on top of the
+   * posts on the screen. A post that stands on the screen takes the
+   * values that came, and the posts further down stay, also the ones that
+   * Show older brought. When the screen holds no post, when none of the
+   * posts that came stands on it, and when a button's answer came
+   * meanwhile, the page is read as Refresh reads it. A read that fails
+   * says nothing: no tap asked for it.
+   */
+  private async loadNewest(): Promise<void> {
+    if (this.loadingPosts()) return;
+    if (this.posts().length === 0) return this.load();
+    const read = this.reads;
+    const answers = this.answers;
+    const anopodId = this.anopodId();
+    let whole = false;
+    this.loadingPosts.set(true);
+    try {
+      const res = await this.api.listSitePosts(anopodId, { limit: SITE_POSTS_PAGE });
+      const came = res.ok ? res.body.posts : [];
+      if (read !== this.reads || !res.ok) return;
+      const shown = new Set(this.posts().map((post) => post.postId));
+      if (answers !== this.answers || !came.some((post) => shown.has(post.postId))) {
+        whole = true;
+        return;
+      }
+      const byId = new Map(came.map((post) => [post.postId, post]));
+      // New is what was written after the newest post on the screen. A post that came and is older, as one that moved up into the first page because a post above it was deleted, is not put on top.
+      const newest = Math.max(...this.posts().map((post) => post.seq));
+      this.posts.update((list) => [...came.filter((post) => !shown.has(post.postId) && post.seq > newest), ...list.map((post) => byId.get(post.postId) ?? post)]);
+      // `listed` stays: a post that stands on the screen keeps what its own buttons have shown since, as a like of this pod.
+    } catch {
+      // Nothing is said: the next read brings the posts.
+    } finally {
+      if (read === this.reads) this.loadingPosts.set(false);
+      if (whole) void this.load();
     }
   }
 

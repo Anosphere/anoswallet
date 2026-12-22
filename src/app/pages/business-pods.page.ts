@@ -13,7 +13,7 @@ import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
 import { BusinessReportItem, BusinessVouchRequestItem, MasterpodApiService } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
-import { WorkBadgeService, businessReportId, businessRequestId } from '../services/work-badge.service';
+import { WorkBadgeService, businessRequestId } from '../services/work-badge.service';
 import { moderationError } from './moderation.page';
 
 /**
@@ -47,8 +47,9 @@ import { moderationError } from './moderation.page';
  * seconds while the page is open, so another moderator's approval shows.
  * A good answer of Approve or Decline changes the card at once, and a
  * list read that began before that answer is dropped and made again. A
- * good read hands the requests' ids to the work badge service, which
- * counts the ones this device has not seen on the menu's entry.
+ * good read hands the requests' ids, and how many reports are open, to
+ * the work badge service: the number on the menu's entry is how many
+ * requests and reports wait.
  *
  * Under the requests stand the reports (wallet spec 16.5; masterpod spec
  * 41.7): what people sent about a business from its site with Report
@@ -271,7 +272,7 @@ export class BusinessPodsPage {
       if (res.ok) {
         this.requests.set(res.body.requests);
         this.error.set(null);
-        // A good read: these requests are what the menu's number counts, and this device has seen them all now.
+        // A good read: these requests are what the menu's number counts, with the open reports.
         this.workBadge.seeBusiness(res.body.requests.map(businessRequestId));
       } else if (!quiet) {
         this.error.set(moderationError(res, '/list-business-vouch-requests', this.t()));
@@ -280,8 +281,8 @@ export class BusinessPodsPage {
         this.reports.set(reports.body.reports);
         this.reportsOpen.set(reports.body.open);
         this.reportsError.set(null);
-        // The menu's number counts the open reports too, and this device has seen these now.
-        this.workBadge.seeReports(reports.body.reports.map(businessReportId));
+        // The menu's number counts the open reports too: all of them, by the masterpod's own count, and not only the 50 at the most that this list holds.
+        this.workBadge.seeReports(reports.body.open);
       } else if (!quiet) {
         this.reportsError.set(moderationError(reports, '/list-business-reports', this.t()));
       }

@@ -170,6 +170,12 @@ export class SiteKeysService {
     return this.crypto.encryptText(site.textKey, text);
   }
 
+  /** The key of one live stream of a site (crypto.service's liveStreamKey), 32 bytes: the streamer's wallet encrypts picture and sound with it, and a viewer's wallet opens them with it. Null when this wallet does not hold the site's keys. */
+  async liveKey(siteId: string, liveStreamId: string): Promise<Bytes | null> {
+    const site = this.held().get(siteId);
+    return site ? this.crypto.liveStreamKey(site.secret, liveStreamId) : null;
+  }
+
   /** One picture of a site's post, from the bytes that the picture's address hands out; null when this wallet does not hold the site's keys or the bytes are not that post's picture of that number. */
   async openPicture(siteId: string, postId: string, number: number, locked: Uint8Array): Promise<Bytes | null> {
     const site = this.held().get(siteId);

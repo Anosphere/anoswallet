@@ -43,6 +43,12 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * It is the build's file of that name with the build's anotool-kit.js
  * put into it (frameFile); the lines are where createApp answers it.
  *
+ * The files under /anotool-libraries/ are the build's own too, and they
+ * are handed out with a word of their own about keeping them: the
+ * ready-made libraries that an anoTool's script can use, which a wallet
+ * page fetches and hands into the tool's frame. The lines are where
+ * createApp mounts them.
+ *
  * Every proxy is mounted at the root with a pathFilter, so it sees the full
  * path (an app.use('/prefix') mount would strip the prefix before the
  * rewrite ran).
@@ -127,13 +133,15 @@ const PAGE_HEADERS = Object.freeze({
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  * It also holds for a worker, since no rule here names workers: the
- * worker that encrypts a video call is a file of the build.
+ * worker that encrypts a video call, and a personal site's live stream,
+ * is a file of the build.
  *
  * One address beyond this program's own can stand in connect-src: the
  * media server's (config.livekitUrl), to which a page connects for a
- * video call. It stands there twice, once as it is, for the WebSocket,
- * and once with http in the place of ws, for the plain request that the
- * call's library sends there when a connection has failed. Chrome does
+ * video call and for a live stream of a site. It stands there twice,
+ * once as it is, for the WebSocket, and once with http in the place of
+ * ws, for the plain request that the library of the calls and the live
+ * streams sends there when a connection has failed. Chrome does
  * not let the WebSocket's entry stand for both. With no media server
  * set, connect-src names this program's own address alone.
  *
@@ -340,6 +348,14 @@ const SITE_PICTURE_PATH = /^\/site-pictures\/[0-9a-f]{64}\/[1-4]$/;
  * the most.
  */
 const SITE_PICTURE_KEEP = 'public, max-age=2592000, immutable';
+
+/**
+ * What a library's file says to the browser about keeping it: for a
+ * year, with no question in that time whether it has changed. A
+ * library's file never changes under its name, which holds the
+ * library's version: a new version is a new file.
+ */
+const LIBRARY_KEEP = 'public, max-age=31536000, immutable';
 
 /** The three types a post's picture can have, as the masterpod stores them, and the one type under which it answers a picture of a personal site's post, which is encrypted to the site's key (wallet spec 19; masterpod spec 43.5): the one list of types that this program hands on under /site-pictures. */
 const SITE_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'];
@@ -656,9 +672,40 @@ export function createApp(config) {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 
+  // The libraries that an anoTool's script can use (three.js, Chart.js
+  // and the others), in front of the build's other files: the files of
+  // the build's folder anotool-libraries, and beside them LICENSES.txt,
+  // the licences under which they are handed on. A wallet page fetches
+  // the libraries that a tool names and hands their texts into the
+  // tool's frame, so the frame itself asks for nothing. A library's file
+  // is handed out with LIBRARY_KEEP, so a phone fetches a library once
+  // and not at every opening of a tool. LICENSES.txt is not kept: its
+  // name holds no version, so its text can change under it. Whatever
+  // else is asked for under this address is a 404 that the browser does
+  // not keep, and never the wallet's page, which the lines below would
+  // send for a path that is no file: a wallet page would hand that page
+  // into a frame as a library.
+  const dist = resolve(config.distDir);
+  app.use('/anotool-libraries', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(
+    '/anotool-libraries',
+    express.static(resolve(dist, 'anotool-libraries'), {
+      index: false,
+      redirect: false,
+      setHeaders: (res, path) => {
+        if (path.endsWith('.js')) res.set('Cache-Control', LIBRARY_KEEP);
+      },
+    }),
+  );
+  app.use('/anotool-libraries', (req, res) => {
+    res.status(404).json({ error: 'Not Found', path: req.originalUrl });
+  });
+
   // The Angular build: its files, and index.html for any path that is not a
   // file, so the router's deep links load.
-  const dist = resolve(config.distDir);
   const index = resolve(dist, 'index.html');
   app.use(express.static(dist, { index: 'index.html' }));
   app.use((req, res) => {

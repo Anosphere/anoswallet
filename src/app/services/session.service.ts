@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { StickerSet } from '../stickers';
 import { ChatKeys, CryptoService, Envelope, HybridPublicKey, SessionKeys } from './crypto.service';
-import type { AnoCloudToolNews, RoomsAnswer } from './masterpod-api.service';
+import type { AnoCloudToolNews, LiveNow, LiveStreamNews, RoomsAnswer } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 
 /** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3); since 2026-11-29 also `business`, and since the anoBox `anoBoxNew`, each told at its field. */
@@ -25,6 +25,12 @@ export interface StatusAnswer {
   helpPending?: number;
   /** What is new in the anoCloudTool that the request named, or null when this pod is not in it, or no longer. An answer to a request that named none has no field. */
   anocloudtool?: AnoCloudToolNews | null;
+  /** The running live streams whose posts are in this pod's anoBox (the plan is forclaude/live-streams-plan-1.md); a pod that has not finished its setup and a masterpod of before send no field. */
+  live?: LiveNow[];
+  /** The running live stream of the site that the request named, which this pod is handed, or null. An answer to a request that named none has no field. */
+  siteLive?: { liveStreamId: string } | null;
+  /** What is new in the live streams that the request named, the ones of them that this pod is handed. An answer to a request that named none has no field. */
+  liveStreams?: LiveStreamNews[];
 }
 
 /** The `business` of /check-anopod-status (masterpod spec 39.6). `person` is the personal anoPod that the open request names or, once the pod is vouched, that the approved request named: its id is a part of the pod's public ledger id (docs/public-ledger-id.md, section 9). `approvals` is 0, 1 or 2. `anoCheck` is null until the pod is vouched, then pending, and checked from `anoCheckedAt` on, three months after the second approval or, since the business sites (masterpod spec 41), after the newest report about the business that a moderator upheld. Since the business license (masterpod spec 40; wallet spec 15) it also carries `paidUntil`, the date the pod's license is paid until as the masterpod's row has it, null for a pod that has bought nothing, and `active`, whether that date is still ahead. A masterpod of before sends neither. */
@@ -150,14 +156,11 @@ export class SessionService {
   chatRoomsSeq: number | null = null;
   /** The wallet's stickers, for a chat and for a comment under a post, as /list-stickers answered them for this login: the sets in the order of their row. Null until that answer has arrived; stickers.service asks for it once after each login, when a conversation or the comments under a post are first opened, whichever comes first. */
   readonly stickerSets = signal<StickerSet[] | null>(null);
-  /** The last message position seen in each room on this device (wallet spec 8.2, Chat), kept in localStorage per pod. */
-  readonly seenPositions = signal<Record<string, number>>({});
-  /** The rooms whose newest message is by someone else and above the seen position (0 when the room was never opened here). */
+  /** The rooms with unread messages: a room whose newest message is by someone else and stands above how far this pod has read in the room. How far this pod has read is the masterpod's number (chat_room_members.seen_position), so a room is unread or read on every device alike. The number comes with this pod's own entry among the room's members in the chat list, and it rises in the list in memory when the masterpod answers /mark-messages-seen, which the open conversation sends (chat.service's putSeen). It is 0 until this pod's wallet has reported a position for the room. The dot and the bold row of the Chat page, Home's list of the chats with unread messages and the number on the Chat entry of the menu all read this. */
   readonly unreadRooms = computed(() => {
     const me = this.anopodId();
-    const seen = this.seenPositions();
     return (this.chatRooms()?.rooms ?? []).filter(
-      (r) => r.lastMessage !== null && r.lastMessage.senderAnopodId !== me && r.lastMessage.position > (seen[r.chatRoomId] ?? 0),
+      (r) => r.lastMessage !== null && r.lastMessage.senderAnopodId !== me && r.lastMessage.position > (r.members.find((m) => m.anopodId === me)?.seenPosition ?? 0),
     );
   });
   readonly unreadRoomCount = computed(() => this.unreadRooms().length);
@@ -181,14 +184,15 @@ export class SessionService {
    * Opens the session: the pod, its session keys, its profile. Everything
    * else starts empty, unless the same pod unlocks again in this tab (setup
    * asking for the PRF output), which keeps what is in RAM and only replaces
-   * the session keys.
+   * the session keys. The two lists that an earlier wallet kept for the pod
+   * in the browser's own storage are taken out of it (forgetSeenLists).
    */
   open(anopodId: string, keys: SessionKeys, username: string): void {
     if (this.anopodId() !== anopodId) this.close();
     this.sessionKeys = keys;
     this.anopodId.set(anopodId);
     this.username.set(username);
-    this.seenPositions.set(readSeen(anopodId));
+    forgetSeenLists(anopodId);
   }
 
   /** Drops everything: a closed tab does the same. */
@@ -220,7 +224,6 @@ export class SessionService {
     this.chatRooms.set(null);
     this.chatRoomsSeq = null;
     this.stickerSets.set(null);
-    this.seenPositions.set({});
   }
 
   /**
@@ -281,17 +284,6 @@ export class SessionService {
 
   getIdentity(): Identity | null {
     return this.identity;
-  }
-
-  // --- what was seen in chat (wallet spec 8.2, Chat) --------------------------
-
-  /** A newer position seen in the room: kept, and written to this device. */
-  markSeen(chatRoomId: string, position: number): void {
-    const anopodId = this.anopodId();
-    if (anopodId === null || position <= (this.seenPositions()[chatRoomId] ?? 0)) return;
-    const next = { ...this.seenPositions(), [chatRoomId]: position };
-    this.seenPositions.set(next);
-    writeSeen(anopodId, next);
   }
 
   // --- the notifications in memory (wallet spec 4.22, 2026-11-25) --------------
@@ -366,29 +358,22 @@ function emptyStatus(): StatusAnswer {
   return { anopodId: '', vouched: false, vouchCount: 0, setupComplete: false, isSeed: false, isSuperSeed: false, bucketOneImages: 0, bucketTwoImages: 0, bucketTwoInfos: 0 };
 }
 
-/** The localStorage key of a pod's seen positions. */
-function seenKey(anopodId: string): string {
-  return `anopod-wallet.chat-seen.${anopodId}`;
-}
-
-/** The seen positions kept on this device for the pod: empty when there are none, or the browser refuses. */
-function readSeen(anopodId: string): Record<string, number> {
+/**
+ * Takes two lists out of the browser's own storage (localStorage) that an
+ * earlier wallet kept there for the pod: how far that device had read each
+ * chat (anopod-wallet.chat-seen.<anopodId>), and which things on the
+ * Attesting, the Moderation and the Business pods pages it had shown
+ * (anopod-wallet.work-seen.<anopodId>). This wallet keeps neither. How far
+ * a pod has read a chat is the masterpod's number (unreadRooms), and the
+ * three pages' numbers count what waits (work-badge.service.ts). Neither
+ * list is read before it goes. A browser that refuses its storage holds
+ * none.
+ */
+function forgetSeenLists(anopodId: string): void {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(seenKey(anopodId)) ?? '{}');
-    if (typeof parsed !== 'object' || parsed === null) return {};
-    const map: Record<string, number> = {};
-    for (const [key, value] of Object.entries(parsed)) if (typeof value === 'number') map[key] = value;
-    return map;
+    localStorage.removeItem(`anopod-wallet.chat-seen.${anopodId}`);
+    localStorage.removeItem(`anopod-wallet.work-seen.${anopodId}`);
   } catch {
-    return {};
-  }
-}
-
-/** Writes the seen positions; a browser that refuses leaves the copy in memory for the tab. */
-function writeSeen(anopodId: string, map: Record<string, number>): void {
-  try {
-    localStorage.setItem(seenKey(anopodId), JSON.stringify(map));
-  } catch {
-    // Private mode or blocked storage: the tab keeps its copy.
+    // Private mode or blocked storage: nothing was kept there.
   }
 }

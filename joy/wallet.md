@@ -54,7 +54,7 @@ Home shows a greeting, the list "Things to do" [สิ่งที่ต้อ�
 
 A passkey is what unlocks an anoPod. It is made when the anoPod is made. The device keeps it and opens it with the member's face, fingerprint or screen lock. A passkey made on a phone is kept with the member's Apple or Google account, so another device signed in to the same account has it too. A member can add more passkeys on the Passkeys page.
 
-The first page has the title "Your anoPod" [anoPod ของคุณ], the buttons "Log in" [เข้าสู่ระบบ] and "Create account" [สร้างบัญชี], and the line "Lost your passkey?" with the link "Recover account" [กู้คืนบัญชี].
+The first page has the title "Your anoPod" [anoPod ของคุณ], the buttons "Log in" [เข้าสู่ระบบ] and "Create account" [สร้างบัญชี], and the line "Lost your passkey?" with the link "Recover account" [กู้คืนบัญชี]. Below them are two links, "Terms of Service" [ข้อกำหนดการให้บริการ] and "Privacy Policy" [นโยบายความเป็นส่วนตัว]. Each opens its document, a page of anocloud.com, in a new tab.
 
 "Log in" makes the device show its passkeys for the wallet, and the member picks the one with their username. After a login the wallet opens on the first of these that applies: the Vouching page until the member is vouched, or for a business pod its page of the approval; the Identity page until setup is complete; the recovery selfie while none is on file; the recovery details until a photo of an ID and three details are on file; otherwise Home.
 
@@ -75,6 +75,7 @@ A new member goes through five things in a fixed order. A login brings the membe
 1. The page "Create your anoPod" [สร้าง anoPod ของคุณ], from the button "Create account" [สร้างบัญชี] on the first page. Four steps: the name, the username, a selfie, and the button "Create anoPod" [สร้าง anoPod].
    - A username has 3 to 32 characters: the letters a to z, the digits 0 to 9 and the underscore. The page checks it while it is typed and says whether it is available or taken.
    - The selfie goes on the public profile, so that seeds and friends can recognise the member. It is taken with the camera or picked from the phone's photos.
+   - Above the button are two boxes to tick, and the button stays off until both are ticked. The first says that the member agrees to the "Terms of Service" [ข้อกำหนดการให้บริการ] and has read the "Privacy Policy" [นโยบายความเป็นส่วนตัว]; the two names are links, and each opens its document in a new tab. The second says "I am at least 18 years old, and I am an adult under the law of the place where I live."
    - "Create anoPod" makes the passkey, with the device's screen lock or biometrics. Then "Continue" [ดำเนินการต่อ] leads to vouching.
 2. Vouching, on the page "Get vouched" [รับการรับรอง]. Someone who already has an anoPod confirms that they know the new member. It takes two vouches from seeds, or one vouch from a super seed. A seed is someone a super seed has vouched for, and a member whom a super seed vouches for becomes a seed too.
    - The member asks people they know for their username, types it in and presses "Search" [ค้นหา]. The person's card shows their photo and whether they can vouch. "Send request" [ส่งคำขอ] sends the request, and the person approves or declines.
@@ -97,7 +98,7 @@ It is used at the business address, business.wallet.anocloud.com, never at the p
 It is made in this order:
 
 1. First the person needs a personal anoPod whose setup is complete: a moderator will write to them there.
-2. "Create business pod" opens a page with four steps: the business (its kind, name, country and, if registered, its registration number), a username, a picture (the logo, or a photo of the person), and the button "Create business pod", which makes the passkey. The kind, the name, the country and the registration number cannot be changed later.
+2. "Create business pod" opens a page with four steps: the business (its kind, name, country and, if registered, its registration number), a username, a picture (the logo, or a photo of the person), and the button "Create business pod", which makes the passkey. Above that button are the same two boxes to tick as on a person's page, and the button stays off until both are ticked. The kind, the name, the country and the registration number cannot be changed later.
 3. The approval, on the page "Get your business pod approved" [ขออนุมัติ business pod ของคุณ] (menu entry "Approval" [การอนุมัติ]). No seed vouches for a business pod: two moderators approve it. The person types the username of their own personal anoPod, presses "Search" [ค้นหา], checks that the photo and the name are theirs, and presses the button "This is me. Send the request." [นี่คือฉัน ส่งคำขอ] The page then counts how many of the 2 moderators have approved.
    - What to expect, as the page says it: a moderator sends a chat request to that personal anoPod, and the person logs in to the personal wallet, opens Chat and accepts it. The moderator may ask questions or set up a video call, and may ask to see an ID or the business's paperwork there. A moderator's username starts with the word moderator, and a moderator never asks for anos.
    - A request cannot be changed or taken back, also not when the wrong anoPod was named. One moderator can decline it, and then the person can ask again.
@@ -167,7 +168,7 @@ From the top:
 - The business's pay buttons (see Paying on a business's site).
 - "Report business" [รายงานธุรกิจ], for everybody but the business itself. It opens a box: the member writes what is wrong and presses "Send the report" [ส่งรายงาน]. A moderator reads the report and may write to the member in a chat. One moderator closes it, as upheld or dismissed, and a notification tells the member which. The business is not told who sent it. A member can have one open report about a business at a time.
 - "About": the few lines the business wrote about itself.
-- "Posts", the newest first, 20 at a time with "Show older" [แสดงรายการเก่ากว่า]: the time, the word "edited" after a change, the text and the pictures. The page reads when it opens and at "Refresh", never by itself.
+- "Posts", the newest first, 20 at a time with "Show older" [แสดงรายการเก่ากว่า]: the time, the word "edited" after a change, the text and the pictures. The page reads when it opens and at "Refresh". By itself it reads only when the site goes live (see Live streams).
 
 An address of no site says "There is no such site. A business has a site once two moderators have approved it and it has paid its license for the first time. A person has a site once they have created one."
 
@@ -220,7 +221,7 @@ Every edition of the wallet has the tab "People" and the personal site's page.
 Under every post stand two buttons: a thumb with the number of likes, and a speech bubble with the number of comments. They are there on a business's site, on a personal site and in the anoBox. Home shows neither.
 
 - A like: one tap on the thumb likes the post, and a second tap takes the like back. The thumb is grey, and has the wallet's main colour on a tinted ground while the member likes the post. Nobody is told of a like, and nobody is shown who likes a post, only how many do.
-- The comments: a tap on the speech bubble opens them under the post, and a second tap closes them. On top is the box "Write a comment" with a send button, and the stickers button of the chat when there are stickers: a tap on a sticker sends it as a comment at once. A line under the box says who can read the comment. Then come the comments, the newest first, 20 at a time, with "Show older comments" [ดูความคิดเห็นที่เก่ากว่า]. Nothing is read by itself.
+- The comments: a tap on the speech bubble opens them under the post, and a second tap closes them. On top is the box "Write a comment" with a send button, and the stickers button of the chat when there are stickers: a tap on a sticker sends it as a comment at once. A line under the box says who can read the comment. Then come the comments, the newest first, 20 at a time, with "Show older comments" [ดูความคิดเห็นที่เก่ากว่า]. Nothing is read by itself, except under a live stream that runs (see Live streams).
 - A comment is a text of up to 1,000 characters or one sticker. It has no picture. It cannot be changed, only deleted. One anoPod writes at most 200 comments in 24 hours.
 - Who can like and comment: on a business's site every anoPod whose setup is complete, a follower or not. On a personal site the owner and the followers.
 - Who can read a comment: on a business's site everyone in the anoSphere, with the writer's name and picture. On a personal site only the owner and the followers, who see the writer's name and picture too.
@@ -231,6 +232,40 @@ Under every post stand two buttons: a thumb with the number of likes, and a spee
 Two notifications, in the group "Sites". "A post on your site has new comments." comes once for a post until the member has opened the Notifications page, and leads to the member's own site. "A site replied to your comment." leads to the site that replied.
 
 When something does not work, the page says so where the member is looking: the member no longer follows the site, or the post is no longer there (the member then presses Refresh); the comment is no longer there; the member has written as many comments as one anoPod can in 24 hours; a comment cannot be read. When the wallet could not see whether a comment was sent, the member looks at the comments before sending it again. When it was sent and does not show yet, the member presses "Retry" [ลองอีกครั้ง] and does not send it again. While the comments are being read, the send button, the stickers and a reply box's button wait. A read with no answer in 15 seconds says so in red, with "Retry".
+
+## Live streams
+
+A live stream is the owner of a site sending the picture of their camera and the sound of their microphone to members who watch, as it happens. A business goes live on its site while its license is paid, and a person on their personal site. A live stream is a post: it arrives in the followers' anoBoxes like every post, and it stays on the site afterwards. Nothing is recorded, so nobody can watch it later.
+
+### Watching a live stream
+
+- The post says "Live now", and under these words is the live picture. It starts by itself, without sound, once it has been on the screen for about a second. Until then, and whenever there is no picture, its place shows the site's own picture.
+- A tap on the live picture turns the sound on, and a second tap turns it off. Of two live pictures on the screen only one has its sound on.
+- On the live picture stand the number of viewers, such as "37 watching", a loudspeaker, and a button for the whole screen. The whole-screen view turns the sound on and has a button that goes back to the post. The phone's own step back does the same.
+- A member counts as a viewer while any part of the post is on the screen. When the member scrolls the post away, opens another page, switches to another app or locks the phone, the wallet leaves the live stream. The picture starts again, without sound, when it is back on the screen. The sound goes on while the member reads or writes comments under the picture.
+- Nobody sees who is watching, the streamer included: only how many are.
+- Who can watch: on a business's site every anoPod whose setup is complete. On a personal site only its followers.
+- While a wallet is open, the post of a followed site that goes live appears in the anoBox by itself, and the wallet plays its sound once, unless the sound is turned off. On the open page of a site the post appears by itself too. Home's anoBox list shows the post with the words "Live now". A wallet that is not open is told nothing.
+- While a live stream runs, the comments under it arrive by themselves: the number goes up, and open comments show a new one within about five seconds.
+- A live stream takes 500 viewers. One more reads "This live stream is full." and gets in by itself when there is room.
+- "The connection of the live stream was lost. Waiting for it to come back." means that a connection is gone, the streamer's or the member's own. The wallet waits, and the picture comes back by itself when the connection does. When the streamer stays away for two minutes, the live stream ends.
+- "The live stream cannot be shown right now." means that the picture could not be fetched. The wallet tries again by itself every half minute while the post is on the screen.
+- A play button on the picture's place: one tap starts the picture. It shows when the page was not touched for five minutes and the picture's sound is off, on an iPhone in Low Power Mode, and when the member watches the same live stream in another window.
+- While the streamer has the camera off, the place shows the site's picture, and the sound goes on.
+- After the end the post says for how long the site was live and how many members watched, such as "Was live for 45 minutes." "112 watched." Members can still like it and comment under it.
+
+### Going live
+
+- On its own site page the owner has "Go live" [ไลฟ์สด] beside "Post" [โพสต์]. It opens a page with the picture of the owner's own camera, a switch for the microphone, a switch for the camera, a box for a few words on what the live stream is about, and "Start the live stream" [เริ่มไลฟ์สด]. The phone asks whether the wallet may use the camera and the microphone, and a live stream needs at least one of the two. Nobody is told anything before the tap on "Start the live stream".
+- The words in the box become the post's text. The box can stay empty, and the text can be changed later with "Edit" [แก้ไข].
+- The streamer's screen has the whole screen: the owner's own picture, the word "LIVE", how many are watching, the newest three comments, and at the lower edge the microphone, the camera, on a phone the switch between the front and the back camera, and a red button.
+- The red button asks once and then ends the live stream for everybody. The page then says for how long the owner was live and how many watched.
+- When the connection is cut, the screen says "Reconnecting…", and the live stream comes back by itself. When it does not come back, the screen says "The live stream was lost." and has "Back to your live stream" [กลับไปที่ไลฟ์สดของคุณ].
+- Leaving the page, closing the wallet and an empty battery do not end the live stream at once. The owner has two minutes to come back: the live stream's post on their own site has "Back to your live stream". After two minutes without the owner the live stream ends by itself. When it has ended, "Back to your live stream" says so and starts no new one.
+- "Live streams are not available right now." means that live streams do not work at that moment. "The live stream could not be started." means that the owner's picture and sound did not get through within about 15 seconds. In both cases no post was written, and nobody was told.
+- A live stream is one of the 100 posts that a site takes in 24 hours.
+- Deleting the post of a running live stream ends it. A moderator can take down the post of a business's live stream, which ends it too, and the business can go live again right away. No moderator can take down a personal site's.
+- A personal site's live stream is encrypted on the device, as its posts are: only the owner and the followers can see and hear it. A business's live stream is public, like its posts.
 
 ## Paying on a business's site
 
@@ -283,8 +318,8 @@ A plain send from the Wallet page to a business's account arrives with no name a
 The anoBox is where the posts of the sites a member follows arrive, the newest first, each whole as on its site. A post arrives when a followed site writes it, so nothing of before the follow arrives. The posts of a personal site arrive from the owner's approval on.
 
 - The menu entry "anoBox" stands after "Chat" [แชท] and before "Sites" [ไซต์] in every wallet. Its number counts the posts that arrived since the member last opened the anoBox, and reads 99+ from a hundred on. Opening the anoBox itself clears it, not a folder that opens after a step back in the browser. No single post is read or unread.
-- A new post gives no notification and no sound.
-- The page reads when it opens, at a tap on a chip and at its buttons, and nothing by itself. While it is open and posts arrive, a line says so, such as "2 new posts have arrived.", with the button "Show" [แสดง].
+- A new post gives no notification and no sound. A live stream is the exception: the wallet plays its sound once (see Live streams).
+- The page reads when it opens, at a tap on a chip and at its buttons, and by itself only when a followed site goes live. While it is open and posts arrive, a line says so, such as "2 new posts have arrived.", with the button "Show" [แสดง].
 
 ### The page
 
@@ -365,7 +400,7 @@ The tool maker is the page on which Joy makes a tool for a member, or changes on
 
 - It opens by the round plus sign of the anoTools screen, for a new tool, and by "Change this anoTool" in a tool's menu, for a change of that tool. In the chat on the Joy page no tool can be made or changed.
 - On "Chat" the member writes what they need, in their own words, and Joy answers. She makes the tool from what the member said, and asks first only when she cannot tell what the tool is for. Her answer says what she picked, such as how long the tool keeps what it saves. A member who wants it otherwise writes one more message.
-- While she makes the tool the chat reads "Joy is making your anoTool…" That takes about a minute, and a few minutes for a large tool, and the wallet has to stay open on this page: when the member leaves it in the middle, the answer stops. A tool that Joy had made by then stays, and waits behind "Try it".
+- While she makes the tool the chat reads "Joy is making your anoTool…" That takes a few minutes, and the wallet has to stay open on this page: when the member leaves it in the middle, the answer stops. A tool that Joy had made by then stays, and waits behind "Try it".
 - A message there cannot carry a picture, and there Joy does not search the web, make a picture or change the memory file. A message there does not count as one of the day's messages to Joy.
 - Under an answer that made or changed the tool stands the button "Try it". Like the tab of that name it opens the tool on the whole screen, working, and the X in the corner leads back to the chat. What the member saves while trying it is saved for real, and a photo or a question to an AI model counts toward the tool's limits as it does in a kept tool. A tool can come out wrong: the member finds that out here, and tells Joy what to change.
 - The tool is not the member's yet. The wallet says until when it waits, when the tool opens the first time and always at the top of the menu behind the three dots, such as "This anoTool is not kept yet. It waits here until Dec 11, 19:52." That moment is 24 hours after Joy last made or changed it; trying it does not move the moment. Then it is deleted, with what was saved while trying it, and nothing else warns before. An anoPod has one such tool at a time.
@@ -424,7 +459,7 @@ An anoCloudTool is a tool that several members use together, with the same entri
 - An anoPod keeps 4 new tools in 24 hours and holds 200 tools in all. At the first the tool maker says "You have kept 4 anoTools in the last 24 hours." and in about how long the next one can be made, such as "You can make the next one in about 3 hours." Its message box is off, and comes on when the member opens the tool maker again after that time. A tool that waits in the tool maker can still be changed there, and kept once a place is free. At the second it says "Your anoPod holds 200 anoTools, and that is the most it can hold. Delete an anoTool that you no longer use." A change of a kept tool counts toward neither.
 - A tool holds 100 MB of entries, 1,000 documents, 20 layouts and 5 pictures of its own. 100 MB is about 100,000 ordinary entries, each with a few words, a number and a day, and fewer when they hold long texts; the photos themselves do not count toward it. A tool that is full says "This anoTool holds 100 MB, and that is the most it can hold. Delete entries that you no longer need." One press of a button works on 100 ticked entries at the most, and a document takes 100.
 - An anoPod's tools together save 100 photos in 24 hours. In one day they ask the small AI model 200 questions and the large one 50, and a new layout counts as one question to the large one. Past a number the wallet says so, and when it works again.
-- An anoPod can send 40 messages in the tool maker in one day. Every message counts, also one that Joy answers with a question. Past that the tool maker says so, and when the member can write there again.
+- An anoPod can send 10 messages in the tool maker in one day. Every message counts, also one that Joy answers with a question. Past that the tool maker says so, and when the member can write there again.
 
 ### Who can read what a tool holds
 
@@ -657,7 +692,7 @@ A chat with one person and a group chat have a button with a video camera at the
 
 ### Help: a chat with the moderators
 
-Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back.
+Menu entry "Help" [ความช่วยเหลือ], once the anoPod is vouched and set up. The page has one button, "Ask for help" [ขอความช่วยเหลือ]. It sends the moderators a help request with no message in it: they see only who asks and when. A member has one help request at a time and cannot take it back. Under the page's box are the two links "Terms of Service" [ข้อกำหนดการให้บริการ] and "Privacy Policy" [นโยบายความเป็นส่วนตัว], as on the first page.
 
 - A moderator then starts a help chat with the member and asks how they can help. The member is in it at once, with nothing to accept: the wallet plays its sound, the notification "A moderator has started your help chat." arrives, and the Help page names the moderator and has the button "Open the chat" [เปิดแชท]. In the Chat list the chat reads "Help chat" [แชทช่วยเหลือ]. Other moderators can join it.
 - In a help chat nobody is invited, no message can be edited or deleted, and nobody can leave while it goes on. Only a moderator ends it.
@@ -756,7 +791,7 @@ A member types their birth record again and presses "Check" [ตรวจสอ�
 
 ### "Sound: on" [เสียง: เปิด]
 
-A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open, and when a moderator starts the help chat that the member asked for. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
+A switch, not a page. The wallet plays one short sound when a chat message from someone else or a new chat request arrives while it is open, when a video call starts in one of the member's chats, when a site that the member follows goes live, and when a moderator starts the help chat that the member asked for. The row reads "Sound: on" or "Sound: off" [เสียง: ปิด], and a tap changes it for the phone or computer at hand.
 
 ### "Security alerts" [การแจ้งเตือนความปลอดภัย]
 

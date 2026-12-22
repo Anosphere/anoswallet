@@ -32,7 +32,9 @@ Two addresses outside `/api` are asked of the masterpod too. Each is a read with
 
 One address the proxy answers itself, in front of the build's files: `GET /anotool-frame.html`, the file that the frame of an anoTool loads. It is the build's file of that name with the build's `anotool-kit.js` put into it, the wallet's own code that makes a tool's page work, so that a browser fetches one file and keeps it (`Cache-Control: no-cache`, with a mark worked out from the file's bytes). It comes with a content security policy of its own, which makes the page in the frame belong to no address (`sandbox allow-scripts`), names the kit by the hash of its text, lets a tool's one script run from a `blob:` address, and names no address for a request, a picture, a form, a further frame or a worker. A build without the two files is a 404. A kit that could not stand inside the file as it is, is a 404 too, and one line in the log.
 
-Everything else is the Angular build (`dist/wallet/browser`), with `index.html` for the router's deep links. Every answer of the proxy, the build's files and the answers under `/api` alike, carries three safety headers: `X-Content-Type-Options: nosniff` (the browser does not guess a file's type), `X-Frame-Options: DENY` (no other site can show the wallet inside its own page) and `Referrer-Policy: no-referrer` (no other site is told which wallet page a person came from). The one answer without `X-Frame-Options` is the file of an anoTool's frame, which the wallet's own page shows in a frame and no other site can. The page and the build's files also carry the page's content security policy, which lets scripts run from the proxy's own files only, so the production build writes no script into the page (`"inlineCritical": false` in `angular.json`); it names nothing for frames, so a frame in a wallet page can show a file of the proxy's own address alone. For the requests of the wallet's own code the policy names the proxy's own address and, when `LIVEKIT_URL` is set, one more: the media server's, which a page reaches directly during a video call. It stands there twice, once as it is set, for the connection that stays open during the call, and once with `https` in the place of `wss`, for the plain requests that the call's library sends there when that connection fails.
+The files under `/anotool-libraries/` are the build's own: the ready-made libraries that an anoTool's script can use ("Where things are" says which). The proxy hands each out with `Cache-Control: public, max-age=31536000, immutable`, so a browser fetches a library once and keeps it for a year without asking: a file never changes under its name, which holds the library's version. `LICENSES.txt`, the licences of the libraries, lies in the same folder and is handed out with `no-store`, because its name holds no version. A wallet page fetches the libraries that a tool names and hands their texts into the tool's frame, so the frame itself asks for nothing. Anything else under that address is a 404 that a browser does not keep, and never the wallet's page.
+
+Everything else is the Angular build (`dist/wallet/browser`), with `index.html` for the router's deep links. Every answer of the proxy, the build's files and the answers under `/api` alike, carries three safety headers: `X-Content-Type-Options: nosniff` (the browser does not guess a file's type), `X-Frame-Options: DENY` (no other site can show the wallet inside its own page) and `Referrer-Policy: no-referrer` (no other site is told which wallet page a person came from). The one answer without `X-Frame-Options` is the file of an anoTool's frame, which the wallet's own page shows in a frame and no other site can. The page and the build's files also carry the page's content security policy, which lets scripts run from the proxy's own files only, so the production build writes no script into the page (`"inlineCritical": false` in `angular.json`); it names nothing for frames, so a frame in a wallet page can show a file of the proxy's own address alone. For the requests of the wallet's own code the policy names the proxy's own address and, when `LIVEKIT_URL` is set, one more: the media server's, which a page reaches directly during a video call and during a live stream of a site. It stands there twice, once as it is set, for the connection that stays open meanwhile, and once with `https` in the place of `wss`, for the plain requests that the library of the two sends there when that connection fails.
 
 ### Routes
 
@@ -50,6 +52,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 | `GET /stickers/<set>/<number>` | anybody | One sticker's picture, asked of the masterpod and handed on for the browser to keep for a year. |
 | `GET /site-pictures/<post id>/<number>` | anybody | One picture of a post on a site, asked of the masterpod and handed on to be kept for thirty days; a personal site's is encrypted. |
 | `GET /anotool-frame.html` | anybody | The file that an anoTool's frame loads: the build's file with the wallet's kit in it, under a policy of its own. It asks no backend. |
+| `GET /anotool-libraries/<file>` | anybody | A library that an anoTool's script can use, kept by the browser for a year, or `LICENSES.txt`, their licences: files of the build. It asks no backend. |
 
 ### Settings
 
@@ -61,7 +64,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 | `EDITION` | `wallet` | Which edition of the app this proxy serves: `wallet`, `moderator`, `attestor` or `business`. |
 | `RP_ID` | `localhost` | The name that the browser makes and uses passkeys under: the masterpod's `RP_ID`, and in the business edition its `BUSINESS_RP_ID`. |
 | `MASTERPOD_URL` | `http://localhost:3100` | Where the masterpod is. |
-| `LIVEKIT_URL` | none: no media server | The media server's address, as the masterpod has it: the one address beyond the proxy's own that a wallet page may connect to, for a video call. |
+| `LIVEKIT_URL` | none: no media server | The media server's address, as the masterpod has it: the one address beyond the proxy's own that a wallet page may connect to, for a call or a live stream. |
 | `VALIDATOR_URLS` | `http://localhost:3001` to `3005` | The validators, with commas between, in the validators' order; the browser is told only how many. |
 | `KEYHOLDER_URLS` | `http://localhost:3201` to `3205` | The keyholders, with commas between, in the keyholders' order; the browser is told only how many. |
 | `SIGNING_SERVER_URLS` | `http://localhost:3300` | The signing servers, with commas between; at least one. |
@@ -89,11 +92,11 @@ Who sees a page:
 
 | Address | Who sees it | What it is |
 | --- | --- | --- |
-| `/` | everybody | The first page: Log in with a passkey, Create account and Recover account. |
+| `/` | everybody | The first page: Log in with a passkey, Create account and Recover account. Under them, the links to the Terms of Service and the Privacy Policy on the public site. |
 | `/recover` | everybody | Two cards: "I'm locked out" starts a recovery, and "Continue a recovery" logs in to a recovery case with the passkey made for it. |
 | `/recover/open` | everybody | The locked-out walk: find your passkey first, then the birth record, a contact email and phone, a new passkey, and the case is opened. |
 | `/recover/case` | a recovery session | The person's recovery: the case's status and timeline and, once enough shares are in, the finish that gets them back in and moves their money. |
-| `/create` | everybody | Create an anoPod: the names, a username, a selfie and a passkey. In the business edition: the business's facts, a username, a picture and a passkey. |
+| `/create` | everybody | Create an anoPod: the names, a username, a selfie, two ticks and a passkey. In the business edition: the business's facts, a username, a picture, two ticks and a passkey. |
 | `/vouching` | a pod with a session | Until vouched: find a seed and ask for a vouch. A business pod asks the moderators here and sees where its request stands. |
 | `/identity` | a pod with a session | The birth record: nine answers that make the public ledger id and the lookup id on the device; the answers are sent nowhere. |
 | `/setup` | a pod with a session | Setup: deposits the backup code with the keyholders and stores the pod's keys and blobs on the masterpod. |
@@ -138,8 +141,10 @@ Who sees a page:
 | `/sites/personal/:anopodId` | a pod with a session | One personal site: whose it is and, for its owner and its followers, its posts; its owner has the buttons to the two pages below. |
 | `/sites/personal/:anopodId/followers` | the site's owner | A person's own site: who asks to follow, each with Approve and Decline, and the followers, 20 at a time, each with Remove. |
 | `/sites/personal/:anopodId/about` | the site's owner | About, for a person's own site: what the site is and the few lines about the person, which the owner changes here. |
+| `/sites/personal/:anopodId/live` | the site's owner | The streamer's page of a live stream on a person's own site: the page before it, then the live stream on the whole screen. |
 | `/sites/:anopodId` | a pod with a session | One business's site: what the business is, its posts, Follow, Report business and its pay buttons; the business writes its posts here. |
 | `/sites/:anopodId/about` | the site's owner | About, for a business's own site: what the site is and the few lines about the business, which it changes here while its license is paid. |
+| `/sites/:anopodId/live` | the site's owner | The streamer's page of a live stream on a business's own site: the page before it, then the live stream on the whole screen. |
 | `/sites/:anopodId/pay` | a pod with a session | The payment screen for an amount of the payer's own: whom they pay and as whom, Pay, and where the payment stands. |
 | `/sites/:anopodId/pay/:buttonId` | a pod with a session | The payment screen for one of the business's pay buttons: the payer picks how many. |
 | `/joy` | a pod with a session | The chat with Joy, the wallet's AI. |
@@ -160,7 +165,7 @@ Who sees a page:
 | `/moderation/:caseId` | a moderator | One recovery case: the person, the timeline, Schedule, the two buckets, Sign off, Dismiss and the banker packet. |
 | `/business-pods` | a moderator | The business pods that ask to be approved, each with Approve and Decline, and the open reports about a business. |
 | `/help-requests` | a moderator | The members who ask for help: the pending and the current help requests, with Start chat, Join chat and End chat. |
-| `/help` | a pod with a session | Help: a member asks the moderators for help and sees where the help request stands; a moderator then starts a chat. |
+| `/help` | a pod with a session | Help: a member asks the moderators for help and sees where the help request stands; a moderator then starts a chat. Its foot links to the terms and privacy policy. |
 | `/attesting` | an attestor | Attesting: the trades, the disputes and the recoveries that wait for attestors, each with its case. |
 | `/attesting/trade/:caseId` | an attestor | One case on an assisted trade: the person, the trade, the two buckets, Attest and Send to the validators. |
 | `/attesting/dispute/:caseId` | an attestor | One case on a disputed escrow: both parties, the evidence, Verdict and Send to the validators. |
@@ -175,7 +180,7 @@ Who sees a page:
 ```
 server/
   index.js           starts the proxy and shuts it down cleanly
-  app.js             builds the proxy: its own two routes, the forwards, the two picture addresses, the file of an anoTool's frame, the build's files, and every header
+  app.js             builds the proxy: its own two routes, the forwards, the two picture addresses, the file of an anoTool's frame, the anoTools' libraries, the build's files, and every header
   config.js          the settings, read and checked once at the start
 src/
   index.html, main.ts              the page that the build starts from
@@ -185,12 +190,12 @@ src/
     app.ts, app.html, app.css      the shell: the top bar, the menu, the 5-second read of what is new, the Update button
     app.routes.ts                  the pages' addresses; the four guards and business.match.ts say who gets to each
     the other files of app/        what pages share and what needs no service, such as amounts.ts, sites.ts and unlock.ts, and the constants
-    call-e2ee.worker.ts            the worker in which a video call's picture and sound are encrypted and decrypted; the build writes it as a file of its own
+    call-e2ee.worker.ts            the worker in which the picture and the sound of a video call, and of a personal site's live stream, are encrypted and decrypted; the build writes it as a file of its own
     pages/           one file for each page of the list above
     components/      what more than one page draws, and a page's large piece: from the avatar to the pinned card of a marketplace chat
     services/        what lives longer than a page: the session, the calls to each backend, everything the wallet computes
     i18n/            the words of each language, en.ts and th.ts: one group for each page, the same keys in both
-public/              plain files that the build copies beside index.html: the manifest, the icons, the notification worker, the file of an anoTool's frame
+public/              plain files that the build copies beside index.html: the manifest, the icons, the notification worker, the file of an anoTool's frame, the anoTools' libraries
 joy/                 Joy's three files, wallet.md, anosphere.md and anotools.md, which the masterpod's script joy-files puts into its database
 network/
   wallet.env         the wallet servers' settings; nothing in it is secret
@@ -205,7 +210,18 @@ tsconfig.worker.json how the build compiles the worker of a video call
 
 What a file is for, what it refuses and its limits are in the comment at its top. A page is one file, with its template in it. A page builds no address and no envelope: every call under `/api` is a method of `masterpod-api.service.ts`, `anos-api.service.ts`, `keyholder-api.service.ts` or `signing.service.ts`, one method for each route or for each form of a route's request, and each of them goes through `log.service.ts`, which keeps the newest 40 for the Log page. Two fetches go to no address under `/api` and through none of these: the encrypted picture of a personal site's post (`components/locked-picture.component.ts`) and the update check's read of the page itself (`services/update.service.ts`). One thing more reaches an address that is not the proxy's: during a video call the call's library, `livekit-client`, which `services/call.service.ts` loads when the page of a call opens, connects to the media server, and picture and sound travel between the browser and that server. The library encrypts them in its worker with a key that `crypto.service.ts` derives. No page touches a crypto library: everything the wallet computes is in `crypto.service.ts`, with the public ledger id beside it in `public-ledger-id.ts`. The wallet uses one validator and one signing server for each load of the page in a tab, picked by chance, and moves to the next one when its own does not answer.
 
-The files of `public/`: the manifest says that the wallet is an app once it is added to a phone's Home Screen, named anoPod and with no address bar; `alerts-worker.js` is the notification worker, which the browser starts when the masterpod sends this phone a security alert; `anotool-frame.html` is the file that an anoTool's frame loads, an empty page with one tag for the kit, which the proxy sends with the kit's text in that tag's place. An anoTool is shown in a frame that belongs to no address, because a tool can hold a script that Joy wrote for a member: `src/app/anotool-frame.ts` is the wallet's side of that frame, and its head says what passes between the two and what the wallet's page checks. Joy reads the three files of `joy/`: two to answer about the wallet and about the anoSphere, and the third, her guide to anoTools, before she makes or changes an anoTool. Nothing in this program reads them.
+The files of `public/`: the manifest says that the wallet is an app once it is added to a phone's Home Screen, named anoPod and with no address bar; `alerts-worker.js` is the notification worker, which the browser starts when the masterpod sends this phone a security alert; `anotool-frame.html` is the file that an anoTool's frame loads, an empty page with one tag for the kit, which the proxy sends with the kit's text in that tag's place. An anoTool is shown in a frame that belongs to no address, because a tool can hold a script that Joy wrote for a member: `src/app/anotool-frame.ts` is the wallet's side of that frame, and its head says what passes between the two and what the wallet's page checks.
+
+`public/anotool-libraries/` holds the ready-made libraries that an anoTool's script can use, each as one file whose name holds its version, and `LICENSES.txt`, the licences under which they are handed on. A tool names a library by its name in the masterpod's list (`LIBRARIES` in its `src/anotools/anotools.check.js`), `LIBRARY_FILES` in `src/app/anotool-frame.ts` says which file belongs to a name, and Joy's guide, `joy/anotools.md`, tells her each library: the three are changed together. A new version of a library is a new file under a new name, and a file is never changed, because a browser keeps it for a year without asking. Five of the six files are a file of the library's npm package as it is. The file of three.js is made from the package's two module files, which belong together, with `esbuild build/three.module.js --bundle --format=iife --global-name=THREE --minify --legal-comments=none` and the package's notice as the file's first lines.
+
+| The file | The npm package, and its file | SHA-256 |
+| --- | --- | --- |
+| `three-0.188.0.js` | `three@0.188.0`, `build/three.module.js` and `build/three.core.js` as one file | `28b023aedda18614a6497d7b788d20c96b00a3828f940c2b04aabece3632902e` |
+| `chart-4.6.3.js` | `chart.js@4.6.3`, `dist/chart.umd.min.js` | `aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8` |
+| `matter-0.20.0.js` | `matter-js@0.20.0`, `build/matter.min.js` | `72d30be0f579eb02ce1e0b6f9d359a4f392e6837e5a26ba8be5dbee7f88e24ae` |
+| `tone-15.1.22.js` | `tone@15.1.22`, `build/Tone.js` | `e290952fa43d9a7a780182a83c6fccf44d79cb7ae2cba102ef1f2b9d98124e22` |
+| `lucide-1.94.0.js` | `lucide@1.94.0`, `dist/umd/lucide.min.js` | `d45fe1b5878ed67d6dd4aa434c4426b72d82d329f00f0dc029eb64efe63e8ca9` |
+| `confetti-1.9.4.js` | `canvas-confetti@1.9.4`, `dist/confetti.browser.js` | `49f4bcbc56e7ceb5c3d25d13db1d0da965b6cd1c8a54a707bb055be0685b0a95` | Joy reads the three files of `joy/`: two to answer about the wallet and about the anoSphere, and the third, her guide to anoTools, before she makes or changes an anoTool. Nothing in this program reads them.
 
 The app speaks English and Thai. The language follows the browser's first language, English unless it is Thai, and the first page offers Switch to English for the tab while the app is in Thai; nothing is stored. A refresh (Lock, the Update button, the box "You are logged out") loads the page again, and the wallet then follows the browser again.
 
@@ -213,7 +229,7 @@ The app speaks English and Thai. The language follows the browser's first langua
 
 Everything secret lives in RAM and dies with the tab: no key and no session is written to browser storage. A new tab unlocks again.
 
-In the browser's own storage (`localStorage`) the wallet keeps seven small things that are no secret, each under a name that begins with `anopod-wallet.`: how far this device has read each chat (`chat-seen.<anopodId>`), which things on the Attesting, the Moderation and the Business pods pages this device has seen (`work-seen.<anopodId>`), the country and the currency picked last in the marketplace (`marketplace-filters`), the sound's switch (`sound`), the stickers sent lately from this phone (`stickers-sent`), which anoTool with a script is open and in front at this moment (`anotool-open`: the tool's id and a short hash of its script), and the anoTools whose script stopped the wallet on this device (`anotool-stopped`), which open without their script until Joy has changed it or the member has it run again. Where the browser refuses its storage, the wallet works without them. On a phone where the security alerts were turned on, the browser also keeps the notification worker (`public/alerts-worker.js`) and that phone's delivery address. A video call writes nothing into the browser's storage; the Log page shows its two requests and their answers, as it shows every request, until the page is loaded again.
+In the browser's own storage (`localStorage`) the wallet keeps five small things that are no secret, each under a name that begins with `anopod-wallet.`: the country and the currency picked last in the marketplace (`marketplace-filters`), the sound's switch (`sound`), the stickers sent lately from this phone (`stickers-sent`), which anoTool with a script is open and in front at this moment (`anotool-open`: the tool's id and a short hash of its script), and the anoTools whose script stopped the wallet on this device (`anotool-stopped`), which open without their script until Joy has changed it or the member has it run again. Where the browser refuses its storage, the wallet works without them. On a phone where the security alerts were turned on, the browser also keeps the notification worker (`public/alerts-worker.js`) and that phone's delivery address. A video call writes nothing into the browser's storage; the Log page shows its two requests and their answers, as it shows every request, until the page is loaded again.
 
 In the browser's own database (IndexedDB) the wallet keeps four kinds of blob. Each is encrypted with the anoPod encryption key, and no key is kept with it, so nothing opens it without the passkey.
 

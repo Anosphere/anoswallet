@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatStepperModule } from '@angular/material/stepper';
 import { Router } from '@angular/router';
+import { AgreeTicksComponent } from '../components/agree-ticks.component';
 import { CameraComponent, Photo } from '../components/camera.component';
 import { USERNAME_DEBOUNCE_MS } from '../constants';
 import { CryptoService } from '../services/crypto.service';
@@ -18,14 +19,18 @@ import { SessionService } from '../services/session.service';
 
 /**
  * The create stepper (wallet spec 8.2): names, a username checked as typed,
- * the selfie, then one button: /challenge (create), the passkey registration
- * with the PRF extension, the two ephemeral keys, /create-anopod. On 201 the
- * session is open and Continue goes to /vouching. If the registration
- * returned a PRF output it is kept; otherwise setup will unlock first.
+ * the selfie, then two boxes to tick and one button: /challenge (create),
+ * the passkey registration with the PRF extension, the two ephemeral keys,
+ * /create-anopod. The two boxes (agree-ticks.component.ts) say that the
+ * person agrees to the Terms of Service and has read the Privacy Policy,
+ * and that they are an adult. The button is off until both are ticked; the
+ * request says nothing of them. On 201 the session is open and Continue
+ * goes to /vouching. If the registration returned a PRF output it is kept;
+ * otherwise setup will unlock first.
  */
 @Component({
   selector: 'app-create-page',
-  imports: [FormsModule, MatStepperModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatCardModule, MatProgressBarModule, CameraComponent],
+  imports: [FormsModule, MatStepperModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatCardModule, MatProgressBarModule, CameraComponent, AgreeTicksComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header><mat-card-title>{{ t().create.title }}</mat-card-title></mat-card-header>
@@ -75,6 +80,7 @@ import { SessionService } from '../services/session.service';
               <button mat-flat-button type="button" (click)="continue()">{{ t().common.continue }}</button>
             } @else {
               <p>{{ t().create.passkeyHint }}</p>
+              <app-agree-ticks [(terms)]="agreedTerms" [(adult)]="adult" [disabled]="busy()" />
               @if (busy()) {
                 <mat-progress-bar mode="indeterminate"></mat-progress-bar>
               }
@@ -83,7 +89,7 @@ import { SessionService } from '../services/session.service';
               }
               <div>
                 <button mat-button type="button" matStepperPrevious [disabled]="busy()">{{ t().common.back }}</button>
-                <button mat-flat-button type="button" (click)="create()" [disabled]="busy()">{{ t().create.createButton }}</button>
+                <button mat-flat-button type="button" (click)="create()" [disabled]="busy() || !bothTicked()">{{ t().create.createButton }}</button>
               </div>
             }
           </mat-step>
@@ -114,12 +120,20 @@ export class CreatePage {
   protected readonly usernameHint = signal(this.t().create.usernameRule);
   protected readonly usernameAvailable = signal(false);
   protected readonly selfie = signal<Photo | null>(null);
+  /** The two boxes of the last step, as the person has ticked them: the Terms of Service with the Privacy Policy, and being an adult. */
+  protected readonly agreedTerms = signal(false);
+  protected readonly adult = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly created = signal(false);
 
   protected namesDone(): boolean {
     return this.firstName().trim() !== '' && this.lastName().trim() !== '';
+  }
+
+  /** True once both boxes of the last step are ticked: the button that makes the anoPod is off until then. */
+  protected bothTicked(): boolean {
+    return this.agreedTerms() && this.adult();
   }
 
   constructor() {
@@ -157,7 +171,7 @@ export class CreatePage {
   /** Challenge, passkey with PRF, fresh session keys, the signed payload, then the id. */
   protected async create(): Promise<void> {
     const selfie = this.selfie();
-    if (!selfie) return;
+    if (!selfie || !this.bothTicked()) return;
     this.busy.set(true);
     this.error.set(null);
     try {

@@ -381,6 +381,52 @@ export interface SitePostItem {
   liked?: boolean;
   sealed?: string;
   unreadable?: boolean;
+  /** For a post that is a live stream's (LiveStreamItem). */
+  liveStream?: LiveStreamItem;
+}
+
+/** The live stream of a post, as /list-site-posts and /list-anobox hand it out with a post that is a live stream's (the plan is forclaude/live-streams-plan-1.md): its id, when it started, when it ended or null while it runs, how many viewers the masterpod last counted, and how many different members watched, which is null while it runs. */
+export interface LiveStreamItem {
+  liveStreamId: string;
+  startedAt: string;
+  endedAt: string | null;
+  watching: number;
+  watched: number | null;
+}
+
+/** A running live stream whose post is in this pod's anoBox, as /check-anopod-status names it: the live stream and the site's pod. */
+export interface LiveNow {
+  liveStreamId: string;
+  anopodId: string;
+}
+
+/** What /check-anopod-status answers of a live stream that the request named: when it ended, or null while it runs; how many viewers the masterpod last counted; how many different members watched, null while it runs; how many comments stand under its post, and the running number of the newest one that answers none, or null; and whether it has as many viewers as it takes. */
+export interface LiveStreamNews {
+  liveStreamId: string;
+  endedAt: string | null;
+  watching: number;
+  watched: number | null;
+  comments: number;
+  newestComment: number | null;
+  full: boolean;
+}
+
+/** What /start-live-stream answers: the live stream, its post and its start once it is announced, the media server's address, and the streamer's access token for that one live stream, which is good for about a minute. */
+export interface LiveEntry {
+  liveStreamId: string;
+  postId: string | null;
+  startedAt: string | null;
+  url: string;
+  token: string;
+}
+
+/** What /watch-live-stream answers: the live stream and its start, the id under which the streamer is in it, which is the site's pod id, the media server's address, and this pod's access token as a viewer, which is good for about a minute. */
+export interface LiveWatchEntry {
+  liveStreamId: string;
+  startedAt: string;
+  streamer: string;
+  url: string;
+  token: string;
 }
 
 /** One pod that asks to follow this pod's personal site, as /list-site-follow-requests hands it out (masterpod spec 43.4): the request's id, when it was sent, and who asks. For a business pod that asks, `firstName` is the business's name and `lastName` is empty. */
@@ -435,6 +481,8 @@ export interface AnoBoxPostItem {
   sealed?: string;
   locked?: boolean;
   unreadable?: boolean;
+  /** For a post that is a live stream's and that this pod can open (LiveStreamItem). */
+  liveStream?: LiveStreamItem;
 }
 
 /** One folder of this pod's anoBox as /list-anobox-folders hands it out (masterpod spec 42.5): its id, its name, how many posts it holds that stand on their sites, and how many of those cannot go back to the anoBox: they would be gone with the folder. */
@@ -1382,7 +1430,7 @@ export interface AnoToolButton {
   entries?: 'all' | 'own';
 }
 
-/** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, its page as two texts, the HTML and the CSS, and `script`, the tool's one script, JavaScript that Joy wrote for it, or an empty text for a tool that has none. The wallet runs a script in the tool's frame and nowhere else (anotool-frame.ts). */
+/** An anoTool whole, in the one form in which a tool lies everywhere: its name, icon and colour, its two settings (`keeps`, one_year or no_end, and `full_photo`), its fields, one row for each button, its page as two texts, the HTML and the CSS, `script`, the tool's one script, JavaScript that Joy wrote for it, or an empty text for a tool that has none, and `libraries`, the names of the ready-made libraries that the script uses, an empty list for a tool that uses none. The wallet runs a script in the tool's frame and nowhere else, and before it the libraries, whose files are the wallet's own (anotool-frame.ts). */
 export interface AnoTool {
   title: string;
   icon: string;
@@ -1394,6 +1442,7 @@ export interface AnoTool {
   html: string;
   css: string;
   script: string;
+  libraries: string[];
 }
 
 /** One value of an entry of an anoTool on the wire: a text for a field of the kind text or choice; the digits as they were typed for a number, as a text; YYYY-MM-DD for a day; a list of texts for tags. */
@@ -1633,9 +1682,14 @@ export class MasterpodApiService {
 
   // --- level session ------------------------------------------------------
 
-  /** The pod's status. With `anocloudtool`, the id of the anoCloudTool that is on the screen, the answer also says what is new in that tool (StatusAnswer.anocloudtool). */
-  checkAnopodStatus(quiet = false, anocloudtool: string | null = null): Promise<ApiResponse<StatusAnswer>> {
-    return this.signed('/check-anopod-status', anocloudtool === null ? {} : { anocloudtool }, quiet);
+  /** The pod's status. With `anocloudtool`, the id of the anoCloudTool that is on the screen, the answer also says what is new in that tool (StatusAnswer.anocloudtool). With `live`, the site whose page is on the screen and the live streams whose posts are on it, the answer also says whether that site is live and what is new in those live streams (StatusAnswer.siteLive and liveStreams). */
+  checkAnopodStatus(quiet = false, anocloudtool: string | null = null, live: { site: string | null; liveStreams: string[] } | null = null): Promise<ApiResponse<StatusAnswer>> {
+    const body = {
+      ...(anocloudtool === null ? {} : { anocloudtool }),
+      ...(live === null || live.site === null ? {} : { site: live.site }),
+      ...(live === null || live.liveStreams.length === 0 ? {} : { liveStreams: live.liveStreams }),
+    };
+    return this.signed('/check-anopod-status', body, quiet);
   }
 
   getAnopodProfile(anopodId: string, quiet = false): Promise<ApiResponse<Profile>> {
@@ -2064,6 +2118,26 @@ export class MasterpodApiService {
   /** Joins the video call that is running in a chat. 200 as for startChatCall. 404 call not found, 409 call ended, 409 call full, 503 when calls are off or the media server gives no answer. */
   joinChatCall(chatRoomId: string, callId: string): Promise<ApiResponse<CallEntry>> {
     return this.signed('/join-chat-call', { chatRoomId, callId });
+  }
+
+  /** The owner of a site starts a live stream on it; when the site has a running one, the answer is that one's, with a new access token: a streamer comes back that way. 201 or 200 with the live stream, the media server's address and the streamer's access token. 403 license not paid, 403 no personal site, 409 live stream ended (the site's running one was found gone at the media server; the next request starts a new one), 429 too many posts today, 503 when live streams are off or the media server gives no answer. */
+  startLiveStream(): Promise<ApiResponse<LiveEntry>> {
+    return this.signed('/start-live-stream', {});
+  }
+
+  /** The streamer's wallet asks the masterpod to write the live stream's post: `body`, the post's text as it was typed, on a business's site, and `sealed`, the text as ciphertext in base64 under the site's text key, on a personal site, also for an empty text. 201 with the post's id and the start. 409 streamer not connected while the media server does not have the streamer's picture or sound yet, 409 live stream ended, 429 too many posts today, 503. */
+  announceLiveStream(liveStreamId: string, text: { body: string } | { sealed: string }): Promise<ApiResponse<{ postId: string; startedAt: string }>> {
+    return this.signed('/announce-live-stream', { liveStreamId, ...text });
+  }
+
+  /** A viewer's wallet asks for a place in a live stream when its picture is about to start on this device. 200 with the media server's address and this pod's access token as a viewer. 403 not a follower, 404 live stream not found, 409 live stream ended, 409 live stream full, 503. */
+  watchLiveStream(liveStreamId: string): Promise<ApiResponse<LiveWatchEntry>> {
+    return this.signed('/watch-live-stream', { liveStreamId });
+  }
+
+  /** The streamer ends the live stream of this pod's own site. 200 with its end and how many different members watched, also for a live stream that has ended already. */
+  endLiveStream(liveStreamId: string): Promise<ApiResponse<{ liveStreamId: string; endedAt: string; watched: number }>> {
+    return this.signed('/end-live-stream', { liveStreamId });
   }
 
   /** A moderator ends the chat of a current help request. 200, also when it was ended already. 403 your own help request, 409 help chat not started. */
