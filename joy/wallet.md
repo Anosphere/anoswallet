@@ -178,10 +178,12 @@ On the Sites page a business pod has the part "Your site" above the tabs, with t
 
 On its own site the business has the button "About" [เกี่ยวกับ]. It opens the About page: what the site is, the business's few lines, and "Edit" [แก้ไข], which opens a box of up to 1,000 characters with "Save" [บันทึก]: what the business sells or does, where it is and when it is open. While its license is paid, its site also has:
 
-- "New post": a text of up to 5,000 characters and, with "Add pictures" [เพิ่มรูปภาพ], up to 4 pictures, then "Post" [โพสต์]. A site takes at most 100 posts in 24 hours.
-- "Edit" and "Delete" [ลบ] on each post. The first changes the text, not the pictures. The second asks once, and nobody can read the post any more.
+- "New post": a text of up to 5,000 characters and, with "Add pictures" [เพิ่มรูปภาพ], up to 4 pictures, or with "Add a video" [เพิ่มวิดีโอ] one video of up to five minutes, then "Post" [โพสต์]. A site takes at most 100 posts in 24 hours.
+- "Edit" and "Delete" [ลบ] on each post. The first changes the text, not the pictures or the video. The second asks once, and nobody can read the post any more.
 
 The picture check: a program looks at every picture of a post before the post is saved, as it looks at the picture of a public chat room. The page says which picture the check stopped, and mostly why: nudity or sex, violence or a bad injury, or a hate sign. The member takes it off or picks another. When the check does not answer, the post is not saved, and the page asks to try again in a few minutes.
+
+A video in a post, on a business's site and on a personal site: the owner picks one video with "Add a video", writes the text and taps "Post". The upload goes as a video keeper's does: the page shows how far it is, and then says "Your video is uploaded. We are converting and checking it now, and your post will appear on your site when that is done. You can close the wallet." The picture check looks at pictures taken from the video. When it stops one, no post is written: the owner gets a notification, and their own site says why. A posted video shows as a picture with a play button and its length, on the site and in the anoBox, and a tap plays it with the phone's own controls. It is kept at 720 pixels on its shorter side. A member can send 10 videos in 24 hours, to posts and chats together.
 
 While the license is not paid, the business cannot post, change a post or change its few lines. The site stays up and says so, and the business can still delete a post.
 
@@ -202,7 +204,7 @@ For the owner the site's page has, in this order:
 
 - Two buttons under the name. The number of followers opens the followers page. "About" [เกี่ยวกับ] opens the About page: what the site is, the owner's few lines, which everyone who opens the site can read, and "Edit" [แก้ไข], which opens a box with "Save" [บันทึก].
 - While someone asks to follow, a line such as "3 people ask to follow your site." It opens the followers page.
-- "New post": a text and up to 4 pictures, then "Post" [โพสต์], at most 100 posts in 24 hours. The picture check looks at every picture first.
+- "New post": a text and up to 4 pictures or one video, then "Post" [โพสต์], at most 100 posts in 24 hours. The picture check looks at every picture first, and at pictures taken from a video.
 - The posts, each with "Edit" and "Delete" [ลบ].
 
 The followers page, which only the owner sees, has:
@@ -210,7 +212,7 @@ The followers page, which only the owner sees, has:
 - "People who ask to follow", while someone asks: each person with "Approve" [อนุมัติ] and "Decline" [ปฏิเสธ]. An approved person can read every post, the earlier ones too, and gets the new posts in their anoBox. A declined person is told and can ask again.
 - "Your followers", 20 at a time with "Show more" [แสดงเพิ่มเติม]: each follower with "Remove" [ลบ], which asks once. A removed follower can no longer read the posts, also not the ones kept in a folder, gets no message about it, and can ask again. Their likes and comments stay: they can no longer delete them, and the owner can delete the comments.
 
-A post's words and pictures are stored encrypted, and only the owner and the approved followers get the key. So a page can say that this wallet cannot read something: "The text of this post cannot be read." "This picture cannot be shown." And in red, to a follower: "This wallet cannot read the posts of this site. Unfollow the site and ask to follow it again: a new approval lets you read them again." For "No chat keys in this tab: unlock again." see the FAQ.
+A post's words, pictures and video are stored encrypted, and only the owner and the approved followers get the key. So a page can say that this wallet cannot read something: "The text of this post cannot be read." "This picture cannot be shown." "This video cannot be shown." And in red, to a follower: "This wallet cannot read the posts of this site. Unfollow the site and ask to follow it again: a new approval lets you read them again." For "No chat keys in this tab: unlock again." see the FAQ. One thing differs for a video: to play it, the watcher's wallet hands the masterPod the key of that one video, so the masterPod can open that video while it is watched and for a few minutes after.
 
 Three notifications, in the group "Sites": "Someone asked to follow your site." It is a link to the followers page. "Your request to follow a site was approved." "Your request to follow a site was declined. You can ask again." Each is a link to the site.
 
@@ -349,11 +351,11 @@ A post that its site deletes or a moderator takes down is gone from every anoBox
 
 ## The anoPod page and keepers
 
-The anoPod page shows what a member's anoPod holds for them, as two icons with a name under each: "Keepers" and "anoTools". This part tells keepers, and the next part anoTools. The keepers' page says what a keeper is: "A keeper is a photo you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
+The anoPod page shows what a member's anoPod holds for them, as two icons with a name under each: "Keepers" and "anoTools". This part tells keepers, and the next part anoTools. The keepers' page says what a keeper is: "A keeper is a photo or a video you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
 
 - The menu entry "anoPod" stands right after "Wallet" [กระเป๋าเงิน], and Home has a tile of the same name. A business pod has neither.
 - The icon "Keepers" opens the keepers' page, which has two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
-- A keeper is a photo: the wallet keeps no video. For now a keeper cannot be deleted, its tags cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
+- A keeper is a photo or a video of up to five minutes. For now a keeper cannot be deleted, its tags cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
 - Keepers are kept by the anoPod and not on the phone: they show wherever the member logs in, and after a recovery too.
 
 ### Uploading
@@ -365,10 +367,19 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 - A member who has saved as many keepers as 24 hours allow reads so, and in about how long more can be saved, such as "You can save more in about 3 hours." Until then the page has no "Pick photos". A keeper counts for the 24 hours after it was saved.
 - What is kept is the picture and not the photo's own file: the file travels to the masterPod as it is, a server there draws it anew as a JPEG, and a photo whose longer side has more than 4,096 pixels is made smaller to that. With it are kept the day and the time it was taken and, when the photo's file names one, the place. Nothing else of the file is kept, and the file itself is not kept either. A photo whose file names no day is kept under the day of its upload. An iPhone hands the place over unless the member switches it off under Options in the photo picker. An Android phone hands over no place.
 
+### Uploading a video
+
+- Beside "Pick photos" stands "Pick a video" [เลือกวิดีโอ], for one video of up to five minutes. A longer one is not taken: "This video is longer than 5 minutes, so it cannot be saved. Pick another video." Tags go on as for photos, and "Save 1 keeper" [บันทึก keeper 1 รายการ] starts the upload.
+- A phone's video file is large, so the upload takes minutes. The page shows how far it is, such as "Uploading your video: 42 percent, about 4 minutes left. Keep the wallet open and in front." When the connection is lost, the upload waits and then goes on by itself. On an iPhone the file is smaller when the member taps Options in the photo picker and picks Current under Format.
+- Then the page says "Your video is uploaded. We are converting it now, and it will appear among your keepers when that is done. You can close the wallet." A notification says when the video is among the keepers, and another when it could not be saved; a tap on that one shows why.
+- A member can save 3 videos in 24 hours, beside the photos.
+- The video is kept smaller than the phone filmed it, at 720 pixels on its shorter side, and the phone's file is not kept. The day it was filmed is kept, and no place.
+
 ### Your keepers and one keeper
 
 - "Your keepers" shows the keepers as small pictures, the newest first by the day each photo was taken, and says how many there are. More of them load as the member scrolls down. A small picture that could not be loaded is a grey square.
 - A tap on a small picture opens that keeper on a page of its own: the photo at 720 pixels, its day, its tags and "Download" [ดาวน์โหลด]. "Back to your keepers" [กลับไปที่ keeper ของคุณ] leads back. When the page cannot load a photo, it says "This photo could not be loaded."
+- A video keeper shows a picture from the video's first second with a play mark and its length, such as 3:00. On its page the play button starts the video, with the phone's own controls. A video has no "Download". One that stood paused for some minutes shows its picture again, and the next tap plays on from there.
 - "Download" fetches the picture as it is kept, in its full size. The file has the day and the time in its name and holds no place. On an iPhone or an iPad the button opens the share sheet, whose Save Image puts the photo into Photos. When the photo takes more than a few seconds to arrive, no sheet opens, and the page says "The photo is ready. Tap Download again." A second tap on the button opens the sheet at once. Elsewhere the photo is saved as a file.
 
 ### Searching
@@ -378,9 +389,13 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 - An AI service outside turns the sentence into English search words first. When it does not answer, the sentence is searched as it was typed: the search then finds less, and does not go by a time that the sentence names.
 - "No keeper fits these words." says that the search has no keeper to show, for example because no keeper is from the time that the sentence names. "The search is not answering right now. Try again in a few minutes." says that the search could not be made at that moment.
 
+- A video is found by its tags and by what the picture from its first second shows.
+
 ### Who can open a keeper
 
 The photo travels to the masterPod, which has a program on the anoSphere's own servers look at it and write a few words about it, for the search, and then encrypts the photo to the anoPod's own key. From then on only the member's wallet opens it: the masterPod cannot. The encrypted photo is kept at two storage companies outside, which cannot open it either.
+
+A video keeper is encrypted in the same way, after a server of the anoSphere's own has made it smaller. One thing differs: to play a video, the member's wallet hands the masterPod the key of that one video, so the masterPod can open that video while the member watches it and for a few minutes after. It cannot open the member's other keepers with that key.
 
 What the masterPod keeps and can read of a keeper: the member's tags, the day and the time, the place, and the program's words and numbers for the search. No page of the wallet shows the place or the program's words. A search's sentence goes with the member's tags and the phone's date to an AI service outside, which turns the sentence into English search words and says which of the tags it means. No photo goes there, and the masterPod does not keep the sentence.
 
@@ -633,7 +648,7 @@ The box itself puts the buyer's account id and the news of a started or released
 
 ## Chat
 
-Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the masterPod cannot read them. It does see who is in which chat and when messages are sent.
+Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the masterPod cannot read them. It does see who is in which chat and when messages are sent. A video is not encrypted on the device: the anoSphere's own servers convert and check it, and then it is kept encrypted, and only the wallets of the chat's members have its key. To play it, a wallet hands the masterPod the key of that one video, as for a video keeper.
 
 ### The kinds of chat
 
@@ -658,6 +673,7 @@ While invites or requests wait, the row "Requests" [คำขอ] stands on top 
 - Enter sends a message, and Shift with Enter makes a new line. Under the member's newest message stands "Sent", then "Seen" once someone has read it.
 - New messages arrive every 3 seconds. Older ones load when the member scrolls up, or with "Load older messages" [โหลดข้อความเก่ากว่า].
 - Stickers: the smiling face in front of the message box opens the sets. A tap on a sticker sends it at once. The box for a comment under a post of a site has the same button.
+- A video: the paperclip in front of the message box, "Send a video" [ส่งวิดีโอ], picks one video of up to five minutes. It is there in a chat with one person, in a group chat and in a public room, and in no other chat. A bar over the message box shows the upload, and its cross stops it. At the end the wallet sends the message by itself, and everyone in the chat reads "A video is on its way." while the video is converted and the picture check looks at pictures taken from it. Then it shows as a picture with a play button and its length, and a tap plays it in the chat. When the check stops it, the sender reads why in its place, and the others read "This video is not available." A member can send 10 videos in 24 hours, to chats and posts together.
 - An account id in a message shows with a button that copies it, except for the two traders of a marketplace chat.
 
 The menu with three dots at the top of a chat:
@@ -672,7 +688,7 @@ The creator of a chat about a listing is the person who pressed "Connect", so th
 
 ### Editing and deleting a message
 
-A tap on one of the member's own messages opens "Edit" [แก้ไข] and "Delete" [ลบ]. "Edit" is there for 15 minutes after the message was sent, and never for a sticker. The message then carries the word "edited". "Delete" asks once and cannot be undone: everyone in the chat sees "This message was deleted" in its place.
+A tap on one of the member's own messages opens "Edit" [แก้ไข] and "Delete" [ลบ]. "Edit" is there for 15 minutes after the message was sent, and never for a sticker or a video. The message then carries the word "edited". "Delete" asks once and cannot be undone: everyone in the chat sees "This message was deleted" in its place, and a video is taken away for everyone.
 
 In a chat about a listing and in a chat about a case no message can be edited or deleted, by anyone. Those chats can be evidence.
 
@@ -865,12 +881,12 @@ The kinds by group, and where a row leads:
 - "Chat": an invite to a chat room and a request to join the member's room lead to the page "Requests" [คำขอ]. An accepted or declined invite and an approved join request lead to the chat. A declined join request is no link. A help chat that a moderator has started leads to the Help page.
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
-- "Sites", ten kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page.
-- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker.
+- "Sites", twelve kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page. That a video is posted, or was not posted, leads to the member's own site.
+- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker. And two of a video keeper: that it is saved leads to the keeper, and that it could not be saved leads to the page "Upload keepers" [อัปโหลด keeper].
 
 ## The Log page
 
-The last menu entry, "Log" [บันทึก], lists the newest 40 calls the wallet made to its servers and their answers, for finding out what went wrong. The reads that the wallet repeats by itself every few seconds are not listed. The list is emptied by its own button, by Lock and Update, and when the tab closes.
+The last menu entry, "Log" [บันทึก], lists the newest 40 calls the wallet made to its servers and their answers, for finding out what went wrong. The reads that the wallet repeats by itself every few seconds are not listed, and neither are the parts of a video's upload. The list is emptied by its own button, by Lock and Update, and when the tab closes.
 
 ## What cannot be undone
 

@@ -92,6 +92,14 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * a personal site's post, which the masterpod answers as bytes of no
  * picture type: the picture encrypted to the site's key. The page fetches
  * those with its own code and opens them (connect-src 'self' lets it).
+ *
+ * A third address outside /api is asked of the masterpod: GET
+ * /video-play/<a play's 64 hex characters>, a range of a video that a
+ * member plays. The player that is built into a browser asks it, with a
+ * Range header and no signature, and the play's 32 random bytes are what
+ * lets a request in. The request's Range goes to the masterpod and the
+ * masterpod's 206 comes back with its range and its length; the lines
+ * are where createApp mounts it.
  */
 
 /**
@@ -145,6 +153,12 @@ const PAGE_HEADERS = Object.freeze({
  * not let the WebSocket's entry stand for both. With no media server
  * set, connect-src names this program's own address alone.
  *
+ * media-src names what a player in a page may play: a play of a video,
+ * which comes from this program's own address (/video-play), and an
+ * address of the browser's own for a video that a member has just
+ * picked, from which the page reads the video's length before a byte of
+ * it is sent.
+ *
  * No rule here names frames, so the first rule holds for them: a frame
  * in a wallet page shows a file of this program's own address and
  * nothing else. An anoTool is shown in such a frame, and it can hold a
@@ -159,6 +173,7 @@ function pagePolicy(livekitUrl) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     livekitUrl === null ? "connect-src 'self'" : `connect-src 'self' ${livekitUrl} ${livekitUrl.replace(/^ws/, 'http')}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -405,6 +420,68 @@ function ownStreamHeaders(proxyRes) {
   if (!lines) return;
   proxyRes.headers['content-type'] = 'application/x-ndjson; charset=utf-8';
   proxyRes.headers['x-accel-buffering'] = 'no';
+}
+
+/**
+ * The address of a play of a video at this program, with nothing before
+ * it and nothing after it: the play's 32 random bytes as 64 small hex
+ * characters, as the masterpod made them.
+ */
+const VIDEO_PLAY_PATH = /^\/video-play\/([0-9a-f]{64})$/;
+
+/**
+ * For how long this program holds its answer back when the masterpod
+ * hands no range out, in milliseconds: the play is not there or its time
+ * is over (404), or the masterpod or its bucket did not answer. Safari's
+ * player tells its page nothing of such an answer and asks the same
+ * address again at once, about 280 times a second, whatever the answer
+ * is. Held back, the answer brings one request every few seconds, until
+ * the wallet's page has taken the address from the player.
+ */
+const VIDEO_HOLD_MS = 10_000;
+
+/** Answers a request of a play with a status and no body, VIDEO_HOLD_MS from now. A caller that has gone meanwhile is answered nothing. */
+function answerHeldBack(res, status) {
+  setTimeout(() => {
+    if (!res.headersSent && !res.writableEnded) res.status(status).end();
+  }, VIDEO_HOLD_MS);
+}
+
+/** The headers of the masterpod's answer to a play that go on to the browser, and no other. */
+const VIDEO_ANSWER_HEADERS = ['content-length', 'content-range', 'accept-ranges'];
+
+/**
+ * Called with the masterpod's answer to a request of a play, which this
+ * program hands on itself. A 206 goes on as video/mp4 with its range and
+ * its length, each piece as it arrives: nginx is told to collect nothing
+ * of it (X-Accel-Buffering: no), so no byte of a video lies in a file of
+ * nginx's. A 416, for a range that the video has not, goes on at once
+ * with the video's length. Every other answer goes on with its status
+ * and no body after VIDEO_HOLD_MS: a 404, the masterpod's word for a
+ * play that is not there or whose time is over, and a 503 among them. No
+ * answer is kept by a browser (Cache-Control: no-store, set where the
+ * address is mounted).
+ */
+function ownVideoAnswer(proxyRes, req, res) {
+  const status = proxyRes.statusCode;
+  if (status === 206) {
+    res.status(206);
+    res.set('Content-Type', 'video/mp4');
+    for (const name of VIDEO_ANSWER_HEADERS) {
+      if (proxyRes.headers[name] !== undefined) res.set(name, proxyRes.headers[name]);
+    }
+    res.set('X-Accel-Buffering', 'no');
+    proxyRes.pipe(res);
+    return;
+  }
+  // The masterpod's body, if it sent one, is read to its end and not handed on.
+  proxyRes.resume();
+  if (status === 416) {
+    if (proxyRes.headers['content-range'] !== undefined) res.set('Content-Range', proxyRes.headers['content-range']);
+    res.status(416).end();
+    return;
+  }
+  answerHeldBack(res, status);
 }
 
 /** 502 { error: "<who> unavailable" } when a backend does not answer. */
@@ -669,6 +746,46 @@ export function createApp(config) {
     }),
   );
   app.use('/site-pictures', (req, res) => {
+    res.status(404).json({ error: 'Not Found', path: req.originalUrl });
+  });
+
+  // A play of a video, in front of the build's files and outside /api:
+  // GET /video-play/<the play's 64 hex characters> is asked of the
+  // masterpod as GET /video-play, with the play's characters in the
+  // header X-Video-Play and not in the address, so that the request log
+  // of the doormen in front of the masterpod, which writes every
+  // address, holds none that plays a video. Of the browser's headers
+  // only Range goes with the ask. The answer is handed on by
+  // ownVideoAnswer. A masterpod that does not answer is a 502 with no
+  // body, held back as that function holds a 404 back. Whatever else is
+  // under /video-play, an address of another form or a method other than
+  // GET, is a 404. Nothing under it is kept by a browser.
+  app.use('/video-play', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const play = req.method === 'GET' ? VIDEO_PLAY_PATH.exec(req.originalUrl) : null;
+    const range = req.headers.range;
+    for (const name of Object.keys(req.headers)) {
+      if (name !== 'connection') delete req.headers[name];
+    }
+    if (play !== null) {
+      req.headers['x-video-play'] = play[1];
+      if (typeof range === 'string') req.headers.range = range;
+    }
+    next();
+  });
+  app.use(
+    createProxyMiddleware({
+      target: config.masterpodUrl,
+      changeOrigin: true,
+      proxyTimeout: config.proxyTimeoutMs,
+      timeout: config.proxyTimeoutMs,
+      pathFilter: (path, req) => req.headers['x-video-play'] !== undefined && VIDEO_PLAY_PATH.test(req.url),
+      pathRewrite: () => '/video-play',
+      selfHandleResponse: true,
+      on: { error: (err, req, res) => answerHeldBack(res, 502), proxyRes: ownVideoAnswer },
+    }),
+  );
+  app.use('/video-play', (req, res) => {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 

@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { StickerSet } from '../stickers';
 import { ChatKeys, CryptoService, Envelope, HybridPublicKey, SessionKeys } from './crypto.service';
-import type { AnoCloudToolNews, LiveNow, LiveStreamNews, RoomsAnswer } from './masterpod-api.service';
+import type { AnoCloudToolNews, ChatVideoSettings, LiveNow, LiveStreamNews, RoomsAnswer } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 
 /** What /check-anopod-status answers, the three counts and, since 2026-11-08, the role included (wallet spec 4.3); since 2026-11-29 also `business`, and since the anoBox `anoBoxNew`, each told at its field. */
@@ -154,6 +154,8 @@ export class SessionService {
   readonly chatRooms = signal<RoomsAnswer | null>(null);
   /** The number of that list (2026-11-24, masterpod spec 29): the `seq` of the answer of /list-chat-rooms that was last put into it, which the next read of what is new sends as `since`. Null while there is no list, and after an answer that carried no number (a masterpod of before): the next read then asks for the whole list. */
   chatRoomsSeq: number | null = null;
+  /** What the masterpod said about a video in a chat, with the last whole chat list (ChatVideoSettings): how many videos a pod sends into posts and chats in 24 hours, the largest file and the longest video. Null until that list has come, and while the masterpod has videos off: a conversation then has no button for a video. */
+  readonly chatVideo = signal<ChatVideoSettings | null>(null);
   /** The wallet's stickers, for a chat and for a comment under a post, as /list-stickers answered them for this login: the sets in the order of their row. Null until that answer has arrived; stickers.service asks for it once after each login, when a conversation or the comments under a post are first opened, whichever comes first. */
   readonly stickerSets = signal<StickerSet[] | null>(null);
   /** The rooms with unread messages: a room whose newest message is by someone else and stands above how far this pod has read in the room. How far this pod has read is the masterpod's number (chat_room_members.seen_position), so a room is unread or read on every device alike. The number comes with this pod's own entry among the room's members in the chat list, and it rises in the list in memory when the masterpod answers /mark-messages-seen, which the open conversation sends (chat.service's putSeen). It is 0 until this pod's wallet has reported a position for the room. The dot and the bold row of the Chat page, Home's list of the chats with unread messages and the number on the Chat entry of the menu all read this. */
@@ -223,6 +225,7 @@ export class SessionService {
     this.unread.set(0);
     this.chatRooms.set(null);
     this.chatRoomsSeq = null;
+    this.chatVideo.set(null);
     this.stickerSets.set(null);
   }
 

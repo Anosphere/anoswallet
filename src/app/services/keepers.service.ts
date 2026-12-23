@@ -5,21 +5,23 @@ import { CryptoService } from './crypto.service';
 import { KeeperItem, KeeperSearchMore, KeeperSize, KeeperUpload, KeepersNext, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** A keeper as the pages draw it: its id, its day and time as the photo's file named them or, when `takenKnown` is false, the phone's own at the upload, the member's tags, and the small picture, opened, as an address of the browser's own. `picture` is null when the masterpod had no small picture to hand out, and when this wallet could not open the one that came. */
+/** A keeper as the pages draw it: its id, its day and time as the photo's file named them or, when `takenKnown` is false, the phone's own at the upload, the member's tags, and the small picture, opened, as an address of the browser's own. `picture` is null when the masterpod had no small picture to hand out, and when this wallet could not open the one that came. `videoMs` is null for a photo; for a video keeper it is the video's length in thousandths of a second, and the pictures are the video's still picture. */
 export interface Keeper {
   keeperId: string;
   takenAt: string;
   takenKnown: boolean;
   tags: string[];
+  videoMs: number | null;
   picture: string | null;
 }
 
-/** One keeper opened for its own page: the picture of 720 pixels as an address of the browser's own, with the keeper's day and the member's tags as the masterpod answered them. */
+/** One keeper opened for its own page: the picture of 720 pixels as an address of the browser's own, with the keeper's day and the member's tags as the masterpod answered them, and `videoMs` as in Keeper. A video keeper's video is played by keeper-videos.service. */
 export interface OpenedKeeper {
   keeperId: string;
   takenAt: string;
   takenKnown: boolean;
   tags: string[];
+  videoMs: number | null;
   picture: string;
 }
 
@@ -319,7 +321,7 @@ export class KeepersService {
           this.smallPictures.set(item.keeperId, picture);
         }
       }
-      keepers.push({ keeperId: item.keeperId, takenAt: item.takenAt, takenKnown: item.takenKnown, tags: item.tags, picture });
+      keepers.push({ keeperId: item.keeperId, takenAt: item.takenAt, takenKnown: item.takenKnown, tags: item.tags, videoMs: item.videoMs ?? null, picture });
     }
     return keepers;
   }
@@ -431,7 +433,7 @@ export class KeepersService {
         URL.revokeObjectURL(picture);
         return before ?? null;
       }
-      const keeper: OpenedKeeper = { keeperId, takenAt: res.body.takenAt, takenKnown: res.body.takenKnown, tags: res.body.tags, picture };
+      const keeper: OpenedKeeper = { keeperId, takenAt: res.body.takenAt, takenKnown: res.body.takenKnown, tags: res.body.tags, videoMs: res.body.videoMs ?? null, picture };
       this.opened.set(keeperId, keeper);
       return keeper;
     } catch {
@@ -687,7 +689,7 @@ function ownDay(moment: Date): string {
 }
 
 /** A moment as the phone's own day and time, YYYY-MM-DDTHH:MM:SS with no time zone: the form of a camera's day and time. */
-function ownDayAndTime(moment: Date): string {
+export function ownDayAndTime(moment: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${ownDay(moment)}T${two(moment.getHours())}:${two(moment.getMinutes())}:${two(moment.getSeconds())}`;
 }

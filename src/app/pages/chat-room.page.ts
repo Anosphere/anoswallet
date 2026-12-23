@@ -7,8 +7,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
+import { videoNamed } from '../chat-video';
 import { AvatarComponent } from '../components/avatar.component';
+import { ChatVideoComponent } from '../components/chat-video.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { CopyButtonComponent } from '../components/copy-button.component';
 import { FoundAccountId, PinnedListingComponent } from '../components/pinned-listing.component';
@@ -17,6 +20,7 @@ import { MEMBERS_PAGE, MESSAGES_PAGE, MESSAGES_POLL_MS, ROOM_PICTURE_JPEG, ROOM_
 import type { Words } from '../i18n/en';
 import { redrawSquare } from '../images';
 import { ChatService, Piece, piecesOf } from '../services/chat.service';
+import { ChatVideoUpload, ChatVideosService } from '../services/chat-videos.service';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { ApiError, ApiResponse, reasonOf } from '../services/log.service';
@@ -28,6 +32,7 @@ import { SessionService } from '../services/session.service';
 import { StickersService } from '../services/stickers.service';
 import { Sticker, Suggestion, recentStickers, rememberSticker, stickerCode, stickerNamed, stickerSrc, suggestedStickers } from '../stickers';
 import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
+import { videoFacts } from '../video-file';
 import { REVIEW_STATUSES } from './attesting.page';
 
 /** A decrypted message of the room, split into its pieces; `pending` while this pod's own message is on its way. */
@@ -43,6 +48,8 @@ interface ShownMessage {
   notice: TradeMessageKind | null;
   /** The sticker the message's text names (2026-11-23, ../stickers): its whole text is a sticker's code; null for every other message. The thread draws that sticker's picture where the bubble would stand, from the code alone (pictureOf). */
   sticker: Sticker | null;
+  /** The video the message's text names (../chat-video): its whole text is a video's code, in a chat that takes videos; null for every other message. The thread draws the video's box where the bubble's text would stand (chat-video.component). */
+  video: string | null;
   /** The text the bubble shows, as it was written (2026-11-24): what Edit puts into the message box. Null where there is no such text: a message that did not open, a message that was deleted, and one that waits. */
   text: string | null;
   /** The position of the edit whose text the bubble shows (2026-11-24); null for a message that shows its own text. With one, the bubble carries the word "edited", and "Seen" under it is counted from this position. */
@@ -325,10 +332,40 @@ const REST_CHECK_MS = 40;
  * the chat was ended comes back refused: the page then reads the whole
  * chat list and says "This help chat has ended." in its red line for as
  * long as it still shows the message box.
+ *
+ * A video in a chat (forclaude/video-in-the-wallet-plan-3.md). In a chat
+ * with one person, in a group chat and in a public room, which are the
+ * chats in which a person edits and deletes their own messages
+ * (chat.service's hasVideos), a paperclip stands in front of the message
+ * box, beside the stickers button, while the masterpod has videos on. It
+ * opens the phone's own picker for one video. A picked video of more
+ * than five minutes, or of more bytes than the masterpod takes, is not
+ * sent, and the red line says why. Every other one is uploaded at once
+ * (chat-videos.service): a bar over the message box shows how far it is,
+ * with a cross that stops the upload, after which nothing is sent. The
+ * bar belongs to the chat that the video is for and stands in no other.
+ * When the file is whole at the masterpod, the wallet sends the chat
+ * message that names the video, and the bar goes. A message whose whole
+ * text is a video's code (../chat-video) is drawn as the video's box
+ * (chat-video.component): "A video is on its way." while the masterpod
+ * converts and checks it, then the still picture with a play button and
+ * the length, on which a tap plays the video in the conversation; to
+ * its sender why a video was not sent, and to everybody else "This video
+ * is not available." The menu of a video message has Delete and no
+ * Edit. Delete first has the masterpod delete the video for everybody
+ * (/delete-video) and then deletes the message, as it deletes any
+ * (/delete-message). A tap on the play button or on a playing video
+ * opens no menu. An upload that ended without a message, because the
+ * pod has sent its videos of 24 hours or the upload could not go on,
+ * says so where the bar stood, until OK is tapped or the next video is
+ * picked. A video message is a group of bubbles of its own. In the Chat
+ * page's list a newest message that is a video shows as the word
+ * "Video". In the four kinds of chat that take no video a message with
+ * such a text is drawn as its text.
  */
 @Component({
   selector: 'app-chat-room-page',
-  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, AvatarComponent, CopyButtonComponent, PinnedListingComponent, RoomPictureComponent],
+  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, MatProgressBarModule, AvatarComponent, ChatVideoComponent, CopyButtonComponent, PinnedListingComponent, RoomPictureComponent],
   template: `
     @if (room(); as room) {
       <header class="head">
@@ -445,8 +482,10 @@ const REST_CHECK_MS = 40;
                   <span class="sender">{{ item.group.senderName }}</span>
                 }
                 @for (m of item.group.messages; track m.messageId) {
-                  <div class="bubble" [class.pending]="m.pending" [class.sticker]="pictureOf(m) !== null" (click)="tapped(m, $event)">
-                    @if (pictureOf(m); as picture) {
+                  <div class="bubble" [class.pending]="m.pending" [class.sticker]="pictureOf(m) !== null" [class.video]="m.video !== null" (click)="tapped(m, $event)">
+                    @if (m.video; as videoId) {
+                      <app-chat-video [room]="room" [videoId]="videoId" [mine]="m.mine" (changed)="videoChanged()" />
+                    } @else if (pictureOf(m); as picture) {
                       <img [src]="picture" [alt]="t().chatRoom.sticker" width="148" height="128" (error)="pictureFailed(picture)" />
                     } @else if (m.sticker) {
                       <span class="text">{{ t().chatRoom.sticker }}</span>
@@ -538,9 +577,39 @@ const REST_CHECK_MS = 40;
             <button mat-icon-button type="button" (click)="stopEdit()" [disabled]="busy()" [attr.aria-label]="t().chatRoom.stopEditing"><mat-icon>close</mat-icon></button>
           </div>
         }
+        @if (readingVideo()) {
+          <div class="video-bar">
+            <mat-progress-bar mode="indeterminate" />
+          </div>
+        }
+        @if (videoUpload(); as up) {
+          <div class="video-bar">
+            @if (up.state === 'uploading' || up.state === 'waiting' || up.state === 'sending') {
+              <div class="video-line">
+                <span role="status">{{ videoLine(up) }}</span>
+                @if (up.state !== 'sending') {
+                  <button mat-icon-button type="button" (click)="videos.stop()" [attr.aria-label]="t().chatRoom.videoStop"><mat-icon>close</mat-icon></button>
+                }
+              </div>
+              <mat-progress-bar [mode]="up.state === 'sending' ? 'indeterminate' : 'determinate'" [value]="videoPercent(up)" />
+              @if (up.state === 'waiting') {
+                <span class="muted">{{ t().keepers.videoWaiting }}</span>
+              }
+            } @else {
+              <div class="video-line">
+                <span class="error" role="status">{{ videoOutcome(up) }}</span>
+                <button mat-button type="button" (click)="videos.clear()">{{ t().shell.ok }}</button>
+              </div>
+            }
+          </div>
+        }
         <div class="composer">
           @if (stickerSets().length > 0 && !editing()) {
             <button mat-icon-button type="button" class="stickers-button" (click)="toggleStickers()" [attr.aria-label]="t().chatRoom.stickers" [attr.aria-expanded]="showStickers()"><mat-icon>mood</mat-icon></button>
+          }
+          @if (canSendVideo() && !editing()) {
+            <button mat-icon-button type="button" class="video-button" (click)="videoInput.click()" [disabled]="videos.busy() || readingVideo()" [attr.aria-label]="t().chatRoom.addVideo"><mat-icon>attach_file</mat-icon></button>
+            <input #videoInput type="file" name="video" accept="video/*" hidden (change)="videoPicked($event)" />
           }
           <mat-form-field appearance="outline" class="grow" subscriptSizing="dynamic">
             <mat-label>{{ t().chatRoom.message }}</mat-label>
@@ -626,6 +695,13 @@ const REST_CHECK_MS = 40;
     .grow { flex: 1; min-width: 0; }
     .send { flex: none; margin-bottom: 4px; }
     .stickers-button { flex: none; margin-bottom: 4px; }
+    .video-button { flex: none; margin-bottom: 4px; margin-left: -8px; }
+    .bubble.video, .group.mine .bubble.video { display: flex; align-items: flex-end; padding: 4px; }
+    .bubble.video .state { margin-bottom: 2px; margin-right: 4px; }
+    .video-bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 8px 12px; border-top: 1px solid var(--mat-sys-outline-variant); font-size: 13px; }
+    .video-line { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+    .video-line > span { flex: 1; min-width: 0; }
+    .video-bar mat-progress-bar { margin-right: 8px; width: auto; }
     .suggested { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 12px; border-top: 1px solid var(--mat-sys-outline-variant); }
     .suggested .cell { flex: none; width: 72px; }
     .stickers { flex: 0 1 284px; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--mat-sys-outline-variant); }
@@ -661,6 +737,8 @@ export class ChatRoomPage {
   private readonly pictures = inject(RoomPictureCacheService);
   /** The copies the browser keeps of the rooms' threads (2026-11-25; room-copies.service): this page hands the open room's thread over each time an answer of the masterpod changed it (keep), and takes the room's copy back when the room opens (open). */
   private readonly copies = inject(RoomCopiesService);
+  /** The videos in chats (chat-videos.service): the one upload that this wallet holds, which this page shows over its message box when it is for this chat, and the delete of a video with its message. */
+  protected readonly videos = inject(ChatVideosService);
   /** The profiles that the faces read, one read for each pod in a tab: the name of a message's sender who is not in the chat any more comes from there (senderName). */
   private readonly profiles = inject(ProfileCacheService);
   private readonly injector = inject(Injector);
@@ -777,6 +855,17 @@ export class ChatRoomPage {
     return room !== null && room.type !== 'marketplace' && !room.listingId && !room.caseId && !room.help;
   });
 
+  /** True where the page offers the paperclip: the chat takes videos (chat.service's hasVideos), the masterpod has videos on, which it said with the whole chat list, and the page shows a message box. */
+  protected readonly canSendVideo = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.hasVideos(room) && this.session.chatVideo() !== null && !this.readOnly();
+  });
+  /** The upload that this wallet holds, when it is for the chat that the page shows: the bar over the message box is this chat's alone. */
+  protected readonly videoUpload = computed(() => {
+    const up = this.videos.upload();
+    return up !== null && up.chatRoomId === this.room()?.chatRoomId ? up : null;
+  });
+
   /** True when the room has more than SEARCH_ABOVE people, members and invited together: the Members list then has its search box (2026-11-22). */
   protected readonly searchable = computed(() => {
     const room = this.room();
@@ -850,7 +939,8 @@ export class ChatRoomPage {
         continue;
       }
       const previous = group ? group.messages[group.messages.length - 1] : null;
-      if (group && previous && group.senderAnopodId === m.senderAnopodId && minutesBetween(previous.createdAt, m.createdAt) < GROUP_MINUTES) {
+      // A video message is a group of its own: the page draws a group anew when its first message becomes another one, and a video's box holds its still picture and a play that is under way.
+      if (m.video === null && group && previous && previous.video === null && group.senderAnopodId === m.senderAnopodId && minutesBetween(previous.createdAt, m.createdAt) < GROUP_MINUTES) {
         group.messages.push(m);
         group.time = this.chat.timeOf(m.createdAt);
       } else {
@@ -990,6 +1080,21 @@ export class ChatRoomPage {
     effect(() => {
       if (this.closed() && this.error() === this.t().chatRoom.closed) untracked(() => this.error.set(null));
       if (this.helpEnded() && this.error() === this.t().chatRoom.helpEndedShort) untracked(() => this.error.set(null));
+    });
+    // The bar of a video's upload takes its height from the thread, as the strip of suggestions does. A reader who is at the thread's end when it comes up stays there.
+    effect(() => {
+      if (this.videoUpload() === null && !this.readingVideo()) return;
+      untracked(() => {
+        if (this.nearBottom()) this.scrollToBottom();
+      });
+    });
+    // The wallet has sent the message that names a video (chat-videos.service): the chat's new rows are read at once, so that the sender sees the message without waiting for the timer's read. The first run, when the page is made, reads nothing.
+    let videosSent = this.videos.sent();
+    effect(() => {
+      const sent = this.videos.sent();
+      if (sent === videosSent) return;
+      videosSent = sent;
+      untracked(() => void this.poll(true).then(() => this.tellSeen()));
     });
     // This login's list of the sets of stickers arrived (2026-11-23, stickers.service.ts): the stickers sent lately from this phone are read, since only the ones the list has count.
     effect(() => {
@@ -1487,19 +1592,23 @@ export class ChatRoomPage {
    * when the pinned card posted it (`notice`, from tradeMessageKind), and
    * since 2026-11-23 which sticker its text names (`sticker`, from
    * stickerNamed in ../stickers); both are read from the text the bubble
-   * shows.
+   * shows. And which video its text names (`video`, from videoNamed in
+   * ../chat-video), in a chat that takes videos.
    */
   private present(room: RoomItem, row: { messageId: string; position: number; senderAnopodId: string; createdAt: string }, own: Opened | null, change: Change | undefined): ShownMessage {
     const base = { messageId: row.messageId, position: row.position, senderAnopodId: row.senderAnopodId, createdAt: row.createdAt, mine: row.senderAnopodId === this.session.anopodId(), pending: false };
-    const none = { pieces: [], notice: null, sticker: null, text: null, editPosition: null };
+    const none = { pieces: [], notice: null, sticker: null, video: null, text: null, editPosition: null };
     if (change?.kind === 'delete') return { ...base, ...none, deleted: true, waiting: false };
     const shown = change ? change.text : own;
     if (shown === null) return { ...base, ...none, deleted: false, waiting: true };
+    // A video message, in a chat that takes videos: its text is the video's code, whose 64 hex characters are no account id.
+    const video = shown.opened && this.chat.hasVideos(room) ? videoNamed(shown.text) : null;
     return {
       ...base,
-      pieces: piecesOf(shown.text),
+      pieces: video === null ? piecesOf(shown.text) : [],
       notice: this.chat.isTrader(room) ? tradeMessageKind(shown.text) : null,
       sticker: stickerNamed(shown.text),
+      video,
       text: shown.opened ? shown.text : null,
       editPosition: change ? change.position : null,
       deleted: false,
@@ -1588,6 +1697,7 @@ export class ChatRoomPage {
         pending: true,
         notice: null,
         sticker,
+        video: null,
         text,
         editPosition: null,
         deleted: false,
@@ -1632,9 +1742,9 @@ export class ChatRoomPage {
     return this.changeable() && m.mine && !m.pending && !m.deleted && !m.waiting;
   }
 
-  /** True when that menu has Edit (2026-11-24): the message is a text that opened, not a sticker, and was sent at most EDIT_MINUTES ago by this device's clock. The masterpod decides by its own clock: a device whose clock is off gets its refusal as a sentence (saveEdit). */
+  /** True when that menu has Edit (2026-11-24): the message is a text that opened, not a sticker and not a video, and was sent at most EDIT_MINUTES ago by this device's clock. The masterpod decides by its own clock: a device whose clock is off gets its refusal as a sentence (saveEdit). */
   private canEdit(m: ShownMessage): boolean {
-    return this.canChange(m) && m.sticker === null && m.text !== null && Date.now() - Date.parse(m.createdAt) <= EDIT_MINUTES * 60_000;
+    return this.canChange(m) && m.sticker === null && m.video === null && m.text !== null && Date.now() - Date.parse(m.createdAt) <= EDIT_MINUTES * 60_000;
   }
 
   /**
@@ -1654,6 +1764,8 @@ export class ChatRoomPage {
     const bubble = event.currentTarget;
     if (!(bubble instanceof HTMLElement)) return;
     if (event.target instanceof Element && event.target.closest('app-copy-button') !== null) return;
+    // In a video's box the play button and the player with its own controls take their taps themselves.
+    if (m.video !== null && event.target instanceof Element && event.target.closest('button, video') !== null) return;
     if (window.getSelection()?.isCollapsed === false) return;
     const trigger = this.messageTrigger();
     const anchor = this.messageAnchor()?.nativeElement;
@@ -1685,7 +1797,7 @@ export class ChatRoomPage {
    */
   protected startEdit(messageId: string): void {
     const m = this.messages().find((entry) => entry.messageId === messageId);
-    if (!m || !this.canChange(m) || m.sticker !== null || m.text === null || this.busy()) return;
+    if (!m || !this.canChange(m) || m.sticker !== null || m.video !== null || m.text === null || this.busy()) return;
     const follow = this.nearBottom();
     const draft = this.editing()?.draft ?? this.messageText();
     this.editing.set({ messageId, text: m.text, draft });
@@ -1765,16 +1877,25 @@ export class ChatRoomPage {
    * stands in the message's place at once; an edit of that message that
    * was going on ends. A refusal because the message was deleted
    * meanwhile shows as a sentence of the wallet's own; every other
-   * refusal as the page shows one.
+   * refusal as the page shows one. For a video message the box says that
+   * the video is deleted for everyone, and the masterpod is asked to
+   * delete the video (/delete-video) before the message: when that is
+   * refused, the message stays, and Delete can be tapped again.
    */
   protected async deleteMessage(messageId: string): Promise<void> {
     const room = this.room();
     const m = this.messages().find((entry) => entry.messageId === messageId);
     if (!room || !m || !this.canChange(m) || this.busy()) return;
     const words = this.t().chatRoom;
-    const yes = await askConfirm(this.dialog, { title: words.deleteTitle, lines: [], notes: [words.deleteText], confirmLabel: words.delete, danger: true });
+    const yes = await askConfirm(this.dialog, { title: words.deleteTitle, lines: [], notes: [m.video === null ? words.deleteText : words.deleteVideoText], confirmLabel: words.delete, danger: true });
     if (!yes || this.openedFor !== room.chatRoomId) return;
     await this.run(async () => {
+      // A video message: the video goes first, for everybody, and then the message. A video that the masterpod no longer knows is gone already.
+      // The message's delete follows also when another conversation is on the screen by then: only the drawing below is this page's.
+      if (m.video !== null) {
+        const gone = await this.videos.remove(m.video);
+        if (!gone.ok && gone.status !== 404) return gone;
+      }
       const res = await this.api.deleteMessage(room.chatRoomId, messageId);
       if (this.openedFor !== room.chatRoomId) return res;
       if (!res.ok) {
@@ -1798,6 +1919,77 @@ export class ChatRoomPage {
     if (reason === 'too late to edit') return this.t().chatRoom.tooLateToEdit;
     if (reason === 'message deleted') return this.t().chatRoom.alreadyDeleted;
     return null;
+  }
+
+  /**
+   * A video picked with the paperclip (forclaude/video-in-the-wallet-plan-3.md).
+   * The page reads the video's length before a byte is sent
+   * (../video-file). A video that is longer than the masterpod takes, or
+   * whose file has more bytes, is not sent, and the red line says why. A
+   * file whose length the browser cannot read is sent all the same: the
+   * converting server says what it is. Every other video becomes the
+   * wallet's one upload (chat-videos.service), and the bar stands over
+   * the message box from that moment.
+   */
+  protected async videoPicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    const room = this.room();
+    const settings = this.session.chatVideo();
+    if (!file || !room || settings === null || !this.canSendVideo() || this.videos.busy() || this.readingVideo()) return;
+    this.error.set(null);
+    this.readError = null;
+    const words = this.t().chatRoom;
+    if (file.size > settings.maxFileBytes) {
+      this.error.set(words.videoTooLarge(Math.floor(settings.maxFileBytes / 1_073_741_824)));
+      return;
+    }
+    this.readingVideo.set(true);
+    const facts = await videoFacts(file);
+    this.readingVideo.set(false);
+    if (this.openedFor !== room.chatRoomId || this.videos.busy() || !this.session.hasSession()) return;
+    // A whole second over the longest length, as the converting server counts it and as the pages of the keepers and of the sites do.
+    if (facts !== null && facts.seconds >= settings.maxSeconds + 1) {
+      this.error.set(words.videoTooLong(Math.floor(settings.maxSeconds / 60)));
+      return;
+    }
+    this.videos.start(room, file, settings);
+  }
+
+  /** True while the page reads the length of a picked video, before the upload begins: the paperclip cannot be tapped, and a moving line stands where the bar will. */
+  protected readonly readingVideo = signal(false);
+
+  /** How much of the video's file the masterpod has, in whole percent; 99 at the most while a part is still on its way. */
+  protected videoPercent(up: ChatVideoUpload): number {
+    return up.bytes <= 0 ? 0 : Math.min(99, Math.floor((up.sent / up.bytes) * 100));
+  }
+
+  /** The line over the bar: the percent and, once it can be told, about how many minutes are left; and "Sending" while the message that names the video is on its way. */
+  protected videoLine(up: ChatVideoUpload): string {
+    if (up.state === 'sending') return this.t().chatRoom.sending;
+    const words = this.t().keepers;
+    return up.minutesLeft === null ? words.videoUploading(this.videoPercent(up)) : words.videoUploadingLeft(this.videoPercent(up), up.minutesLeft);
+  }
+
+  /** Why an upload ended without a message in the chat. */
+  protected videoOutcome(up: ChatVideoUpload): string {
+    const words = this.t().chatRoom;
+    if (up.state === 'ended') return this.t().keepers.videoEnded;
+    if (up.state === 'tooLarge') return words.videoTooLarge(Math.floor(up.maxFileBytes / 1_073_741_824));
+    if (up.state === 'limit') {
+      const reached = this.t().site.videoLimitReached(up.perDay);
+      const left = up.nextAt === null ? Number.NaN : Date.parse(up.nextAt) - Date.now();
+      if (Number.isNaN(left)) return reached;
+      const minutes = Math.max(1, Math.ceil(left / 60_000));
+      return `${reached} ${minutes < 60 ? words.videoMoreInMinutes(minutes) : words.videoMoreInHours(Math.round(minutes / 60))}`;
+    }
+    return words.videoNotSent;
+  }
+
+  /** The box of a video message is about to change its size: a reader at the thread's end stays there. */
+  protected videoChanged(): void {
+    if (this.nearBottom()) this.scrollToBottom();
   }
 
   protected findInvitee(): Promise<void> {

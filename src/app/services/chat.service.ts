@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { millionthsToAnos } from '../amounts';
+import { videoNamed } from '../chat-video';
 import { stickerNamed } from '../stickers';
 import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
 import { CryptoService } from './crypto.service';
@@ -182,7 +183,12 @@ function withNews(list: RoomsAnswer, answer: RoomsRead): { list: RoomsAnswer; un
  * read (helpReadableUntil), and the three requests of the moderators'
  * Help requests page, Start chat, Join chat and End chat (startHelpChat,
  * joinHelpChat, endHelpChat), each of which then reads what is new in the
- * chat list (readForHelpChat).
+ * chat list (readForHelpChat). And for a video in a chat
+ * (forclaude/video-in-the-wallet-plan-3.md): in which chats a video can
+ * be sent (hasVideos); what the masterpod says about such a video with
+ * the whole chat list, which is kept in the session (putWhole); and the
+ * word "Video" as the one line of a newest message that is a video
+ * (preview).
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -321,7 +327,7 @@ export class ChatService {
     this.session.chatRooms.set({ ...list, rooms });
   }
 
-  /** A whole list from /list-chat-rooms becomes the list in memory, and its `seq` the list's number: null when the answer carries none, a masterpod of before, so the next read asks for the whole list again. Where the list already holds a room, a member's seen position does not fall (keepSeen). Since 2026-11-25 (forclaude/chat-rooms-kept-plan-1.md, section 3.3) the copy the browser keeps of a room's thread is deleted for every room that is not in the list: a room the person left, on this phone or on another, a help chat that the masterpod deleted, and a help chat that a moderator was taken out of when the appointment was revoked. */
+  /** A whole list from /list-chat-rooms becomes the list in memory, and its `seq` the list's number: null when the answer carries none, a masterpod of before, so the next read asks for the whole list again. What the answer says about a video in a chat is kept in the session (session.chatVideo): null while the masterpod has videos off, and from a masterpod of before. Where the list already holds a room, a member's seen position does not fall (keepSeen). Since 2026-11-25 (forclaude/chat-rooms-kept-plan-1.md, section 3.3) the copy the browser keeps of a room's thread is deleted for every room that is not in the list: a room the person left, on this phone or on another, a help chat that the masterpod deleted, and a help chat that a moderator was taken out of when the appointment was revoked. */
   private putWhole(answer: RoomsRead): void {
     const held = new Map((this.session.chatRooms()?.rooms ?? []).map((room) => [room.chatRoomId, room]));
     const rooms = answer.rooms.filter(isWhole).map((room) => keepSeen(room, held.get(room.chatRoomId)));
@@ -331,6 +337,7 @@ export class ChatService {
       joinRequests: answer.joinRequests,
     });
     this.session.chatRoomsSeq = typeof answer.seq === 'number' ? answer.seq : null;
+    this.session.chatVideo.set(answer.video ?? null);
     this.copies.keepOnly(new Set(rooms.map((room) => room.chatRoomId)));
   }
 
@@ -377,7 +384,7 @@ export class ChatService {
 
   // --- a room's newest message as one line (wallet spec 8.2, Chat, and 18) -----
 
-  /** The one-line preview of a room's newest message, for a row of the Chat page and of Home's Chat list; `opened` is what the page that draws the row has opened so far (openPreviews). "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. Empty until the page has opened the message. */
+  /** The one-line preview of a room's newest message, for a row of the Chat page and of Home's Chat list; `opened` is what the page that draws the row has opened so far (openPreviews). "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. A newest message that is a video, in a chat that takes videos (hasVideos), shows as the word "Video", after "You: " when it is this pod's own. Empty until the page has opened the message. */
   preview(room: RoomItem, opened: RoomPreviews): string {
     const words = this.lang.words();
     const last = room.lastMessage;
@@ -392,7 +399,7 @@ export class ChatService {
     }
     const text = opened.texts.get(previewKey(last));
     if (text === undefined) return '';
-    return (mine ? words.chat.youPrefix : '') + (stickerNamed(text) ? words.chatRoom.sticker : text);
+    return (mine ? words.chat.youPrefix : '') + (stickerNamed(text) ? words.chatRoom.sticker : this.hasVideos(room) && videoNamed(text) !== null ? words.chatRoom.video : text);
   }
 
   /** Decrypts the newest message of each of `rooms` that is not in `opened` yet, and gives what it opened, for the page to add to what it holds (withPreviews); null when there was nothing to open. A page calls it for the rooms it draws, each time its list changed, and keeps the result for as long as it is open, as the Chat page always did. Since 2026-11-24 a newest message that was deleted is passed over: it has no ciphertext, and its preview is words of the wallet's own. */
@@ -497,6 +504,11 @@ export class ChatService {
   /** True for a chat in which a video call can be started: a chat with one person or a group chat, which is a private room that is about no listing and no attestor case and is no help chat. The masterpod holds the same rule (/start-chat-call). */
   hasCalls(room: RoomItem): boolean {
     return room.type === 'private' && !room.listingId && !room.caseId && !room.help;
+  }
+
+  /** True for a chat into which a video can be sent, and in which a message that names a video is drawn as one: a chat with one person or a group chat, which is a private room that is about no listing and no attestor case and is no help chat, and a public room. An old marketplace room is none. They are the chats in which a person edits and deletes their own messages. The masterpod holds the same rule (/start-video-upload). */
+  hasVideos(room: RoomItem): boolean {
+    return room.type === 'public' || (room.type === 'private' && !room.listingId && !room.caseId && !room.help);
   }
 
   /** The line about the video call that is running in a chat: who started it, by the chat's list of members; null for a chat with no call. */

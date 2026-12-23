@@ -13,7 +13,7 @@ Everything else first: the masterpod on 3100, the five validators on 3001 to 300
 ```bash
 npm install
 npm run server      # the proxy on 4300 (server/), no env file needed locally
-npm start           # ng serve on 4200; proxy.conf.json sends /api, /stickers and /site-pictures to 4300
+npm start           # ng serve on 4200; proxy.conf.json sends /api, /stickers, /site-pictures and /video-play to 4300
 ```
 
 Open <http://localhost:4200>. The passkey ceremonies happen on that origin, which is the masterpod's `WEB_ORIGIN` and `RP_ID` (localhost). A business pod's passkeys are tied to a second name, the masterpod's `BUSINESS_RP_ID`, which is localhost too on this machine while that line is not set.
@@ -29,6 +29,8 @@ A call under `/api` is forwarded with its prefix cut and its body streamed: the 
 Three answers under `/api` go to the browser as a stream and with a type of their own: the masterpod's answer to `POST /api/masterpod/ask-joy`, a message to Joy, the wallet's AI; its answer to `POST /api/masterpod/press-anotool-button` when the pressed button of an anoTool asks an AI model or has an AI model write a layout for the tool's documents; and its answer to `POST /api/masterpod/ask-tool-maker`, a message of a member in the tool maker, where Joy makes an anoTool. The proxy hands such an answer on line by line as the masterpod writes it, as `application/x-ndjson`, with `X-Accel-Buffering: no`, which tells nginx on the wallet servers not to collect the answer first, so the browser shows the answer while it is being written. Every other answer on those three paths, a refusal and the answer to a press that asks no model and makes no layout among them, goes on as JSON or plain text, as every answer under `/api` does.
 
 Two addresses outside `/api` are asked of the masterpod too. Each is a read with no login, and none of the browser's headers goes with the ask. `GET /stickers/<set>/<number>` is the picture of a sticker, which a person sends in a chat or as a comment under a post of a site: the proxy asks the masterpod for `/sticker-picture/<set>/<number>` and hands the picture to the browser as `image/webp`, marked to be kept for a year (`Cache-Control: public, max-age=31536000, immutable`). `GET /site-pictures/<post id>/<number>` is one picture of a post on a site: the proxy asks the masterpod for `/site-post-picture/<post id>/<number>` and hands the picture on under its own type, marked to be kept for thirty days (`Cache-Control: public, max-age=2592000, immutable`). A picture of a post on a personal site comes encrypted, as `application/octet-stream`: the proxy hands it on under that type beside the three picture types, marked to be kept for the same thirty days, and the page fetches the bytes with its own code and opens them. Under both addresses an answer that is no picture goes on marked `no-store`, and anything else is a 404: an address of another form, another method and, under `/site-pictures`, a request that brings a body.
+
+A third address outside `/api` is a play of a video. `GET /video-play/<a play's id>` is what the browser's own player asks while a member watches a video keeper, a post's video or a video in a chat, with a `Range` header and no signature: the play's id, 64 hex characters that the masterpod made when the wallet started the play, is what lets a request in. The proxy asks the masterpod for `/video-play` with the id in the header `X-Video-Play`, so that the id stands in no request log on the way, and with the `Range` header, and hands the masterpod's `206` on as `video/mp4` with its range and its length, each piece as it arrives (`X-Accel-Buffering: no`). When the masterpod hands no range out, because the play is not there, its time is over or a server did not answer, the proxy answers with the status and no body ten seconds later: Safari's player asks such an address again at once, about 280 times a second, and tells its page nothing. Nothing under `/video-play` is kept by a browser, and nginx writes no line of its access log for it (`deploy/nginx/wallet.conf`).
 
 One address the proxy answers itself, in front of the build's files: `GET /anotool-frame.html`, the file that the frame of an anoTool loads. It is the build's file of that name with the build's `anotool-kit.js` put into it, the wallet's own code that makes a tool's page work, so that a browser fetches one file and keeps it (`Cache-Control: no-cache`, with a mark worked out from the file's bytes). It comes with a content security policy of its own, which makes the page in the frame belong to no address (`sandbox allow-scripts`), names the kit by the hash of its text, lets a tool's one script run from a `blob:` address, and names no address for a request, a picture, a form, a further frame or a worker. A build without the two files is a 404. A kit that could not stand inside the file as it is, is a 404 too, and one line in the log.
 
@@ -51,6 +53,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 | `POST /api/sign/<n>` | anybody | Forwards to signing server `<n>` as `POST /sign`: the wallet pair's two signatures on what the browser signed. |
 | `GET /stickers/<set>/<number>` | anybody | One sticker's picture, asked of the masterpod and handed on for the browser to keep for a year. |
 | `GET /site-pictures/<post id>/<number>` | anybody | One picture of a post on a site, asked of the masterpod and handed on to be kept for thirty days; a personal site's is encrypted. |
+| `GET /video-play/<play id>` | whoever names a play that is under way | A range of the video of that play, asked of the masterpod and handed on as it comes; nothing of it is kept. |
 | `GET /anotool-frame.html` | anybody | The file that an anoTool's frame loads: the build's file with the wallet's kit in it, under a policy of its own. It asks no backend. |
 | `GET /anotool-libraries/<file>` | anybody | A library that an anoTool's script can use, kept by the browser for a year, or `LICENSES.txt`, their licences: files of the build. It asks no backend. |
 
@@ -114,10 +117,10 @@ Who sees a page:
 | `/home` | a pod with a session | Home, where a login lands once setup is complete: things to do, three short lists of what is new, the tiles and, at a login, the spending account reminder's box. |
 | `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account, with a line on each account type. |
 | `/anopod` | a pod with a session | The anoPod page, for a personal anoPod: two icons, Keepers and anoTools, each of which opens a page of its own. |
-| `/anopod/keepers-home` | a pod with a session | The keepers' page: what a keeper is, a photo that a person keeps for a long time, with the buttons Upload keepers and Your keepers. |
-| `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, puts tags on them and saves them as keepers; the page shows the upload until its end. |
+| `/anopod/keepers-home` | a pod with a session | The keepers' page: what a keeper is, a photo or a video that a person keeps for a long time, with the buttons Upload keepers and Your keepers. |
+| `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, or one video, puts tags on them and saves them as keepers; the page shows the upload until its end. |
 | `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
-| `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download, which fetches the original. |
+| `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download; a video keeper plays in the browser's own player. |
 | `/anopod/tools` | a pod with a session | anoTools: the pod's small apps and the anoCloudTools that it is in, as icons on coloured squares, the invitations to some, and a round "+" for a new one. |
 | `/anopod/tools/new` | a pod with a session | The tool maker for a new anoTool: a chat in which Joy makes it. The member tries it on the whole screen (`?try=1`) and keeps it or throws it away. |
 | `/anopod/tools/new/anocloudtool` | a pod with a session | The same tool maker for a new anoCloudTool, an anoTool that its owner uses together with the members whom they invite. |
@@ -204,7 +207,7 @@ deploy/              the four units, the nginx site and the closed page of the w
 scripts/
   install-system-files.sh   puts the files of deploy/ in place on a wallet server and restarts the four units
 docs/                public-ledger-id.md, the one spec of the public ledger id, kept up with the code; and the old papers, frozen: see the last part
-proxy.conf.json      ng serve forwards /api, /stickers and /site-pictures to the proxy
+proxy.conf.json      ng serve forwards /api, /stickers, /site-pictures and /video-play to the proxy
 angular.json         the build's settings; "scripts" names the kit, which is built beside the app and put into no page
 tsconfig.worker.json how the build compiles the worker of a video call
 ```
