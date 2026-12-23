@@ -363,6 +363,15 @@ export interface PersonalSiteItem {
 /** A personal site as a row of /list-sites has it (masterpod spec 43.3): without its few lines, without a wrapped copy of its secret and without `video`. */
 export type PersonalSiteRow = Omit<PersonalSiteItem, 'about' | 'siteKey' | 'video'>;
 
+/** What /search-anopods is asked: the typed text, how many people and from which one on, and which list: the anoPods that can vouch (`canVouch`), or no business pod (`personal`). */
+export interface AnopodsQuery {
+  search: string;
+  limit: number;
+  offset: number;
+  canVouch?: boolean;
+  personal?: boolean;
+}
+
 /** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. Since the personal sites (wallet spec 19.1) the Sites page asks with `followed` through listFollowedSites and with `personal` through listPersonalSites, and through listSites for the plain list of the businesses. */
 export interface SitesQuery {
   search?: string;
@@ -1841,6 +1850,14 @@ export class MasterpodApiService {
 
   searchUsernames(username: string): Promise<ApiResponse<Profile>> {
     return this.signed('/search-usernames', { username });
+  }
+
+  /** The anoPods whose name or username holds `search`, each as a profile with no selfie, in the masterpod's order: the username that is the search itself, then the names and usernames that begin with it, then the others. This pod's own anoPod is never among them. With `canVouch` they are the seeds and the super seeds, and a pod that is not vouched is answered too. Without it they are the anoPods that have finished their setup, and only a pod that has finished its own is answered: 403 anopod not vouched, 403 setup not complete. With `personal` no business pod is among them. 400 invalid search for fewer than two characters. */
+  searchAnopods(query: AnopodsQuery, quiet = false): Promise<ApiResponse<{ anopods: Profile[] }>> {
+    const body: Record<string, unknown> = { search: query.search, limit: query.limit, offset: query.offset };
+    if (query.canVouch) body['canVouch'] = true;
+    if (query.personal) body['personal'] = true;
+    return this.signed('/search-anopods', body, quiet);
   }
 
   sendVouchRequest(anopodIdTo: string): Promise<ApiResponse<{ vouchIdNumber: string }>> {

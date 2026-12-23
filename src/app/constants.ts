@@ -36,8 +36,14 @@ export const MEMBERS_PAGE = 50;
 /** Find public rooms reads this many rooms at a time, and Show more as many again (wallet spec 8.2, Chat; 2026-11-22). */
 export const PUBLIC_ROOMS_PAGE = 50;
 
-/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1), and since the personal sites the search box of its tab People (wallet spec 19.1). */
+/** The search box over the public rooms and the name box of New public room read the masterpod this long after the last key (wallet spec 8.2, Chat; 2026-11-22). Since the business sites the search box of the Sites page does too (wallet spec 16.1), and since the personal sites the search box of its tab People (wallet spec 19.1). The search for a person does too (person-search.component). */
 export const ROOM_SEARCH_DEBOUNCE_MS = 400;
+
+/** The search for a person by a part of their name or of their username (person-search.component) reads this many people at a time, and "Show more" as many again. */
+export const PEOPLE_PAGE = 20;
+
+/** That search asks the masterpod once its box holds this many characters: one character is held by nearly every name, and two are enough for a short Thai name. */
+export const PEOPLE_SEARCH_MIN_CHARS = 2;
 
 /** New public room shows at most this many rooms whose name holds the typed one (wallet spec 8.2, Chat; 2026-11-22). */
 export const LIKE_NAMED_ROOMS = 5;

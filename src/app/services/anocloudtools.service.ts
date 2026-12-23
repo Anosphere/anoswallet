@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { ChatKeys, CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, reasonOf } from './log.service';
-import { AnoCloudToolAgreed, AnoCloudToolKeys, AnoCloudToolNews, AnoCloudToolPeople, MasterpodApiService, Profile } from './masterpod-api.service';
+import { AnoCloudToolAgreed, AnoCloudToolKeys, AnoCloudToolNews, AnoCloudToolPeople, MasterpodApiService } from './masterpod-api.service';
 import { Bytes } from './passkey.service';
 import { SessionService } from './session.service';
 
@@ -176,11 +176,6 @@ export class AnoCloudToolsService {
   /** Who is in a tool, and for its owner the open invitations. */
   people(toolId: string): Promise<ApiResponse<AnoCloudToolPeople>> {
     return this.api.listAnoCloudToolPeople(toolId, PEOPLE_TIMEOUT_MS);
-  }
-
-  /** Somebody by their username, as every page of the wallet finds a person. */
-  find(username: string): Promise<ApiResponse<Profile>> {
-    return this.api.searchUsernames(username.trim().toLowerCase());
   }
 
   /**

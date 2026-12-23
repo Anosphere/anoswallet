@@ -1,18 +1,16 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { PersonSearchComponent } from '../components/person-search.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
 import { LanguageService } from '../services/language.service';
-import { ApiResponse, reasonOf } from '../services/log.service';
+import { ApiResponse } from '../services/log.service';
 import { AnoCloudToolPeople, AnoCloudToolPerson, Profile } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 
@@ -26,10 +24,13 @@ import { SessionService } from '../services/session.service';
  * Everybody in the tool sees everybody in it, the owner first, then in the
  * order in which they joined, each with their picture, name and username.
  *
- * The owner can do three things here. They invite somebody by username,
- * one at a time: "Find" shows the person, and "Invite" encrypts the tool's
- * secret for that person's anoPod in this wallet and sends it with the
- * invitation (anocloudtools.service). They take back an invitation that
+ * The owner can do three things here. They invite somebody, one at a
+ * time: they type a part of the person's name or of their username and
+ * tap the person in the list (person-search.component), which holds the
+ * personal anoPods that have finished their setup, and "Invite" encrypts
+ * the tool's secret for that person's anoPod in this wallet and sends it
+ * with the invitation (anocloudtools.service). They take back an
+ * invitation that
  * has not been answered, with "Withdraw". And they take somebody out with
  * "Remove", after the wallet's confirmation box: from that moment the
  * masterpod answers that person that there is no such tool, and what they
@@ -46,7 +47,7 @@ import { SessionService } from '../services/session.service';
  */
 @Component({
   selector: 'app-anocloudtool-people-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent],
+  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule, AvatarComponent, PersonSearchComponent],
   template: `
     <mat-card appearance="outlined">
       <div class="top">
@@ -61,25 +62,15 @@ import { SessionService } from '../services/session.service';
             @if (full()) {
               <p class="muted">{{ t().anocloudtools.placesTaken(now.places) }}</p>
             } @else {
-              <div class="form">
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>{{ t().common.username }}</mat-label>
-                  <input matInput [ngModel]="username()" (ngModelChange)="username.set($event)" (keyup.enter)="find()" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" />
-                </mat-form-field>
-                <button mat-stroked-button type="button" (click)="find()" [disabled]="busy() || !username().trim()">{{ t().common.find }}</button>
-              </div>
+              <app-person-search class="search" list="personal" (picked)="pick($event)" />
               @if (person(); as one) {
                 <div class="person found">
-                  <app-avatar [anopodId]="one.anopodId" [username]="one.username" [size]="40" />
+                  <app-avatar [anopodId]="one.anopodId" [username]="one.username" [size]="48" />
                   <span class="texts">
                     <span class="name">{{ one.firstName }} {{ one.lastName }}</span>
                     <span class="muted">{{ one.username }}</span>
                   </span>
-                  @if (one.anopodId === me()) {
-                    <span class="muted">{{ t().chatNew.thatIsYou }}</span>
-                  } @else {
-                    <button mat-flat-button type="button" (click)="invite(one)" [disabled]="busy()">{{ t().anocloudtools.invite }}</button>
-                  }
+                  <button mat-flat-button type="button" (click)="invite(one)" [disabled]="busy()">{{ t().anocloudtools.invite }}</button>
                 </div>
               }
             }
@@ -133,7 +124,7 @@ import { SessionService } from '../services/session.service';
     h2 { margin: 20px 0 4px; font-size: 1rem; font-weight: 500; }
     p { line-height: 1.4; overflow-wrap: anywhere; }
     .title { margin: 0; font-weight: 500; }
-    .form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .search { margin-bottom: 12px; }
     .person { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
     .found { margin-bottom: 12px; padding: 12px; border-radius: 12px; background: var(--mat-sys-surface-container); }
     .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
@@ -157,8 +148,9 @@ export class AnoCloudToolPeoplePage {
   protected readonly found = signal<AnoCloudToolPeople | null>(null);
   /** Why nobody is shown: the sentence of a read that failed. */
   protected readonly trouble = signal<string | null>(null);
-  /** What the box for a username holds, and the person whom "Find" found. */
-  protected readonly username = signal('');
+  /** The search for a person: emptied once an invitation has gone out. */
+  private readonly search = viewChild(PersonSearchComponent);
+  /** The person whose row of the search was tapped; null while there is none. */
   protected readonly person = signal<Profile | null>(null);
   /** What became of the last tap; null while there is nothing to say. */
   protected readonly said = signal<{ text: string; failed: boolean } | null>(null);
@@ -193,6 +185,10 @@ export class AnoCloudToolPeoplePage {
       if (now !== told || other) untracked(() => void this.load(true));
       told = now;
     });
+    // The search is taken off the page when every place of the tool is taken and while the people cannot be read. The person who was picked in it goes with it, so that no card stands under an empty box when the search is back.
+    effect(() => {
+      if (this.search() === undefined) untracked(() => this.person.set(null));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.left = true;
       this.cloudTools.onScreen.set(null);
@@ -218,24 +214,22 @@ export class AnoCloudToolPeoplePage {
     if (ok || out) this.cloudTools.onScreen.set(ok ? this.toolId() : null);
   }
 
-  /** "Find": the person with the username that was typed. */
-  protected find(): Promise<void> {
-    return this.act(async () => {
-      this.person.set(null);
-      const res = await this.cloudTools.find(this.username());
-      if (res.ok) this.person.set(res.body);
-      return res.ok ? null : { text: reasonOf(res), failed: true };
-    });
+  /** A row of the search was tapped, or the text in its box changed after a tap (null): the card follows. A newly picked person takes the line of an earlier tap away, as "Find" did. */
+  protected pick(one: Profile | null): void {
+    this.person.set(one);
+    if (one !== null) this.said.set(null);
   }
 
-  /** "Invite": the tool's secret is encrypted for this person, and the invitation sent. */
+  /** "Invite": the tool's secret is encrypted for this person, and the invitation sent. The search is emptied only while the picked person is still this one: somebody else may have been picked meanwhile. */
   protected invite(one: Profile): Promise<void> {
     return this.act(async () => {
       const words = this.t().anocloudtools;
       const res = await this.cloudTools.invite(this.toolId(), one.anopodId);
       if (res !== 'cannot' && res.ok) {
-        this.person.set(null);
-        this.username.set('');
+        if (this.person() === one) {
+          this.person.set(null);
+          this.search()?.clear();
+        }
         await this.load();
         return { text: words.inviteSent(one.username), failed: false };
       }

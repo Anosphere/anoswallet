@@ -20,10 +20,12 @@ import { SessionService } from '../services/session.service';
  * What the page shows follows the pod's status, which the shell reads
  * every five seconds, so the page changes by itself:
  *
- * - No request open: how it works, a username search (the personal
- *   Vouching page's, /search-usernames), the person found with their
- *   picture, and the button that sends /request-business-vouch. After a
- *   decline, a line in front says so and that the pod can ask again.
+ * - No request open: how it works, a search by the exact username
+ *   (/search-usernames, which no other page sends any more: here a
+ *   person names their own anoPod, and the request names it for
+ *   good), the person found with their picture, and the button that
+ *   sends /request-business-vouch. After a decline, a line in front
+ *   says so and that the pod can ask again.
  * - A request open: since when, which anoPod it names, how many of the two
  *   moderators have approved, and three things to expect: a moderator
  *   sends the personal anoPod a chat request, a moderator's username
