@@ -482,7 +482,7 @@ export class HomePage {
     if (more && !this.left) this.opened.update((held) => withPreviews(held, more));
   }
 
-  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has. A post of a personal site that this wallet could not open (wallet spec 19) reads as a chat's message that cannot be read does. The post of a live stream that runs reads "Live now", and one that has ended and has no words reads for how long it was live (the plan is forclaude/live-streams-plan-1.md). */
+  /** A post as one line: the start of its text, POST_LINE_CHARS characters at the most, with every run of blanks and line ends as one blank; or, for a post of pictures alone, how many pictures it has, and for a post of a video alone the one word for a video. A post of a personal site that this wallet could not open (wallet spec 19) reads as a chat's message that cannot be read does. The post of a live stream that runs reads "Live now", and one that has ended and has no words reads for how long it was live (the plan is forclaude/live-streams-plan-1.md). */
   protected postLine(post: AnoBoxPostItem): string {
     if (post.liveStream && post.liveStream.endedAt === null && this.stillLive(post.liveStream.liveStreamId)) return this.t().live.liveNow;
     if (post.unreadable) return this.t().chat.cannotRead;
@@ -490,6 +490,7 @@ export class HomePage {
     if (text) return startOf(text, POST_LINE_CHARS);
     // The post of a live stream that has no words: for how long it was live, or that it has ended when the list does not know its end yet.
     if (post.liveStream) return post.liveStream.endedAt === null ? this.t().live.thisEnded : this.t().live.wasLive(liveMinutes(post.liveStream.startedAt, post.liveStream.endedAt));
+    if (post.video) return this.t().home.postVideo;
     return post.pictures.length > 0 ? this.t().home.postPictures(post.pictures.length) : '';
   }
 

@@ -337,10 +337,12 @@ export interface SiteItem {
   payTo?: string | null;
   /** The business's pay buttons, in the order they were made; empty while nobody can pay on the site. A masterpod of before sends no such field. */
   payButtons?: SitePayButton[];
+  /** For this pod's own site alone: what its page needs to add a video to a post (VideoLimits), or null while the masterpod has videos off. Nobody else's site has the field. */
+  video?: VideoLimits | null;
 }
 
-/** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw. */
-export type SiteRow = Omit<SiteItem, 'about'>;
+/** A site as a row of /list-sites has it (masterpod spec 41.3): everything of a site but its few lines, which a list's page does not draw, and `video`, which /get-site alone hands out. */
+export type SiteRow = Omit<SiteItem, 'about' | 'video'>;
 
 /** A personal site as /get-site hands it out (masterpod spec 43.3; wallet spec 19): the personal anoPod's id and username, the person's own name, the kind, which is always "personal", when the site was made, the few lines its owner wrote, how many pods follow it, whether this pod does, and whether this pod has asked to and has no answer yet. `siteKey` is the site's secret wrapped to this pod's chat key, as hex: for the site's owner and for a follower, and null for everybody else. Only a wallet that opens it can read the site's posts (site-keys.service). */
 export interface PersonalSiteItem {
@@ -354,10 +356,12 @@ export interface PersonalSiteItem {
   following: boolean;
   requested: boolean;
   siteKey: string | null;
+  /** For this pod's own site alone: what its page needs to add a video to a post (VideoLimits), or null while the masterpod has videos off. Nobody else's site has the field. */
+  video?: VideoLimits | null;
 }
 
-/** A personal site as a row of /list-sites has it (masterpod spec 43.3): without its few lines and without a wrapped copy of its secret. */
-export type PersonalSiteRow = Omit<PersonalSiteItem, 'about' | 'siteKey'>;
+/** A personal site as a row of /list-sites has it (masterpod spec 43.3): without its few lines, without a wrapped copy of its secret and without `video`. */
+export type PersonalSiteRow = Omit<PersonalSiteItem, 'about' | 'siteKey' | 'video'>;
 
 /** What /list-sites takes (masterpod spec 41.3): a search word for the business's name or username, how many and from where, or `followed` for the sites this pod follows, which takes no search word. Since the personal sites (wallet spec 19.1) the Sites page asks with `followed` through listFollowedSites and with `personal` through listPersonalSites, and through listSites for the plain list of the businesses. */
 export interface SitesQuery {
@@ -383,6 +387,16 @@ export interface SitePostItem {
   unreadable?: boolean;
   /** For a post that is a live stream's (LiveStreamItem). */
   liveStream?: LiveStreamItem;
+  /** For a post that has a video (PostVideo). Such a post has no pictures. */
+  video?: PostVideo;
+}
+
+/** The video of a post, as /list-site-posts and /list-anobox hand it out with a post that has one: the video's id, how long it is in thousandths of a second, and its picture's width and height. The still picture comes by /get-video, and the video itself by a play (site-videos.service). */
+export interface PostVideo {
+  videoId: string;
+  milliseconds: number;
+  width: number;
+  height: number;
 }
 
 /** The live stream of a post, as /list-site-posts and /list-anobox hand it out with a post that is a live stream's (the plan is forclaude/live-streams-plan-1.md): its id, when it started, when it ended or null while it runs, how many viewers the masterpod last counted, and how many different members watched, which is null while it runs. */
@@ -483,6 +497,8 @@ export interface AnoBoxPostItem {
   unreadable?: boolean;
   /** For a post that is a live stream's and that this pod can open (LiveStreamItem). */
   liveStream?: LiveStreamItem;
+  /** For a post that has a video and that this pod can open (PostVideo). */
+  video?: PostVideo;
 }
 
 /** One folder of this pod's anoBox as /list-anobox-folders hands it out (masterpod spec 42.5): its id, its name, how many posts it holds that stand on their sites, and how many of those cannot go back to the anoBox: they would be gone with the folder. */
@@ -683,7 +699,11 @@ export interface RoomNews {
  * hold only what changed after it: a room whole (a RoomItem) when its people
  * or its facts changed or a trade was recorded for it, the three fields (a
  * RoomNews) when only a message came, and the invites and join requests
- * written after it.
+ * written after it. An answer with the whole list also has `video`: what
+ * this wallet has to know before it sends a video into a chat
+ * (ChatVideoSettings), or null while the masterpod has videos off. An
+ * answer to a request with `since` does not carry it, and neither does a
+ * masterpod of before.
  */
 export interface RoomsRead {
   seq?: number;
@@ -691,6 +711,14 @@ export interface RoomsRead {
   rooms: (RoomItem | RoomNews)[];
   invites: InviteItem[];
   joinRequests: JoinRequestItem[];
+  video?: ChatVideoSettings | null;
+}
+
+/** What /list-chat-rooms says about a video in a chat, with the whole chat list: `perDay`, how many videos a pod sends into posts and chats in any 24 hours; `maxFileBytes`, the most bytes of the file that the phone hands over for a picked video; and `maxSeconds`, the longest video in seconds. They are settings of the masterpod, the same for every pod. Whether this pod has sent its videos of 24 hours is answered by the start of an upload. */
+export interface ChatVideoSettings {
+  perDay: number;
+  maxFileBytes: number;
+  maxSeconds: number;
 }
 
 /** What /list-public-chat-rooms takes (2026-11-22, masterpod spec 26): a search word matched anywhere in the name, how many rooms, and from which row on. */
@@ -1252,7 +1280,7 @@ export interface NotificationsQuery {
   kinds?: string[];
 }
 
-/** What /list-keeper-tags answers: the pod's own tags as they were typed, the most used first, 100 at the most; `perUpload`, how many photos one upload takes, which the wallet holds itself; `perDay`, how many keepers a pod saves in any 24 hours, which the masterpod holds; `left`, how many the pod can still save now; `nextAt`, the moment at which it can save one more than that, null for a pod that saved none in the last 24 hours; and the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height. */
+/** What /list-keeper-tags answers: the pod's own tags as they were typed, the most used first, 100 at the most; `perUpload`, how many photos one upload takes, which the wallet holds itself; `perDay`, how many keepers a pod saves in any 24 hours, which the masterpod holds; `left`, how many the pod can still save now; `nextAt`, the moment at which it can save one more than that, null for a pod that saved none in the last 24 hours; and the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height. `video` is what the page needs for a video keeper, and null while the masterpod has videos off: the page then shows no way to pick a video. A masterpod of before the videos sends no `video` at all. The photos' numbers count no video keeper. */
 export interface KeeperTags {
   tags: string[];
   perUpload: number;
@@ -1261,7 +1289,89 @@ export interface KeeperTags {
   nextAt: string | null;
   maxPhotoBytes: number;
   maxPhotoPixels: number;
+  video?: VideoLimits | null;
 }
+
+/** What /list-keeper-tags says about video keepers: `perDay`, how many a pod saves in any 24 hours; `left`, how many the pod can still start now, counting the ones on their way; `nextAt`, the moment at which it can start one more, null while it can; `maxFileBytes`, the most bytes of the file that the phone hands over for a picked video; `partBytes`, how many bytes one part of an upload holds; and `maxSeconds`, the longest video in seconds. /get-site hands the owner of a site the same six numbers for a post's video: `perDay` is then how many videos a pod sends to posts and chats together in any 24 hours. */
+export interface VideoLimits {
+  perDay: number;
+  left: number;
+  nextAt: string | null;
+  maxFileBytes: number;
+  partBytes: number;
+  maxSeconds: number;
+}
+
+/**
+ * What the start of a video's upload says: the id that the wallet makes
+ * for the video, 32 random bytes as hex; `purpose`, what the video is
+ * for; `fileBytes`, the number of bytes of the file that the phone
+ * handed over; and what the purpose asks for.
+ *
+ * `keeper`, a video keeper: the id is the keeper's id too, and with it go
+ * the day and time the video was filmed, as for a photo (KeeperUpload),
+ * and the member's tags.
+ *
+ * `post`, the video of a post on this pod's own site: the post's text
+ * goes with the start, because the masterpod writes the post by itself
+ * when the video has been converted and checked. From a business pod
+ * that is `body`, the text. From a personal anoPod it is `sealed`, the
+ * text as ciphertext under the site's text key, as for any post of a
+ * personal site, and `publicKey`, as hex, the public halves of the key
+ * pair that the video is encrypted to (site-keys.service's videoPair).
+ *
+ * `chat`, a video that this pod sends into a chat that it is in:
+ * `chatRoomId` names the chat, and `publicKey`, as hex, the public
+ * halves of the key pair that the video is encrypted to, which this
+ * wallet works out from the room's key and the video's id
+ * (CryptoService.chatVideoPair). No message goes with the start: the
+ * wallet sends the chat message itself when the file is whole.
+ */
+export type VideoUploadStart =
+  | { uploadId: string; purpose: 'keeper'; fileBytes: number; takenAt: string; takenKnown: boolean; tags: string[] }
+  | { uploadId: string; purpose: 'post'; fileBytes: number; body: string }
+  | { uploadId: string; purpose: 'post'; fileBytes: number; sealed: string; publicKey: { p256: string; mlkem: string } }
+  | { uploadId: string; purpose: 'chat'; fileBytes: number; chatRoomId: string; publicKey: { p256: string; mlkem: string } };
+
+/** Where an upload of a video stands at the masterpod: `uploading` while parts are taken; `uploaded` when the file is whole and the video is converted and saved; `saved`; `refused`; and `ended` for an upload that was stopped before its file was whole. */
+export type VideoState = 'uploading' | 'uploaded' | 'saved' | 'refused' | 'ended';
+
+/** What /start-video-upload answers: where the upload stands, how many bytes of the file the masterpod has, which is the byte at which the next part begins, and how many bytes each part holds, the last one what is left. */
+export interface VideoUploadStanding {
+  uploadId: string;
+  state: VideoState;
+  received: number;
+  partBytes: number;
+}
+
+/**
+ * What /get-video answers. For a video keeper that is saved: the keeper
+ * that it is, its bytes, its length in thousandths of a second, its
+ * picture's width and height, and `head`, as base64, the 1,601 bytes
+ * from which this wallet works the video's key out. For a post's video
+ * that is saved: the post that it stands in in the place of a keeper;
+ * `head`, which is null for a business site's video, which is not
+ * encrypted; and `still`, as base64, the video's still picture, a JPEG
+ * for a business site and for a personal site the JPEG encrypted under
+ * the video's key. For an upload of this pod's own that is not saved:
+ * how many bytes have arrived of how many, and for a refused one the
+ * reason: `not a video`, `too long`, `failed`, or for a post's video
+ * and a chat's `picture stopped: ` and the name of the rule under which
+ * the picture check stopped one of its six pictures.
+ *
+ * For a chat's video that is saved, to a member of its chat:
+ * `chatRoomId`, the chat that it was sent into, in the place of a
+ * keeper or a post; `head`; and `still`, the still picture encrypted
+ * under the video's key. For the upload of a chat's video that is not
+ * saved, to another member of its chat: `state` and `chatRoomId` and no
+ * more; to its sender what every upload of this pod's own has, and
+ * `chatRoomId`.
+ */
+export type VideoStanding =
+  | { videoId: string; state: 'saved'; keeperId: string; postId?: undefined; chatRoomId?: undefined; bytes: number; milliseconds: number; width: number; height: number; head: string }
+  | { videoId: string; state: 'saved'; postId: string; keeperId?: undefined; chatRoomId?: undefined; bytes: number; milliseconds: number; width: number; height: number; head: string | null; still: string }
+  | { videoId: string; state: 'saved'; chatRoomId: string; keeperId?: undefined; postId?: undefined; bytes: number; milliseconds: number; width: number; height: number; head: string; still: string }
+  | { videoId: string; state: Exclude<VideoState, 'saved'>; received?: number; fileBytes?: number; reason?: string | null; chatRoomId?: string };
 
 /** The three sizes in which a keeper is kept, by the names that /add-keeper and /get-keeper use: the small picture of the list, the picture of the keeper's own page, and the original. */
 export type KeeperSize = 'thumbnail' | 'medium' | 'original';
@@ -1277,12 +1387,13 @@ export interface KeeperUpload {
   tags: string[];
 }
 
-/** A keeper in a list or in a search's answer: its id, its day and time as /add-keeper took them, the member's tags, and its small picture, encrypted to the pod's own key, as base64. `thumbnail` is null when the bucket that the masterpod reads does not have the keeper's file. */
+/** A keeper in a list or in a search's answer: its id, its day and time as /add-keeper took them, the member's tags, and its small picture, encrypted to the pod's own key, as base64. `thumbnail` is null when the bucket that the masterpod reads does not have the keeper's file. `videoMs` is a video keeper's length in thousandths of a second, and its pictures are the video's still picture; for a photo it is null, and a masterpod of before the videos sends none. */
 export interface KeeperItem {
   keeperId: string;
   takenAt: string;
   takenKnown: boolean;
   tags: string[];
+  videoMs?: number | null;
   thumbnail: string | null;
 }
 
@@ -1292,13 +1403,14 @@ export interface KeepersNext {
   keeperId: string;
 }
 
-/** What /get-keeper answers: one size of one keeper, encrypted to the pod's own key, as base64, with the keeper's day and the member's tags. */
+/** What /get-keeper answers: one size of one keeper, encrypted to the pod's own key, as base64, with the keeper's day, the member's tags and, for a video keeper, the video's length (`videoMs`, as in KeeperItem). */
 export interface KeeperPicture {
   keeperId: string;
   size: KeeperSize;
   takenAt: string;
   takenKnown: boolean;
   tags: string[];
+  videoMs?: number | null;
   picture: string;
 }
 
@@ -1594,6 +1706,37 @@ export interface AnoToolDraftEffects {
   keeps: 'one_year' | 'no_end' | null;
   shown: string[];
   opens: ('entries' | 'documents')[];
+}
+
+/**
+ * Where a pod's last message in the tool maker stands, as
+ * /get-tool-maker-message answers it. `messageId` is the id that the
+ * wallet made for the message and sent with it, 32 hex characters.
+ * `changes` and `cloud` say what the message is about: the id of the
+ * kept tool that it is to change, or null for a new tool, and whether
+ * that is an anoCloudTool. `state` is `working` while Joy's work on the
+ * message is under way at the masterpod, `done` when her answer ended,
+ * `failed` when it failed, or the masterpod's process that worked on it
+ * has ended, and `stopped` when the member stopped it. `making` is true
+ * once Joy has begun to hand a tool over, and `tool` when a hand-over
+ * of this message was taken and the pod's draft is written. `answer` is
+ * Joy's answer, encrypted to the pod's chat keys, as base64
+ * (CryptoService.openToolMakerAnswer opens it); it is null while the
+ * message is under way, and for a message whose process has ended.
+ * `startedAt` is the moment at which the masterpod took the message and
+ * `endedAt` the moment at which Joy's work ended, or null; both are
+ * texts in the form of ISO 8601, in UTC.
+ */
+export interface ToolMakerMessage {
+  messageId: string;
+  changes: string | null;
+  cloud: boolean;
+  state: 'working' | 'done' | 'failed' | 'stopped';
+  making: boolean;
+  tool: boolean;
+  answer: string | null;
+  startedAt: string;
+  endedAt: string | null;
 }
 
 /** Whether the pod can keep a new tool now, as /get-anotool-draft answers it, and why not: it holds its tools in all, `perPod` of them, or it has kept `perDay` tools in the last 24 hours, and `nextAt` is the moment at which the next one is free. A change of a kept tool can always be kept, whatever this says. */
@@ -2601,6 +2744,47 @@ export class MasterpodApiService {
     return this.signed('/search-keepers', query);
   }
 
+  // --- level setup: videos, the videos that a member keeps on their anoPod, the videos in the posts of sites and the videos in chats ---
+  //
+  // A video keeper is a personal anoPod's: a business pod's start of one
+  // is answered 403 not for a business pod. A post's video is sent by the
+  // pod whose site the post goes on, and is handed to whoever is handed
+  // the post. A chat's video is sent by a member of the chat, and is
+  // handed to the members of that chat. While the masterpod has videos
+  // off, each of the first five answers 503 videos are off. A video is
+  // played by the browser's own player, which asks this wallet's server
+  // for /video-play/<the play's id>.
+
+  /** Starts the upload of one video: 201 with where it stands, or 200 with the same when this pod has an upload with that id already, which is how a start that was sent a second time is answered. The pod's other uploads whose file is not whole are ended by it. 400 invalid <field>; 413 video too large; 409 video id taken; 429 too many videos today, with `nextAt`. */
+  startVideoUpload(start: VideoUploadStart, timeoutMs: number): Promise<ApiResponse<VideoUploadStanding>> {
+    return this.signed('/start-video-upload', start, false, timeoutMs);
+  }
+
+  /** Sends one part of a video's file: a form with two parts, the signed request and `part`, the bytes. The signed request names the upload, the byte of the file at which the part begins, and the part's number of bytes and SHA-256. 200 { received, state }: how many bytes of the file the masterpod has now, and `uploaded` when that is the whole file. 409 wrong place, with `received`, the byte at which the next part has to begin; 409 upload ended, with `state`; 404 upload not found; 400 invalid part; 413 part too large; 503 videos busy and 503 videos unavailable. The call is not written into the wallet's log while it is answered with a 200: an upload is many parts. */
+  addVideoPart(part: { uploadId: string; at: number; partBytes: number; partSha256: string }, bytes: Blob, timeoutMs: number): Promise<ApiResponse<{ received: number; state: VideoState }>> {
+    return this.signedUpload('/add-video-part', part, bytes, timeoutMs, 'part', true);
+  }
+
+  /** Where a video stands, by the id that its upload was started with: an upload of this pod's own, the upload of a video for a chat that this pod is in, or a saved video that this pod is handed: a video keeper of its own, the video of a post that it is handed, or a video of a chat that it is in. 404 video not found. `quiet` keeps the call out of the wallet's log: the wallet asks every few seconds while a video is converted, and once for every post and every chat message with a video that a page shows. */
+  getVideo(videoId: string, timeoutMs: number, quiet = false): Promise<ApiResponse<VideoStanding>> {
+    return this.signed('/get-video', { videoId }, quiet, timeoutMs);
+  }
+
+  /** Starts a play of a video that this pod is handed. `videoKey` is the video's key, 32 bytes as hex, which this wallet works out from the video's head (CryptoService.videoKey), and the masterpod holds it for this one play; null for a business site's video, which is not encrypted. 201 { playId, bytes, milliseconds }: the play's id, 64 hex characters, under which the browser's player asks this wallet's server for the video. The pod's other plays are ended by it. 404 video not found; 400 wrong video key. */
+  startVideoPlay(videoId: string, videoKey: string | null, timeoutMs: number): Promise<ApiResponse<{ playId: string; bytes: number; milliseconds: number }>> {
+    return this.signed('/start-video-play', videoKey === null ? { videoId } : { videoId, videoKey }, false, timeoutMs);
+  }
+
+  /** Ends a play of this pod's own, and with it the key that the masterpod held for it: 200 { ended: true }, also for a play that was over already. */
+  endVideoPlay(playId: string, timeoutMs: number): Promise<ApiResponse<{ ended: boolean }>> {
+    return this.signed('/end-video-play', { playId }, true, timeoutMs);
+  }
+
+  /** Deletes a video that this pod sent into a chat, for everybody: 200 { videoId, deleted: true }, also for a video that was deleted before. A video that is still on its way is ended and never saved. The masterpod cannot read a chat's messages, so the wallet sends this beside /delete-message when the member deletes a message that names a video. 404 video not found for an id that names no chat's video of this pod. The masterpod answers it while videos are off too. */
+  deleteVideo(videoId: string, timeoutMs: number): Promise<ApiResponse<{ videoId: string; deleted: boolean }>> {
+    return this.signed('/delete-video', { videoId }, false, timeoutMs);
+  }
+
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---
   //
   // All twenty are for a personal anoPod: a business pod is answered 403
@@ -2893,8 +3077,11 @@ export class MasterpodApiService {
   /**
    * One message of a member in the tool maker: the chat's words, oldest
    * first, with the member's new message last, in the form that askJoy
-   * sends them, the opened memory file as text, and `changes`, the id of
-   * the kept tool that the member wants changed, or null for a new tool.
+   * sends them, the opened memory file as text, `changes`, the id of
+   * the kept tool that the member wants changed, or null for a new tool,
+   * and `message`, an id that the wallet made for this message, 32 hex
+   * characters: the masterpod's word on where the message stands names
+   * it (getToolMakerMessage).
    * All of it travels in the clear inside the signed request: the
    * masterpod hands it to OpenAI's model, which answers as Joy and makes
    * the tool. No message carries a picture. A message counts as one of
@@ -2912,8 +3099,9 @@ export class MasterpodApiService {
    * and the pod's draft is written under that id, 64 hex characters,
    * which can come more than once in one answer; then one last line,
    * `{ done: true, stop }` for an answer that ended (`stop` a JoyStop),
-   * or `{ error }` for one that failed: `joy busy`, `joy unavailable` or
-   * `joy was cut off`. An answer that ended can hold no words at all:
+   * `{ error }` for one that failed: `joy busy`, `joy unavailable` or
+   * `joy was cut off`, or `{ stopped: true }` for one that the member
+   * stopped (stopToolMaker). An answer that ended can hold no words at all:
    * Joy then used every request that one message has without answering.
    * A draft that was written stays when the answer fails after it.
    *
@@ -2925,17 +3113,44 @@ export class MasterpodApiService {
    * beside `error`, and 429 too many tools today, which carries `nextAt`
    * and `perDay`; 429 too many messages today, which carries `nextAt`, the
    * moment at which the masterpod's day ends, and `perDay`, the number of
-   * messages of one day; and 503 anotools unavailable.
+   * messages of one day; 409 joy is still answering, while the pod's
+   * message before is still under way at the masterpod; 400 invalid
+   * message; and 503 anotools unavailable.
    *
    * The wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
-   * `leave` ends it from outside, when the member leaves the tool maker:
-   * the connection closes, and the masterpod then stops its own request
-   * to OpenAI.
+   * `leave` ends the reading from outside, when the member leaves the
+   * tool maker: the connection closes. Neither stops Joy: once the
+   * masterpod has taken a message, it carries her work to its end
+   * whether this wallet is connected or not.
    */
-  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, keys: AnoCloudToolKeys | null, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
-    const envelope = this.session.sign('/ask-tool-maker', { messages, memory, ...(changes === null ? {} : { changes }), ...(keys === null ? {} : { anocloudtool: keys }) });
+  askToolMaker(messages: JoyMessage[], memory: string, changes: string | null, keys: AnoCloudToolKeys | null, message: string, onLine: (line: unknown) => void, leave: AbortSignal): Promise<ApiResponse<LinesRead>> {
+    const envelope = this.session.sign('/ask-tool-maker', { messages, memory, message, ...(changes === null ? {} : { changes }), ...(keys === null ? {} : { anocloudtool: keys }) });
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as LinesRead });
     return this.log.postLines(BASE + '/ask-tool-maker', envelope, onLine, JOY_SILENCE_MS, leave);
+  }
+
+  /**
+   * Where the pod's last message in the tool maker stands: `message` is
+   * a ToolMakerMessage, or null for a pod that sent none in the last 24
+   * hours. The request carries nothing. 503 anotools unavailable.
+   * `timeoutMs` is how long the wallet waits for the answer.
+   *
+   * The call is not on the Log page (quiet), as the wallet's reads that
+   * come every few seconds are not. It goes out when the tool maker
+   * opens, and then every 5 seconds while Joy is at work on a message
+   * whose answer this wallet does not read itself; once when a message's
+   * request got no answer, and after a message was refused because the
+   * one before is still under way; every second, ten times at the most,
+   * after the member's yes to stopping a message about another thing;
+   * and from the address to which the notification of an answer leads.
+   */
+  getToolMakerMessage(timeoutMs: number): Promise<ApiResponse<{ message: ToolMakerMessage | null }>> {
+    return this.signed('/get-tool-maker-message', {}, true, timeoutMs);
+  }
+
+  /** Asks the masterpod to stop the pod's message in the tool maker that carries this id: Joy's work on it ends within about 5 seconds, and a draft that was written by then stays. 200 { message }, the pod's ToolMakerMessage as it stands right after the stop was written, which still says `working`; a message that has ended, and another id than the pod's last message has, are answered the same way and stop nothing. 400 invalid message; 503 anotools unavailable. `timeoutMs` is how long the wallet waits for the answer. */
+  stopToolMaker(message: string, timeoutMs: number): Promise<ApiResponse<{ message: ToolMakerMessage | null }>> {
+    return this.signed('/stop-tool-maker', { message }, false, timeoutMs);
   }
 
   /** The pod's draft, the tool that Joy made in the tool maker and that the member has not kept yet: `draft` is null when the pod has none; `effects` says, for a draft that changes a kept tool, what keeping it does to what that tool saved, and is null otherwise; `keep` says whether the pod can keep a new tool now. The request carries nothing. 503 anotools unavailable. `timeoutMs` is how long the wallet waits for the answer. */
@@ -2980,7 +3195,7 @@ export class MasterpodApiService {
 
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of where the pod's last message in the tool maker stands and the stop of that message, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
@@ -2991,20 +3206,20 @@ export class MasterpodApiService {
     return this.log.post<T>(BASE + path, body, quiet, timeoutMs);
   }
 
-  /** A signed call that carries a photo as bytes: the form of formOf, posted through the proxy, with the wait capped at `timeoutMs`. /add-keeper is sent so, and a press of an anoTool's button that carries a picture. */
-  private signedUpload<T>(path: string, body: object, photo: Blob, timeoutMs: number): Promise<ApiResponse<T>> {
-    const form = this.formOf(path, body, photo);
+  /** A signed call that carries a photo as bytes: the form of formOf, posted through the proxy, with the wait capped at `timeoutMs`. /add-keeper is sent so, and a press of an anoTool's button that carries a picture. One part of a video's file is sent so too, under the part's name `part`, and `quiet`, so that a part that is taken leaves no line in the wallet's log. */
+  private signedUpload<T>(path: string, body: object, photo: Blob, timeoutMs: number, name: 'photo' | 'part' = 'photo', quiet = false): Promise<ApiResponse<T>> {
+    const form = this.formOf(path, body, photo, name);
     if (form === null) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });
-    return this.log.upload<T>(BASE + path, form, timeoutMs);
+    return this.log.upload<T>(BASE + path, form, timeoutMs, quiet);
   }
 
-  /** The form in which a photo travels: its first part, `request`, is the envelope for the masterpod's `path` as JSON, and its second part, `photo`, the photo's bytes as they are. The masterpod reads the first part and checks it before it keeps a byte of the second, so the order is fixed. The part carries the word photo as its file name and never the name that the file has on the phone. Null when no session is open. */
-  private formOf(path: string, body: object, photo: Blob): FormData | null {
+  /** The form in which a photo travels: its first part, `request`, is the envelope for the masterpod's `path` as JSON, and its second part, `photo`, the photo's bytes as they are. The masterpod reads the first part and checks it before it keeps a byte of the second, so the order is fixed. The part carries the word photo as its file name and never the name that the file has on the phone. One part of a video's file travels in the same form, its second part under the name `part`. Null when no session is open. */
+  private formOf(path: string, body: object, photo: Blob, name: 'photo' | 'part' = 'photo'): FormData | null {
     const envelope = this.session.sign(path, body);
     if (!envelope) return null;
     const form = new FormData();
     form.append('request', JSON.stringify(envelope));
-    form.append('photo', photo, 'photo');
+    form.append(name, photo, name);
     return form;
   }
 }

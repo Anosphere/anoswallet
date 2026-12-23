@@ -92,11 +92,13 @@ export class LogService {
    * that names them. `timeoutMs` caps the wait as it does for a post: a
    * call that has not answered by then is `{ ok: false, status: 0 }` with
    * api.noAnswer as its reason. The Log gets the call's path, status and
-   * answer, and nothing of the form.
+   * answer, and nothing of the form. With `quiet` it gets the call only
+   * when the call was not answered with a 2xx: the parts of a video's
+   * file travel so, hundreds of them for one video.
    */
-  async upload<T>(path: string, form: FormData, timeoutMs: number): Promise<ApiResponse<T>> {
+  async upload<T>(path: string, form: FormData, timeoutMs: number, quiet = false): Promise<ApiResponse<T>> {
     const result = await this.request<T>(() => this.http.post<T>(path, form, { observe: 'response' }).pipe(timeout(timeoutMs)), timeoutMs);
-    this.record('POST', path, result);
+    if (!quiet || !result.ok) this.record('POST', path, result);
     return result;
   }
 

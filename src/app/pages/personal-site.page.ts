@@ -5,22 +5,27 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LivePostComponent } from '../components/live-post.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
+import { PostVideoUploadComponent } from '../components/post-video-upload.component';
+import { PostVideoComponent } from '../components/post-video.component';
 import { POST_MAX_CHARS, POST_MAX_PICTURES, POST_PICTURE_JPEG, POST_PICTURE_SIDE, SITE_POSTS_PAGE } from '../constants';
 import { redrawImage } from '../images';
 import { CryptoService } from '../services/crypto.service';
 import { LanguageService } from '../services/language.service';
 import { LiveStatusService } from '../services/live-status.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
-import { Image, MasterpodApiService, PersonalSiteItem, SiteItem, SitePostItem } from '../services/masterpod-api.service';
+import { Image, MasterpodApiService, PersonalSiteItem, SiteItem, SitePostItem, VideoLimits } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 import { SiteKeysService } from '../services/site-keys.service';
+import { SiteVideosService } from '../services/site-videos.service';
 import { postPictureSentence, refusalOf } from '../sites';
+import { videoFacts, videoLength } from '../video-file';
 
 /** A picture the owner picked for a new post: the redrawn JPEG, and an address of the browser's own for showing it before it is sent. */
 interface PickedPicture {
@@ -92,12 +97,24 @@ interface PickedPicture {
  * every five seconds says whether the site is live
  * (live-status.service): when a live stream appears whose post is not
  * on the screen, the page reads the site's newest posts by itself and
- * puts them on top of the posts on the screen (loadNewest). That is the
- * one read here that no tap asks for.
+ * puts them on top of the posts on the screen (loadNewest). That and
+ * the read after a video's post is written are the reads here that no
+ * tap asks for.
+ *
+ * A post can have one video in the place of its pictures (the plan is
+ * forclaude/video-in-the-wallet-plan-2.md), as on a business's site
+ * (site.page says how the owner adds one and what the page shows while
+ * it is sent, converted and checked). What differs here: the masterpod
+ * encrypts the video and its still picture to a key pair of that one
+ * video, which this wallet works out from the site's secret and the
+ * video's id, and which the wallet of every follower whom the owner
+ * approved works out too (site-keys.service's videoPair). Only the owner
+ * and those followers are handed the video. The post's text goes with
+ * the upload's start as ciphertext, as with any post here.
  */
 @Component({
   selector: 'app-personal-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent, PostVideoComponent, PostVideoUploadComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -149,36 +166,61 @@ interface PickedPicture {
           }
 
           <h2>{{ t().site.newPost }}</h2>
-          <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
-            <mat-label>{{ t().site.postLabel }}</mat-label>
-            <textarea matInput rows="4" [maxlength]="postMax" [ngModel]="postText()" (ngModelChange)="postText.set($event)" [disabled]="posting()"></textarea>
-          </mat-form-field>
-          @if (picked().length > 0) {
-            <div class="picked">
-              @for (picture of picked(); track picture.url; let i = $index) {
-                <span class="thumb">
-                  <img [src]="picture.url" [alt]="t().site.picture(i + 1)" />
-                  <span class="number">{{ i + 1 }}</span>
-                  <button mat-icon-button type="button" class="off" (click)="removePicked(i)" [disabled]="posting()" [attr.aria-label]="t().site.removePicture"><mat-icon>close</mat-icon></button>
-                </span>
+          <app-post-video-upload />
+          @if (!videos.sending()) {
+            <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
+              <mat-label>{{ t().site.postLabel }}</mat-label>
+              <textarea matInput rows="4" [maxlength]="postMax" [ngModel]="postText()" (ngModelChange)="postText.set($event)" [disabled]="posting()"></textarea>
+            </mat-form-field>
+            @if (picked().length > 0) {
+              <div class="picked">
+                @for (picture of picked(); track picture.url; let i = $index) {
+                  <span class="thumb">
+                    <img [src]="picture.url" [alt]="t().site.picture(i + 1)" />
+                    <span class="number">{{ i + 1 }}</span>
+                    <button mat-icon-button type="button" class="off" (click)="removePicked(i)" [disabled]="posting()" [attr.aria-label]="t().site.removePicture"><mat-icon>close</mat-icon></button>
+                  </span>
+                }
+              </div>
+            }
+            @if (videoPick(); as one) {
+              <p class="videopick">
+                <span>{{ t().keepers.videoPicked(one.milliseconds === null ? '' : length(one.milliseconds)) }}</span>
+                <button mat-icon-button type="button" (click)="removeVideo()" [attr.aria-label]="t().site.removeVideo"><mat-icon>close</mat-icon></button>
+              </p>
+            }
+            @if (s.video; as video) {
+              <p class="muted hint">{{ t().site.mediaHintPersonal(picturesMax, minutes(video.maxSeconds)) }}</p>
+              @if (video.left <= 0) {
+                <p class="muted hint">{{ videoLimitText(video) }}</p>
               }
+            } @else {
+              <p class="muted hint">{{ t().site.picturesHintPersonal(picturesMax) }}</p>
+            }
+            @if (readingVideo()) {
+              <mat-progress-bar mode="indeterminate" />
+            }
+            <div class="buttons">
+              <input #file type="file" name="pictures" accept="image/*" multiple hidden (change)="picturesChosen($event)" />
+              <button mat-stroked-button type="button" (click)="file.click()" [disabled]="posting() || preparing() || readingVideo() || picked().length >= picturesMax">{{ t().site.addPictures }}</button>
+              @if (s.video; as video) {
+                @if (video.left > 0 && !videos.busy()) {
+                  <input #videoFile type="file" name="video" accept="video/*" hidden (change)="videoChosen($event, video)" />
+                  <button mat-stroked-button type="button" (click)="videoFile.click()" [disabled]="posting() || preparing() || readingVideo() || !keysHeld()">{{ t().site.addVideo }}</button>
+                }
+              }
+              <button mat-flat-button type="button" (click)="post()" [disabled]="posting() || preparing() || readingVideo() || busy() || !keysHeld() || (!postText().trim() && picked().length === 0 && videoPick() === null)">{{ t().site.post }}</button>
+              <a mat-stroked-button [routerLink]="['/sites', 'personal', s.anopodId, 'live']"><mat-icon>videocam</mat-icon> {{ t().live.goLive }}</a>
             </div>
-          }
-          <p class="muted hint">{{ t().site.picturesHintPersonal(picturesMax) }}</p>
-          <div class="buttons">
-            <input #file type="file" name="pictures" accept="image/*" multiple hidden (change)="picturesChosen($event)" />
-            <button mat-stroked-button type="button" (click)="file.click()" [disabled]="posting() || preparing() || picked().length >= picturesMax">{{ t().site.addPictures }}</button>
-            <button mat-flat-button type="button" (click)="post()" [disabled]="posting() || preparing() || busy() || !keysHeld() || (!postText().trim() && picked().length === 0)">{{ t().site.post }}</button>
-            <a mat-stroked-button [routerLink]="['/sites', 'personal', s.anopodId, 'live']"><mat-icon>videocam</mat-icon> {{ t().live.goLive }}</a>
-          </div>
-          @if (preparing()) {
-            <p class="muted">{{ t().site.preparing }}</p>
-          }
-          @if (posting()) {
-            <p class="muted">{{ picked().length > 0 ? t().site.postingPictures : t().site.posting }}</p>
-          }
-          @if (postError(); as text) {
-            <p class="error">{{ text }}</p>
+            @if (preparing()) {
+              <p class="muted">{{ t().site.preparing }}</p>
+            }
+            @if (posting()) {
+              <p class="muted">{{ picked().length > 0 ? t().site.postingPictures : t().site.posting }}</p>
+            }
+            @if (postError(); as text) {
+              <p class="error">{{ text }}</p>
+            }
           }
         } @else if (s.about) {
           <h2>{{ t().site.about }}</h2>
@@ -197,7 +239,7 @@ interface PickedPicture {
                 <textarea matInput rows="4" [maxlength]="postMax" [ngModel]="editText()" (ngModelChange)="editText.set($event)"></textarea>
               </mat-form-field>
               <div class="buttons">
-                <button mat-flat-button type="button" (click)="saveEdit(post)" [disabled]="busy() || editText() === post.body || (!editText().trim() && post.pictures.length === 0 && !post.liveStream)">{{ t().common.save }}</button>
+                <button mat-flat-button type="button" (click)="saveEdit(post)" [disabled]="busy() || editText() === post.body || (!editText().trim() && post.pictures.length === 0 && !post.liveStream && !post.video)">{{ t().common.save }}</button>
                 <button mat-button type="button" (click)="editing.set(null)" [disabled]="busy()">{{ t().common.cancel }}</button>
               </div>
             } @else if (post.unreadable) {
@@ -209,6 +251,9 @@ interface PickedPicture {
             }
             @if (post.liveStream; as live) {
               <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [personal]="true" [own]="own()" />
+            }
+            @if (post.video; as video) {
+              <div class="video"><app-post-video [video]="video" [siteId]="s.anopodId" [personal]="true" [again]="round()" /></div>
             }
             @if (post.pictures.length > 0) {
               <div class="pictures" [class.one]="post.pictures.length === 1">
@@ -280,6 +325,8 @@ interface PickedPicture {
     .when { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
     .pictures { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; gap: 4px; margin: 4px 0 8px; }
     .pictures.one { grid-template-columns: 1fr; }
+    .video { margin: 4px 0 8px; }
+    .videopick { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
     .picked { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
     .thumb { position: relative; display: inline-block; }
     .thumb img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; display: block; }
@@ -292,8 +339,11 @@ interface PickedPicture {
 export class PersonalSitePage {
   /** The personal anoPod whose site this is, from the address. */
   readonly anopodId = input.required<string>();
+  /** A video of this pod's own, from the address: the notification that a video was not posted names it, and the page shows where it stands. */
+  readonly video = input<string>();
 
   protected readonly session = inject(SessionService);
+  protected readonly videos = inject(SiteVideosService);
   private readonly api = inject(MasterpodApiService);
   private readonly crypto = inject(CryptoService);
   private readonly siteKeys = inject(SiteKeysService);
@@ -343,6 +393,13 @@ export class PersonalSitePage {
   protected readonly preparing = signal(false);
   protected readonly posting = signal(false);
   protected readonly postError = signal<string | null>(null);
+  /** The video that the owner picked for the new post, with its length when the browser could read it; and whether a picked file's length is still being read. */
+  protected readonly videoPick = signal<{ file: File; milliseconds: number | null } | null>(null);
+  protected readonly readingVideo = signal(false);
+  /** The picks of a video counted, so the length of a file that was put away meanwhile is dropped. */
+  private picks = 0;
+  /** The video of the address that this page has asked site-videos.service to show, by its id: asked once a page. */
+  private looked = '';
   /** The post whose text the owner is changing, by its id, and the text in the box. */
   protected readonly editing = signal<string | null>(null);
   protected readonly editText = signal('');
@@ -378,6 +435,8 @@ export class PersonalSitePage {
         this.postText.set('');
         this.postError.set(null);
         this.dropPicked();
+        this.picks += 1;
+        this.videoPick.set(null);
         this.liveStatus.site.set(this.anopodId());
         void this.load();
       });
@@ -391,11 +450,90 @@ export class PersonalSitePage {
         if (this.liveStatus.mayRead(heard.liveStreamId)) void this.loadNewest();
       });
     });
+    // The masterpod has written the post of a video that this wallet sent: this pod's own site is read again, as after a post that the page sent itself. So the post stands in the list, and the box knows how many videos of the day are left.
+    effect(() => {
+      const posted = this.videos.posted();
+      untracked(() => {
+        if (posted > 0 && this.own()) void this.load();
+      });
+    });
+    // A video that was not posted gives its text back to the box, once, when the box is empty: also when another page of the wallet was open at the moment it ended, because the mark of "once" is site-videos.service's and not this page's.
+    effect(() => {
+      const up = this.videos.upload();
+      const own = this.own();
+      untracked(() => {
+        if (up === null || !own) return;
+        const text = this.videos.takeTextBack();
+        if (text !== null && this.postText() === '') this.postText.set(text);
+      });
+    });
+    // The address names a video of this pod's own: the page shows where it stands, once the site is read and is this pod's, and once no other upload is held. An outcome that stands there is put away by its OK first.
+    effect(() => {
+      const videoId = this.video();
+      const own = this.own();
+      const held = this.videos.upload();
+      if (videoId === undefined || !own || held !== null || videoId === this.looked) return;
+      this.looked = videoId;
+      untracked(() => void this.videos.look(videoId));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
+      this.picks += 1;
       this.dropPicked();
       if (this.liveStatus.site() === this.anopodId()) this.liveStatus.site.set(null);
     });
+  }
+
+  /** A video's length as it stands on its still picture: 3:00. */
+  protected length(milliseconds: number): string {
+    return videoLength(milliseconds);
+  }
+
+  /** The longest video in whole minutes, for the sentences that name it. */
+  protected minutes(seconds: number): number {
+    return Math.floor(seconds / 60);
+  }
+
+  /** The sentence for a pod that has sent its videos of 24 hours, with about how long until it can send one more, when the masterpod named that moment. */
+  protected videoLimitText(video: VideoLimits): string {
+    const words = this.t().site;
+    const reached = words.videoLimitReached(video.perDay);
+    const left = video.nextAt === null ? Number.NaN : Date.parse(video.nextAt) - Date.now();
+    if (Number.isNaN(left)) return reached;
+    const minutes = Math.max(1, Math.ceil(left / 60_000));
+    return `${reached} ${minutes < 60 ? words.videoMoreInMinutes(minutes) : words.videoMoreInHours(Math.round(minutes / 60))}`;
+  }
+
+  /** The phone's picker handed a video over for the new post: taken as on a business's site (site.page's videoChosen). A pick that is taken takes the place of the pictures that were picked. */
+  protected async videoChosen(event: Event, limit: VideoLimits): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file === undefined || this.readingVideo() || this.posting() || this.preparing()) return;
+    const pick = ++this.picks;
+    this.postError.set(null);
+    this.videoPick.set(null);
+    if (file.size > limit.maxFileBytes) {
+      this.postError.set(this.t().keepers.videoTooLarge(Math.floor(limit.maxFileBytes / 1_073_741_824)));
+      return;
+    }
+    this.readingVideo.set(true);
+    const facts = await videoFacts(file);
+    this.readingVideo.set(false);
+    if (pick !== this.picks) return;
+    if (facts !== null && facts.seconds >= limit.maxSeconds + 1) {
+      this.postError.set(this.t().keepers.videoTooLong(this.minutes(limit.maxSeconds)));
+      return;
+    }
+    this.dropPicked();
+    this.videoPick.set({ file, milliseconds: facts === null ? null : Math.round(facts.seconds * 1000) });
+  }
+
+  /** The picked video is taken off the new post. */
+  protected removeVideo(): void {
+    this.picks += 1;
+    this.videoPick.set(null);
+    this.postError.set(null);
   }
 
   /**
@@ -626,6 +764,8 @@ export class PersonalSitePage {
     if (this.preparing() || this.posting()) return;
     this.preparing.set(true);
     this.postError.set(null);
+    // Pictures take the place of a picked video: a post has one video, or pictures.
+    if (files.length > 0) this.removeVideo();
     try {
       for (const file of files) {
         if (this.picked().length >= POST_MAX_PICTURES) {
@@ -668,10 +808,30 @@ export class PersonalSitePage {
    * A good answer empties the box and reads the posts again. The
    * refusals have the sentences of a business's post. When no answer
    * came back, the post may be stored all the same: the page says that
-   * it could not see it and reads the posts again.
+   * it could not see it and reads the posts again. A post with a picked
+   * video is not sent here: its file and its text go to
+   * site-videos.service, which seals the text.
    */
   protected async post(): Promise<void> {
     if (this.posting() || this.preparing()) return;
+    const video = this.videoPick();
+    const limits = this.site()?.video ?? null;
+    if (video !== null && limits === null) {
+      // Videos were on when the video was picked and are off now: nothing is sent, so that the text does not go out as a post without its video.
+      this.picks += 1;
+      this.videoPick.set(null);
+      this.postError.set(this.t().keepers.videoFailed);
+      return;
+    }
+    if (video !== null && limits !== null) {
+      // A post with a video: the file and the text go to site-videos.service, which seals the text, and the masterpod writes the post when the video has been converted and checked. The box is emptied; the upload stands over it.
+      this.postError.set(null);
+      this.videos.start(video.file, this.postText(), limits);
+      this.picks += 1;
+      this.videoPick.set(null);
+      this.postText.set('');
+      return;
+    }
     this.posting.set(true);
     this.postError.set(null);
     try {

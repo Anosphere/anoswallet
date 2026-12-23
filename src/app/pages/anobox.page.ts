@@ -12,6 +12,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LivePostComponent } from '../components/live-post.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
+import { PostVideoComponent } from '../components/post-video.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
 import { ANOBOX_FOLDER_NAME_MAX_CHARS, ANOBOX_MARK_RESENDS, ANOBOX_PAGE } from '../constants';
 import { LanguageService } from '../services/language.service';
@@ -76,7 +77,9 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  * also the ones that Show older brought, and the mark follows as after
  * every read. A post that is a live stream's has the live
  * picture in it, or the words on how long it was live
- * (live-post.component).
+ * (live-post.component). A post that has a video shows it where its
+ * pictures would stand: the still picture with a play button and the
+ * video's length (post-video.component).
  *
  * A post is drawn as on its site: the day, the text, the pictures, each
  * a plain picture tag by its address (sitePictureSrc), with the business
@@ -136,7 +139,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
  */
 @Component({
   selector: 'app-anobox-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatChipsModule, MatFormFieldModule, MatInputModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent, PostVideoComponent],
   template: `
     <section class="page">
       <header class="head">
@@ -256,6 +259,9 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
         @if (post.liveStream; as live) {
           <app-live-post [live]="live" [siteId]="post.site.anopodId" [siteName]="post.site.name" [username]="post.site.username" [personal]="post.site.kind === 'personal'" />
         }
+        @if (post.video; as video) {
+          <div class="video"><app-post-video [video]="video" [siteId]="post.site.anopodId" [personal]="post.site.kind === 'personal'" [again]="round()" /></div>
+        }
         @if (post.pictures.length > 0) {
           <div class="pictures" [class.single]="post.pictures.length === 1">
             @for (picture of post.pictures; track picture.number) {
@@ -344,6 +350,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
     .check { font-weight: 500; }
     .check.checked { color: var(--mat-sys-primary); }
     .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+    .video { margin: 8px 0; }
     .pictures { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; gap: 4px; margin: 8px 0; }
     .pictures.single { grid-template-columns: 1fr; }
     .pictures img { width: 100%; height: auto; max-height: min(720px, 70vh); object-fit: contain; display: block; border-radius: 8px; background: var(--mat-sys-surface-container); }

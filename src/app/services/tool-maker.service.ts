@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
-import { JOY_MAX_CONVERSATION_BYTES, JOY_MAX_MESSAGES, JOY_MEMORY_MAX_BYTES } from '../constants';
+import { CanActivateFn, Router } from '@angular/router';
+import { CONFIRM_ARM_MS, JOY_MAX_CONVERSATION_BYTES, JOY_MAX_MESSAGES, JOY_MEMORY_MAX_BYTES } from '../constants';
 import type { Words } from '../i18n/en';
 import { typeName } from '../anotool-frame';
 import { AnoCloudToolsService } from './anocloudtools.service';
@@ -8,14 +9,24 @@ import { CryptoService } from './crypto.service';
 import { JoyService, dropToolMakerChat, readToolMakerChat, utf8Length, writeToolMakerChat } from './joy.service';
 import { LanguageService } from './language.service';
 import { ApiError, ApiResponse, reasonOf } from './log.service';
-import { AnoCloudToolKeys, AnoCloudToolOpened, AnoTool, AnoToolDraft, AnoToolDraftEffects, AnoToolKeep, AnoToolTyped, JoyMessage, JoyStop, MasterpodApiService } from './masterpod-api.service';
+import { AnoCloudToolKeys, AnoCloudToolOpened, AnoTool, AnoToolDraft, AnoToolDraftEffects, AnoToolKeep, AnoToolTyped, JoyMessage, JoyStop, MasterpodApiService, ToolMakerMessage } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** How long the wallet waits for the masterpod's answer to the read of the pod's draft and to the keeping of a draft, as for a press of a tool's button. Past it the call is answered like a request that got no answer. A message has no limit on its whole: it is given up when nothing arrives for JOY_SILENCE_MS. */
+/** How long the wallet waits for the masterpod's answer to the read of the pod's draft, to the keeping of a draft, to the read of where the pod's last message stands and to the stop of a message, as for a press of a tool's button. Past it the call is answered like a request that got no answer. A message has no limit on its whole: its reading is given up when nothing arrives for JOY_SILENCE_MS. */
 const DRAFT_TIMEOUT_MS = 30_000;
 
 /** How long a draft waits at the masterpod after Joy's last change of it: the masterpod's number. The wallet works the moment out itself right after a hand-over, whose line names no moment; at the next opening it shows the masterpod's own. */
 const DRAFT_WAITS_MS = 24 * 60 * 60 * 1000;
+
+/** How often the tool maker asks the masterpod where a message stands, while Joy is at work on it and this wallet does not read her answer itself. */
+const WATCH_MS = 5_000;
+
+/** After the member's yes to stopping Joy's work on a message about another thing: how often the masterpod is asked whether she has stopped, and how many times at the most. The masterpod stops a message within about 5 seconds. A stop whose answer does not name its message is sent again at the same pace, and as many times at the most: it reached the masterpod before its message did. */
+const STOP_ASK_MS = 1_000;
+const STOP_ASKS = 10;
+
+/** The length of a message's id, in bytes. This service makes the id and sends it with the message, as hex. */
+const MESSAGE_ID_BYTES = 16;
 
 /** What the tool maker is open for: a new tool, or a change of one kept tool, with that tool's id as the masterpod writes it and its title. `cloud` says that it is an anoCloudTool, which its owner uses together with the members whom they invite; the member chose that before the tool maker opened. */
 export type MakerAbout = { kind: 'new'; cloud: boolean } | { kind: 'change'; toolId: string; title: string; cloud: boolean };
@@ -26,12 +37,16 @@ export type MakerAbout = { kind: 'new'; cloud: boolean } | { kind: 'change'; too
  * when it ended). `end` stands only on an answer of Joy's that did not
  * end as an answer should: `length`, it stops where the model reached
  * its longest answer; `refused`, the model or its company's filter
- * declined; `cut`, the answer failed, or the member left the tool maker,
+ * declined; `cut`, the answer failed, or the member stopped Joy,
  * after a part of it had come; `unfinished`, the answer ended with no
  * words, because Joy used every request that one message has. `made`
  * stands on an answer of Joy's whose message made or changed the tool:
  * the page puts the button "Try it" under it. Such an answer carries
- * neither `cut` nor `unfinished`.
+ * neither `cut` nor `unfinished`. `id` is the id by which the masterpod
+ * knows a message, 32 hex characters: on the member's own message the
+ * one that this service made for it and sent with it, and on an answer
+ * of Joy's the id of the message that it answers. A message that was
+ * kept before messages had an id has none.
  */
 export interface MakerMessage {
   role: 'user' | 'assistant';
@@ -39,6 +54,7 @@ export interface MakerMessage {
   at: string;
   end?: 'length' | 'refused' | 'cut' | 'unfinished';
   made?: true;
+  id?: string;
 }
 
 /** What the chat's blob holds: version 1; what the chat is about, a new tool or one kept tool by its id, with `cloud` for a new anoCloudTool; the draft's id once a tool was made; and the messages, oldest first. It is text alone. */
@@ -59,11 +75,14 @@ export interface MakerTool {
   cloud: AnoCloudToolOpened | null;
 }
 
-/** The last line of an answer of /ask-tool-maker: how an answer ended, or the reason an answer failed. */
-type LastLine = { done: true; stop: JoyStop } | { error: string };
+/** The last line of an answer of /ask-tool-maker: how an answer ended, the reason an answer failed, or that the member stopped it. */
+type LastLine = { done: true; stop: JoyStop } | { error: string } | { stopped: true };
 
 /** The form of a tool's id as the masterpod writes it. */
 const TOOL_ID = /^[0-9a-f]{64}$/;
+
+/** The form of a message's id. */
+const MESSAGE_ID = /^[0-9a-f]{32}$/;
 
 /**
  * The tool maker (tool-maker.page): the chat in which a member has Joy
@@ -87,13 +106,16 @@ const TOOL_ID = /^[0-9a-f]{64}$/;
  * A message (send) shows in the chat at once. It goes to the masterpod
  * with the chat's newest messages that fit its limits (JOY_MAX_MESSAGES,
  * JOY_MAX_CONVERSATION_BYTES), the first of them the member's, with the
- * member's memory file, and for a change with the kept tool's id. The
+ * member's memory file, for a change with the kept tool's id, and with
+ * an id that this service makes for the message. The
  * memory file is the one that Joy's service holds when a Joy page has
  * read it in this login, and else it is read here first, as a Joy page
  * reads it, and held for the login. The masterpod hands all of that to
  * OpenAI's model, which answers as Joy, and the answer is read while it
  * arrives. Only the chat's words travel from one message to the next;
- * the masterpod keeps nothing of a message but the draft. A line of the
+ * of a message the masterpod keeps the draft, and for the pod's last
+ * message where it stands and Joy's answer to it, as bytes that it
+ * cannot open. A line of the
  * answer says when Joy has begun to make the tool (making), and another
  * names the draft once it is written: the draft is then read
  * (/get-anotool) and the try-out is built anew (tool). A message that
@@ -101,24 +123,56 @@ const TOOL_ID = /^[0-9a-f]{64}$/;
  * a word of it came and before a tool was made, is taken out of the
  * chat again and its text put back into the message box, with the
  * reason in the red line. An answer that fails later stays as far as it
- * came, marked as cut off. Once the tool was made, an answer is marked
+ * came, marked as cut off; when this service's reading had broken off
+ * before, that is as far as the masterpod kept it, which is nothing
+ * when the masterpod's process has ended. Once the tool was made, an answer is marked
  * neither as cut off nor as unfinished: both marks ask the member to
  * send the message again, and the tool is there, behind the button
  * under the answer.
  *
- * When the member leaves the tool maker in the middle of a message
- * (leave), a request that is under way is ended, and the masterpod then
- * stops its own request to OpenAI; a message whose request has not gone
- * out yet is not sent. A draft that was written by then stays. What had
- * come of the answer stays in the chat, marked as cut off; when nothing
- * had come, the message goes back into the message box, with no red
- * line.
+ * Once the masterpod has taken a message, it carries Joy's work on it
+ * to its end whether this wallet is still connected or not. When the
+ * member leaves the tool maker in the middle of a message (leave), this
+ * service ends its own reading of the answer, and Joy goes on: the
+ * member can open another page or another app, or close the wallet,
+ * and the member's message stays in the chat. A message whose request
+ * has not gone out yet is not sent, and goes back into the message box.
+ * So does a message whose request never arrived at the masterpod: at
+ * the next opening it stands at the chat's end with no answer, and the
+ * masterpod's last message of the pod carries another id, or none.
+ *
+ * When the tool maker opens, the masterpod is also asked where the
+ * pod's last message in the tool maker stands
+ * (/get-tool-maker-message). While Joy is at work on a message about
+ * the thing that the tool maker is open for, the chat says so, the
+ * message box is off, and the masterpod is asked again every WATCH_MS
+ * until her work has ended (follow). The same happens when this
+ * service's own reading of an answer breaks off. When her work has
+ * ended and this browser's chat ends with the member's message of that
+ * id, what became of the message goes into the chat as it does at the
+ * end of an answer that was read (conclude): Joy's words, which the
+ * masterpod kept encrypted to the pod's chat keys, and the button to
+ * the tool when the message made it. A browser that does not hold the
+ * message, as on another device, adds nothing to its chat: a tool that
+ * was made is there on "Try it". When Joy is at work on a message about
+ * another thing, that message is handed back to the page, whose box
+ * asks before she is stopped.
+ *
+ * While Joy answers, the member can stop her (stopAnswer): the
+ * masterpod is asked to stop the message (/stop-tool-maker) and does so
+ * within about 5 seconds. What had come of the answer by then stays in
+ * the chat, marked as cut off, and a tool that was made by then stays;
+ * when nothing had come, the message goes back into the message box,
+ * with no red line. The round Stop stands where the round Send stood,
+ * so it takes no tap in the first CONFIRM_ARM_MS of an answer: a second
+ * tap on Send does not stop Joy.
  *
  * The chat is kept in the browser's own database, in the place of the
  * chat with Joy and as one more entry for the pod (joy.service), after
  * the member's own message, after each answer and when a draft was
  * written: encrypted with the anoPod encryption key. It is in this
- * browser on this device only, and the masterpod keeps nothing of it.
+ * browser on this device only. Of it the masterpod keeps Joy's answer
+ * to the pod's last message alone, for 24 hours at the most.
  * It is emptied when the tool is kept or thrown away, when the tool
  * maker opens for another thing, and when the masterpod no longer has
  * the draft that it names.
@@ -150,13 +204,17 @@ export class ToolMakerService {
   readonly about = signal<MakerAbout | null>(null);
   /** The chat's messages, oldest first: the member's own and Joy's answers that have ended. */
   readonly messages = signal<MakerMessage[]>([]);
-  /** The answer that is being written, as far as it has come; null while none is under way. */
+  /** The answer that is being written, as far as it has come; null while none is under way. It stays empty for a message that is followed: the masterpod hands Joy's words out when her work has ended. */
   readonly answer = signal<string | null>(null);
-  /** True from a send until its answer has ended or failed. */
+  /** True while an answer of Joy's is under way: from a send until its answer has ended or failed, and while a message is followed that Joy is at work on at the masterpod. */
   readonly writing = signal(false);
-  /** True while Joy hands a tool over in the answer that is being written: from the line that says so until the draft is written, the answer's next piece comes, or the answer ends. */
+  /** True while Joy hands a tool over in the answer that is being written: from the line that says so until the draft is written, the answer's next piece comes, or the answer ends. For a message that is followed it is what the masterpod says: true once she has begun to hand a tool over. */
   readonly making = signal(false);
-  /** What the message box holds. It is kept here so that a message that was refused, or that the member left before a word of its answer came, can be put back into it. */
+  /** True from the member's tap on Stop until the message has ended: the Stop button is off meanwhile. */
+  readonly stopping = signal(false);
+  /** False for the first CONFIRM_ARM_MS of an answer that is under way, and true from then on: the round Stop is off until it turns true, as the second button of the wallet's boxes is. */
+  readonly stopOn = signal(false);
+  /** What the message box holds. It is kept here so that a message can be put back into it: one that was refused, one whose request did not go out or never arrived at the masterpod, and one that failed, or that the member stopped, before a word of its answer came. */
   readonly box = signal('');
   /** The red line above the message box: why the last message was refused or failed. Null when there is nothing to say. */
   readonly error = signal<string | null>(null);
@@ -181,10 +239,20 @@ export class ToolMakerService {
   private boxFor: string | null = null;
   /** The member's memory file as this service read it in this login; null until then. What Joy's service holds comes first (memoryOf). */
   private memory: string | null = null;
-  /** Ends the message that is under way, from its first moment, before its request has gone out; null while none is. */
+  /** Ends this service's reading of the message that is under way, from its first moment, before its request has gone out; null while none is read here. Once the request has gone out it does not stop Joy. */
   private stop: AbortController | null = null;
-  /** The message that is under way, until it has written into the chat what became of it. An opening waits for it. */
+  /** The id of the message that Joy is at work on at the masterpod, as far as this service knows: from the moment at which a message's request goes out, and while a message is followed. Null otherwise. A stop names it. */
+  private under: string | null = null;
+  /** The timer of the next question about a message that is followed; undefined while none is. */
+  private watch: ReturnType<typeof setTimeout> | undefined;
+  /** True while a message is followed: the masterpod is asked where it stands every WATCH_MS. */
+  private following = false;
+  /** The send that is under way, until its own reading of the answer has ended: by then it has written into the chat what became of the message, handed the message on to be followed or to be asked about, or left it to the next opening. An opening waits for it. */
   private sending: Promise<void> = Promise.resolve();
+  /** The timer that switches the round Stop on (stopOn); undefined while none runs. */
+  private arm: ReturnType<typeof setTimeout> | undefined;
+  /** True while the tool maker's page is not open: from a leave until the next opening. What still waits for an answer of the masterpod then starts nothing: no following, and no read of a tool. */
+  private away = true;
   /** The writes to the browser's database, one after the other, so an older chat never lands on a newer one. */
   private keeping: Promise<void> = Promise.resolve();
   /** What the page that opens next is to say in its line: a tool was kept, or a change of the kept tool that it names was. It is taken once (takeKeptTool, takeKeptChange). */
@@ -203,20 +271,28 @@ export class ToolMakerService {
   /**
    * Opens the tool maker: for a new tool with null, an anoCloudTool with
    * `cloud`, or for a change of the kept tool that `target` names. The
-   * pod's draft is read first. The answer says what the page does next:
+   * pod's draft is read first, and with it where the pod's last message
+   * in the tool maker stands. The answer says what the page does next:
    * `ready`, the chat and the draft stand; `failed`, a read got no usable
    * answer (state), also for a business pod, which the masterpod refuses;
-   * `gone`, the tool that is to be changed is not in the pod; `{ waiting
+   * `gone`, the tool that is to be changed is not in the pod; `{ working
+   * }`, Joy is at work on a message about another thing, and nothing is
+   * opened until the page's box has asked: the page then has her stopped
+   * (stopOther) and opens again, or opens the tool maker for that
+   * message's own thing; `{ waiting
    * }`, the pod has a draft of another thing, and nothing is opened until
    * the page's box has asked: the page then throws that draft away
    * (throwWaiting) and opens again, or opens the tool maker for the
    * waiting draft's own thing. `left` when a newer opening overtook this
    * one, or the login ended.
    *
-   * A message of the opening before is ended first, and what became of
-   * it is written into its chat before anything is read.
+   * This service's reading of a message of the opening before is ended
+   * first, and so is its following of one. When Joy is still at work on
+   * a message about the thing that is opened, that message is followed
+   * from here on, and when her work on it has ended, what became of it
+   * goes into the chat (take).
    */
-  async open(target: string | null, cloud = false): Promise<'ready' | 'failed' | 'gone' | 'left' | { waiting: AnoToolDraft }> {
+  async open(target: string | null, cloud = false): Promise<'ready' | 'failed' | 'gone' | 'left' | { waiting: AnoToolDraft } | { working: ToolMakerMessage }> {
     const anopodId = this.session.anopodId();
     if (anopodId === null) return 'left';
     if (this.pod !== anopodId) {
@@ -226,27 +302,37 @@ export class ToolMakerService {
     const open = ++this.opens;
     const login = this.login;
     const still = () => open === this.opens && login === this.login;
+    this.away = false;
     this.stop?.abort();
+    this.unfollow();
     await this.sending.catch(() => undefined);
     if (!still()) return 'left';
     this.state.set('reading');
     this.about.set(null);
     this.messages.set([]);
     this.answer.set(null);
+    this.writing.set(false);
     this.making.set(false);
+    this.stopping.set(false);
     this.error.set(null);
     this.limit.set(null);
     this.draft.set(null);
     this.forgetTool();
     const wanted = target === null ? wantedOf(null, cloud) : target.toLowerCase();
 
-    const res = await this.api.getAnoToolDraft(DRAFT_TIMEOUT_MS);
+    const [res, stands] = await Promise.all([this.api.getAnoToolDraft(DRAFT_TIMEOUT_MS), this.api.getToolMakerMessage(DRAFT_TIMEOUT_MS)]);
     if (!still()) return 'left';
     const draft = res.ok ? draftOf(res.body?.draft) : undefined;
     const keep = res.ok ? keepOf(res.body?.keep) : null;
-    if (draft === undefined || keep === null) {
+    const last = stands.ok ? rowOf(stands.body?.message) : undefined;
+    if (draft === undefined || keep === null || last === undefined) {
       this.state.set('failed');
       return 'failed';
+    }
+    // Joy is at work on a message about another thing: the page's box asks before she is stopped.
+    if (last !== null && last.state === 'working' && wantedOf(last.changes, last.cloud) !== wanted) {
+      this.state.set(null);
+      return { working: last };
     }
     // A draft of another thing waits: the page's box asks before it is thrown away.
     if (draft !== null && wantedOf(draft.changes?.toolId ?? null, draft.cloud) !== wanted) {
@@ -286,15 +372,26 @@ export class ToolMakerService {
     this.draft.set(draft);
     this.messages.set(same && chat !== null ? chat.messages : []);
     if (chat !== null && !same) this.keepChat();
-    this.limit.set(about.kind === 'new' && draft === null && !keep.can ? keep : null);
+    // The pod's last message, when it is about the thing that is opened.
+    const mine = last !== null && wantedOf(last.changes, last.cloud) === wanted ? last : null;
+    this.limit.set(about.kind === 'new' && draft === null && !keep.can && mine?.state !== 'working' ? keep : null);
+    // A message at the chat's end that got no answer here and that is not the pod's last message at the masterpod: its request never arrived there. It goes back into the message box.
+    const unsent = this.messages().at(-1);
+    if (unsent !== undefined && unsent.role === 'user' && unsent.id !== undefined && unsent.id !== last?.messageId) this.back(unsent, null);
+    if (mine !== null) {
+      await this.take(mine);
+      if (!still()) return 'left';
+    }
     this.state.set('ready');
     if (draft !== null) void this.readTool();
     return 'ready';
   }
 
-  /** The member left the tool maker's page: a message that is under way is ended, and the masterpod then stops its request to OpenAI. What became of the message is written into the chat by its own send. The tool as it was read for the try-out is let go, so the page that opens next builds nothing from this visit. */
+  /** The member left the tool maker's page: this service ends its reading of a message that is under way, and its following of one. Joy's work goes on at the masterpod, and the next opening asks where the message stands. A message whose request has not gone out yet is not sent, and its own send puts it back into the message box. The tool as it was read for the try-out is let go, so the page that opens next builds nothing from this visit. */
   leave(): void {
+    this.away = true;
     this.stop?.abort();
+    this.unfollow();
     this.forgetTool();
   }
 
@@ -330,28 +427,23 @@ export class ToolMakerService {
     const login = this.login;
     const stop = new AbortController();
     this.stop = stop;
-    const mine: MakerMessage = { role: 'user', text, at: new Date().toISOString() };
+    const id = this.crypto.randomHex(MESSAGE_ID_BYTES);
+    const mine: MakerMessage = { role: 'user', text, at: new Date().toISOString(), id };
     this.messages.update((list) => [...list, mine]);
     this.box.set('');
-    this.writing.set(true);
+    this.begin();
     this.answer.set('');
     this.making.set(false);
     this.keepChat();
-    /** The message did not go, or nothing was answered: it is taken out of the chat again and its text put back into the box, with the reason in the red line. With null no reason is said: the member left. */
+    /** The message did not go, or was refused: it goes back into the message box (back). */
     const back = (reason: string | null): void => {
       if (this.stop === stop) this.stop = null;
-      this.answer.set(null);
-      this.making.set(false);
-      this.messages.update((list) => list.filter((message) => message !== mine));
-      this.box.update((box) => (box.trim() === '' ? text : `${text}\n${box}`));
-      if (reason !== null) this.error.set(reason);
-      this.keepChat();
-      this.writing.set(false);
+      this.back(mine, reason);
     };
 
     const memory = await this.memoryOf(stop.signal);
     if (login !== this.login) return;
-    // The tool maker was left, or opened anew, while the memory file was read: nothing is sent.
+    // The tool maker was left, or opened anew, or the member tapped Stop, while the memory file was read: nothing is sent.
     if (memory === 'left') return back(null);
     if ('failure' in memory) return back(memory.failure);
     if (utf8Length(memory.text) > JOY_MEMORY_MAX_BYTES) return back(words.joy.memoryTooLong);
@@ -368,14 +460,17 @@ export class ToolMakerService {
 
     let last: LastLine | null = null;
     let made = false;
+    // From here on the masterpod can have the message, and a stop names it.
+    this.under = id;
     const res = await this.api.askToolMaker(
       conversationOf(this.messages()),
       memory.text,
       about.kind === 'change' ? about.toolId : null,
       keys,
+      id,
       (line) => {
         if (login !== this.login || stop.signal.aborted || typeof line !== 'object' || line === null) return;
-        const piece = line as { text?: unknown; making?: unknown; tool?: unknown; done?: unknown; stop?: unknown; error?: unknown };
+        const piece = line as { text?: unknown; making?: unknown; tool?: unknown; done?: unknown; stop?: unknown; error?: unknown; stopped?: unknown };
         if (typeof piece.text === 'string') {
           // The next piece of Joy's words takes the words on the making away.
           this.making.set(false);
@@ -387,30 +482,300 @@ export class ToolMakerService {
           this.written(about, piece.tool);
         } else if (piece.done === true) last = { done: true, stop: piece.stop === 'length' || piece.stop === 'refused' ? piece.stop : 'end' };
         else if (typeof piece.error === 'string') last = { error: piece.error };
+        else if (piece.stopped === true) last = { stopped: true };
       },
       stop.signal,
     );
     if (this.stop === stop) this.stop = null;
     if (login !== this.login) return;
 
-    const written = this.answer() ?? '';
     const ended = last as LastLine | null;
-    const tried = made ? { made: true as const } : {};
-    if (ended !== null && 'done' in ended) {
-      // An answer that ended. One with no words at all is one that Joy could not finish: she used every request that a message has. Not so when the tool was made: it is there, and the button under the answer shows it.
-      const end = ended.stop !== 'end' ? ended.stop : written.trim() === '' && !made ? ('unfinished' as const) : undefined;
-      this.messages.update((list) => [...list, { role: 'assistant', text: written, at: new Date().toISOString(), ...(end ? { end } : {}), ...tried }]);
-    } else if (res.ok && (written.trim() !== '' || made)) {
-      // The answer failed, or the member left, after a part of it had come or after the tool was made: that much stays. It is marked as cut off unless the tool was made, since that mark asks for the message once more.
-      this.messages.update((list) => [...list, { role: 'assistant', text: written, at: new Date().toISOString(), ...(made ? {} : { end: 'cut' as const }), ...tried }]);
-    } else {
-      // Nothing was answered: the message goes back into the box. A member who left reads no reason.
-      return back(stop.signal.aborted ? null : res.ok ? this.failureWords(ended === null ? 'joy was cut off' : ended.error) : this.refusalWords(res));
+    if (ended !== null) {
+      // The answer was read to its last line.
+      this.conclude(id, 'done' in ended ? { done: ended.stop } : 'error' in ended ? { failed: ended.error } : 'stopped', this.answer() ?? '', made);
+      return;
     }
+    if (!res.ok && res.status !== 0) {
+      // The masterpod refused the message: it goes back into the box, with the reason.
+      const busy = res.status === 409 && (res.body as Partial<ApiError> | null)?.error === 'joy is still answering';
+      back(this.refusalWords(res));
+      // Joy is still at work on the pod's message before: from here on the chat says so.
+      if (busy) void this.look();
+      return;
+    }
+    // No last line came: the reading broke off, or the request got no answer at all, which is also what a request looks like that was ended before the answer's first piece had arrived. The masterpod can have the message all the same, so it stays in the chat for now.
+    if (stop.signal.aborted) {
+      // The member left the tool maker, or it was opened anew: the next opening asks the masterpod whether it has the message.
+      this.answer.set(null);
+      this.making.set(false);
+      this.under = null;
+      this.stopping.set(false);
+      this.writing.set(false);
+      return;
+    }
+    if (res.ok) {
+      // The answer had begun, so the masterpod has the message, and the connection broke or nothing arrived for too long: the masterpod is asked now where the message stands, and again until it says.
+      this.follow(id, false, 0);
+      return;
+    }
+    // The request got no answer: the masterpod is asked once whether it has the message (unanswered). That runs beside this send, which ends here, so an opening does not wait for it.
+    this.answer.set('');
+    this.making.set(false);
+    void this.unanswered(id, mine, this.refusalWords(res));
+  }
+
+  /**
+   * A message's request got no answer at all: the masterpod is asked once
+   * whether it has the message. When it has not, or cannot be asked
+   * either, the message did not go: it goes back into the message box,
+   * under the red line of the request that failed. When it has, the
+   * message is followed, or what became of it goes into the chat.
+   */
+  private async unanswered(id: string, mine: MakerMessage, reason: string): Promise<void> {
+    const login = this.login;
+    const open = this.opens;
+    const asked = await this.api.getToolMakerMessage(DRAFT_TIMEOUT_MS);
+    if (login !== this.login || open !== this.opens || this.away) return;
+    const row = asked.ok ? rowOf(asked.body?.message) : undefined;
+    if (!row || row.messageId !== id) this.back(mine, reason);
+    else if (row.state === 'working') this.follow(id, row.making, WATCH_MS);
+    else await this.ended(row, id);
+  }
+
+  /** An answer comes under way: the chat says so, and the round Stop is off for its first CONFIRM_ARM_MS (stopOn). An answer that is under way already is left as it is. */
+  private begin(): void {
+    if (this.writing()) return;
+    this.writing.set(true);
+    this.stopOn.set(false);
+    clearTimeout(this.arm);
+    this.arm = setTimeout(() => this.stopOn.set(true), CONFIRM_ARM_MS);
+  }
+
+  /** A message did not go, was refused, or was answered nothing: it is taken out of the chat again and its text put back into the message box, with the reason in the red line. With null no reason is said, and a red line that stands goes: the member left before the message was sent, or stopped Joy. */
+  private back(mine: MakerMessage, reason: string | null): void {
+    this.unfollow();
     this.answer.set(null);
     this.making.set(false);
+    this.messages.update((list) => list.filter((message) => message !== mine));
+    this.box.update((box) => (box.trim() === '' ? mine.text : `${mine.text}\n${box}`));
+    this.error.set(reason);
     this.keepChat();
+    this.stopping.set(false);
     this.writing.set(false);
+  }
+
+  /**
+   * What became of a message goes into the chat: at the end of an answer
+   * that this service read, and at the end of Joy's work on a message
+   * that was followed. `how` says how it ended: done, with how the
+   * answer ended; failed, with the masterpod's reason; or stopped by the
+   * member. `written` is Joy's words as far as they came, and `made`
+   * whether the message made or changed the tool. The chat changes only
+   * when its last message is the member's message of this id: a browser
+   * that does not hold the message, as on another device, keeps its chat
+   * as it is. `at` is the moment at which the answer ended: now, or the
+   * masterpod's own moment for an answer that this service did not read.
+   * A red line that stood while Joy was at work goes with the end.
+   */
+  private conclude(id: string, how: { done: JoyStop } | { failed: string } | 'stopped', written: string, made: boolean, at = new Date().toISOString()): void {
+    const last = this.messages().at(-1);
+    const mine = last !== undefined && last.role === 'user' && last.id === id ? last : null;
+    const tried = made ? { made: true as const } : {};
+    const answer = { role: 'assistant' as const, text: written, at, id };
+    if (mine !== null && typeof how === 'object' && 'done' in how) {
+      // An answer that ended. One with no words at all is one that Joy could not finish: she used every request that a message has. Not so when the tool was made: it is there, and the button under the answer shows it.
+      const end = how.done !== 'end' ? how.done : written.trim() === '' && !made ? ('unfinished' as const) : undefined;
+      this.messages.update((list) => [...list, { ...answer, ...(end ? { end } : {}), ...tried }]);
+    } else if (mine !== null && (written.trim() !== '' || made)) {
+      // The answer failed, or the member stopped Joy, after a part of it had come or after the tool was made: that much stays. It is marked as cut off unless the tool was made, since that mark asks for the message once more.
+      this.messages.update((list) => [...list, { ...answer, ...(made ? {} : { end: 'cut' as const }), ...tried }]);
+    } else if (mine !== null) {
+      // Nothing was answered: the message goes back into the box. A member who stopped Joy reads no reason.
+      this.back(mine, how === 'stopped' ? null : this.failureWords((how as { failed: string }).failed));
+      return;
+    }
+    this.unfollow();
+    this.answer.set(null);
+    this.making.set(false);
+    this.error.set(null);
+    this.keepChat();
+    this.stopping.set(false);
+    this.writing.set(false);
+  }
+
+  /** What became of a message whose answer this service did not read, by the masterpod's word on it: Joy's words are opened with the pod's chat keys, and a message that the masterpod calls failed is one whose answer was cut off. */
+  private async concludeFrom(row: ToolMakerMessage): Promise<void> {
+    const login = this.login;
+    const open = this.opens;
+    const inside = await this.answerOf(row);
+    if (login !== this.login || open !== this.opens || this.away) return;
+    this.conclude(row.messageId, row.state === 'done' ? { done: inside.stop } : row.state === 'stopped' ? 'stopped' : { failed: 'joy was cut off' }, inside.text, row.tool, row.endedAt ?? undefined);
+  }
+
+  /** Joy's answer as the masterpod kept it for a message, opened with the pod's chat keys: her words, and how the answer ended. An answer that is not there, or that does not open, is one with no words. */
+  private async answerOf(row: ToolMakerMessage): Promise<{ text: string; stop: JoyStop }> {
+    const none = { text: '', stop: 'end' as const };
+    const chat = this.session.getChatKeys();
+    const anopodId = this.session.anopodId();
+    if (row.answer === null || chat === null || anopodId === null) return none;
+    try {
+      const inside = JSON.parse(await this.crypto.openToolMakerAnswer(this.crypto.fromBase64(row.answer), chat, anopodId, row.messageId)) as { text?: unknown; stop?: unknown } | null;
+      return { text: typeof inside?.text === 'string' ? inside.text : '', stop: inside?.stop === 'length' || inside?.stop === 'refused' ? inside.stop : 'end' };
+    } catch {
+      return none;
+    }
+  }
+
+  /** The pod's last message, about the thing that the tool maker is open for: while Joy is at work on it, it is followed, and once her work has ended, what became of it goes into the chat. */
+  private async take(row: ToolMakerMessage): Promise<void> {
+    if (row.state === 'working') this.follow(row.messageId, row.making, WATCH_MS);
+    else await this.concludeFrom(row);
+  }
+
+  /**
+   * Joy is at work on the message of this id at the masterpod, and this
+   * service does not read her answer: the chat says that she is at work,
+   * `making` when she has begun to hand a tool over, and the message box
+   * is off. After `wait` milliseconds the masterpod is asked where the
+   * message stands, and then every WATCH_MS until her work has ended
+   * (ended). A question that gets no usable answer is asked again
+   * WATCH_MS later: a phone can be without a connection for a while.
+   */
+  private follow(id: string, making: boolean, wait: number): void {
+    clearTimeout(this.watch);
+    this.following = true;
+    this.under = id;
+    this.begin();
+    this.answer.set('');
+    this.making.set(making);
+    const login = this.login;
+    const open = this.opens;
+    this.watch = setTimeout(() => {
+      void (async () => {
+        const res = await this.api.getToolMakerMessage(DRAFT_TIMEOUT_MS);
+        if (login !== this.login || open !== this.opens || !this.following || this.under !== id) return;
+        const row = res.ok ? rowOf(res.body?.message) : undefined;
+        if (row === undefined) this.follow(id, this.making(), WATCH_MS);
+        else if (row !== null && row.messageId === id && row.state === 'working') this.follow(id, row.making, WATCH_MS);
+        else await this.ended(row !== null && row.messageId === id ? row : null, id);
+      })();
+    }, wait);
+  }
+
+  /** Nothing is followed any more, and no further question about a message goes to the masterpod. */
+  private unfollow(): void {
+    clearTimeout(this.watch);
+    this.watch = undefined;
+    this.following = false;
+    this.under = null;
+  }
+
+  /** Joy's work on a message that was followed has ended. `row` is the masterpod's word on it, or null when the masterpod no longer has the message, which is told as an answer that was cut off. When the message wrote the pod's draft, the draft is read first, and after it the tool, for the try-out. */
+  private async ended(row: ToolMakerMessage | null, id: string): Promise<void> {
+    const login = this.login;
+    const open = this.opens;
+    const still = () => login === this.login && open === this.opens && !this.away;
+    if (row === null) {
+      this.conclude(id, { failed: 'joy was cut off' }, '', false);
+      return;
+    }
+    if (row.tool) {
+      const res = await this.api.getAnoToolDraft(DRAFT_TIMEOUT_MS);
+      if (!still()) return;
+      const draft = res.ok ? draftOf(res.body?.draft) : undefined;
+      // The draft could not be read: the tool maker is opened again for the same thing, which reads everything anew.
+      if (!draft) {
+        await this.again();
+        return;
+      }
+      this.draft.set(draft);
+      this.limit.set(null);
+    }
+    await this.concludeFrom(row);
+    if (still() && row.tool) void this.readTool();
+  }
+
+  /** After a message was refused because Joy is still answering the pod's message before: the masterpod is asked where that message stands, and when it is about the thing that the tool maker is open for, it is followed, so that the chat says that she is at work. */
+  private async look(): Promise<void> {
+    const about = this.about();
+    const login = this.login;
+    const open = this.opens;
+    if (about === null) return;
+    const res = await this.api.getToolMakerMessage(DRAFT_TIMEOUT_MS);
+    if (login !== this.login || open !== this.opens || this.away || this.writing()) return;
+    const row = res.ok ? rowOf(res.body?.message) : undefined;
+    if (row && row.state === 'working' && wantedOf(row.changes, row.cloud) === wantedOf(about.kind === 'change' ? about.toolId : null, about.cloud)) this.follow(row.messageId, row.making, WATCH_MS);
+  }
+
+  /**
+   * The member's tap on Stop, while Joy answers. The masterpod is asked
+   * to stop the message that is under way (/stop-tool-maker), which it
+   * does within about 5 seconds: an answer that is read here then ends
+   * with a line that says so, and a message that is followed is asked
+   * about again once those seconds are over. What becomes of the message
+   * is told at this class's head. A message whose request has not gone
+   * out yet is not sent. When the stop itself does not reach the
+   * masterpod, the red line says that it did not work, and Stop can be
+   * tapped again.
+   *
+   * A stop is a small request and a message a large one, so a stop can
+   * reach the masterpod before the message that it names. The masterpod
+   * then stops nothing, and its answer names another message or none. So
+   * the stop is sent again every STOP_ASK_MS until the masterpod's
+   * answer names the message, STOP_ASKS times at the most; after that
+   * Stop can be tapped again.
+   */
+  async stopAnswer(): Promise<void> {
+    if (!this.writing() || this.stopping() || !this.stopOn()) return;
+    this.stopping.set(true);
+    const id = this.under;
+    if (id === null) {
+      this.stop?.abort();
+      return;
+    }
+    const login = this.login;
+    for (let sent = 0; sent < STOP_ASKS; sent += 1) {
+      const res = await this.api.stopToolMaker(id, DRAFT_TIMEOUT_MS);
+      if (login !== this.login || this.under !== id) return;
+      if (!res.ok) {
+        this.stopping.set(false);
+        this.error.set(this.lang.words().anotools.failed);
+        return;
+      }
+      if (rowOf(res.body?.message)?.messageId === id) {
+        if (this.following) this.follow(id, this.making(), WATCH_MS);
+        return;
+      }
+      await new Promise((done) => setTimeout(done, STOP_ASK_MS));
+      if (login !== this.login || this.under !== id) return;
+    }
+    this.stopping.set(false);
+  }
+
+  /**
+   * Stops Joy's work on a message about another thing than the one that
+   * the tool maker was opened for, on the member's yes in the page's
+   * box: the masterpod is asked to stop it, and then every STOP_ASK_MS
+   * whether it has, STOP_ASKS times at the most. True once the masterpod
+   * says that the message is no longer under way: the page then opens
+   * the tool maker again. False when that did not work: the tool maker
+   * then says that it could not be opened, with Retry, which asks again.
+   */
+  async stopOther(message: ToolMakerMessage): Promise<boolean> {
+    const open = this.opens;
+    const login = this.login;
+    const still = () => open === this.opens && login === this.login;
+    this.state.set('reading');
+    const res = await this.api.stopToolMaker(message.messageId, DRAFT_TIMEOUT_MS);
+    let row = res.ok ? rowOf(res.body?.message) : undefined;
+    for (let asked = 0; asked < STOP_ASKS && still() && row && row.messageId === message.messageId && row.state === 'working'; asked += 1) {
+      await new Promise((done) => setTimeout(done, STOP_ASK_MS));
+      const again = await this.api.getToolMakerMessage(DRAFT_TIMEOUT_MS);
+      row = again.ok ? rowOf(again.body?.message) : undefined;
+    }
+    const stopped = row !== undefined && (row === null || row.messageId !== message.messageId || row.state !== 'working');
+    if (!stopped && still()) this.state.set('failed');
+    return stopped;
   }
 
   /** A hand-over was taken and the pod's draft is written under `toolId`: the draft stands with the moment at which it will be deleted, 24 hours from now, its id is kept with the chat, and it is read for the try-out. */
@@ -589,7 +954,8 @@ export class ToolMakerService {
   /** Opens the tool maker again for the thing that it is open for, after the masterpod said that it no longer has the draft: the chat that named that draft is emptied by the opening. */
   private async again(): Promise<void> {
     const about = this.about();
-    if (about !== null) await this.open(about.kind === 'change' ? about.toolId : null, about.cloud);
+    // Not after the page was left: the page that opens next reads everything anew.
+    if (about !== null && !this.away) await this.open(about.kind === 'change' ? about.toolId : null, about.cloud);
   }
 
   /** Nothing of a draft's tool stays for the try-out, and a read of it that is under way is dropped. */
@@ -627,6 +993,7 @@ export class ToolMakerService {
     const words = this.lang.words();
     const reason = (res.body as Partial<ApiError> | null)?.error;
     if (reason === 'tool maker is off') return words.toolMaker.off;
+    if (res.status === 409 && reason === 'joy is still answering') return words.toolMaker.stillAnswering;
     if (res.status === 404 && reason === 'tool not found') return words.anotools.notYours;
     if (res.status === 429 && reason === 'too many messages today') {
       const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
@@ -688,7 +1055,7 @@ export class ToolMakerService {
       for (const message of chat.messages) {
         if ((message?.role !== 'user' && message?.role !== 'assistant') || typeof message.text !== 'string' || typeof message.at !== 'string') continue;
         const end = message.role === 'assistant' && (message.end === 'length' || message.end === 'refused' || message.end === 'cut' || message.end === 'unfinished') ? message.end : undefined;
-        messages.push({ role: message.role, text: message.text, at: message.at, ...(end ? { end } : {}), ...(message.role === 'assistant' && message.made === true ? { made: true as const } : {}) });
+        messages.push({ role: message.role, text: message.text, at: message.at, ...(end ? { end } : {}), ...(message.role === 'assistant' && message.made === true ? { made: true as const } : {}), ...(typeof message.id === 'string' && MESSAGE_ID.test(message.id) ? { id: message.id } : {}) });
       }
       return { v: 1, about, draftId: typeof chat.draftId === 'string' && TOOL_ID.test(chat.draftId) ? chat.draftId : null, messages };
     } catch {
@@ -702,6 +1069,8 @@ export class ToolMakerService {
     this.opens += 1;
     this.stop?.abort();
     this.stop = null;
+    this.unfollow();
+    this.stopping.set(false);
     this.memory = null;
     this.boxFor = null;
     this.kept = null;
@@ -737,6 +1106,42 @@ function draftOf(value: unknown): AnoToolDraft | null | undefined {
   if (typeof kept.toolId !== 'string' || !TOOL_ID.test(kept.toolId) || typeof kept.title !== 'string') return undefined;
   return { toolId, title, changes: { toolId: kept.toolId, title: kept.title }, cloud, changedAt, endsAt };
 }
+
+/** A pod's last message in the tool maker as /get-tool-maker-message answers it, checked: null for a pod that has none, and undefined for an answer that is not in its form. */
+function rowOf(value: unknown): ToolMakerMessage | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== 'object' || value === undefined) return undefined;
+  const { messageId, changes, cloud, state, making, tool, answer, startedAt, endedAt } = value as Partial<Record<keyof ToolMakerMessage, unknown>>;
+  if (typeof messageId !== 'string' || !MESSAGE_ID.test(messageId)) return undefined;
+  if (changes !== null && (typeof changes !== 'string' || !TOOL_ID.test(changes))) return undefined;
+  if (state !== 'working' && state !== 'done' && state !== 'failed' && state !== 'stopped') return undefined;
+  if (answer !== null && typeof answer !== 'string') return undefined;
+  return { messageId, changes: changes as string | null, cloud: cloud === true, state, making: making === true, tool: tool === true, answer: answer as string | null, startedAt: typeof startedAt === 'string' ? startedAt : '', endedAt: typeof endedAt === 'string' ? endedAt : null };
+}
+
+/** The tool maker's address for a thing: a change of the kept tool with this id, or a new tool of the type that `cloud` says. */
+export function makerAddress(changes: string | null, cloud: boolean): string[] {
+  return changes !== null ? ['/anopod/tools', changes, 'change'] : cloud ? ['/anopod/tools/new/anocloudtool'] : ['/anopod/tools/new'];
+}
+
+/**
+ * The guard of the address /anopod/tools/maker, to which the
+ * notification leads that says that Joy has answered in the tool maker.
+ * The notification does not say what the answered message was about. So
+ * the masterpod is asked for the pod's last message in the tool maker,
+ * and the guard leads on to the tool maker's own address for the thing
+ * that it is about: a new anoTool, a new anoCloudTool, or a change of
+ * one kept tool. When the pod has no such message any more, which is so
+ * from 24 hours after it came, and when the masterpod does not answer,
+ * the guard leads to the anoTools screen.
+ */
+export const toToolMaker: CanActivateFn = async () => {
+  const api = inject(MasterpodApiService);
+  const router = inject(Router);
+  const res = await api.getToolMakerMessage(DRAFT_TIMEOUT_MS);
+  const row = res.ok ? rowOf(res.body?.message) : null;
+  return router.createUrlTree(row ? makerAddress(row.changes, row.cloud) : ['/anopod/tools']);
+};
 
 /** Whether the pod can keep a new tool, as /get-anotool-draft answers it, checked; null for an answer that is not in its form. */
 function keepOf(value: unknown): AnoToolKeep | null {

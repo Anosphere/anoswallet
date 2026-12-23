@@ -80,6 +80,7 @@ import { businessEditionMatch, businessPodMatch } from './business.match';
 import { moderationGuard } from './moderation.guard';
 import { recoveryGuard } from './recovery.guard';
 import { closesTool, opensTool } from './services/anotool-opening.service';
+import { toToolMaker } from './services/tool-maker.service';
 import { sessionGuard } from './session.guard';
 
 /**
@@ -127,7 +128,9 @@ import { sessionGuard } from './session.guard';
  * /anopod/tools/new/anocloudtool for a new one that several people use
  * together, and at /anopod/tools/<a tool's id>/change for a change of a
  * kept one, and /anopod/tools/<a tool's id>/people, the people in such
- * a tool. The menu offers the anoPod page to a personal anoPod alone.
+ * a tool. One address more shows no page of its own: /anopod/tools/maker
+ * leads on to the tool maker's address for the thing that the pod's
+ * last message there was about. The menu offers the anoPod page to a personal anoPod alone.
  * The masterpod refuses a business pod every request of the ten pages.
  * And the two pages of the help requests: /help, where a member asks
  * the moderators for help, needs a session and is the same in every
@@ -168,6 +171,8 @@ export const routes: Routes = [
   // The tool maker for a new tool stands in front of anopod/tools/:toolId: the router takes the first match, and that route would otherwise take "new" for a tool's id.
   { path: 'anopod/tools/new', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/new/anocloudtool', component: ToolMakerPage, canActivate: [sessionGuard], data: { cloud: true }, title: 'Tool maker' },
+  // The address of the notification that Joy has answered in the tool maker: its guard leads on to the tool maker's address for the thing that the pod's last message there was about. It stands in front of anopod/tools/:toolId for the reason that "new" does.
+  { path: 'anopod/tools/maker', component: ToolMakerPage, canActivate: [sessionGuard, toToolMaker], title: 'Tool maker' },
   { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard, opensTool], canDeactivate: [closesTool], title: 'anoTool' },
   { path: 'anopod/tools/:toolId/change', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/:toolId/people', component: AnoCloudToolPeoplePage, canActivate: [sessionGuard], title: 'People in an anoCloudTool' },

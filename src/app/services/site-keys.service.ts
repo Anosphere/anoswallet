@@ -1,5 +1,5 @@
 import { Injectable, effect, inject, untracked } from '@angular/core';
-import { CryptoService, HybridKeys, HybridPublicKey } from './crypto.service';
+import { ChatKeys, CryptoService, HybridKeys, HybridPublicKey } from './crypto.service';
 import { LanguageService } from './language.service';
 import { reasonOf } from './log.service';
 import { MasterpodApiService, SiteKeyItem } from './masterpod-api.service';
@@ -32,6 +32,13 @@ interface OpenedSite {
  * copy comes with /get-site (`siteKey`) and with a list of the anoBox
  * (`siteKeys`); it is opened once, with the tab's chat keys, and the
  * site's keys are then held until the session ends.
+ *
+ * A video in a post of a personal site is encrypted to a key pair of its
+ * own, which every wallet that holds the site's secret works out from
+ * that secret and the video's id (videoPair): the owner's wallet for the
+ * public halves that go with the video's upload, and the owner's and a
+ * follower's for the video's key when the video is shown and played
+ * (site-videos.service).
  *
  * With the keys it opens a post's text (openPosts, which a page calls
  * right after a list of posts came), opens the text of a comment under
@@ -174,6 +181,12 @@ export class SiteKeysService {
   async liveKey(siteId: string, liveStreamId: string): Promise<Bytes | null> {
     const site = this.held().get(siteId);
     return site ? this.crypto.liveStreamKey(site.secret, liveStreamId) : null;
+  }
+
+  /** The key pair that one video of a site is encrypted to (crypto.service's siteVideoPair), worked out from the site's secret and the video's id. Null when this wallet does not hold the site's keys. The caller lets it go when it has used it. */
+  async videoPair(siteId: string, videoId: string): Promise<ChatKeys | null> {
+    const site = this.held().get(siteId);
+    return site ? this.crypto.siteVideoPair(site.secret, videoId) : null;
   }
 
   /** One picture of a site's post, from the bytes that the picture's address hands out; null when this wallet does not hold the site's keys or the bytes are not that post's picture of that number. */

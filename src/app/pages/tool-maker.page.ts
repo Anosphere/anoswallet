@@ -21,7 +21,7 @@ import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { AnoToolDraft } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
-import { MakerMessage, MakerTool, ToolMakerService } from '../services/tool-maker.service';
+import { MakerMessage, MakerTool, ToolMakerService, makerAddress } from '../services/tool-maker.service';
 
 /** While an answer is being written the thread follows it only when the reader is this close to the bottom. */
 const FOLLOW_PX = 120;
@@ -39,7 +39,11 @@ const DONE_LINE_MS = 4000;
  * third by "Change this anoTool" in the menu of a tool's own page
  * (anotool.page). An anoCloudTool is tried by its owner alone: nobody
  * is invited to it before it is kept, and a change reaches the others
- * when it is kept.
+ * when it is kept. A fourth address, /anopod/tools/maker, shows no page
+ * of its own: it leads on to whichever of the three the pod's last
+ * message in the tool maker was about (toToolMaker in
+ * tool-maker.service), and the notification that Joy has answered leads
+ * to it.
  *
  * At the top stand an arrow, the title and two tabs, "Chat" and "Try
  * it". The arrow leads to the anoTools screen, and for a change to the
@@ -53,7 +57,9 @@ const DONE_LINE_MS = 4000;
  * while it is written; until its first piece has come, "Joy is
  * writing…" stands in its place, and from the moment at which Joy
  * begins to hand a tool over, "Joy is making your anoTool…". While an
- * answer is under way the message box is off. Under an answer whose
+ * answer is under way the message box is off, and the round Send is a
+ * round Stop, which stops Joy; it stands where Send stood, and takes no
+ * tap in its first half second. Under an answer whose
  * message made or changed the tool stands the button "Try it", which
  * opens the try-out. Under an answer that did not end as an answer
  * should stands a grey line that says so; an answer after which the
@@ -109,11 +115,16 @@ const DONE_LINE_MS = 4000;
  * When the pod has a tool waiting here that is another thing than the
  * one that the page was opened for, a box of the wallet's own asks
  * first, with that tool's title: "Throw away" deletes it and goes on,
- * and "Cancel" opens the tool maker with the tool that waits.
+ * and "Cancel" opens the tool maker with the tool that waits. When Joy
+ * is still at work on a message about another thing, the box asks
+ * whether to stop her: "Stop Joy" stops her and goes on, and "Cancel"
+ * opens the tool maker with that message.
  *
  * The chat and the tool that waits are held by tool-maker.service, and
  * the chat is kept in the browser by it. When the member leaves this
- * page in the middle of an answer, the answer stops.
+ * page in the middle of an answer, Joy goes on with it at the masterpod:
+ * the page that opens next says that she is still at work, or shows her
+ * answer.
  */
 @Component({
   selector: 'app-tool-maker-page',
@@ -182,7 +193,11 @@ const DONE_LINE_MS = 4000;
                 <mat-label>{{ t().joy.message }}</mat-label>
                 <textarea matInput cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="5" [ngModel]="maker.box()" (ngModelChange)="maker.box.set($event)" (keydown.enter)="enter($event)" [disabled]="boxOff()"></textarea>
               </mat-form-field>
-              <button mat-mini-fab type="button" class="send" (click)="send()" [disabled]="boxOff() || !maker.box().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
+              @if (maker.writing()) {
+                <button mat-mini-fab type="button" class="send" (click)="maker.stopAnswer()" [disabled]="maker.stopping() || !maker.stopOn()" [attr.aria-label]="t().toolMaker.stopJoy"><mat-icon>stop</mat-icon></button>
+              } @else {
+                <button mat-mini-fab type="button" class="send" (click)="send()" [disabled]="boxOff() || !maker.box().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
+              }
             </div>
           </div>
         </div>
@@ -380,12 +395,29 @@ export class ToolMakerPage {
    * "Throw away" deletes the waiting tool and opens the tool maker for
    * what was asked. "Cancel" opens the tool maker with the tool that
    * waits, at that tool's own address. A step back in the browser closes
-   * the box with neither, and leaves this page.
+   * the box with neither, and leaves this page. When Joy is still at
+   * work on a message about another thing, the box asks whether to stop
+   * her, in the same way: "Stop Joy" has her stopped and opens the tool
+   * maker for what was asked, and "Cancel" opens the tool maker with
+   * that message, at its own address.
    */
   protected async open(): Promise<void> {
     const opened = await this.maker.open(this.toolId() ?? null, this.cloud() === true);
     if (this.left || typeof opened !== 'object') return;
     const words = this.t().toolMaker;
+    if ('working' in opened) {
+      const under = opened.working;
+      const stop = await askChoice(this.dialog, { title: words.workingTitle, lines: [], notes: [words.workingText(typeName(under.cloud))], confirmLabel: words.stopJoy, danger: true });
+      if (this.left || stop === null) return;
+      if (!stop) {
+        void this.router.navigate(makerAddress(under.changes, under.cloud), { replaceUrl: true });
+        return;
+      }
+      // A stop that did not work leaves Joy at work: the page then says that it could not be opened, with Retry.
+      if (!(await this.maker.stopOther(under)) || this.left) return;
+      await this.open();
+      return;
+    }
     const waiting = opened.waiting;
     const choice = await askChoice(this.dialog, { title: words.waitingTitle(typeName(waiting.cloud)), lines: [], notes: [words.waitingText(typeName(waiting.cloud), waiting.title)], confirmLabel: words.throwAway, danger: true });
     if (this.left || choice === null) return;

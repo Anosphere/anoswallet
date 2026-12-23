@@ -365,6 +365,10 @@ const INFO = {
   callKey: 'masterpod/chat-call-key/v1/',
   /** The first part of the info of the key of a personal site's live stream, from the site's 96 secret bytes: the live stream's id follows it, as 64 small hex characters (liveStreamKey). */
   liveStreamKey: 'masterpod/site-live-stream-key/v1/',
+  /** The first part of the info of the key pair of one video of a personal site, from the site's 96 secret bytes: the video's id follows it, as 64 small hex characters (siteVideoPair). */
+  siteVideo: 'masterpod/site-video/v1/',
+  /** The first part of the info of the key pair of one video of a chat, from the chat's room key: the video's id follows it, as 64 small hex characters (chatVideoPair). */
+  chatVideo: 'masterpod/chat-video/v1/',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -375,6 +379,15 @@ const KEEPER_LABEL = 'masterpod/keeper/v1';
 
 /** The label of the encryption of an anoTool's photo: the HKDF info of the key of each of its sizes, and what stands in front of the authenticated data of each size; the masterpod, which encrypts a tool's photo, uses the same bytes. */
 const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
+
+/** The label of the encryption of a video, a video keeper's, a personal site's and a chat's: the HKDF info of the video's key; the masterpod, which encrypts the video's pieces under that key, has the same text (src/crypto/video-pieces.js). */
+const VIDEO_LABEL = 'masterpod/video/v1';
+
+/** How many bytes the curve P-256 takes to make a secret from: 48, from which it works out a number below the curve's order with no bias that matters (p256.lengths.seed). */
+const P256_SEED_BYTES = 48;
+
+/** The label of the encryption of Joy's answer to a message in the tool maker: the HKDF info of its key, and what stands in front of its authenticated data; the masterpod, which encrypts the answer, uses the same bytes. */
+const TOOL_MAKER_ANSWER_LABEL = 'masterpod/tool-maker-answer/v1';
 
 /** The authenticated data of one row of an anoTool's typed words: the label of typed words, the row's kind, a stroke and its name, as UTF-8, and behind them the tool's id, 32 bytes. The kind is one of two words and the id has a fixed length at the end, so no two rows have the same bytes. */
 function toolTypedAad(kind: 'form' | 'list', name: string, toolIdHex: string): Uint8Array {
@@ -1225,6 +1238,80 @@ export class CryptoService {
     return this.hkdf(secret, `${INFO.liveStreamKey}${liveStreamId}`, 32);
   }
 
+  /**
+   * The key pair that one video of a personal site is encrypted to, from
+   * the site's 96 secret bytes and the video's id: a pair of the chat
+   * keys' kind, P-256 with ML-KEM-1024. The owner's wallet works it out
+   * before it sends the video's file and hands the masterpod the pair's
+   * public halves with the upload's start, and the masterpod encrypts the
+   * converted video and its still picture to them. The wallet of every
+   * follower whom the owner approved holds the site's secret too and
+   * works the same pair out, so it can work out the video's key from the
+   * video's head (videoKey). The masterpod has no site's secret, so it
+   * cannot. Nothing of the pair is kept anywhere: it is worked out anew
+   * when it is needed.
+   *
+   * HKDF-SHA-256 over the secret gives 112 bytes, with an empty salt and
+   * the info 'masterpod/site-video/v1/' and the video's id. The first 48
+   * become the P-256 secret, by the curve's own rule for making a secret
+   * from that many bytes, and the last 64 are the ML-KEM seed. The id is
+   * the text that the masterpod hands a video out under, 64 small hex
+   * characters, and any other text throws: the same id in capital letters
+   * would give another pair.
+   */
+  async siteVideoPair(secret: Uint8Array, videoIdHex: string): Promise<ChatKeys> {
+    if (!/^[0-9a-f]{64}$/.test(videoIdHex)) throw new Error("a video's id must be 64 small hex characters");
+    const made = await this.hkdf(secret, `${INFO.siteVideo}${videoIdHex}`, P256_SEED_BYTES + 64);
+    return this.chatKeysFrom(p256.utils.randomSecretKey(made.subarray(0, P256_SEED_BYTES)), made.subarray(P256_SEED_BYTES));
+  }
+
+  /**
+   * The key pair that one video of a chat is encrypted to, from the
+   * chat's room key and the video's id: a pair of the chat keys' kind,
+   * P-256 with ML-KEM-1024. The sender's wallet works it out before it
+   * sends the video's file and hands the masterpod the pair's public
+   * halves with the upload's start, and the masterpod encrypts the
+   * converted video and its still picture to them. The wallet of every
+   * member of the chat holds the room's key too and works the same pair
+   * out, so it can work out the video's key from the video's head
+   * (videoKey). The masterpod never has a room's key, so it cannot. The
+   * message that names the video holds its id and no key. Nothing of the
+   * pair is kept anywhere: it is worked out anew when it is needed. The
+   * key of a video call is worked out from the room's key in the same
+   * way (callKey).
+   *
+   * HKDF-SHA-256 over the room's key gives 112 bytes, with an empty salt
+   * and the info 'masterpod/chat-video/v1/' and the video's id. The first
+   * 48 become the P-256 secret, by the curve's own rule for making a
+   * secret from that many bytes, and the last 64 are the ML-KEM seed, as
+   * for a personal site's video (siteVideoPair). The id is the text that
+   * the masterpod hands a video out under, 64 small hex characters, and
+   * any other text throws.
+   */
+  async chatVideoPair(roomKey: Uint8Array, videoIdHex: string): Promise<ChatKeys> {
+    if (!/^[0-9a-f]{64}$/.test(videoIdHex)) throw new Error("a video's id must be 64 small hex characters");
+    const made = await this.hkdf(roomKey, `${INFO.chatVideo}${videoIdHex}`, P256_SEED_BYTES + 64);
+    return this.chatKeysFrom(p256.utils.randomSecretKey(made.subarray(0, P256_SEED_BYTES)), made.subarray(P256_SEED_BYTES));
+  }
+
+  /**
+   * The still picture of a personal site's video or of a chat's, as
+   * /get-video hands it out, opened with the video's key (videoKey): the
+   * JPEG. The masterpod encrypted it under that key with AES-256-GCM,
+   * with twelve bytes of
+   * 0xfe as the nonce, which no piece of the video has, and with the
+   * label 'masterpod/video/v1' and the video's id as authenticated data:
+   * the picture's ciphertext and its tag of 16 bytes. Throws when the key
+   * is not that video's, or the bytes are not that video's still picture.
+   */
+  async openVideoStill(locked: Uint8Array, key: Uint8Array, videoIdHex: string): Promise<Bytes> {
+    if (locked.length < TAG_BYTES) throw new Error(`still picture too short: ${locked.length} bytes`);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(VIDEO_LABEL), hexToBytes(videoIdHex));
+    const plain = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(new Uint8Array(IV_BYTES).fill(0xfe)), additionalData: toBuffer(aad) }, aesKey, toBuffer(locked));
+    return new Uint8Array(plain);
+  }
+
   /** The authenticated data of one picture of a personal site's post: the label, the post's id (32 bytes) and the picture's number (one byte). The masterpod encrypts the picture with these bytes, so a picture that comes under another post's address or another number does not open. */
   sitePictureAad(postIdHex: string, number: number): Bytes {
     return toBuffer(concatBytes(utf8ToBytes(SITE_PICTURE_LABEL), hexToBytes(postIdHex), new Uint8Array([number])));
@@ -1264,6 +1351,32 @@ export class CryptoService {
     const aad = concatBytes(utf8ToBytes(KEEPER_LABEL), hexToBytes(keeperIdHex), new Uint8Array([size]));
     const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
     return new Uint8Array(plaintext);
+  }
+
+  /**
+   * Joy's answer to a message in the tool maker, as the masterpod hands
+   * it out to a wallet that did not read the answer itself, opened with
+   * the pod's chat keys. The masterpod encrypted it to the pod's chat
+   * public key when Joy's work had ended, in the form of a keeper's size
+   * (openKeeper) with a label of its own, and cannot open it. The key is
+   * HKDF(ss1 || ss2, 'masterpod/tool-maker-answer/v1', 32). The
+   * authenticated data is that label, the pod's id (32 bytes) and the
+   * message's id (16 bytes), so bytes that are handed out as the answer
+   * to another message, or as another pod's, do not open. Returns what
+   * is inside, as text: JSON with Joy's words, and for an answer that
+   * ended how it ended. Throws when the keys are not the pod's or the
+   * bytes are not the answer to that message.
+   */
+  async openToolMakerAnswer(locked: Uint8Array, chat: ChatKeys, anopodIdHex: string, messageIdHex: string): Promise<string> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`answer too short: ${locked.length} bytes`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, locked.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(locked.subarray(P256_PUBLIC_BYTES, head), chat.kemSecret);
+    const key = await this.hkdf(concatBytes(ss1, ss2), TOOL_MAKER_ANSWER_LABEL, 32);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(TOOL_MAKER_ANSWER_LABEL), hexToBytes(anopodIdHex), hexToBytes(messageIdHex));
+    const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(locked.subarray(head, head + IV_BYTES)), additionalData: toBuffer(aad) }, aesKey, toBuffer(locked.subarray(head + IV_BYTES)));
+    return this.fromUtf8(new Uint8Array(plaintext));
   }
 
   /**
@@ -1381,6 +1494,32 @@ export class CryptoService {
     const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
     const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
     return this.hkdf(concatBytes(ss1, ss2), TOOL_PHOTO_LABEL, 32);
+  }
+
+  /**
+   * The key of one encrypted video, worked out from the video's head, its
+   * first 1,601 bytes, which /get-video hands out: e.public (33) || ct
+   * (1568), the form of a keeper's size. The masterpod made the key for
+   * that one video when it saved it, encrypted the video's pieces under
+   * it and kept no copy. It is HKDF(ss1 || ss2, 'masterpod/video/v1',
+   * 32), and it opens that one video and nothing else. `chat` is the key
+   * pair that the video was encrypted to: the pod's own chat keys for a
+   * video keeper, for a personal site's video the pair of that one video
+   * (siteVideoPair), and for a chat's video the pair of that one video
+   * (chatVideoPair).
+   *
+   * The wallet opens no video itself. It hands this key to the masterpod
+   * at the start of a play (/start-video-play), which decrypts the video
+   * with it while the browser's player asks for it, and deletes it when
+   * the play is over. The private half of the pod's key is never handed
+   * over. Throws when the head has not its 1601 bytes.
+   */
+  async videoKey(head: Uint8Array, chat: ChatKeys): Promise<Bytes> {
+    const length = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (head.length !== length) throw new Error(`the head of a video must be ${length} bytes, got ${head.length}`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
+    return this.hkdf(concatBytes(ss1, ss2), VIDEO_LABEL, 32);
   }
 
   /**

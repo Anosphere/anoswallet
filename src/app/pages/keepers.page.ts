@@ -9,6 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { Keeper, KeepersService, keeperDay } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
+import { videoLength } from '../video-file';
 
 /** A search's sentence has at most this many characters: the masterpod's limit. The box takes no more. */
 const SENTENCE_MAX_CHARS = 1000;
@@ -29,7 +30,9 @@ const SENTENCE_MAX_CHARS = 1000;
  * pixels of the box that the wallet's pages scroll in. A read that fails
  * shows one sentence with Retry. A keeper whose small picture the
  * masterpod could not hand out, or that this wallet could not open, has
- * a grey square in its place and opens like every other.
+ * a grey square in its place and opens like every other. A video keeper
+ * shows the video's still picture with a play mark and the video's
+ * length on it.
  *
  * Search sends the sentence in the box (/search-keepers) and shows the
  * keepers that the masterpod answers in the place of the list: for a
@@ -62,11 +65,15 @@ const SENTENCE_MAX_CHARS = 1000;
         @if (keepers.searchOn()) {
           <div class="grid">
             @for (keeper of keepers.found(); track keeper.keeperId) {
-              <a class="tile" [routerLink]="['/anopod/keepers', keeper.keeperId]" [attr.aria-label]="day(keeper)" (click)="leaving()">
+              <a class="tile" [routerLink]="['/anopod/keepers', keeper.keeperId]" [attr.aria-label]="label(keeper)" (click)="leaving()">
                 @if (keeper.picture; as address) {
-                  <img [src]="address" [alt]="day(keeper)" />
+                  <img [src]="address" [alt]="label(keeper)" />
                 } @else {
                   <mat-icon>image_not_supported</mat-icon>
+                }
+                @if (keeper.videoMs !== null) {
+                  <mat-icon class="play" aria-hidden="true">play_circle</mat-icon>
+                  <span class="length" aria-hidden="true">{{ length(keeper.videoMs) }}</span>
                 }
               </a>
             }
@@ -92,11 +99,15 @@ const SENTENCE_MAX_CHARS = 1000;
           }
           <div class="grid">
             @for (keeper of keepers.keepers(); track keeper.keeperId) {
-              <a class="tile" [routerLink]="['/anopod/keepers', keeper.keeperId]" [attr.aria-label]="day(keeper)" (click)="leaving()">
+              <a class="tile" [routerLink]="['/anopod/keepers', keeper.keeperId]" [attr.aria-label]="label(keeper)" (click)="leaving()">
                 @if (keeper.picture; as address) {
-                  <img [src]="address" [alt]="day(keeper)" />
+                  <img [src]="address" [alt]="label(keeper)" />
                 } @else {
                   <mat-icon>image_not_supported</mat-icon>
+                }
+                @if (keeper.videoMs !== null) {
+                  <mat-icon class="play" aria-hidden="true">play_circle</mat-icon>
+                  <span class="length" aria-hidden="true">{{ length(keeper.videoMs) }}</span>
                 }
               </a>
             }
@@ -119,8 +130,10 @@ const SENTENCE_MAX_CHARS = 1000;
     .search input::placeholder { font-size: 14px; }
     .count { margin: 0 0 8px; color: var(--mat-sys-on-surface-variant); }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
-    .tile { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface-variant); text-decoration: none; }
+    .tile { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface-variant); text-decoration: none; }
     .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile .play { position: absolute; left: 4px; bottom: 4px; width: 20px; height: 20px; font-size: 20px; color: #fff; text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); }
+    .tile .length { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 3px; font-size: 12px; line-height: 18px; color: #fff; background: rgba(0, 0, 0, 0.6); }
     .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
     .mark { display: block; height: 1px; }
     mat-progress-bar { margin-top: 12px; }
@@ -187,6 +200,16 @@ export class KeepersPage {
   protected leaving(): void {
     const box = this.host.nativeElement.closest('mat-sidenav-content');
     if (box !== null) this.keepers.keepPlace(box.scrollTop);
+  }
+
+  /** What a keeper's small picture is called for a reader who does not see it: its day in words, and for a video keeper also that it is a video and how long it is. */
+  protected label(keeper: Keeper): string {
+    return keeper.videoMs === null ? this.day(keeper) : this.t().keepers.videoTile(this.day(keeper), videoLength(keeper.videoMs));
+  }
+
+  /** A video keeper's length as it stands on its small picture: 3:00. */
+  protected length(milliseconds: number): string {
+    return videoLength(milliseconds);
   }
 
   /** A keeper's day in words, for a reader who does not see its small picture: "Taken on" and the day that the photo's file named, or "Uploaded on" and the day of the upload for a file that named none. */

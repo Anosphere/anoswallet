@@ -381,8 +381,8 @@ export class NotificationsPage {
     return notificationWhen(iso, this.t().notifications, (day) => this.chat.shortWhen(day));
   }
 
-  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); the business sites' four kinds, the personal sites' three, the two of the comments under a post, the one of a payment on a business's site, the one of an anoTool's entries that will be deleted, three of the five of the anoCloudTools and the one of a help chat that a moderator has started to the pages that the lines inside the function name; null for the other eight of the forty-one kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting, recoveryCaseOpened, anocloudtoolRemoved and anocloudtoolDeleted. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
-  protected linkOf(kind: string, referenceId: string): string[] | null {
+  /** Where a row leads: a case kind to the case; recoveryCaseScheduled to the person's recovery case, the reference being the case's id (2026-11-12); passkeyAdded to the Passkeys page (2026-11-18; the reference is the new passkey's id, which the link does not use); transferWaiting to the page of the account the transfer waits in, the reference being that account's id, and alertSettingsChanged to the Security alerts page, whose reference, the anoPod's own id, the link does not use (2026-11-21); chatInvite and joinRequest to the chat requests; inviteAccepted, inviteDeclined and joinApproved to the room, the reference being its id; vouchRequest to the Vouch requests page (2026-11-25); a business pod's three kinds, businessVouchApproved, businessVouchDeclined and businessPodApproved, to its own page of the approval (wallet spec 14.4); the business sites' four kinds, the personal sites' three, the two of the comments under a post, the one of a payment on a business's site, the one of an anoTool's entries that will be deleted, three of the five of the anoCloudTools, the one of a help chat that a moderator has started, the one of an answer of Joy's in the tool maker, the two of a video keeper and the two of a post's video to the pages that the lines inside the function name; null for the other eight of the forty-six kinds: vouchApproved, vouchDeclined, vouched, joinDeclined, recoveryMoveWaiting, recoveryCaseOpened, anocloudtoolRemoved and anocloudtoolDeleted. Since 2026-11-25 the whole row is the link, where it was the sentence alone. */
+  protected linkOf(kind: string, referenceId: string): (string | { video: string })[] | null {
     if (CASE_KINDS.includes(kind)) return ['/cases', referenceId];
     if (kind === 'recoveryCaseScheduled') return ['/cases/recovery', referenceId];
     if (kind === 'passkeyAdded') return ['/account/passkeys'];
@@ -414,6 +414,18 @@ export class NotificationsPage {
     if (kind === 'anocloudtoolAccepted' || kind === 'anocloudtoolDeclined') return ['/anopod/tools', referenceId, 'people'];
     // A moderator has started the chat of this pod's help request: the Help page, which says who started it and has the button that opens the chat. The reference is the help request's id, which the link does not use.
     if (kind === 'helpChatStarted') return ['/help'];
+    // Joy has answered a message in the tool maker while the wallet was not connected: an address that leads on to the tool maker for the thing that the message was about (toToolMaker in tool-maker.service). The reference is the anoPod's own id, which the link does not use.
+    if (kind === 'toolMakerAnswered') return ['/anopod/tools/maker'];
+    // A video keeper, the reference being the video's id, which is the keeper's id too. A saved one leads to the keeper's own page. One that was not saved leads to the Upload keepers page, which asks where that video stands and says why it was not saved.
+    if (kind === 'videoKeeperSaved') return ['/anopod/keepers', referenceId];
+    if (kind === 'videoKeeperRefused') return ['/anopod/upload', { video: referenceId }];
+    // A post's video, the reference being the video's id. Both lead to this pod's own site, a business's page or a person's: there the post stands once its video is posted, and for a video that was not posted the page asks where that video stands and says why.
+    if (kind === 'videoPostSaved' || kind === 'videoPostRefused') {
+      const own = this.session.anopodId();
+      if (own === null) return null;
+      const site = this.session.business() ? ['/sites', own] : ['/sites', 'personal', own];
+      return kind === 'videoPostSaved' ? site : [...site, { video: referenceId }];
+    }
     return null;
   }
 }

@@ -4,13 +4,15 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { VideoPlayerComponent } from '../components/video-player.component';
+import { KeeperVideosService } from '../services/keeper-videos.service';
 import { KeepersService, OpenedKeeper, keeperDay } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 
 /**
  * The page of one keeper, at /anopod/keepers/<the keeper's id>: the photo
  * at 720 pixels, the day it was taken, the person's own tags, and
- * Download. It is reached by a tap on a small picture of the Your keepers
+ * Download; or, for a video keeper, the video (below). It is reached by a tap on a small picture of the Your keepers
  * page (keepers.page), and its link at the top leads back there.
  *
  * The picture comes from keepers.service, which asks the masterpod for
@@ -33,16 +35,28 @@ import { LanguageService } from '../services/language.service';
  * the page says under the button that the photo is ready and that
  * Download is to be tapped again. That tap hands the held file over at
  * once, and the sentence goes.
+ *
+ * A VIDEO KEEPER shows the video's still picture with a play button and
+ * the video's length in the photo's place, and has no Download. The
+ * still picture, the play button and the player are video-player's
+ * (components/video-player.component). This page hands it the keeper's
+ * 720-pixel picture and the way to start a play of this keeper's video
+ * (keeper-videos.service), in which the wallet hands the masterpod the
+ * video's key for that one play.
  */
 @Component({
   selector: 'app-keeper-page',
-  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
+  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule, VideoPlayerComponent],
   template: `
     <mat-card appearance="outlined">
       <mat-card-content>
         <a class="back" routerLink="/anopod/keepers"><mat-icon>arrow_back</mat-icon> {{ t().keepers.back }}</a>
         @if (keeper(); as k) {
-          <img class="picture" [src]="k.picture" [alt]="day(k)" />
+          @if (k.videoMs === null) {
+            <img class="picture" [src]="k.picture" [alt]="day(k)" />
+          } @else {
+            <app-video-player [poster]="k.picture" [milliseconds]="k.videoMs" [label]="day(k)" [start]="startPlay" />
+          }
           <p class="day">{{ day(k) }}</p>
           @if (k.tags.length > 0) {
             <div class="tags">
@@ -51,17 +65,19 @@ import { LanguageService } from '../services/language.service';
               }
             </div>
           }
-          <div class="buttons">
-            <button mat-flat-button type="button" (click)="download(k)" [disabled]="downloading()"><mat-icon>download</mat-icon>{{ t().keepers.download }}</button>
-          </div>
-          @if (downloading()) {
-            <mat-progress-bar mode="indeterminate" />
-          }
-          @if (ready()) {
-            <p class="notice" role="status">{{ t().keepers.downloadReady }}</p>
-          }
-          @if (downloadFailed()) {
-            <p class="error">{{ t().keepers.photoNotLoaded }}</p>
+          @if (k.videoMs === null) {
+            <div class="buttons">
+              <button mat-flat-button type="button" (click)="download(k)" [disabled]="downloading()"><mat-icon>download</mat-icon>{{ t().keepers.download }}</button>
+            </div>
+            @if (downloading()) {
+              <mat-progress-bar mode="indeterminate" />
+            }
+            @if (ready()) {
+              <p class="notice" role="status">{{ t().keepers.downloadReady }}</p>
+            }
+            @if (downloadFailed()) {
+              <p class="error">{{ t().keepers.photoNotLoaded }}</p>
+            }
           }
         } @else if (failed()) {
           <p class="error">{{ t().keepers.photoNotLoaded }}</p>
@@ -89,6 +105,7 @@ export class KeeperPage {
   readonly keeperId = input.required<string>();
 
   private readonly keepers = inject(KeepersService);
+  private readonly videos = inject(KeeperVideosService);
   private readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
@@ -104,6 +121,8 @@ export class KeeperPage {
   protected readonly ready = computed(() => this.keepers.sheetRefused() === this.keeperId());
   /** The loads counted, so an answer for a keeper that this page no longer shows, or that comes after the page was left, is dropped. */
   private loads = 0;
+  /** How a play of this keeper's video is started: what the page hands to video-player. */
+  protected readonly startPlay = (): Promise<string | null> => this.videos.startPlay(this.keeperId());
 
   constructor() {
     // The keeper is opened when the page opens, and again when the address names another one.
