@@ -31,7 +31,10 @@ import { ProfileCacheService } from '../services/profile-cache.service';
  * (post-feedback.component.ts): the comment's writer. On the payment
  * screen of a business's site, for the business that is paid and for
  * the payer, and beside each payment on a business pod's Payments page:
- * who paid.
+ * who paid. In each row of the search for a person
+ * (person-search.component), and on the card of the person who was
+ * picked there on the New chat page and in a conversation's "Invite
+ * someone".
  */
 @Component({
   selector: 'app-avatar',

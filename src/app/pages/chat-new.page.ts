@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,6 +7,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
 import { Router, RouterLink } from '@angular/router';
+import { AvatarComponent } from '../components/avatar.component';
+import { PersonSearchComponent } from '../components/person-search.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
 import { LIKE_NAMED_ROOMS, PUBLIC_ROOMS_PAGE, ROOM_SEARCH_DEBOUNCE_MS } from '../constants';
 import { ChatService } from '../services/chat.service';
@@ -18,12 +20,13 @@ import { SessionService } from '../services/session.service';
 
 /**
  * New chat (wallet spec 8.2, Chat), at /chat/new inside the chat page's
- * pane, three tabs. Message someone: a username, Find, the person with
- * their selfie, Start chat, which opens the private chat the two of you
- * already have or makes one (a new room key wrapped to this pod's chat keys
- * for the room, and to the person's for the invite). New public room: a
- * name, Create. Find public rooms: the list with Open, Requested or Request
- * to join.
+ * pane, three tabs. Message someone: the search for a person by a part of
+ * their name or of their username (person-search.component), the person
+ * whose row was tapped with their selfie, Start chat, which opens the
+ * private chat the two of you already have or makes one (a new room key
+ * wrapped to this pod's chat keys for the room, and to the person's for
+ * the invite). New public room: a name, Create. Find public rooms: the
+ * list with Open, Requested or Request to join.
  *
  * Since 2026-11-22 the tabs stand in the order Message someone, Find
  * public rooms, New public room. Find public rooms has a search box, read
@@ -40,7 +43,7 @@ import { SessionService } from '../services/session.service';
  */
 @Component({
   selector: 'app-chat-new-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatTabsModule, RoomPictureComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatTabsModule, AvatarComponent, PersonSearchComponent, RoomPictureComponent],
   template: `
     <header class="head">
       <a mat-icon-button class="back" routerLink="/chat" [attr.aria-label]="t().common.backToChats"><mat-icon>arrow_back</mat-icon></a>
@@ -55,24 +58,16 @@ import { SessionService } from '../services/session.service';
     <mat-tab-group (selectedIndexChange)="tabChanged($event)">
       <mat-tab [label]="t().chatNew.tabMessage">
         <div class="tab">
-          <div class="form">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ t().common.username }}</mat-label><input matInput [ngModel]="username()" (ngModelChange)="username.set($event)" (keyup.enter)="find()" autocapitalize="none" autocorrect="off" spellcheck="false" /></mat-form-field>
-            <button mat-stroked-button type="button" (click)="find()" [disabled]="busy() || !username().trim()">{{ t().common.find }}</button>
-          </div>
+          <app-person-search (picked)="pick($event)" />
           @if (found(); as person) {
             <div class="person">
-              @if (person.selfie; as selfie) {
-                <img class="selfie" [src]="'data:' + selfie.contentType + ';base64,' + selfie.image" [alt]="t().common.selfie" />
-              }
+              <app-avatar [anopodId]="person.anopodId" [username]="person.username" [size]="48" />
               <span class="texts">
                 <span class="title">{{ person.firstName }} {{ person.lastName }}</span>
                 <span class="line">{{ person.username }}</span>
               </span>
-              <button mat-flat-button type="button" (click)="startChat()" [disabled]="busy() || isMe() || !session.hasChatKeys()">{{ t().chatNew.startChat }}</button>
+              <button mat-flat-button type="button" (click)="startChat()" [disabled]="busy() || !session.hasChatKeys()">{{ t().chatNew.startChat }}</button>
             </div>
-            @if (isMe()) {
-              <p class="muted">{{ t().chatNew.thatIsYou }}</p>
-            }
           }
         </div>
       </mat-tab>
@@ -137,7 +132,6 @@ import { SessionService } from '../services/session.service';
     .search { width: 100%; }
     .hint { margin: 12px 0 0; }
     .person, .item { display: flex; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
-    .selfie { width: 48px; height: 48px; object-fit: cover; border-radius: 50%; }
     .texts { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
     .title { font-weight: 500; }
     .line { font-size: 13px; color: var(--mat-sys-on-surface-variant); }
@@ -158,9 +152,10 @@ export class ChatNewPage {
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
 
-  protected readonly username = signal('');
+  /** The search of the tab Message someone: emptied once a chat with the picked person is there. */
+  private readonly search = viewChild(PersonSearchComponent);
+  /** The person whose row of the search was tapped; null while there is none. */
   protected readonly found = signal<Profile | null>(null);
-  protected readonly isMe = computed(() => this.found()?.anopodId === this.session.anopodId());
   protected readonly roomName = signal('');
   protected readonly publicRooms = signal<PublicRoomItem[]>([]);
   /** What the search box of Find public rooms holds (2026-11-22). */
@@ -200,12 +195,10 @@ export class ChatNewPage {
     if (index === 1 && !this.publicLoaded()) void this.loadPublicRooms();
   }
 
-  protected find(): Promise<void> {
-    return this.run(async () => {
-      const res = await this.api.searchUsernames(this.username().trim().toLowerCase());
-      this.found.set(res.ok ? res.body : null);
-      return res;
-    });
+  /** A row of the search was tapped, or the text in its box changed after a tap (null): the card follows. A newly picked person takes the red line of an earlier try away, as "Find" did. */
+  protected pick(person: Profile | null): void {
+    this.found.set(person);
+    if (person !== null) this.error.set(null);
   }
 
   /**
@@ -242,8 +235,11 @@ export class ChatNewPage {
       const invited = await this.api.inviteToChatRoom(created.body.chatRoomId, target.anopodId, theirKey);
       await this.chat.refreshRooms();
       if (invited.ok) {
-        this.username.set('');
-        this.found.set(null);
+        // The search is emptied only while the picked person is still the one this chat is with: somebody else may have been picked meanwhile.
+        if (this.found() === target) {
+          this.search()?.clear();
+          this.found.set(null);
+        }
         await this.router.navigate(['/chat', created.body.chatRoomId]);
       }
       return invited;

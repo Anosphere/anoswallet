@@ -14,6 +14,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { ChatVideoComponent } from '../components/chat-video.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { CopyButtonComponent } from '../components/copy-button.component';
+import { PersonSearchComponent } from '../components/person-search.component';
 import { FoundAccountId, PinnedListingComponent } from '../components/pinned-listing.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
 import { MEMBERS_PAGE, MESSAGES_PAGE, MESSAGES_POLL_MS, ROOM_PICTURE_JPEG, ROOM_PICTURE_SIDE } from '../constants';
@@ -365,7 +366,7 @@ const REST_CHECK_MS = 40;
  */
 @Component({
   selector: 'app-chat-room-page',
-  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, MatProgressBarModule, AvatarComponent, ChatVideoComponent, CopyButtonComponent, PinnedListingComponent, RoomPictureComponent],
+  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, MatProgressBarModule, AvatarComponent, ChatVideoComponent, CopyButtonComponent, PersonSearchComponent, PinnedListingComponent, RoomPictureComponent],
   template: `
     @if (room(); as room) {
       <header class="head">
@@ -385,7 +386,7 @@ const REST_CHECK_MS = 40;
         <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="t().chatRoom.more"><mat-icon>more_vert</mat-icon></button>
         <mat-menu #menu="matMenu">
           @if (canInvite()) {
-            <button mat-menu-item type="button" (click)="showInvite.set(!showInvite())"><mat-icon>person_add</mat-icon><span>{{ t().chatRoom.inviteSomeone }}</span></button>
+            <button mat-menu-item type="button" (click)="toggleInvite()"><mat-icon>person_add</mat-icon><span>{{ t().chatRoom.inviteSomeone }}</span></button>
           }
           @if (chat.isTrader(room) && disputeCaseId() !== null) {
             <button mat-menu-item type="button" (click)="toggleAttestors()" [disabled]="busy()"><mat-icon>fact_check</mat-icon><span>{{ t().chatRoom.inviteAttestor }}</span></button>
@@ -410,15 +411,14 @@ const REST_CHECK_MS = 40;
         </div>
       }
       @if (showInvite()) {
-        <div class="panel form">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ t().chatRoom.inviteByUsername }}</mat-label><input matInput [ngModel]="inviteName()" (ngModelChange)="inviteName.set($event)" (keyup.enter)="findInvitee()" autocapitalize="none" autocorrect="off" spellcheck="false" /></mat-form-field>
-          <button mat-stroked-button type="button" (click)="findInvitee()" [disabled]="busy() || !inviteName().trim()">{{ t().common.find }}</button>
+        <div class="panel invite">
+          <app-person-search [label]="t().chatRoom.inviteByUsername" (picked)="pickInvitee($event)" />
           @if (inviteTarget(); as found) {
-            @if (found.selfie; as selfie) {
-              <img class="selfie" [src]="'data:' + selfie.contentType + ';base64,' + selfie.image" [alt]="t().common.selfie" />
-            }
-            <span>{{ found.firstName }} {{ found.lastName }} <code>{{ found.username }}</code></span>
-            <button mat-flat-button type="button" (click)="invite()" [disabled]="busy()">{{ t().chatRoom.invite }}</button>
+            <div class="form">
+              <app-avatar [anopodId]="found.anopodId" [username]="found.username" [size]="48" />
+              <span>{{ found.firstName }} {{ found.lastName }} <code>{{ found.username }}</code></span>
+              <button mat-flat-button type="button" (click)="invite()" [disabled]="busy()">{{ t().chatRoom.invite }}</button>
+            </div>
           }
         </div>
       }
@@ -660,7 +660,7 @@ const REST_CHECK_MS = 40;
     .member { display: inline-flex; align-items: center; gap: 8px; }
     .people { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 50%; }
     .people .members { flex: 1; min-height: 0; overflow-y: auto; }
-    .selfie { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
+    .invite { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow-y: auto; }
     .thread { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
     .older { align-self: center; }
     .day { display: flex; justify-content: center; margin: 8px 0 0; }
@@ -842,7 +842,7 @@ export class ChatRoomPage {
   protected readonly suggested = computed(() => (!this.showStickers() && !this.trader() && !this.editing() ? suggestedStickers(this.stickers.sets(), this.messageText(), this.sentLately()) : []));
   /** True while the strip of suggestions shows (2026-11-23). */
   private readonly stripShown = computed(() => this.suggested().length > 0);
-  protected readonly inviteName = signal('');
+  /** "Invite someone": the person whose row of the search was tapped; null while there is none. */
   protected readonly inviteTarget = signal<Profile | null>(null);
   protected readonly messageText = signal('');
   protected readonly busy = signal(false);
@@ -1992,15 +1992,19 @@ export class ChatRoomPage {
     if (this.nearBottom()) this.scrollToBottom();
   }
 
-  protected findInvitee(): Promise<void> {
-    return this.run(async () => {
-      const res = await this.api.searchUsernames(this.inviteName().trim().toLowerCase());
-      this.inviteTarget.set(res.ok ? res.body : null);
-      return res;
-    });
+  /** "Invite someone" in the menu: opens the panel with an empty search and nobody picked, or closes it. */
+  protected toggleInvite(): void {
+    this.inviteTarget.set(null);
+    this.showInvite.set(!this.showInvite());
   }
 
-  /** The room's key wrapped to the found pod's chat keys; the room list is refreshed so the invite shows in the title. */
+  /** A row of the panel's search was tapped, or the text in its box changed after a tap (null): the card follows. A newly picked person takes the red line of an earlier try away, as "Find" did. */
+  protected pickInvitee(person: Profile | null): void {
+    this.inviteTarget.set(person);
+    if (person !== null) this.error.set(null);
+  }
+
+  /** The room's key wrapped to the picked pod's chat keys; the room list is refreshed so the invite shows in the title. The panel closes only while the picked person is still the one who was invited: somebody else may have been picked meanwhile. */
   protected invite(): Promise<void> {
     return this.run(async () => {
       const room = this.room();
@@ -2009,9 +2013,10 @@ export class ChatRoomPage {
       const hpkeKey = await this.chat.wrapFor(room.chatRoomId, target.anopodId);
       const res = await this.api.inviteToChatRoom(room.chatRoomId, target.anopodId, hpkeKey);
       if (res.ok) {
-        this.inviteName.set('');
-        this.inviteTarget.set(null);
-        this.showInvite.set(false);
+        if (this.inviteTarget() === target) {
+          this.inviteTarget.set(null);
+          this.showInvite.set(false);
+        }
         await this.chat.refreshRooms();
       }
       return res;
