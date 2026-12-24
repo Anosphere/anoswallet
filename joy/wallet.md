@@ -2,7 +2,7 @@
 
 This file describes how the wallet works, part by part: what each thing is for, its stages, who can do what in each stage, where it shows, its waits and limits, and what cannot be undone. Its last part is a short list of known troubles.
 
-How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO, anoPod, anoBox and keeper read the same in Thai, and so do the two words of a business, pending anoCheck and anoChecked. In a quoted name the letter N stands for a number.
+How names are written here. Words in double quotes are exactly what the wallet shows in English. Square brackets right after them hold the same name in Thai, as the wallet shows it. Buttons, links, menu entries, page names, choices and the stages of a trade or a transfer have their Thai name at their first mention in each part. Other labels and whole sentences are in English only: the Thai wallet says the same in Thai words that this file does not hold. Joy, DAO, anoPod, anoBox, keeper, anoShare and anoCircle read the same in Thai, and so do the two words of a business, pending anoCheck and anoChecked. In a quoted name the letter N stands for a number.
 
 ## The wallet in short
 
@@ -353,11 +353,11 @@ A post that its site deletes or a moderator takes down is gone from every anoBox
 
 ## The anoPod page and keepers
 
-The anoPod page shows what a member's anoPod holds for them, as two icons with a name under each: "Keepers" and "anoTools". This part tells keepers, and the next part anoTools. The keepers' page says what a keeper is: "A keeper is a photo or a video you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
+The anoPod page shows what a member's anoPod holds for them, as three icons with a name under each: "Keepers", "anoTools" and "anoShare". This part tells keepers, the next part anoTools, and the part after that anoShare. The keepers' page says what a keeper is: "A keeper is a photo or a video you want to keep for a long time. Keepers are stored free, forever." The Thai wallet writes the word keeper as it is, in its Thai sentences too.
 
 - The menu entry "anoPod" stands right after "Wallet" [กระเป๋าเงิน], and Home has a tile of the same name. A business pod has neither.
 - The icon "Keepers" opens the keepers' page, which has two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
-- A keeper is a photo or a video of up to five minutes. For now a keeper cannot be deleted, its tags and a video's thumbnail cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
+- A keeper is a photo or a video of up to five minutes. For now a keeper cannot be deleted or put into an album, and its tags and a video's thumbnail cannot be changed after the upload. A member can share a keeper with other members: the part on anoShare tells how.
 - Keepers are kept by the anoPod and not on the phone: they show wherever the member logs in, and after a recovery too.
 
 ### Uploading
@@ -381,7 +381,7 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 ### Your keepers and one keeper
 
 - "Your keepers" shows the keepers as small pictures, the newest first by the day each photo was taken, and says how many there are. More of them load as the member scrolls down. A small picture that could not be loaded is a grey square.
-- A tap on a small picture opens that keeper on a page of its own: the photo at 720 pixels, its day, its tags and "Download" [ดาวน์โหลด]. "Back to your keepers" [กลับไปที่ keeper ของคุณ] leads back. When the page cannot load a photo, it says "This photo could not be loaded."
+- A tap on a small picture opens that keeper on a page of its own: the photo at 720 pixels, its day, its tags, "Download" [ดาวน์โหลด] and "Share" [แชร์], which the part on anoShare tells. "Back to your keepers" [กลับไปที่ keeper ของคุณ] leads back. When the page cannot load a photo, it says "This photo could not be loaded."
 - A video keeper shows its thumbnail with a play mark and its length, such as 3:00. On its page the play button starts the video, with the phone's own controls. A video has no "Download". One that stood paused for some minutes shows its picture again, and the next tap plays on from there.
 - "Download" fetches the picture as it is kept, in its full size. The file has the day and the time in its name and holds no place. On an iPhone or an iPad the button opens the share sheet, whose Save Image puts the photo into Photos. When the photo takes more than a few seconds to arrive, no sheet opens, and the page says "The photo is ready. Tap Download again." A second tap on the button opens the sheet at once. Elsewhere the photo is saved as a file.
 
@@ -396,7 +396,7 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 
 ### Who can open a keeper
 
-The photo travels to the masterPod, which has a program on the anoSphere's own servers look at it and write a few words about it, for the search, and then encrypts the photo to the anoPod's own key. From then on only the member's wallet opens it: the masterPod cannot. The encrypted photo is kept at two storage companies outside, which cannot open it either.
+The photo travels to the masterPod, which has a program on the anoSphere's own servers look at it and write a few words about it, for the search, and then encrypts the photo to the anoPod's own key. From then on the member's wallet opens it, and the masterPod cannot. The encrypted photo is kept at two storage companies outside, which cannot open it either. A keeper that the member shares can also be opened by the people it is shared with, and the masterPod looks at it once when it is first shared, for the picture check: the part on anoShare tells both.
 
 A video keeper is encrypted in the same way, after a server of the anoSphere's own has made it smaller. One thing differs: to play a video, the member's wallet hands the masterPod the key of that one video, so the masterPod can open that video while the member watches it and for a few minutes after. It cannot open the member's other keepers with that key.
 
@@ -406,7 +406,7 @@ What the masterPod keeps and can read of a keeper: the member's tags, the day an
 
 An anoTool is a small app of a member's own that lives in their anoPod. The anoTools screen says it so: "An anoTool is a small app of your own that lives in your anoPod. You tell Joy what you need, and she makes it for you." A tool is one page with boxes, lists and buttons. Its words, its language and its look are its own, as its member asked for them, so this file cannot name a tool's buttons. What a tool can do and what it cannot is told in the file anotools. An anoTool is for its member alone. An anoCloudTool is one that a member uses together with people whom they invite; a part further down tells of it. The Thai wallet writes the words anoTool and anoCloudTool as they are.
 
-- The anoPod page shows two icons, "Keepers" and "anoTools". A business pod has no anoPod page and no anoTools.
+- The anoPod page shows three icons, "Keepers", "anoTools" and "anoShare". A business pod has no anoPod page and no anoTools.
 - "anoTools" opens the anoTools screen: the member's tools, each as an icon on a coloured square with its title under it, in the order in which they were made, and after them a round plus sign for a new one and the icon "anoStore", of which a part further down tells. The plus sign asks "Who is this anoTool for?" "Only me" [ฉันคนเดียว] makes an anoTool, "Me and people I invite" [ฉันและคนที่ฉันเชิญ] an anoCloudTool, and then the tool maker opens. A member who has no tool reads "You have no anoTools yet."
 - A tap on a tool opens it on the whole screen, as an app of the phone opens: the wallet's top bar and its menu are away while the tool is open. In the top right corner stands a small dark pill with three dots and an X. The X closes the tool, and so does the phone's own step back. The three dots open a menu with two entries, "Change this anoTool" [แก้ไข anoTool นี้] and "Delete this anoTool" [ลบ anoTool นี้].
 - Tools are kept by the anoPod and not on the phone: they show wherever the member logs in, with everything that they saved.
@@ -499,6 +499,49 @@ The anoStore is where a member finds tools that approved makers made, and adds o
 - In an anoCloudTool everybody can read what the tool shows them, and the owner everything. Its photos are encrypted to a key of the tool's own, which only the wallets of the people in it have. What a person typed and has not saved is for that person alone, but for a tool with a script: a script can read it, also when it is never saved.
 - What a member writes in the tool maker leaves the anoSphere's servers: it goes to an AI company outside, with the member's memory file, to be answered, as a message to Joy does. With it go the tool as it is written and how many entries and documents it holds. Nothing that a tool saved goes there: no entry, no photo, no document and no typed word.
 - A button that asks an AI model sends the text of its form's boxes and its one photo to an AI company outside. Nothing else that the tool saved goes with it, unless the tool was made to put it into the question. A button that has a layout made sends the member's description and the names of the tool's boxes and lists.
+
+## anoShare and anoCircles
+
+With anoShare a member shares keepers, photos and videos, with other members. An anoCircle is a list of people that belongs to one member, and the page says it so: "An anoCircle is a list of people you share keepers with. Only you see its name and who is in it." The people in an anoCircle see what its owner shared with it, like it, comment on it and download a shared photo. The Thai wallet writes anoShare and anoCircle as they are.
+
+- The icon "anoShare" on the anoPod page opens the anoShare page, which has two parts, "Shared with you" [แชร์กับคุณ] and "Your anoCircles" [anoCircle ของคุณ]. A business pod has no anoShare.
+- Every member has four anoCircles from the start: "Family" [ครอบครัว], "Friends" [เพื่อน], "Business" [ธุรกิจ] and "Acquaintances" [คนรู้จัก]. They are made when the member first opens the page, with their names in the language that the wallet has at that moment. The member renames them, deletes them and makes more with "New anoCircle" [anoCircle ใหม่], 20 in all at the most. A name has 40 characters at the most.
+- Only a member with a personal anoPod whose setup is complete can be in an anoCircle, and nobody outside the anoSphere. One anoCircle takes 5,000 people, an invitation that is not answered yet counted.
+
+### Putting people into an anoCircle
+
+- A tap on an anoCircle opens its page. It lists the people in it in the order of their usernames, 30 at a time, with "Show more" [แสดงเพิ่มเติม] under them. "Add someone" [เพิ่มคน] opens a search by name or username: the member taps the person in the list and then "Invite" [เชิญ].
+- A person who is in none of the member's anoCircles is asked once. They get a notification, and the invitation stands on their own anoShare page with "Accept" [ยอมรับ] and "Decline" [ปฏิเสธ]. Until they answer they stand under "Invited, not answered yet", with "Withdraw" [ถอนคำเชิญ]. The member gets a notification of the yes and of the no.
+- A person who is in another anoCircle of the member's has said yes before. They are in the new one at once, are not asked again and get no notification. So a member can put a person into a second anoCircle. To move a person to another anoCircle, the member puts them into the new one first and removes them from the old one after that.
+- "Remove" [นำออก] beside a person takes them out of that anoCircle, after a box that says what it means. They get no message, and what they downloaded stays with them. Their comments stay under the member's keepers until the member deletes them. A person who is then in none of the member's anoCircles needs a new invitation.
+- The menu at the top of an anoCircle's page has "Rename" [เปลี่ยนชื่อ] and "Delete this anoCircle" [ลบ anoCircle นี้]. Deleting an anoCircle also deletes the likes and the comments on what was shared with it. The keepers stay.
+- The people in an anoCircle are not shown its name or who else is in it. They see the name and the picture of whoever comments.
+
+### Sharing a keeper
+
+- The page of a keeper has the button "Share" [แชร์]. It opens a box with the member's anoCircles, a checkbox beside each, and "Save" [บันทึก]. A tick shares the keeper with that anoCircle, and taking a tick off stops sharing it there. Keepers are shared one at a time.
+- A photo that is shared for the first time goes through the picture check, the same check as the pictures of a post. The page says "Checking the photo…" and then, for example, "Shared with Family." A photo that the check stops is not shared, and the page says why for three of the four rules, such as "The picture check stopped this photo: it seems to show nudity or sex. It was not shared." When the check cannot be made at that moment, the page says "This photo could not be shared right now. Try again in a few minutes."
+- A video is checked by pictures from inside it, which takes longer: "We are checking your video now. It will be shared when that is done. You can close the wallet." A notification says when the video is shared, or that the check stopped it.
+- Under the keeper then stands "Shared with:" with the anoCircles that it is shared with. A tap on one opens the keeper as that anoCircle sees it, with its likes and its comments. A keeper that is shared with two anoCircles has likes and comments in each of them, apart.
+- A person who is put into an anoCircle later sees what was shared with it before.
+- A shared keeper has no text of its own: what the member wants to say about it is written as its first comment. The people see the picture or the video, the day it was shared, the likes and the comments, and nothing else of the keeper: not its tags, its day or its place.
+
+### What is shared with a member
+
+- Under "Shared with you" stands each member who shares with this one, with the number of keepers. A tap shows them as small pictures, the one that was shared last first. A tap on a small picture opens that keeper: the photo or the video, who shares it and since which day, the thumb for a like with the number of likes, the comments, and for a photo "Download" [ดาวน์โหลด], which fetches it in its full size. A shared video has no download.
+- A comment is a text of up to 1,000 characters, or a sticker. It cannot be changed, only deleted, by its writer and by the keeper's owner. Under the box stands who can read it, such as "Only Noi and people Noi shares this keeper with can read your comment. They see your name and your picture." Nobody is shown who likes a keeper.
+- A newly shared keeper, a like and a comment show by themselves within a few seconds. A member gets one notification when somebody shares new keepers with them, and the owner gets one when a shared keeper has new comments. No second one comes while the first is not read.
+- A keeper that its owner shared with two anoCircles which this member is in stands twice in the list.
+- The menu of a member's line has an entry such as "Stop seeing Noi's keepers", with that member's username in it. After its box the member sees nothing of that member's keepers any more. That member is not told, and a new invitation is needed to see them again. The likes and the comments that this member wrote under those keepers stay, and this member can no longer delete them, so a member who does not want a comment to stay deletes it first.
+- A member cannot share another member's keeper on to others, and cannot add a keeper to another member's anoCircle. Nobody can report a shared keeper to the moderators.
+
+### Who can open a shared keeper
+
+A shared keeper is not copied: it stays the member's own keeper. The member's wallet hands the people in the anoCircle the keys of that one keeper, encrypted so that only their wallets can read them. With these keys their wallets open that keeper and nothing else of the member's. The masterPod cannot read the keys.
+
+For the picture check, the member's wallet hands the masterPod the key of one size of the photo, when the photo is shared for the first time. The masterPod opens that picture once, a program on the anoSphere's own servers judges it, and neither the key nor the picture is kept. For a video the masterPod also opens the video once, and a server of the anoSphere's own takes six pictures from it, which are judged the same way.
+
+The masterPod can read which member shares which keeper with which anoCircle, who is in an anoCircle, who likes a shared keeper, and who wrote a comment and when. It cannot read an anoCircle's name or the text of a comment. Taking a person out of an anoCircle does not take back a photo that they downloaded.
 
 ## Anos accounts
 
@@ -891,7 +934,7 @@ Menu entry "Notifications" [การแจ้งเตือน], with the numb
 The number counts all unread notifications of the anoPod. Home shows it too, on the tile of that name and in the heading of its Notifications list, and both open the page. The wallet reads what is new every 5 seconds, so the number and the open page change by themselves. A notification by itself plays no sound.
 
 - Six filters at the top: "All" [ทั้งหมด] and one for each group of kinds, "Security" [ความปลอดภัย], "Chat" [แชท], "Cases" [เคส], "Vouching" [การรับรอง], which reads "Approval" [การอนุมัติ] in a business pod's wallet, and "Sites" [ไซต์]. One is on at a time.
-- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case; only those about an anoCloudTool name a member and the tool. Where a row is a link, the whole row is the link.
+- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case; only those about an anoCloudTool name a member and the tool, and four of anoShare name a member. Where a row is a link, the whole row is the link.
 - Opening the page marks every notification read, and the number goes away. There is no button for it. The rows that were unread keep a dot and bold words until the member leaves the page. While such rows are there, those at the top stand under the heading "New" and the rows after them under "Earlier". A notification that arrives while the page is open shows the same way.
 - A login loads the newest 30 notifications. While older ones are left, the button "Show older" [แสดงรายการเก่ากว่า] under the rows brings 30 more with each tap.
 - Nothing in the wallet deletes a notification, turns a kind off, or marks a single row read or unread. The page has no refresh button.
@@ -903,7 +946,7 @@ The kinds by group, and where a row leads:
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
 - "Sites", twelve kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page. That a video is posted, or was not posted, leads to the member's own site.
-- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker. And two of a video keeper: that it is saved leads to the keeper, and that it could not be saved leads to the page "Upload keepers" [อัปโหลด keeper].
+- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker. And two of a video keeper: that it is saved leads to the keeper, and that it could not be saved leads to the page "Upload keepers" [อัปโหลด keeper]. And eight of anoShare: an invitation to see what a member shares, and the yes or the no to the member's own invitation, lead to the anoShare page; newly shared keepers lead to the page of what that member shares; new comments lead to the keeper in that anoCircle; and that a video is shared, was stopped by the picture check or could not be shared leads to that keeper.
 
 ## The Log page
 
