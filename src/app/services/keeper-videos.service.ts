@@ -57,9 +57,12 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * picked video, as it is, in parts (video-upload.ts, which every upload
  * of a video in this wallet shares): a connection that is lost costs one
  * part, which is sent again every few seconds until it gets through.
- * The wallet converts nothing
- * and reads nothing of the video but its first bytes for its date
- * (video-file.ts). When the file is whole, the masterpod has it
+ * The wallet converts nothing, and for the upload it reads nothing of
+ * the video but its first bytes, for its date (video-file.ts). The
+ * start of the upload names the moment of the video's still picture
+ * when the member chose one on the Upload keepers page, where a player
+ * shows the video's pictures from the file on the phone. When the file
+ * is whole, the masterpod has it
  * converted and saves the keeper by itself, also with this wallet
  * closed; while the wallet is open it asks every few seconds whether
  * that is done. A pod sends one video at a time.
@@ -136,10 +139,14 @@ export class KeeperVideosService {
 
   /**
    * Save: one picked video becomes the upload. `tags` go on the keeper,
-   * and `limits` is what /list-keeper-tags said about videos. The upload
-   * that was held before is put away.
+   * and `limits` is what /list-keeper-tags said about videos.
+   * `stillMilliseconds` is the moment that the member chose for the
+   * video's still picture, in thousandths of a second from the video's
+   * start, or null when they chose none: the converting server then
+   * takes the picture one second into the video. The upload that was
+   * held before is put away.
    */
-  start(file: File, tags: string[], limits: VideoLimits): void {
+  start(file: File, tags: string[], limits: VideoLimits, stillMilliseconds: number | null): void {
     const me = this.session.anopodId();
     if (me !== this.pod) this.drop(me);
     this.clear();
@@ -147,7 +154,7 @@ export class KeeperVideosService {
     const videoId = this.crypto.randomHex(32);
     this.upload.set({ videoId, bytes: file.size, sent: 0, state: 'uploading', reason: null, minutesLeft: null, nextAt: null, perDay: limits.perDay, maxSeconds: limits.maxSeconds, maxFileBytes: limits.maxFileBytes });
     void this.keepScreenOn();
-    void this.send(upload, this.pod, videoId, file, [...tags]).catch(() => this.change(upload, { state: 'failed' }));
+    void this.send(upload, this.pod, videoId, file, [...tags], stillMilliseconds).catch(() => this.change(upload, { state: 'failed' }));
   }
 
   /**
@@ -200,11 +207,12 @@ export class KeeperVideosService {
    * video-upload.ts), and when it is whole at the masterpod, the wallet
    * asks until the video is saved or refused. The day and time that go
    * with the start are the video's own, as far as the phone says them
-   * (filmedAt, video-file.ts).
+   * (filmedAt, video-file.ts). The moment of the still picture goes with
+   * the start only when the member chose one.
    */
-  private async send(upload: number, pod: string | null, videoId: string, file: File, tags: string[]): Promise<void> {
+  private async send(upload: number, pod: string | null, videoId: string, file: File, tags: string[], stillMilliseconds: number | null): Promise<void> {
     const filmed = await filmedAt(file);
-    const start = { uploadId: videoId, purpose: 'keeper' as const, fileBytes: file.size, takenAt: ownDayAndTime(filmed ?? new Date()), takenKnown: filmed !== null, tags };
+    const start = { uploadId: videoId, purpose: 'keeper' as const, fileBytes: file.size, takenAt: ownDayAndTime(filmed ?? new Date()), takenKnown: filmed !== null, tags, ...(stillMilliseconds === null ? {} : { stillMilliseconds }) };
     const sent = await sendVideoFile(this.api, this.crypto, start, file, {
       mine: () => this.mine(upload, pod),
       stands: (state, bytes, minutesLeft) => this.change(upload, bytes === null ? { state, minutesLeft } : { state, sent: bytes, minutesLeft }),

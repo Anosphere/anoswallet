@@ -1319,7 +1319,11 @@ export interface VideoLimits {
  *
  * `keeper`, a video keeper: the id is the keeper's id too, and with it go
  * the day and time the video was filmed, as for a photo (KeeperUpload),
- * and the member's tags.
+ * and the member's tags. `stillMilliseconds` goes with it when the
+ * member chose the moment of the video's still picture: that moment in
+ * thousandths of a second from the video's start, a whole number. With
+ * none named, the converting server takes the picture one second into
+ * the video.
  *
  * `post`, the video of a post on this pod's own site: the post's text
  * goes with the start, because the masterpod writes the post by itself
@@ -1337,7 +1341,7 @@ export interface VideoLimits {
  * wallet sends the chat message itself when the file is whole.
  */
 export type VideoUploadStart =
-  | { uploadId: string; purpose: 'keeper'; fileBytes: number; takenAt: string; takenKnown: boolean; tags: string[] }
+  | { uploadId: string; purpose: 'keeper'; fileBytes: number; takenAt: string; takenKnown: boolean; tags: string[]; stillMilliseconds?: number }
   | { uploadId: string; purpose: 'post'; fileBytes: number; body: string }
   | { uploadId: string; purpose: 'post'; fileBytes: number; sealed: string; publicKey: { p256: string; mlkem: string } }
   | { uploadId: string; purpose: 'chat'; fileBytes: number; chatRoomId: string; publicKey: { p256: string; mlkem: string } };

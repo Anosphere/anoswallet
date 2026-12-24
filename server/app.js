@@ -174,7 +174,8 @@ const PAGE_HEADERS = Object.freeze({
  * which comes from this program's own address (/video-play), and an
  * address of the browser's own for a video that a member has just
  * picked, from which the page reads the video's length before a byte of
- * it is sent.
+ * it is sent, and from which the Upload keepers page shows the video's
+ * pictures while the member chooses the moment of its thumbnail.
  *
  * No rule here names frames, so the first rule holds for them: a frame
  * in a wallet page shows a file of this program's own address and

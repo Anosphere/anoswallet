@@ -121,7 +121,7 @@ Who sees a page:
 | `/wallet` | a pod with a session | The Wallet: the balance card, the anos accounts as cards, and Open a new account, with a line on each account type. |
 | `/anopod` | a pod with a session | The anoPod page, for a personal anoPod: two icons, Keepers and anoTools, each of which opens a page of its own. |
 | `/anopod/keepers-home` | a pod with a session | The keepers' page: what a keeper is, a photo or a video that a person keeps for a long time, with the buttons Upload keepers and Your keepers. |
-| `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, or one video, puts tags on them and saves them as keepers; the page shows the upload until its end. |
+| `/anopod/upload` | a pod with a session | Upload keepers: a person picks photos, or one video and its thumbnail's moment, adds tags and saves them; the page shows the upload until its end. |
 | `/anopod/keepers` | a pod with a session | Your keepers: the pod's keepers as small pictures, 30 at a time, the newest first, and the search by a sentence. |
 | `/anopod/keepers/:keeperId` | a pod with a session | One keeper: the photo at 720 pixels, its day, its tags and Download; a video keeper plays in the browser's own player. |
 | `/anopod/tools` | a pod with a session | anoTools: the pod's small apps and the anoCloudTools that it is in, as icons, the invitations to some, a round "+" for a new one, and the anoStore's icon. |

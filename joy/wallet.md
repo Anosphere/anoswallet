@@ -355,13 +355,13 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 
 - The menu entry "anoPod" stands right after "Wallet" [กระเป๋าเงิน], and Home has a tile of the same name. A business pod has neither.
 - The icon "Keepers" opens the keepers' page, which has two buttons, "Upload keepers" [อัปโหลด keeper] and "Your keepers" [keeper ของคุณ].
-- A keeper is a photo or a video of up to five minutes. For now a keeper cannot be deleted, its tags cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
+- A keeper is a photo or a video of up to five minutes. For now a keeper cannot be deleted, its tags and a video's thumbnail cannot be changed after the upload, and it cannot be shared with another anoPod or put into an album.
 - Keepers are kept by the anoPod and not on the phone: they show wherever the member logs in, and after a recovery too.
 
 ### Uploading
 
 - "Pick photos" [เลือกรูปถ่าย] opens the phone's own photo picker. The page names two limits, such as "You can save 4 photos at one time, and 40 in 24 hours." A pick of more photos than one upload takes, or than the member can still save, is not taken, and the page says so.
-- Under "Tags" the member puts tags on the picked photos, for example the names of the people in them: with a tap on one of their own tags under "Your tags", or with a new one typed into "New tag" and "Add" [เพิ่ม]. The tags go on every picked photo. A photo takes 10 tags at the most, each of 40 characters at the most, and can be saved with none.
+- Under "Tags" the member adds tags to the picked photos, for example the names of the people in them: with a tap on one of their own tags under "Your tags", each of which has a plus, or with a new one typed into "New tag" and "Add" [เพิ่ม]. The added tags stand in a row of their own under "Added to these photos" [แท็กที่เพิ่มในรูปถ่ายเหล่านี้], each with a cross, and a tap on one takes it off again. The tags go on every picked photo. A photo takes 10 tags at the most, each of 40 characters at the most, and can be saved with none.
 - "Save N keepers" [บันทึก keeper N รูป] sends the photos two at a time, each as the picked file itself. A photo takes some seconds, and minutes on a slow connection; one whose upload takes more than about five minutes is not saved. The wallet has to stay open on the screen until all are saved. A saved photo shows small with a tick. A photo that could not be saved at that moment has a line with "Try again" [ลองอีกครั้ง]. A file that cannot be saved at all has a line that says why, and no such button: "This file is not a JPEG, PNG or WebP picture, so it cannot be saved. Pick another photo." for a HEIC photo and every other file of another kind, "This photo is too large to be saved. A photo can have 20 MB and 67 megapixels at the most." and "This file could not be read as a picture, so it cannot be saved. Pick another photo." At the end stand "See your keepers" [ดู keeper ของคุณ] and "Upload more" [อัปโหลดเพิ่ม], which brings the page back to its start.
 - The wallet does not notice a photo that is a keeper already: saved a second time, it is a second keeper.
 - A member who has saved as many keepers as 24 hours allow reads so, and in about how long more can be saved, such as "You can save more in about 3 hours." Until then the page has no "Pick photos". A keeper counts for the 24 hours after it was saved.
@@ -369,7 +369,8 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 
 ### Uploading a video
 
-- Beside "Pick photos" stands "Pick a video" [เลือกวิดีโอ], for one video of up to five minutes. A longer one is not taken: "This video is longer than 5 minutes, so it cannot be saved. Pick another video." Tags go on as for photos, and "Save 1 keeper" [บันทึก keeper 1 รายการ] starts the upload.
+- Beside "Pick photos" stands "Pick a video" [เลือกวิดีโอ], for one video of up to five minutes. A longer one is not taken: "This video is longer than 5 minutes, so it cannot be saved. Pick another video." Tags are added as for photos, and "Save 1 keeper" [บันทึก keeper 1 รายการ] starts the upload.
+- Under the picked video stands "Thumbnail" [ภาพปก]: the one picture that stands for the video among the keepers, and by which a search finds it. The page shows the picture from the video's first second. To choose another one, the member drags the slider under it, before the upload, to a moment that shows what they would search for later. A phone whose browser cannot show the video's pictures has no such part, and the picture then comes from the first second.
 - A phone's video file is large, so the upload takes minutes. The page shows how far it is, such as "Uploading your video: 42 percent, about 4 minutes left. Keep the wallet open and in front." When the connection is lost, the upload waits and then goes on by itself. On an iPhone the file is smaller when the member taps Options in the photo picker and picks Current under Format.
 - Then the page says "Your video is uploaded. We are converting it now, and it will appear among your keepers when that is done. You can close the wallet." A notification says when the video is among the keepers, and another when it could not be saved; a tap on that one shows why.
 - A member can save 3 videos in 24 hours, beside the photos.
@@ -379,7 +380,7 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 
 - "Your keepers" shows the keepers as small pictures, the newest first by the day each photo was taken, and says how many there are. More of them load as the member scrolls down. A small picture that could not be loaded is a grey square.
 - A tap on a small picture opens that keeper on a page of its own: the photo at 720 pixels, its day, its tags and "Download" [ดาวน์โหลด]. "Back to your keepers" [กลับไปที่ keeper ของคุณ] leads back. When the page cannot load a photo, it says "This photo could not be loaded."
-- A video keeper shows a picture from the video's first second with a play mark and its length, such as 3:00. On its page the play button starts the video, with the phone's own controls. A video has no "Download". One that stood paused for some minutes shows its picture again, and the next tap plays on from there.
+- A video keeper shows its thumbnail with a play mark and its length, such as 3:00. On its page the play button starts the video, with the phone's own controls. A video has no "Download". One that stood paused for some minutes shows its picture again, and the next tap plays on from there.
 - "Download" fetches the picture as it is kept, in its full size. The file has the day and the time in its name and holds no place. On an iPhone or an iPad the button opens the share sheet, whose Save Image puts the photo into Photos. When the photo takes more than a few seconds to arrive, no sheet opens, and the page says "The photo is ready. Tap Download again." A second tap on the button opens the sheet at once. Elsewhere the photo is saved as a file.
 
 ### Searching
@@ -389,7 +390,7 @@ The anoPod page shows what a member's anoPod holds for them, as two icons with a
 - An AI service outside turns the sentence into English search words first. When it does not answer, the sentence is searched as it was typed: the search then finds less, and does not go by a time that the sentence names.
 - "No keeper fits these words." says that the search has no keeper to show, for example because no keeper is from the time that the sentence names. "The search is not answering right now. Try again in a few minutes." says that the search could not be made at that moment.
 
-- A video is found by its tags and by what the picture from its first second shows.
+- A video is found by its tags and by what its thumbnail shows.
 
 ### Who can open a keeper
 
