@@ -1,17 +1,23 @@
 import { Location } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { LIVE_PLACE_IN_SIGHT, LIVE_WHOLE_TAP_MS } from '../constants';
+import { COMMENT_MAX_CHARS, LIVE_PLACE_IN_SIGHT, LIVE_STREAMER_COMMENTS, LIVE_WHOLE_TAP_MS } from '../constants';
+import { refusalOf } from '../sites';
+import { stickerNamed } from '../stickers';
 import { AnoToolOpeningService } from '../services/anotool-opening.service';
 import { LanguageService } from '../services/language.service';
 import { LiveStatusService } from '../services/live-status.service';
 import { LiveViewer, LiveWatchService } from '../services/live-watch.service';
-import { liveMinutes } from '../services/live.service';
-import { LiveStreamItem } from '../services/masterpod-api.service';
+import { LiveComment, liveMinutes, nameOf } from '../services/live.service';
+import { ApiResponse, reasonOf } from '../services/log.service';
+import { LiveStreamItem, MasterpodApiService } from '../services/masterpod-api.service';
+import { SiteKeysService } from '../services/site-keys.service';
+import { keyboardUp, seenBox } from '../visual-viewport';
 import { AvatarComponent } from './avatar.component';
 
 /** The shape of the place of a live picture until the picture has come: as wide as high pictures of a camera that lies on its side. */
@@ -39,6 +45,19 @@ const FIRST_SHAPE = '16 / 9';
  * the view is open (?live=<its id>), so the phone's own step back closes
  * the view and leaves the member at the post.
  *
+ * In the whole-screen view the newest LIVE_STREAMER_COMMENTS comments
+ * under the post stand in its lower part, each with its writer's name,
+ * as on the streamer's screen, and under them a box in which the member
+ * writes a comment (the plan is
+ * forclaude/call-and-live-additions-plan-1.md). They are the post's own
+ * comments: read with /list-site-comments when the view opens and each
+ * time the status request says that the comments have changed, and sent
+ * with /create-site-comment, on a personal site as ciphertext under the
+ * site's text key, as the box under the post sends one. A tap on the
+ * comments or on the box turns no sound on or off. While the view is
+ * open it ends where a phone's keyboard begins, so the box stands above
+ * the keyboard.
+ *
  * The member counts as a viewer while any part of the post is in sight:
  * the wallet leaves the live stream when the whole post is out of sight,
  * when the page is left, and when the wallet is no longer on the phone's
@@ -62,7 +81,7 @@ const FIRST_SHAPE = '16 / 9';
  */
 @Component({
   selector: 'app-live-post',
-  imports: [RouterLink, MatButtonModule, MatIconModule, AvatarComponent],
+  imports: [RouterLink, FormsModule, MatButtonModule, MatIconModule, AvatarComponent],
   template: `
     @if (!over()) {
       <p class="state on"><span class="dot" aria-hidden="true"></span>{{ t().live.liveNow }}</p>
@@ -72,8 +91,11 @@ const FIRST_SHAPE = '16 / 9';
           <a mat-stroked-button [routerLink]="liveLink()">{{ t().live.backToLive }}</a>
         </div>
       } @else {
-        <div #place class="place" [class.whole]="whole()" [style.aspect-ratio]="whole() ? null : shape()" role="button" tabindex="0" [attr.aria-label]="tapLabel()" (click)="tap()" (keydown.enter)="tap()">
-          <video #screen playsinline [muted]="true" [class.away]="view() !== 'playing'" (loadedmetadata)="sized()" (resize)="sized()"></video>
+        @if (whole()) {
+          <div class="held" [style.aspect-ratio]="shape()"></div>
+        }
+        <div #place class="place" [class.whole]="whole()" [class.talks]="whole() && postId() !== null" [class.typing]="typing()" [style.aspect-ratio]="whole() ? null : shape()" [style.top.px]="box()?.top" [style.height.px]="box()?.height" [style.bottom]="box() ? 'auto' : null" role="button" tabindex="0" [attr.aria-label]="tapLabel()" (click)="tap()" (keydown.enter)="tap()">
+          <video #screen playsinline [muted]="true" [class.away]="view() !== 'playing'" [class.shot]="shot()" (loadedmetadata)="sized()" (resize)="sized()"></video>
           @if (view() !== 'playing') {
             <span class="face"><app-avatar [anopodId]="siteId()" [username]="username()" [size]="96" /></span>
           }
@@ -88,6 +110,22 @@ const FIRST_SHAPE = '16 / 9';
             </span>
             @if (sentence(); as text) {
               <span class="words over">{{ text }}</span>
+            }
+            @if (postId() !== null) {
+              <div class="talk" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+                <div class="said">
+                  @for (comment of comments(); track comment.commentId) {
+                    <p class="comment"><span class="two"><span class="who">{{ comment.name }}</span> {{ comment.sticker ? t().chatRoom.sticker : (comment.text ?? t().site.commentCannotRead) }}</span></p>
+                  }
+                </div>
+                @if (commentLine(); as line) {
+                  <p class="line" role="status">{{ line }}</p>
+                }
+                <form class="write" (submit)="sendComment($event)">
+                  <input type="text" name="comment" [placeholder]="t().site.commentLabel" [attr.aria-label]="t().site.commentLabel" [maxlength]="commentMax" [ngModel]="commentText()" (ngModelChange)="commentText.set($event)" autocomplete="off" enterkeyhint="send" />
+                  <button mat-icon-button type="submit" class="light" [disabled]="commentBusy() || !commentText().trim()" [attr.aria-label]="t().common.send"><mat-icon>send</mat-icon></button>
+                </form>
+              </div>
             }
           }
           <span class="foot">
@@ -124,6 +162,8 @@ const FIRST_SHAPE = '16 / 9';
     .words { margin: 6px 0 0; font-size: 13px; }
     .place { position: relative; width: 100%; max-height: min(720px, 70vh); overflow: hidden; border-radius: 8px; background: #111318; color: #fff; cursor: pointer; }
     .place video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    /* While the whole-screen view is open, the place's room in the post is held: the post keeps its height and stays where it is on the page. A post that grew shorter could leave the screen, and the wallet leaves a live stream whose post is out of sight. */
+    .held { width: 100%; max-height: min(720px, 70vh); }
     .place video.away { visibility: hidden; }
     .face, .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
     .play mat-icon { font-size: 56px; width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); }
@@ -135,11 +175,30 @@ const FIRST_SHAPE = '16 / 9';
     .light { color: #fff; }
     /* The whole-screen view: the same place over the whole screen, as the screen of a video call is drawn. */
     .place.whole { position: fixed; inset: 0; z-index: 5; max-height: none; border-radius: 0; cursor: default; }
+    /* A shared screen in the whole-screen view: the element is as large as the picture is drawn, and not as high as the phone's screen. The media server hands a phone the size that fits the element, so an upright phone, which draws a wide shared screen small, is handed the smaller size. */
+    .place.whole video.shot { position: absolute; left: 0; top: 50%; transform: translateY(-50%); height: auto; max-height: 100%; }
     .place.whole .foot { left: calc(env(safe-area-inset-left) + 12px); right: calc(env(safe-area-inset-right) + 12px); bottom: calc(env(safe-area-inset-bottom) + 16px); }
     .top { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 4px); right: calc(env(safe-area-inset-right) + 12px); display: flex; align-items: center; gap: 8px; text-shadow: 0 1px 3px #000; }
     .badge { flex: none; padding: 1px 8px; border-radius: 4px; background: #d93025; font-size: 12px; font-weight: 700; text-shadow: none; }
     .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .words.over { position: absolute; left: 24px; right: 24px; bottom: 96px; margin: 0; text-align: center; font-size: 15px; text-shadow: 0 1px 3px #000; }
+    /* The whole-screen view with the comments: the number of viewers and the loudspeaker move up under the site's name, and the comments with their box take the lower edge. */
+    .place.whole.talks .foot { bottom: auto; top: calc(env(safe-area-inset-top) + 56px); }
+    .place.whole.talks .words.over { bottom: 200px; }
+    .talk { position: absolute; left: calc(env(safe-area-inset-left) + 12px); right: calc(env(safe-area-inset-right) + 12px); bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; flex-direction: column; gap: 6px; cursor: default; }
+    .said { display: flex; flex-direction: column-reverse; gap: 4px; }
+    .comment { margin: 0; align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.55); font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+    /* A comment takes two lines at the most; a longer one ends in three dots. */
+    .two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .who { font-weight: 700; }
+    /* While a phone's keyboard is up the view is short: the newest comment alone is shown, so that the live picture stays in sight. */
+    .place.whole.typing .comment:not(:first-child) { display: none; }
+    .line { margin: 0; padding: 4px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.7); font-size: 13px; color: #ffb4ab; }
+    .write { display: flex; align-items: center; gap: 4px; }
+    /* 16 pixels: an iPhone makes the whole page larger at a tap on a box whose letters are smaller. */
+    .write input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 20px; background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-size: 16px; outline: none; }
+    .write input:focus { border-color: #fff; }
+    .write input::placeholder { color: rgba(255, 255, 255, 0.75); }
   `,
 })
 export class LivePostComponent {
@@ -153,7 +212,11 @@ export class LivePostComponent {
   readonly personal = input(false);
   /** True when the site is this pod's own. */
   readonly own = input(false);
+  /** The post that the live stream is, by its id: the whole-screen view reads and writes the comments under it. Null when the page does not name it: the view then has no comments and no box. */
+  readonly postId = input<string | null>(null);
 
+  private readonly api = inject(MasterpodApiService);
+  private readonly siteKeys = inject(SiteKeysService);
   private readonly status = inject(LiveStatusService);
   private readonly watch = inject(LiveWatchService);
   private readonly opening = inject(AnoToolOpeningService);
@@ -181,12 +244,30 @@ export class LivePostComponent {
   /** The shape of the place: the picture's own once it has come. */
   protected readonly shape = signal(FIRST_SHAPE);
 
+  /** What of the page a phone shows, while the whole-screen view is open: the view then ends where the keyboard begins, so the box for a comment stands above the keyboard. Null otherwise. */
+  private readonly seen = seenBox(inject(DestroyRef));
+  protected readonly box = computed(() => (this.whole() ? this.seen() : null));
+  /** A phone's keyboard is up while the whole-screen view is open. */
+  protected readonly typing = computed(() => keyboardUp(this.box()));
+  /** The newest comments under the post, as the whole-screen view draws them: the newest first, LIVE_STREAMER_COMMENTS at the most, the ones that answer none. */
+  protected readonly comments = signal<LiveComment[]>([]);
+  protected readonly commentText = signal('');
+  protected readonly commentBusy = signal(false);
+  /** What the view says above its box after a comment that was not sent, or null. */
+  protected readonly commentLine = signal<string | null>(null);
+  protected readonly commentMax = COMMENT_MAX_CHARS;
+  /** Where the comments stood when the view last read them: how many, and the newest one's running number. */
+  private commentsAt: string | null = null;
+  private commentReads = 0;
+
   private readonly liveStreamId = computed(() => this.live().liveStreamId);
   /** The list of posts brought the live stream with its end. */
   private readonly endedInList = computed(() => this.live().endedAt !== null);
   private readonly news = computed(() => this.status.news().get(this.liveStreamId()));
   protected readonly view = computed(() => this.viewer()?.view() ?? 'idle');
   protected readonly sound = computed(() => this.viewer()?.sound() ?? false);
+  /** The live picture is the streamer's shared screen. */
+  protected readonly shot = computed(() => this.viewer()?.shot() ?? false);
   /** True while this wallet is connected to the live stream. */
   protected readonly connected = computed(() => this.viewer()?.count() !== null && this.viewer() !== null);
   /** The live stream is over: the list said so, the status request said so, or the media server closed it. */
@@ -271,6 +352,24 @@ export class LivePostComponent {
     effect(() => {
       this.viewer()?.setScreen(this.screen()?.nativeElement ?? null);
     });
+    // The whole-screen view is open: the newest comments are read when it opens, and again each time the status request says that the comments under the post have changed. When it closes, they are let go.
+    effect(() => {
+      const open = this.whole() && this.postId() !== null;
+      const news = this.news();
+      untracked(() => {
+        if (!open) {
+          this.commentsAt = null;
+          this.commentReads += 1;
+          this.comments.set([]);
+          this.commentLine.set(null);
+          return;
+        }
+        const at = news ? `${news.comments}/${news.newestComment}` : 'not said';
+        if (at === this.commentsAt) return;
+        this.commentsAt = at;
+        void this.readComments();
+      });
+    });
     // What is in sight: the place of the picture, at least half of it, and any part of the post that it stands in.
     effect((onCleanup) => {
       const viewer = this.viewer();
@@ -316,6 +415,68 @@ export class LivePostComponent {
     this.viewer()?.setSound(true, true);
     this.stepped = true;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { live: this.liveStreamId() }, queryParamsHandling: 'merge' });
+  }
+
+  /** The newest comments under the post, read quietly: the ones that answer none, with their texts opened on a personal site. An answer that a later read overtook, or that comes after the view has closed, is dropped. */
+  private async readComments(): Promise<void> {
+    const postId = this.postId();
+    if (postId === null) return;
+    const read = (this.commentReads += 1);
+    try {
+      const res = await this.api.listSiteComments(postId, { limit: LIVE_STREAMER_COMMENTS }, true);
+      if (!res.ok) return;
+      const shown: LiveComment[] = [];
+      for (const comment of res.body.comments.filter((one) => one.replyTo === null).slice(0, LIVE_STREAMER_COMMENTS)) {
+        const text = comment.sealed !== undefined ? await this.siteKeys.openText(this.siteId(), comment.sealed) : (comment.body ?? null);
+        shown.push({ commentId: comment.commentId, name: nameOf(comment.from), text, sticker: text !== null && stickerNamed(text) !== null });
+      }
+      if (read === this.commentReads) this.comments.set(shown);
+    } catch {
+      // The comments stay as they are until the status request says again that they have changed.
+    }
+  }
+
+  /**
+   * Send, in the whole-screen view: the box's text is sent as a comment
+   * under the post, in the clear for a business's site and for a personal
+   * site as ciphertext under the site's text key, which this wallet
+   * makes. A good answer empties the box, when it still holds what was
+   * sent, and reads the newest comments again, so the new one stands
+   * among them at once. A refusal leaves the text in the box and says
+   * why in one line, in the words of the box under the post.
+   */
+  protected async sendComment(event: Event): Promise<void> {
+    event.preventDefault();
+    const postId = this.postId();
+    const text = this.commentText().trim();
+    if (postId === null || text === '' || this.commentBusy()) return;
+    this.commentBusy.set(true);
+    this.commentLine.set(null);
+    try {
+      const res = this.personal() ? await this.api.createSiteComment(postId, { sealed: await this.siteKeys.seal(this.siteId(), text) }) : await this.api.createSiteComment(postId, { body: text });
+      if (!res.ok) {
+        this.commentLine.set(this.refusalWords(res));
+        return;
+      }
+      if (this.commentText().trim() === text) this.commentText.set('');
+      await this.readComments();
+    } catch (err) {
+      this.commentLine.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.commentBusy.set(false);
+    }
+  }
+
+  /** What a refusal of a comment reads as: the sentences of the box under the post for the ones a person can meet, and the masterpod's own words for every other. */
+  private refusalWords(res: ApiResponse<unknown>): string {
+    const words = this.t().site;
+    const refusal = refusalOf(res);
+    if (refusal === 'not a follower') return words.commentNotFollower;
+    if (refusal === 'post not found') return words.commentPostGone;
+    if (refusal === 'too many comments today') return words.commentTooMany;
+    if (refusal === 'license not paid') return words.licenseNotPaid;
+    if (res.status === 0 || res.status === 502 || res.status === 503 || res.status === 504) return words.commentNotSeen;
+    return reasonOf(res);
   }
 
   private setWhole(open: boolean): void {

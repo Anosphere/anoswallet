@@ -612,7 +612,7 @@ export interface RoomItem {
   call?: RoomCall | null;
 }
 
-/** What /list-chat-rooms hands out with a room in which a video call is running: the call's id, the pod that started it and when. The masterpod writes the call when a member starts it and finds out by itself that it has ended, some seconds after the last person left it. */
+/** What /list-chat-rooms hands out with a room in which a video call is running: the call's id, the pod that started it and when. The pod that started it is in charge of the call while it runs. The masterpod writes the call when a member starts it and finds out by itself that it has ended, some seconds after the last person left it; it also writes the end when the person in charge ends the call for everybody. */
 export interface RoomCall {
   callId: string;
   startedBy: string;
@@ -2324,14 +2324,29 @@ export class MasterpodApiService {
     return this.signed('/join-help-chat', { helpRequestId });
   }
 
-  /** Starts a video call in a chat with one person or a group chat; when a call is running there already, the answer is that call's, as for joinChatCall. 201 or 200 with the call, the media server's address and this pod's access token. 403 no calls in this chat, 409 call full, 503 when calls are off or the media server gives no answer. */
+  /** Starts a video call in a chat with one person or a group chat; when a call is running there already, the answer is that call's, as for joinChatCall. 201 or 200 with the call, the media server's address and this pod's access token. 403 no calls in this chat, 403 taken out of this call (the person in charge of the running call took this pod out of it), 409 call full, 503 when calls are off or the media server gives no answer. */
   startChatCall(chatRoomId: string): Promise<ApiResponse<CallEntry>> {
     return this.signed('/start-chat-call', { chatRoomId });
   }
 
-  /** Joins the video call that is running in a chat. 200 as for startChatCall. 404 call not found, 409 call ended, 409 call full, 503 when calls are off or the media server gives no answer. */
+  /** Joins the video call that is running in a chat. 200 as for startChatCall. 403 taken out of this call (the person in charge of the call took this pod out of it), 404 call not found, 409 call ended, 409 call full, 503 when calls are off or the media server gives no answer. */
   joinChatCall(chatRoomId: string, callId: string): Promise<ApiResponse<CallEntry>> {
     return this.signed('/join-chat-call', { chatRoomId, callId });
+  }
+
+  /** The person in charge of a running video call, who is the pod that started it, takes the pod `anopodId` out of it: the masterpod refuses that pod the call from then on and has the media server put it out. 200 with the call and that pod, also for a pod that is not in the call. 403 not in charge of this call, 404 call not found, 409 call ended, 503 when calls are off or the media server gives no answer: the person may then still be in the call. */
+  removeChatCallPerson(chatRoomId: string, callId: string, anopodId: string): Promise<ApiResponse<{ callId: string; anopodId: string }>> {
+    return this.signed('/remove-chat-call-person', { chatRoomId, callId, anopodId });
+  }
+
+  /** The person in charge of a running video call turns off the microphone of the pod `anopodId`: the masterpod has the media server turn it off, and that person can turn it on again. 200 with the call and that pod. 403 not in charge of this call, 404 call not found, 409 call ended, 409 not in the call (that pod is not in the call, or sends no microphone's sound), 503 when calls are off or the media server gives no answer. */
+  muteChatCallPerson(chatRoomId: string, callId: string, anopodId: string): Promise<ApiResponse<{ callId: string; anopodId: string }>> {
+    return this.signed('/mute-chat-call-person', { chatRoomId, callId, anopodId });
+  }
+
+  /** The person in charge of a running video call ends it for everybody: the masterpod has the media server close the call, which puts everybody out, and writes the call's end. 200 with the call and when it ended. 403 not in charge of this call, 404 call not found, 409 call ended, 503 when calls are off or the media server gives no answer: the call then goes on. */
+  endChatCall(chatRoomId: string, callId: string): Promise<ApiResponse<{ callId: string; endedAt: string }>> {
+    return this.signed('/end-chat-call', { chatRoomId, callId });
   }
 
   /** The owner of a site starts a live stream on it; when the site has a running one, the answer is that one's, with a new access token: a streamer comes back that way. 201 or 200 with the live stream, the media server's address and the streamer's access token. 403 license not paid, 403 no personal site, 409 live stream ended (the site's running one was found gone at the media server; the next request starts a new one), 429 too many posts today, 503 when live streams are off or the media server gives no answer. */

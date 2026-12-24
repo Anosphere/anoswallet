@@ -47,7 +47,10 @@ import { SiteKeysService } from '../services/site-keys.service';
  * everybody; the page then says for how long the person was live and how
  * many watched. While the connection is cut the screen says
  * "Reconnecting…"; when it does not come back, "The live stream was
- * lost.", with "Back to your live stream".
+ * lost.", with "Back to your live stream". At a computer the streamer's
+ * screen also has the button "Share screen": while the streamer shares a
+ * screen, this page shows that screen in the place of the streamer's own
+ * picture, as the viewers see it, and the same button stops it.
  *
  * Leaving the page ends this device's connection and not the live
  * stream: the masterpod ends it when the streamer has been gone for two
@@ -67,7 +70,7 @@ import { SiteKeysService } from '../services/site-keys.service';
           </div>
         } @else {
           <div class="alone">
-            <app-call-tile class="solo" [track]="live.ownVideo()" [anopodId]="me()" [label]="t().call.you" [micOn]="live.micOn() || !live.hasMic()" [mirror]="live.front()" [faceSize]="128" />
+            <app-call-tile class="solo" [track]="live.ownScreen() ?? live.ownVideo()" [anopodId]="me()" [label]="live.ownScreen() !== null ? t().call.yourScreen : t().call.you" [micOn]="live.micOn() || !live.hasMic()" [mirror]="live.ownScreen() === null && live.front()" [whole]="live.ownScreen() !== null" [faceSize]="128" />
             @if (live.phase() === 'starting') {
               <p class="waiting">{{ t().live.connecting }}</p>
             } @else {
@@ -102,6 +105,11 @@ import { SiteKeysService } from '../services/site-keys.service';
                   <mat-icon>cameraswitch</mat-icon>
                 </button>
               }
+            }
+            @if (live.canShare) {
+              <button mat-fab type="button" class="round" [class.off]="live.sharing()" (click)="share()" [disabled]="live.phase() !== 'live' || live.askingScreen()" [attr.aria-label]="live.sharing() ? t().call.stopSharing : t().call.shareScreen" [attr.title]="live.sharing() ? t().call.stopSharing : t().call.shareScreen">
+                <mat-icon>{{ live.sharing() ? 'stop_screen_share' : 'screen_share' }}</mat-icon>
+              </button>
             }
             <button mat-fab type="button" class="round leave" (click)="end()" [disabled]="live.phase() === 'starting' || live.busy()" [attr.aria-label]="t().live.end">
               <mat-icon>stop</mat-icon>
@@ -240,6 +248,7 @@ export class GoLivePage {
     if (said === 'tooManyPosts') return words.site.tooManyPosts;
     if (said === 'noKey') return words.site.noSiteKeyOwn;
     if (said === 'ended') return words.live.ended;
+    if (said === 'notShared') return words.call.notShared;
     return said.reason;
   });
 
@@ -298,6 +307,11 @@ export class GoLivePage {
   /** The page's one button: "Start the live stream", or "Back to your live stream" when the site has one that runs, or after one that was lost. */
   protected start(): void {
     void this.live.start(this.text(), this.running() || this.live.phase() === 'lost');
+  }
+
+  /** The button for sharing a screen: it shares one, or stops the one that is shared. */
+  protected share(): void {
+    void (this.live.sharing() ? this.live.stopSharing() : this.live.shareScreen());
   }
 
   /** The red button: the confirmation box first, then the live stream ends for everybody. */

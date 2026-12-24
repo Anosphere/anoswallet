@@ -1,6 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import type { DisconnectReason, LocalAudioTrack, LocalTrack, LocalVideoTrack, Room } from 'livekit-client';
-import { LIVE_ANNOUNCE_EVERY_MS, LIVE_ANNOUNCE_FOR_MS, LIVE_CAMERA, LIVE_COUNT_EVERY_MS, LIVE_STREAMER_COMMENTS } from '../constants';
+import { CALL_NOTICE_MS, LIVE_ANNOUNCE_EVERY_MS, LIVE_ANNOUNCE_FOR_MS, LIVE_CAMERA, LIVE_COUNT_EVERY_MS, LIVE_STREAMER_COMMENTS, SCREEN_SOUND } from '../constants';
 import { refusalOf } from '../sites';
 import { stickerNamed } from '../stickers';
 import { LiveStatusService } from './live-status.service';
@@ -29,10 +29,12 @@ export type LivePhase = 'before' | 'starting' | 'live' | 'reconnecting' | 'lost'
  * the start failed in another way (notStarted); the business's license is
  * not paid; the site has posted as often as a site can in a day; this
  * wallet does not hold the personal site's keys (noKey); the live
- * stream that the streamer wanted back into has ended (ended); or the
- * masterpod's own words for any other refusal.
+ * stream that the streamer wanted back into has ended (ended); this
+ * device's screen could not be shared (notShared), which the streamer's
+ * screen says for some seconds; or the masterpod's own words for any
+ * other refusal.
  */
-export type LiveSaid = 'unavailable' | 'notStarted' | 'licenseNotPaid' | 'tooManyPosts' | 'noKey' | 'ended' | { reason: string };
+export type LiveSaid = 'unavailable' | 'notStarted' | 'licenseNotPaid' | 'tooManyPosts' | 'noKey' | 'ended' | 'notShared' | { reason: string };
 
 /** One of the newest comments under the live stream's post, as the streamer's screen draws it: who wrote it and its text; `text` is null for one that this wallet could not open, and `sticker` says that the whole text names a sticker. */
 export interface LiveComment {
@@ -94,6 +96,18 @@ export function liveMinutes(startedAt: string, endedAt: string): number {
  * The camera and the microphone are this service's, not a connection's,
  * as in a call: they are given back to the phone when the live stream is
  * over, and when the page is left (releaseDevices, close).
+ *
+ * A streamer at a computer can share a screen (the plan is
+ * forclaude/call-and-live-additions-plan-1.md): the whole screen, one
+ * window or one browser tab, which the browser itself lets them pick,
+ * with its sound where the browser hands one over. It goes to the media
+ * server beside the camera's picture and the microphone's sound, and on
+ * a personal site encrypted as they are. The viewers then see the shared
+ * screen where they saw the streamer, and go on hearing the streamer
+ * (live-watch.service). A shared screen is a connection's: the library
+ * is told to stop nothing by itself, so this service stops the browser's
+ * capture at its own button and whenever the connection ends
+ * (stopSharing, drop).
  */
 @Injectable({ providedIn: 'root' })
 export class LiveService {
@@ -121,6 +135,14 @@ export class LiveService {
   readonly twoCameras = signal(false);
   /** A switch is being changed, or the end is being asked for. */
   readonly busy = signal(false);
+  /** This browser can share a screen: it has getDisplayMedia. Only then does the streamer's screen have the button for it. */
+  readonly canShare = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+  /** This device shares its screen. */
+  readonly sharing = signal(false);
+  /** The browser is asking the streamer what to share, or the shared screen is on its way to the media server. */
+  readonly askingScreen = signal(false);
+  /** This device's own shared screen, as the streamer's screen draws it; null while it shares none. */
+  readonly ownScreen = signal<LocalVideoTrack | null>(null);
   /** How many are watching: the media server's number of the people in the live stream, less the streamer. */
   readonly watching = signal(0);
   /** The newest comments under the live stream's post, the newest first, LIVE_STREAMER_COMMENTS at the most. */
@@ -140,6 +162,8 @@ export class LiveService {
   private startedAt: string | null = null;
   private audioTrack: LocalAudioTrack | null = null;
   private videoTrack: LocalVideoTrack | null = null;
+  /** What the browser handed over for a shared screen: its picture and, where the browser gave one, its sound. Empty while this device shares none. */
+  private screenTracks: LocalTrack[] = [];
   private screenLock: WakeLockSentinel | null = null;
   private counter: ReturnType<typeof setInterval> | null = null;
   /** Takes this live stream out of the status request again (live-status.service's show). */
@@ -448,6 +472,10 @@ export class LiveService {
       .on(event.Reconnected, () => {
         if (this.room === room && this.phase() === 'reconnecting') this.phase.set('live');
       })
+      .on(event.LocalTrackUnpublished, (publication) => {
+        // The browser's own control ended the shared screen, and the library took it out of the live stream: what is left of it is stopped.
+        if (publication.source === lib.Track.Source.ScreenShare && this.room === room && this.screenTracks.some((track) => track === publication.track)) void this.stopSharing();
+      })
       .on(event.Disconnected, (reason) => void this.disconnected(lib, room, reason));
   }
 
@@ -594,6 +622,73 @@ export class LiveService {
   }
 
   /**
+   * "Share screen" was tapped. The browser itself asks the streamer what
+   * to show: the whole screen, one window or one browser tab. The page
+   * gets what the streamer picks, and nothing when the streamer closes
+   * the browser's dialog: nothing happens then. The
+   * shared screen and, where the browser hands one over, its sound go to
+   * the media server beside the camera's picture and the microphone's
+   * sound, on a personal site encrypted with the live stream's key. When
+   * the browser or the media server refuses, the screen says for some
+   * seconds that the screen could not be shared.
+   */
+  async shareScreen(): Promise<void> {
+    const lib = this.lib;
+    const room = this.room;
+    if (lib === null || room === null || !this.canShare || this.phase() !== 'live' || this.sharing() || this.askingScreen()) return;
+    this.askingScreen.set(true);
+    let tracks: LocalTrack[] = [];
+    try {
+      tracks = await lib.createLocalScreenTracks({ audio: SCREEN_SOUND });
+      if (this.room !== room) {
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      this.screenTracks = tracks;
+      for (const track of tracks) await room.localParticipant.publishTrack(track);
+      if (this.room !== room || this.screenTracks !== tracks) {
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      this.ownScreen.set((tracks.find((track) => track.kind === lib.Track.Kind.Video) as LocalVideoTrack | undefined) ?? null);
+      this.sharing.set(true);
+    } catch (err) {
+      // What reached the live stream already is taken out of it again, and the browser's capture is stopped.
+      if (this.screenTracks === tracks) await this.stopSharing();
+      tracks.forEach((track) => track.stop());
+      // NotAllowedError: the streamer closed the browser's dialog, or the computer does not let the browser show its screen, which the browser says itself.
+      if ((err as Partial<DOMException> | null)?.name !== 'NotAllowedError' && this.room === room) {
+        this.said.set('notShared');
+        setTimeout(() => {
+          if (this.said() === 'notShared') this.said.set(null);
+        }, CALL_NOTICE_MS);
+      }
+    } finally {
+      this.askingScreen.set(false);
+    }
+  }
+
+  /**
+   * This device stops sharing its screen: at "Stop sharing", when the
+   * browser's own control ended it, and whenever the connection ends
+   * (drop). The shared screen and its sound are taken out of the live
+   * stream, and the browser's capture is stopped here: the library is
+   * told to stop nothing by itself. The viewers then see the camera's
+   * picture again.
+   */
+  async stopSharing(): Promise<void> {
+    const tracks = this.screenTracks;
+    const room = this.room;
+    this.screenTracks = [];
+    this.sharing.set(false);
+    this.ownScreen.set(null);
+    for (const track of tracks) {
+      if (room !== null) await room.localParticipant.unpublishTrack(track, true).catch(() => undefined);
+      track.stop();
+    }
+  }
+
+  /**
    * The red button, after the person's yes: the live stream ends for
    * everybody (/end-live-stream). The masterpod writes the end and has
    * the media server close the live stream, on which every viewer's
@@ -656,12 +751,18 @@ export class LiveService {
     this.phase.set('before');
   }
 
-  /** Ends this page's connection to the media server, if it has one, and everything that hangs on it. */
+  /** Ends this page's connection to the media server, if it has one, and everything that hangs on it: a shared screen is stopped. */
   private async drop(): Promise<void> {
     const room = this.room;
     const worker = this.worker;
     this.room = null;
     this.worker = null;
+    // The browser's capture of a shared screen is stopped here: the library is told to stop nothing when a connection ends.
+    for (const track of this.screenTracks) track.stop();
+    this.screenTracks = [];
+    this.sharing.set(false);
+    this.askingScreen.set(false);
+    this.ownScreen.set(null);
     if (this.counter !== null) clearInterval(this.counter);
     this.counter = null;
     this.offStatus?.();
@@ -697,7 +798,7 @@ export class LiveService {
   }
 }
 
-/** A pod's name as a comment shows it: a business's name, or a person's first and last name. */
-function nameOf(from: SiteCommentItem['from']): string {
+/** A pod's name as a comment shows it: a business's name, or a person's first and last name. The streamer's screen and the whole-screen view of a live picture name a comment's writer so. */
+export function nameOf(from: SiteCommentItem['from']): string {
   return from.business ? from.firstName : `${from.firstName} ${from.lastName}`.trim();
 }

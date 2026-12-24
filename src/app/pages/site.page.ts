@@ -315,7 +315,7 @@ interface PickedPicture {
               <p class="text">{{ post.body }}</p>
             }
             @if (post.liveStream; as live) {
-              <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [own]="own()" />
+              <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [own]="own()" [postId]="post.postId" />
             }
             @if (post.video; as video) {
               <div class="video"><app-post-video [video]="video" [siteId]="s.anopodId" [again]="listed()" /></div>
