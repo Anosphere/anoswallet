@@ -257,7 +257,7 @@ let remembered: { anopodId: string; folder: string | null } | null = null;
           <p class="text">{{ post.body }}</p>
         }
         @if (post.liveStream; as live) {
-          <app-live-post [live]="live" [siteId]="post.site.anopodId" [siteName]="post.site.name" [username]="post.site.username" [personal]="post.site.kind === 'personal'" />
+          <app-live-post [live]="live" [siteId]="post.site.anopodId" [siteName]="post.site.name" [username]="post.site.username" [personal]="post.site.kind === 'personal'" [postId]="post.postId" />
         }
         @if (post.video; as video) {
           <div class="video"><app-post-video [video]="video" [siteId]="post.site.anopodId" [personal]="post.site.kind === 'personal'" [again]="round()" /></div>

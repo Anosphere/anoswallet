@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import type { DisconnectReason, LocalAudioTrack, LocalTrack, LocalVideoTrack, Room, Track } from 'livekit-client';
+import { CALL_NOTICE_MS, SCREEN_SOUND } from '../constants';
 import { ChatService } from './chat.service';
 import { CryptoService } from './crypto.service';
 import { ApiError, ApiResponse } from './log.service';
@@ -16,10 +17,11 @@ type Library = typeof import('livekit-client');
  * was cut and the library is bringing it back. lost: it did not come
  * back. ended: the call is over. full: the call has as many people as it
  * takes. unavailable: calls are off, the media server gives no answer, or
- * this page could not fetch the library. failed: the join did not work
- * for another reason.
+ * this page could not fetch the library. removed: the person in charge of
+ * the call took this person out of it. failed: the join did not work for
+ * another reason.
  */
-export type CallPhase = 'before' | 'entering' | 'in' | 'reconnecting' | 'lost' | 'ended' | 'full' | 'unavailable' | 'failed';
+export type CallPhase = 'before' | 'entering' | 'in' | 'reconnecting' | 'lost' | 'ended' | 'full' | 'unavailable' | 'removed' | 'failed';
 
 /** One other person in the call, as the call's screen draws them. */
 export interface CallPerson {
@@ -28,9 +30,24 @@ export interface CallPerson {
   username: string | null;
   /** The picture of the person's camera, or null while their camera is off: the screen then shows their selfie. */
   video: Track | null;
+  /** The picture of the screen that the person shares, or null: the person shares none, or its picture has not come yet. */
+  screen: Track | null;
+  /** The person shares a screen. */
+  sharing: boolean;
   micOn: boolean;
   speaking: boolean;
 }
+
+/**
+ * What the call's screen says for some seconds, in one line: the person in
+ * charge turned this person's microphone off (micOffBy, with that person's
+ * username or null); a person could not be taken out of the call
+ * (notRemoved) or their microphone could not be turned off (notMuted), each
+ * with that person's username or null; the call could not be ended for
+ * everybody (notEnded); this device's screen could not be shared
+ * (notShared).
+ */
+export type CallNotice = { kind: 'micOffBy' | 'notRemoved' | 'notMuted'; who: string | null } | { kind: 'notEnded' | 'notShared' };
 
 /** The size at which this device's camera is read: at most 960 by 540. The library sends it in three sizes, and the media server hands each person the size that fits their screen and their connection. */
 const CAMERA = { width: 960, height: 540 } as const;
@@ -70,6 +87,30 @@ const CAMERA = { width: 960, height: 540 } as const;
  * a call that was lost or has ended the page still shows the person's
  * own picture, and the next call from that page sends both again. They
  * are given back to the phone when the page is left (close).
+ *
+ * A person can share a screen (the plan is
+ * forclaude/call-and-live-additions-plan-1.md): the whole screen of their
+ * computer, one window or one browser tab, which the browser itself lets
+ * them pick (getDisplayMedia), with its sound where the browser hands one
+ * over. It goes to the others beside the camera's picture and the
+ * microphone's sound, encrypted with the call's key as they are. One
+ * person shares at a time: while another person shares, this device
+ * starts none, and of two people who began in the same moment the one
+ * with the higher pod id stops. The library is told to stop nothing by
+ * itself, so this service stops the browser's capture of a shared
+ * screen: at its own button, and whenever the connection ends
+ * (stopSharing, drop).
+ *
+ * One person is in charge of a call: the person who started it, for as
+ * long as it runs (`startedBy`, from the masterpod's answer). That person
+ * can take another person out of the call, turn another person's
+ * microphone off and end the call for everybody, each by a request to the
+ * masterpod, which asks the media server (takeOut, turnOff, endForAll).
+ * The wallet of a person who was taken out is told so by the media
+ * server, and the masterpod refuses that person the call from then on:
+ * both lead to the phase removed. A microphone that the person in charge
+ * turned off is off at this device's own switch too, and its person can
+ * turn it on again.
  */
 @Injectable({ providedIn: 'root' })
 export class CallService {
@@ -99,6 +140,22 @@ export class CallService {
   readonly speaking = signal(false);
   /** A switch is being changed. */
   readonly busy = signal(false);
+  /** This browser can share a screen: it has getDisplayMedia. Only then does the call's screen have the button for it. */
+  readonly canShare = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+  /** This device shares its screen. */
+  readonly sharing = signal(false);
+  /** The browser is asking the person what to share, or the shared screen is on its way to the media server. */
+  readonly askingScreen = signal(false);
+  /** This device's own shared screen, as the call's screen draws it; null while it shares none. */
+  readonly ownScreen = signal<LocalVideoTrack | null>(null);
+  /** The other person who shares a screen, by their pod's id; null while nobody else does. While it is set, this device's button for sharing is off. */
+  readonly sharer = signal<string | null>(null);
+  /** The pod that started the call that this page is in or was in last, and so is in charge of it; null before a call. */
+  readonly startedBy = signal<string | null>(null);
+  /** What the call's screen says for some seconds, or null. */
+  readonly notice = signal<CallNotice | null>(null);
+  /** The chat panel of the call's screen is open (components/call-chat.component.ts). The shell then plays no sound for a message of that chat. */
+  readonly chatOpen = signal(false);
   /** How many people the first page of the call's screen shows: a person who speaks is brought onto it. The page sets it. */
   firstPage = 6;
 
@@ -110,6 +167,9 @@ export class CallService {
   private callId: string | null = null;
   private audioTrack: LocalAudioTrack | null = null;
   private videoTrack: LocalVideoTrack | null = null;
+  /** What the browser handed over for a shared screen: its picture and, where the browser gave one, its sound. Empty while this device shares none. */
+  private screenTracks: LocalTrack[] = [];
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   /** The sound of each other person, by the id of its track. Everybody is heard all the time, whichever page of people is on the screen. */
   private readonly sounds = new Map<string, HTMLMediaElement>();
   private order: string[] = [];
@@ -259,6 +319,7 @@ export class CallService {
         return;
       }
       this.callId = answer.body.callId;
+      this.startedBy.set(answer.body.startedBy);
       const key = await this.crypto.callKey(roomKey, answer.body.callId);
       await keys.setKey(key.buffer.slice(key.byteOffset, key.byteOffset + key.byteLength) as ArrayBuffer);
       await room.setE2EEEnabled(true);
@@ -294,6 +355,7 @@ export class CallService {
   private refusal(answer: ApiResponse<CallEntry>, callId: string | null): CallPhase {
     const reason = (answer.body as Partial<ApiError> | null)?.error;
     if (answer.status === 503) return 'unavailable';
+    if (answer.status === 403 && reason === 'taken out of this call') return 'removed';
     if (answer.status === 409 && reason === 'call full') return 'full';
     if ((answer.status === 409 && reason === 'call ended') || (answer.status === 404 && reason === 'call not found')) {
       this.over.set(callId);
@@ -308,8 +370,17 @@ export class CallService {
     room
       .on(event.ParticipantConnected, again)
       .on(event.ParticipantDisconnected, again)
-      .on(event.TrackMuted, again)
+      .on(event.TrackMuted, (publication, participant) => {
+        this.turnedOff(lib, room, publication.source, participant.identity);
+        again();
+      })
       .on(event.TrackUnmuted, again)
+      .on(event.TrackPublished, again)
+      .on(event.TrackUnpublished, again)
+      .on(event.LocalTrackUnpublished, (publication) => {
+        // The browser's own control ended the shared screen, and the library took it out of the call: what is left of it is stopped.
+        if (publication.source === lib.Track.Source.ScreenShare && this.room === room && this.screenTracks.some((track) => track === publication.track)) void this.stopSharing();
+      })
       .on(event.TrackSubscribed, (track, publication) => {
         // Only what was encrypted with the call's key is shown and played. The library would also pass on a
         // picture or a sound that says of itself that it is not encrypted: no wallet sends such a one, so it is
@@ -347,16 +418,48 @@ export class CallService {
   /**
    * The connection to the media server is gone for good. After the
    * person's own tap on the red button nothing is said. When the media
-   * server has closed the call, the page says that the call has ended.
-   * In every other case the connection did not come back, and the page
-   * says that the call was lost.
+   * server has closed the call, as it does when the person in charge ends
+   * it for everybody, the page says that the call has ended. When the
+   * media server says that this person was removed, the person in charge
+   * took them out, and the page says so. In every other case the
+   * connection did not come back, and the page says that the call was
+   * lost.
    */
   private async disconnected(lib: Library, room: Room, reason: DisconnectReason | undefined): Promise<void> {
     if (this.room !== room) return;
     const ended = reason === lib.DisconnectReason.ROOM_DELETED || reason === lib.DisconnectReason.ROOM_CLOSED;
+    const removed = reason === lib.DisconnectReason.PARTICIPANT_REMOVED;
     await this.drop();
     if (ended) this.over.set(this.callId);
-    this.phase.set(ended ? 'ended' : 'lost');
+    this.phase.set(ended ? 'ended' : removed ? 'removed' : 'lost');
+  }
+
+  /**
+   * The media server says that something went off. When it is this
+   * device's own microphone and this person's own switch is not at work,
+   * the person in charge of the call turned it off: the switch shows it
+   * as off, and the screen says who it was. The person can turn it on
+   * again with the switch.
+   */
+  private turnedOff(lib: Library, room: Room, source: Track.Source, identity: string): void {
+    if (this.room !== room || identity !== room.localParticipant.identity || source !== lib.Track.Source.Microphone || this.busy() || !this.micOn()) return;
+    this.micOn.set(false);
+    this.say({ kind: 'micOffBy', who: this.nameOf(this.startedBy()) });
+  }
+
+  /** A person's username, from the chat's list of members; null for somebody who is no longer in that list. */
+  private nameOf(anopodId: string | null): string | null {
+    return this.chat()?.members.find((member) => member.anopodId === anopodId)?.username ?? null;
+  }
+
+  /** The call's screen says `notice` for CALL_NOTICE_MS, or until the next one. */
+  private say(notice: CallNotice): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.notice.set(notice);
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      this.notice.set(null);
+    }, CALL_NOTICE_MS);
   }
 
   /** The people who are speaking now. One who is not on the screen's first page takes the place of the person there who spoke longest ago. */
@@ -389,10 +492,14 @@ export class CallService {
     const found = new Map<string, CallPerson>();
     for (const person of room.remoteParticipants.values()) {
       const camera = person.getTrackPublication(lib.Track.Source.Camera);
+      const shot = person.getTrackPublication(lib.Track.Source.ScreenShare);
+      const sharing = shot !== undefined && shot.isEncrypted;
       found.set(person.identity, {
         anopodId: person.identity,
         username: names.get(person.identity) ?? null,
         video: camera !== undefined && camera.isEncrypted && !camera.isMuted ? (camera.videoTrack ?? null) : null,
+        screen: sharing && !shot.isMuted ? (shot.videoTrack ?? null) : null,
+        sharing,
         micOn: person.isMicrophoneEnabled,
         speaking: person.isSpeaking,
       });
@@ -400,6 +507,143 @@ export class CallService {
     this.order = [...this.order.filter((id) => found.has(id)), ...[...found.keys()].filter((id) => !this.order.includes(id))];
     this.people.set(this.order.map((id) => found.get(id)!));
     this.speaking.set(room.localParticipant.isSpeaking);
+    this.sharer.set(this.order.find((id) => found.get(id)!.sharing) ?? null);
+    // Two people began to share in the same moment, each before the other's shared screen had reached them: the one whose pod id is the higher stops, which both wallets work out alike.
+    if (this.sharing() && this.order.some((id) => found.get(id)!.sharing && id < room.localParticipant.identity)) void this.stopSharing();
+  }
+
+  /**
+   * "Share screen" was tapped. The browser itself asks the person what to
+   * show: the whole screen, one window or one browser tab. The page gets
+   * what the person picks, and nothing when the person closes the
+   * browser's dialog: nothing happens then. The shared screen and, where
+   * the browser hands one over, its sound go to the media server beside
+   * the camera's picture and the microphone's sound, encrypted with the
+   * call's key. When another person began to share
+   * while the dialog was open, what the browser handed over is given
+   * back and nothing is sent. When the browser or the media server
+   * refuses, the screen says that the screen could not be shared.
+   */
+  async shareScreen(): Promise<void> {
+    const lib = this.lib;
+    const room = this.room;
+    if (lib === null || room === null || !this.canShare || !this.inCall() || this.sharing() || this.askingScreen() || this.sharer() !== null) return;
+    this.askingScreen.set(true);
+    let tracks: LocalTrack[] = [];
+    try {
+      tracks = await lib.createLocalScreenTracks({ audio: SCREEN_SOUND });
+      if (this.room !== room || this.sharer() !== null) {
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      this.screenTracks = tracks;
+      for (const track of tracks) await room.localParticipant.publishTrack(track);
+      if (this.room !== room || this.screenTracks !== tracks) {
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      this.ownScreen.set((tracks.find((track) => track.kind === lib.Track.Kind.Video) as LocalVideoTrack | undefined) ?? null);
+      this.sharing.set(true);
+      // Another person's shared screen may have come in meanwhile: the rule for two at the same moment is read once more.
+      this.refresh();
+    } catch (err) {
+      // What reached the call already is taken out of it again, and the browser's capture is stopped.
+      if (this.screenTracks === tracks) await this.stopSharing();
+      tracks.forEach((track) => track.stop());
+      // NotAllowedError: the person closed the browser's dialog, or the computer does not let the browser show its screen, which the browser says itself.
+      if ((err as Partial<DOMException> | null)?.name !== 'NotAllowedError' && this.room === room) this.say({ kind: 'notShared' });
+    } finally {
+      this.askingScreen.set(false);
+    }
+  }
+
+  /**
+   * This device stops sharing its screen: at "Stop sharing", when the
+   * browser's own control ended it, when another person's shared screen
+   * came in the same moment, and whenever the connection ends (drop). The
+   * shared screen and its sound are taken out of the call, and the
+   * browser's capture is stopped here: the library is told to stop
+   * nothing by itself.
+   */
+  async stopSharing(): Promise<void> {
+    const tracks = this.screenTracks;
+    const room = this.room;
+    this.screenTracks = [];
+    this.sharing.set(false);
+    this.ownScreen.set(null);
+    for (const track of tracks) {
+      if (room !== null) await room.localParticipant.unpublishTrack(track, true).catch(() => undefined);
+      track.stop();
+    }
+  }
+
+  /** True when this pod is in charge of the call that this page is in: it started that call. */
+  inCharge(): boolean {
+    return this.inCall() && this.startedBy() !== null && this.startedBy() === this.session.anopodId();
+  }
+
+  /** True while the chat panel of the call's screen shows the messages of this chat. */
+  showsChat(chatRoomId: string): boolean {
+    return this.chatOpen() && this.chatRoomId === chatRoomId;
+  }
+
+  /**
+   * The person in charge takes the pod `anopodId` out of the call. The
+   * masterpod writes that pod down, refuses it this call from then on,
+   * and has the media server put it out; the person's picture then goes
+   * from every screen as when a person leaves. True when the masterpod
+   * answered that it is done. When it did not, the screen says that the
+   * person could not be taken out: they may still be in the call.
+   */
+  async takeOut(anopodId: string): Promise<boolean> {
+    return this.asCharge((chat, call) => this.api.removeChatCallPerson(chat, call, anopodId), { kind: 'notRemoved', who: this.nameOf(anopodId) });
+  }
+
+  /**
+   * The person in charge turns off the microphone of the pod `anopodId`.
+   * The masterpod has the media server turn it off, which tells that
+   * person's wallet; the person can turn it on again, and nobody else
+   * can. When the masterpod did not answer that it is off, the screen
+   * says that the microphone could not be turned off.
+   */
+  async turnOff(anopodId: string): Promise<boolean> {
+    return this.asCharge((chat, call) => this.api.muteChatCallPerson(chat, call, anopodId), { kind: 'notMuted', who: this.nameOf(anopodId) });
+  }
+
+  /**
+   * The person in charge ends the call for everybody. The masterpod has
+   * the media server close the call, which tells every wallet in it, and
+   * writes the call's end. This page then says that the call has ended,
+   * also when the media server's word does not reach it. When the
+   * masterpod did not answer that the call is closed, the screen says
+   * that the call could not be ended, and the call goes on.
+   */
+  async endForAll(): Promise<boolean> {
+    const call = this.callId;
+    const done = await this.asCharge((chat, id) => this.api.endChatCall(chat, id), { kind: 'notEnded' });
+    if (done && call !== null && this.callId === call && this.inCall()) {
+      await this.drop();
+      this.over.set(call);
+      this.phase.set('ended');
+    }
+    return done;
+  }
+
+  /** One request of the person in charge of the call that this page is in. True when the masterpod answered 200. Otherwise the screen says `notice` while this page is still in that call; a call that has ended meanwhile needs no word. */
+  private async asCharge(ask: (chatRoomId: string, callId: string) => Promise<ApiResponse<unknown>>, notice: CallNotice): Promise<boolean> {
+    const chat = this.chatRoomId;
+    const call = this.callId;
+    if (chat === null || call === null || !this.inCharge()) return false;
+    let answer: ApiResponse<unknown> | null = null;
+    try {
+      answer = await ask(chat, call);
+    } catch {
+      answer = null;
+    }
+    if (answer?.ok) return true;
+    const reason = (answer?.body as Partial<ApiError> | null)?.error;
+    if (this.callId === call && this.inCall() && !(answer?.status === 409 && reason === 'call ended')) this.say(notice);
+    return false;
   }
 
   /** Turns this device's microphone on or off. */
@@ -474,15 +718,27 @@ export class CallService {
     this.refused.set(false);
     this.asking.set(false);
     this.busy.set(false);
+    this.startedBy.set(null);
     this.phase.set('before');
   }
 
-  /** Ends this page's connection to the media server, if it has one, and everything that hangs on it. */
+  /** Ends this page's connection to the media server, if it has one, and everything that hangs on it: a shared screen is stopped, the screen's line goes, and the chat panel closes. */
   private async drop(): Promise<void> {
     const room = this.room;
     const worker = this.worker;
     this.room = null;
     this.worker = null;
+    // The browser's capture of a shared screen is stopped here: the library is told to stop nothing when a connection ends.
+    for (const track of this.screenTracks) track.stop();
+    this.screenTracks = [];
+    this.sharing.set(false);
+    this.askingScreen.set(false);
+    this.ownScreen.set(null);
+    this.sharer.set(null);
+    this.chatOpen.set(false);
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    this.notice.set(null);
     for (const sound of this.sounds.values()) sound.remove();
     this.sounds.clear();
     this.order = [];

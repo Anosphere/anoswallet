@@ -245,8 +245,9 @@ export class App {
    * The sound (2026-11-19, wallet spec 8.1): one chime when the chat list
    * holds something new since the shell's read before. New is: a newest
    * message by someone else in a room the shell already knew, unless that
-   * conversation is the page on the screen; or an invite or a join request
-   * it did not know. The first read of a session rings for nothing, and so
+   * conversation is the page on the screen, or the chat panel of a video
+   * call shows it (call.service's showsChat); or an invite or a join
+   * request it did not know. The first read of a session rings for nothing, and so
    * does a room that is new to the list, with one exception: a help chat
    * that this pod asked for rings when it arrives, since that is the
    * moment a moderator has started it. A video call that the shell did not
@@ -281,7 +282,7 @@ export class App {
       // A help chat that this pod asked for is new to the list: a moderator has started it.
       if (known === undefined && before !== null && room.help?.member.anopodId === me) news = true;
       if (known === undefined || room.lastMessage === null || position <= known) continue;
-      if (room.lastMessage.senderAnopodId !== me && onScreen !== `/chat/${room.chatRoomId}`) news = true;
+      if (room.lastMessage.senderAnopodId !== me && onScreen !== `/chat/${room.chatRoomId}` && !(onScreen !== '' && this.call.showsChat(room.chatRoomId))) news = true;
     }
     for (const id of [...list.invites.map((i) => i.inviteId), ...list.joinRequests.map((r) => r.joinRequestId)]) {
       requests.add(id);

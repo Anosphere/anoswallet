@@ -250,7 +250,7 @@ interface PickedPicture {
               <p class="text">{{ post.body }}</p>
             }
             @if (post.liveStream; as live) {
-              <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [personal]="true" [own]="own()" />
+              <app-live-post [live]="live" [siteId]="s.anopodId" [siteName]="s.name" [username]="s.username" [personal]="true" [own]="own()" [postId]="post.postId" />
             }
             @if (post.video; as video) {
               <div class="video"><app-post-video [video]="video" [siteId]="s.anopodId" [personal]="true" [again]="round()" /></div>

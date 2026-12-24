@@ -118,7 +118,7 @@ export const LIVE_IDLE_MS = 300_000;
 /** How often a wallet that is connected to a live stream reads the media server's number of people in it, which the media server sends to every connected wallet by itself. */
 export const LIVE_COUNT_EVERY_MS = 1_000;
 
-/** The streamer's screen shows this many of the newest comments. */
+/** The streamer's screen shows this many of the newest comments, and so does the whole-screen view of a live picture. */
 export const LIVE_STREAMER_COMMENTS = 3;
 
 /** The status request names at most this many live streams whose posts are on the screen: the masterpod looks at that many. */
@@ -128,6 +128,13 @@ export const LIVE_READS = 3;
 export const LIVE_READ_APART_MS = 4000;
 /** A tap on the live picture counts for nothing this long after the whole-screen view has opened: the second of two quick taps on the button for the whole screen lands on the picture, where it would turn the sound off again. */
 export const LIVE_WHOLE_TAP_MS = 500;
+
+/** The chat panel on the screen of a video call (the plan is forclaude/call-and-live-additions-plan-1.md) shows this many of the chat's newest messages. It reads the chat's newest MESSAGES_PAGE rows for them, of which some are edits and deletes. */
+export const CALL_CHAT_MESSAGES = 30;
+/** What the screen of a video call says in one line, as that the person in charge turned a microphone off or that a person could not be taken out, stays this long. The streamer's screen keeps its line on a screen that could not be shared for as long. */
+export const CALL_NOTICE_MS = 6_000;
+/** How the browser is asked for the sound of a shared screen, in a video call and in a live stream. Chrome and Edge are asked to leave out what the wallet's own page plays, which in a call is the voices of the other people: they would otherwise hear themselves. A browser that does not know the word passes it over, and one that shares no sound hands none over. The library's own type for the sound has no such word, so the value is handed over as the type that it takes. */
+export const SCREEN_SOUND = { restrictOwnAudio: true } as unknown as boolean;
 
 /** Each of Home's three lists, the anoBox, Chat and Notifications, shows this many lines at the most (wallet spec 18). It is also the `limit` of Home's read of /list-anobox. */
 export const HOME_LIST_LINES = 3;

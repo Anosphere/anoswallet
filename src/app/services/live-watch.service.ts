@@ -13,8 +13,9 @@ type Library = typeof import('livekit-client');
  * What the place of a live picture shows. idle: nothing is asked for yet,
  * because the place is not in sight or has not been for long enough.
  * starting: the masterpod and the media server are being asked. playing:
- * the streamer's picture. cameraOff: the streamer is there with the camera
- * off. away: the streamer is not at the media server, or this wallet's
+ * the streamer's picture, or the screen that the streamer shares.
+ * cameraOff: the streamer is there with the camera off and shares no
+ * screen. away: the streamer is not at the media server, or this wallet's
  * own connection to it is being made again. full: the live stream has as
  * many viewers as it takes. unavailable: it cannot be shown right now,
  * and the wallet tries again by itself. cannot: it cannot be shown on
@@ -55,6 +56,14 @@ const IDLE_LOOK_MS = 15_000;
  * personal site only what is encrypted with the live stream's key
  * (site-keys.service's liveKey). The sound is asked for when the member
  * turns it on, and of two live pictures on the screen one has it.
+ *
+ * While the streamer shares a screen (the plan is
+ * forclaude/call-and-live-additions-plan-1.md), the wallet asks the media
+ * server for one picture, the shared screen, in the place of the
+ * camera's, so the member sees the shared screen where they saw the
+ * streamer. With the sound on it plays the streamer's microphone and
+ * the sound of the shared screen. When the streamer stops sharing, the
+ * camera's picture is asked for again.
  *
  * The wallet leaves a live stream when no part of its post is in sight,
  * when another page opens, and when the wallet is no longer on the
@@ -137,6 +146,8 @@ export class LiveViewer {
   readonly view = signal<LiveView>('idle');
   /** The sound is on. */
   readonly sound = signal(false);
+  /** The picture is the streamer's shared screen, and not the camera's. */
+  readonly shot = signal(false);
   /** How many are watching by the media server's own number, while this wallet is connected; null while it is not. */
   readonly count = signal<number | null>(null);
 
@@ -145,9 +156,8 @@ export class LiveViewer {
   private lib: Library | null = null;
   private screen: HTMLVideoElement | null = null;
   private track: Track | null = null;
-  /** The streamer's sound while the member has it on: its track, and the element that plays it. */
-  private voiceTrack: Track | null = null;
-  private voice: HTMLMediaElement | null = null;
+  /** The streamer's sounds that play while the member has the sound on, by the id of each one's track: the microphone's, and a shared screen's. Each with the element that plays it. */
+  private readonly voices = new Map<string, { track: Track; element: HTMLMediaElement }>();
   private placeInSight = false;
   private postInSight = false;
   private onScreen = document.visibilityState === 'visible';
@@ -341,8 +351,11 @@ export class LiveViewer {
    * Reads from the library what this place shows. Only the person who is
    * there under the site's pod id is looked at, and on a personal site
    * only what is encrypted: the library would also pass on a picture that
-   * says of itself that it is not, which no wallet sends. The picture is
-   * asked for at once, and the sound while the member has it on.
+   * says of itself that it is not, which no wallet sends. One picture is
+   * asked for at once: the shared screen while the streamer shares one,
+   * and the camera's otherwise. The streamer's sounds, the microphone's
+   * and a shared screen's, are asked for while the member has the sound
+   * on.
    */
   private refresh(lib: Library, room: Room, streamer: string): void {
     const person = room.remoteParticipants.get(streamer);
@@ -351,28 +364,37 @@ export class LiveViewer {
     if (this.plain && person !== undefined) for (const publication of person.trackPublications.values()) if (publication.isDesired) publication.setSubscribed(false);
     const taken = (publication: RemoteTrackPublication | undefined): RemoteTrackPublication | undefined => (publication !== undefined && (!this.target.personal || (publication.isEncrypted && !this.plain)) ? publication : undefined);
     const camera = taken(person?.getTrackPublication(lib.Track.Source.Camera));
-    const microphone = taken(person?.getTrackPublication(lib.Track.Source.Microphone));
-    if (camera !== undefined && !camera.isDesired) camera.setSubscribed(true);
-    if (microphone !== undefined && microphone.isDesired !== this.sound()) microphone.setSubscribed(this.sound());
-    const picture = camera !== undefined && !camera.isMuted ? (camera.videoTrack ?? null) : null;
+    const shot = taken(person?.getTrackPublication(lib.Track.Source.ScreenShare));
+    const sounds = [taken(person?.getTrackPublication(lib.Track.Source.Microphone)), taken(person?.getTrackPublication(lib.Track.Source.ScreenShareAudio))].filter((one): one is RemoteTrackPublication => one !== undefined);
+    // The one picture that this place draws: the shared screen while the streamer shares one, and the camera's otherwise. The camera's picture is then no longer taken, so the phone receives one picture and not two.
+    const shown = shot ?? camera;
+    if (shown !== undefined && !shown.isDesired) shown.setSubscribed(true);
+    if (shot !== undefined && camera !== undefined && camera.isDesired) camera.setSubscribed(false);
+    for (const sound of sounds) if (sound.isDesired !== this.sound()) sound.setSubscribed(this.sound());
+    const picture = shown !== undefined && !shown.isMuted ? (shown.videoTrack ?? null) : null;
+    this.shot.set(shot !== undefined);
     if (picture !== this.track) {
       if (this.track !== null && this.screen !== null) this.track.detach(this.screen);
       this.track = picture;
       if (picture !== null && this.screen !== null) picture.attach(this.screen);
     }
-    const voice = this.sound() ? (microphone?.audioTrack ?? null) : null;
-    if (voice !== this.voiceTrack) {
-      this.silence();
-      this.voiceTrack = voice;
-      this.voice = voice === null ? null : voice.attach();
+    // The sounds that play: each of the streamer's sounds that has come, while the member has the sound on.
+    const playing = new Map<string, Track>();
+    if (this.sound()) for (const sound of sounds) if (sound.audioTrack) playing.set(sound.trackSid, sound.audioTrack);
+    for (const [sid, held] of this.voices) {
+      if (playing.get(sid) === held.track) continue;
+      held.track.detach(held.element);
+      held.element.remove();
+      this.voices.delete(sid);
     }
+    for (const [sid, track] of playing) if (!this.voices.has(sid)) this.voices.set(sid, { track, element: track.attach() });
     this.counted(room, streamer);
     if (person === undefined || this.remaking) {
       this.view.set('away');
       return;
     }
-    // A camera whose picture has been asked for and has not come yet: the place waits as it is.
-    if (camera !== undefined && !camera.isMuted && picture === null) return;
+    // A picture that has been asked for and has not come yet: the place waits as it is.
+    if (shown !== undefined && !shown.isMuted && picture === null) return;
     if (picture === null) {
       this.view.set('cameraOff');
       return;
@@ -387,12 +409,13 @@ export class LiveViewer {
     this.count.set(Math.max(0, room.numParticipants - (room.remoteParticipants.has(streamer) ? 1 : 0)));
   }
 
-  /** The element that plays the streamer's sound is let go. */
+  /** The elements that play the streamer's sounds are let go. */
   private silence(): void {
-    if (this.voiceTrack !== null && this.voice !== null) this.voiceTrack.detach(this.voice);
-    this.voice?.remove();
-    this.voiceTrack = null;
-    this.voice = null;
+    for (const held of this.voices.values()) {
+      held.track.detach(held.element);
+      held.element.remove();
+    }
+    this.voices.clear();
   }
 
   /**
@@ -489,6 +512,7 @@ export class LiveViewer {
     this.counter = null;
     if (this.track !== null && this.screen !== null) this.track.detach(this.screen);
     this.track = null;
+    this.shot.set(false);
     this.silence();
     this.needsTap = false;
     this.remaking = false;
