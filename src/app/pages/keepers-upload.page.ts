@@ -42,13 +42,18 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
  * Pick photos opens the phone's own photo picker. A pick of more photos
  * than one upload takes, or of more than the pod can save now, is not
  * taken, and the page says why. A pick that is taken shows how many
- * photos it is and the part Tags: the person's own tags as chips, a box
- * for a new tag and Add. A tap on a chip puts its tag on every picked
- * photo, and a second tap takes it off. A new tag has TAG_MAX_CHARS
- * characters at the most, and TAGS_MAX tags go on a photo at the most:
- * with that many chosen, the box, Add and the chips that are not chosen
- * are off. Save hands the files and the tags to keepers.service, which
- * sends them two at a time, each as the picked file itself.
+ * photos it is and the part Tags: a box for a new tag with Add; then
+ * the tags that are added to the picked photos, as a row of chips, each
+ * with a cross, under a heading that says that they are added; and under
+ * Your tags the person's other tags as chips, each with a plus. A tap on a chip under
+ * Your tags adds its tag to every picked photo: the chip leaves that
+ * row and stands among the added ones. A tap on an added chip takes its
+ * tag off again. While no tag is added, the row of the added ones says
+ * so. A new tag has TAG_MAX_CHARS characters at the most, and TAGS_MAX
+ * tags go on a photo at the most: with that many added, the box, Add
+ * and the chips under Your tags are off. Save hands the files and the
+ * tags to keepers.service, which sends them two at a time, each as the
+ * picked file itself.
  *
  * From then on the page shows the upload as that service holds it, also
  * when the person left the page meanwhile and came back: which photo is
@@ -70,14 +75,35 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
  * A VIDEO. While the masterpod has videos on (/list-keeper-tags hands
  * `video`), the page names the longest video and has a second button,
  * Pick a video, which opens the phone's own picker for one video. The
- * page reads the picked video's length with a player of its own, before
- * a byte is sent: a video that is a second or more longer than the
+ * page reads the picked video's length with a player that is made for
+ * that read alone and ended after it (video-file.ts), before a byte is
+ * sent: a video that is a second or more longer than the
  * longest, and a file of more bytes than the masterpod takes, is not
  * taken, and the page says why. A length that the browser cannot read
  * does not stop the pick: the converting server says what the file is.
  * A pick of a video takes the place of picked photos, and the other way
- * round. The tags are chosen as for photos, and Save hands the file and
- * the tags to keeper-videos.service.
+ * round.
+ *
+ * THE THUMBNAIL. A video keeper's still picture, which the page calls
+ * its thumbnail, is the one picture that stands for the video among the
+ * keepers, and the one that the AI server describes, so that a search
+ * finds the video by it. When no moment is named, the converting server
+ * takes it one second into the video, or in the middle of a video that
+ * is shorter than two seconds. Under the picked video's line the page
+ * shows that picture in the page's player, a second player, which
+ * stands in the template and plays nothing, and under it a slider with
+ * the moment beside it: the person can drag the slider to another
+ * moment, and the page's player shows the picture of that moment, from
+ * the file on the phone. The heading, the sentences, the picture and
+ * the slider show once the page's player has its first picture, and
+ * until then that player waits where nobody sees it. A browser that
+ * cannot show the video's pictures gives the page no such part. Save
+ * sends the moment along with the start of the upload when the person
+ * moved the slider, and the converting server then takes the still
+ * picture at that moment; Save sends nothing of it when they did not.
+ *
+ * The tags are added as for photos, and Save hands the file, the tags
+ * and the moment to keeper-videos.service.
  *
  * From then on the page shows the video's upload as that service holds
  * it, in front of everything else: a bar with the percent that the
@@ -198,6 +224,23 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
             @if (files().length > 0 || videoPick()) {
               @if (videoPick(); as one) {
                 <p class="status">{{ t().keepers.videoPicked(one.milliseconds === null ? '' : length(one.milliseconds)) }}</p>
+                @if (one.address; as address) {
+                  <div class="thumbnail-part">
+                    @if (thumbnailDrawn()) {
+                      <h2>{{ t().keepers.thumbnail }}</h2>
+                      <p>{{ t().keepers.thumbnailWhat }}</p>
+                    }
+                    <div class="thumbnail-box" [class.waiting]="!thumbnailDrawn()">
+                      <video #player class="thumbnail" [src]="address" [muted]="true" playsinline preload="auto" disablepictureinpicture [attr.aria-label]="t().keepers.thumbnail" (loadedmetadata)="playerReady(player)" (loadeddata)="thumbnailDrawn.set(true)" (seeked)="showMoment(player)"></video>
+                    </div>
+                    @if (thumbnailDrawn()) {
+                      <div class="moment">
+                        <input type="range" name="thumbnail" min="0" [max]="(one.milliseconds ?? 0) / 1000" step="0.01" [value]="thumbnailAt()" (input)="moveThumbnail($event, player)" [attr.aria-label]="t().keepers.thumbnailMoment" />
+                        <span>{{ length(thumbnailAt() * 1000) }}</span>
+                      </div>
+                    }
+                  </div>
+                }
               } @else {
                 <p class="status">{{ t().keepers.picked(files().length) }}</p>
               }
@@ -210,11 +253,21 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
                 </mat-form-field>
                 <button mat-stroked-button type="button" (click)="addTag()" [disabled]="chosen().length >= tagsMax || !newTag().trim()">{{ t().keepers.addTag }}</button>
               </div>
-              @if (tags().length > 0) {
+              <h3>{{ videoPick() ? t().keepers.tagsAddedVideo : t().keepers.tagsAddedPhotos(files().length) }}</h3>
+              @if (chosen().length > 0) {
+                <div class="chips">
+                  @for (tag of chosen(); track tag) {
+                    <button type="button" class="chip on" (click)="toggle(tag)" [attr.aria-label]="t().keepers.takeTagOff(tag)"><span>{{ tag }}</span><mat-icon>close</mat-icon></button>
+                  }
+                </div>
+              } @else {
+                <p class="none">{{ t().keepers.noTagsAdded }}</p>
+              }
+              @if (others().length > 0) {
                 <h3>{{ t().keepers.yourTags }}</h3>
                 <div class="chips">
-                  @for (tag of tags(); track tag) {
-                    <button type="button" class="chip" [class.on]="chosen().includes(tag)" [attr.aria-pressed]="chosen().includes(tag)" (click)="toggle(tag)" [disabled]="!chosen().includes(tag) && chosen().length >= tagsMax">{{ tag }}</button>
+                  @for (tag of others(); track tag) {
+                    <button type="button" class="chip" (click)="toggle(tag)" [disabled]="chosen().length >= tagsMax" [attr.aria-label]="t().keepers.addThisTag(tag)"><mat-icon>add</mat-icon><span>{{ tag }}</span></button>
                   }
                 </div>
               }
@@ -241,8 +294,16 @@ const NOT_IN_A_TAG = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
     .new-tag { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .new-tag mat-form-field { flex: 1; min-width: 160px; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 16px; border: 1px solid var(--mat-sys-outline); background: transparent; color: var(--mat-sys-on-surface); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-    .chip.on { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); border-color: var(--mat-sys-secondary-container); }
+    .chip { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 14px; padding: 6px 12px 6px 8px; border-radius: 16px; border: 1px solid var(--mat-sys-outline); background: transparent; color: var(--mat-sys-on-surface); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+    .chip mat-icon { flex: none; font-size: 18px; width: 18px; height: 18px; }
+    .chip span { min-width: 0; }
+    .chip.on { padding: 6px 8px 6px 12px; background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); border-color: var(--mat-sys-primary); }
+    .none { color: var(--mat-sys-on-surface-variant); margin: 0; }
+    .thumbnail-box.waiting { height: 0; overflow: hidden; }
+    .thumbnail { display: block; max-width: 100%; max-height: 320px; margin: 0 auto; border-radius: 8px; background: var(--mat-sys-surface-container); }
+    .moment { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
+    .moment input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--mat-sys-primary); }
+    .moment span { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
     .chip:disabled { opacity: 0.5; cursor: default; }
     .saved { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
     .small { position: relative; display: block; flex: none; width: 72px; height: 72px; border-radius: 6px; overflow: hidden; background: var(--mat-sys-surface-container); }
@@ -274,18 +335,28 @@ export class KeepersUploadPage {
   protected readonly files = signal<File[]>([]);
   /** Why the last pick was not taken. */
   protected readonly pickError = signal<string | null>(null);
-  /** The picked video, with its length when the browser's player could read it; null until a video was picked and taken. */
-  protected readonly videoPick = signal<{ file: File; milliseconds: number | null } | null>(null);
+  /** The picked video, with its length when the read of video-file.ts gave one; null until a video was picked and taken. `address` is an address of the browser's own for the picked file, from which the page's player shows the video's pictures, and it ends in the moment at which that player begins (#t=, in seconds): Safari on an iPhone shows no picture of a video that has not played unless the address names a moment. `address` is null when that read gave no picture's size, and the page then has no part Thumbnail. */
+  protected readonly videoPick = signal<{ file: File; milliseconds: number | null; address: string | null } | null>(null);
+  /** True once the page's player has the first picture of the picked video: the part Thumbnail shows from then on, with its slider. */
+  protected readonly thumbnailDrawn = signal(false);
+  /** The moment of the thumbnail, in seconds from the video's start: where the slider stands. Until the person moves the slider it is the moment at which the converting server takes the still picture by itself: one second, or the middle of a video that is shorter than two seconds. */
+  protected readonly thumbnailAt = signal(0);
+  /** True once the person has moved the slider: only then Save names the moment. */
+  private thumbnailMoved = false;
+  /** The moment that the page's player was last sent to, so that it is sent to each moment once. */
+  private shownAt = -1;
   /** The length of a picked video is being read: Pick a video is off. */
   protected readonly readingVideo = signal(false);
   /** What stands in the box New tag. */
   protected readonly newTag = signal('');
-  /** The tags that the person added on this page, the newest first: they stand in front of the pod's own among the chips. */
+  /** The tags that the person typed on this page, the newest first: under Your tags they stand in front of the pod's own. */
   private readonly added = signal<string[]>([]);
   /** The tags that go on every picked photo, in the order in which they were chosen. */
   protected readonly chosen = signal<string[]>([]);
-  /** The chips: the tags added on this page, then the pod's own, the most used first. */
+  /** The person's tags: the tags typed on this page, then the pod's own, the most used first. */
   protected readonly tags = computed(() => [...this.added(), ...(this.limits()?.tags ?? []).filter((tag) => !this.added().includes(tag))]);
+  /** The chips under Your tags: the person's tags that are not added to what is picked. */
+  protected readonly others = computed(() => this.tags().filter((tag) => !this.chosen().includes(tag)));
 
   /** The photos of the upload that are saved, and the ones that have a line of their own because they were not: a failed one and a file that is refused for what it is. */
   protected readonly saved = computed(() => this.keepers.photos().filter((photo) => photo.state === 'saved'));
@@ -311,6 +382,7 @@ export class KeepersUploadPage {
     });
     inject(DestroyRef).onDestroy(() => {
       this.reads += 1;
+      this.takeVideo(null);
     });
   }
 
@@ -347,11 +419,19 @@ export class KeepersUploadPage {
       this.pickError.set(this.t().keepers.tooManyNow(files.length, limit.left));
       return;
     }
-    this.videoPick.set(null);
+    this.takeVideo(null);
     this.files.set(files);
   }
 
-  /** The phone's picker handed a video over. A file of more bytes than the masterpod takes is not taken. Then the page's own player reads how long the video is: a video that is a second or more longer than the longest is not taken either. A pick that is taken takes the place of the one before, photos or a video, and the chosen tags stay. */
+  /** Puts a picked video in the place of the one before, or none, and lets the browser's address for the file of the one before go. */
+  private takeVideo(pick: { file: File; milliseconds: number | null; address: string | null } | null): void {
+    const address = this.videoPick()?.address;
+    if (address) URL.revokeObjectURL(address.split('#')[0]);
+    this.thumbnailDrawn.set(false);
+    this.videoPick.set(pick);
+  }
+
+  /** The phone's picker handed a video over. A file of more bytes than the masterpod takes is not taken. Then the read of video-file.ts says how long the video is: a video that is a second or more longer than the longest is not taken either. A pick that is taken takes the place of the one before, photos or a video, and the chosen tags stay. When that read gave a picture's width and height, the page's player can show the video's pictures, and the page gets its part Thumbnail, with the slider at the moment at which the converting server takes the still picture by itself. */
   protected async pickedVideo(event: Event, limit: VideoLimits): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -359,7 +439,7 @@ export class KeepersUploadPage {
     if (file === undefined || this.readingVideo()) return;
     const read = this.reads;
     this.pickError.set(null);
-    this.videoPick.set(null);
+    this.takeVideo(null);
     this.files.set([]);
     if (file.size > limit.maxFileBytes) {
       this.pickError.set(this.t().keepers.videoTooLarge(Math.floor(limit.maxFileBytes / 1_073_741_824)));
@@ -373,10 +453,35 @@ export class KeepersUploadPage {
       this.pickError.set(this.t().keepers.videoTooLong(this.minutes(limit.maxSeconds)));
       return;
     }
-    this.videoPick.set({ file, milliseconds: facts === null ? null : Math.round(facts.seconds * 1000) });
+    const shows = facts !== null && facts.width > 0 && facts.height > 0;
+    const first = facts === null ? 0 : Math.min(1, facts.seconds / 2);
+    this.thumbnailAt.set(first);
+    this.thumbnailMoved = false;
+    this.takeVideo({ file, milliseconds: facts === null ? null : Math.round(facts.seconds * 1000), address: shows ? `${URL.createObjectURL(file)}#t=${first}` : null });
   }
 
-  /** Add, and the Enter key in the box: what the box holds becomes a tag, with the spaces around it cut off, and goes on the picked photos. A tag that stands among the chips already is chosen there and not added a second time. */
+  /** The slider was moved: the page's player shows the picture of that moment, and Save will name the moment. */
+  protected moveThumbnail(event: Event, player: HTMLVideoElement): void {
+    this.thumbnailAt.set(Number((event.target as HTMLInputElement).value));
+    this.thumbnailMoved = true;
+    this.showMoment(player);
+  }
+
+  /** The page's player has read its file's head: it is sent to the slider's moment. A player that is new has been sent nowhere, also when its pick stood in the page before and an upload was in front of it meanwhile. */
+  protected playerReady(player: HTMLVideoElement): void {
+    this.shownAt = -1;
+    this.showMoment(player);
+  }
+
+  /** Sends the page's player to the moment at which the slider stands: at every move of the slider, and when the player has arrived at a moment, for the case that the slider was moved on meanwhile. A player that is on its way to a moment is left to arrive. */
+  protected showMoment(player: HTMLVideoElement): void {
+    const at = this.thumbnailAt();
+    if (player.seeking || at === this.shownAt) return;
+    this.shownAt = at;
+    player.currentTime = at;
+  }
+
+  /** Add, and the Enter key in the box: what the box holds becomes a tag, with the spaces around it cut off, and goes on the picked photos, so that it stands in the row of the added tags. A tag that is already among the person's tags is added, and not made a second time. */
   protected addTag(): void {
     const tag = whole(this.newTag()).replace(NOT_IN_A_TAG, ' ').trim();
     if (tag === '' || Array.from(tag).length > TAG_MAX_CHARS || this.chosen().length >= TAGS_MAX) return;
@@ -385,20 +490,20 @@ export class KeepersUploadPage {
     this.newTag.set('');
   }
 
-  /** A tap on a chip: its tag goes on the picked photos, or comes off them. */
+  /** A tap on a chip: under Your tags its tag goes on the picked photos, and in the row of the added tags it comes off them. */
   protected toggle(tag: string): void {
     if (this.chosen().includes(tag)) this.chosen.update((list) => list.filter((one) => one !== tag));
     else if (this.chosen().length < TAGS_MAX) this.chosen.update((list) => [...list, tag]);
   }
 
-  /** Save: the picked files and the chosen tags go to keepers.service, which sends them, or the picked video and the tags to keeper-videos.service, and the page shows the upload from then on. */
+  /** Save: the picked files and the chosen tags go to keepers.service, which sends them, or the picked video and the tags to keeper-videos.service, with the thumbnail's moment in thousandths of a second when the person moved the slider, and the page shows the upload from then on. */
   protected save(limit: KeeperTags): void {
     const files = this.files();
     const video = this.videoPick();
-    if (video !== null && limit.video) this.videos.start(video.file, this.chosen(), limit.video);
+    if (video !== null && limit.video) this.videos.start(video.file, this.chosen(), limit.video, this.thumbnailMoved && video.address !== null ? Math.round(this.thumbnailAt() * 1000) : null);
     else if (files.length > 0) this.keepers.startUpload(files, this.chosen(), limit.perDay, limit.maxPhotoBytes, limit.maxPhotoPixels);
     else return;
-    this.videoPick.set(null);
+    this.takeVideo(null);
     this.files.set([]);
     this.chosen.set([]);
     this.added.set([]);
@@ -432,7 +537,7 @@ export class KeepersUploadPage {
     return Math.floor(seconds / 60);
   }
 
-  /** A picked video's length as it stands beside "1 video picked": 3:00. */
+  /** A picked video's length as it stands beside "1 video picked", and the moment beside the slider: 3:00. */
   protected length(milliseconds: number): string {
     return videoLength(milliseconds);
   }
