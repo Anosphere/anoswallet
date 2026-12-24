@@ -9,6 +9,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { askWhoFor } from '../components/who-for-dialog.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
+import { AnoStoreService, storePicture } from '../services/anostore.service';
 import { AnoToolOpeningService } from '../services/anotool-opening.service';
 import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { LanguageService } from '../services/language.service';
@@ -42,9 +43,20 @@ const CAME_MS = 500;
  * in the tool maker. After the tools stands a round "+", which asks who
  * the new tool is for (who-for-dialog.component) and opens the tool
  * maker for an anoTool or for an anoCloudTool. A pod that has no tool
- * reads that it has none, and has the "+". A read that fails shows one
- * sentence with Retry and no "+", which is what a business pod sees:
- * the masterpod refuses it the read.
+ * reads that it has none, and has the "+". Beside the "+" stands one
+ * more icon, with the name "anoStore" under it, which opens the page
+ * "anoStore" (anostore.page): there a member finds tools that approved
+ * makers made, and adds one. A read that fails shows one sentence with
+ * Retry, no "+" and no anoStore, which is what a business pod sees: the
+ * masterpod refuses it the read.
+ *
+ * A tool that was added from the anoStore stands among the others, and
+ * its icon is the tool's own picture, the file icon.png of the folder of
+ * that tool of the anoStore, which the wallet's server program hands
+ * out. The wallet's icon that the tool names stays on the square under
+ * the picture, out of sight: the way into a tool looks for it there and
+ * draws it into the middle of the screen (anotool-opening.service), and
+ * it shows, on its colour, when the picture does not load.
  *
  * An anoCloudTool is a tool that its owner uses together with the members
  * whom they invite. It stands among the others with a small mark of two
@@ -55,12 +67,15 @@ const CAME_MS = 500;
  * "Decline". Before a yes the wallet's confirmation box says what
  * accepting means: what the owner can read and do, and, for a tool that
  * has them, that a script of the owner's runs on this person's phone and
- * that buttons send texts or photos to an AI company.
+ * that buttons send texts or photos to an AI company. For a tool that
+ * its owner added from the anoStore the box says so, in the place of who
+ * made the tool, and an invitation that names such a tool shows the
+ * tool's own picture.
  *
  * When the screen opens right after a tool was kept in the tool maker,
- * the line at the bottom of the screen says so for DONE_LINE_MS. It is
- * the wallet's own. It also says what became of an answer to an
- * invitation.
+ * or right after one was added from the anoStore, the line at the bottom
+ * of the screen says so for DONE_LINE_MS. It is the wallet's own. It
+ * also says what became of an answer to an invitation.
  *
  * The tools and the invitations are read at every opening, and again by
  * themselves when a notification of an anoCloudTool comes, such as an
@@ -81,9 +96,12 @@ const CAME_MS = 500;
           @for (invite of invites(); track invite.toolId) {
             <div class="invite">
               <div class="which">
-                <span class="square small" [class.dark]="iconDark(invite.colour)" [style.background-color]="colour(invite.colour)">
+                <span class="square small" [class.dark]="iconDark(invite.colour)" [class.own]="picture(invite) !== null" [style.background-color]="picture(invite) !== null ? null : colour(invite.colour)">
                   @if (icon(invite.icon); as name) {
                     <mat-icon>{{ name }}</mat-icon>
+                  }
+                  @if (picture(invite); as address) {
+                    <img [src]="address" alt="" (error)="noPicture(invite)" />
                   }
                 </span>
                 <span class="which-title">{{ invite.title }}</span>
@@ -118,9 +136,12 @@ const CAME_MS = 500;
           <div class="grid">
             @for (tool of list; track tool.toolId) {
               <a class="tool" [routerLink]="['/anopod/tools', tool.toolId]" [state]="{ fromTools: true }" [attr.data-tool]="tool.toolId">
-                <span class="square" [class.dark]="iconDark(tool.colour)" [style.background-color]="colour(tool.colour)">
+                <span class="square" [class.dark]="iconDark(tool.colour)" [class.own]="picture(tool) !== null" [style.background-color]="picture(tool) !== null ? null : colour(tool.colour)">
                   @if (icon(tool.icon); as name) {
                     <mat-icon>{{ name }}</mat-icon>
+                  }
+                  @if (picture(tool); as address) {
+                    <img [src]="address" alt="" (error)="noPicture(tool)" />
                   }
                   @if (tool.cloud) {
                     <span class="mark"><mat-icon>group</mat-icon></span>
@@ -135,6 +156,10 @@ const CAME_MS = 500;
             <button class="tool plus" type="button" (click)="make()" [attr.aria-label]="t().anotools.make">
               <span class="circle"><mat-icon>add</mat-icon></span>
             </button>
+            <a class="tool" routerLink="/anopod/store">
+              <span class="circle"><mat-icon>storefront</mat-icon></span>
+              <span class="name">{{ t().anostore.title }}</span>
+            </a>
           </div>
         } @else if (failed()) {
           <p class="error">{{ t().anotools.listFailed }}</p>
@@ -159,6 +184,8 @@ const CAME_MS = 500;
     .square mat-icon { width: 32px; height: 32px; font-size: 32px; }
     .square.small { width: 40px; height: 40px; border-radius: 10px; }
     .square.small mat-icon { width: 24px; height: 24px; font-size: 24px; }
+    .square img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+    .square.own > mat-icon { visibility: hidden; }
     .mark { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface-variant); border: 1px solid var(--mat-sys-outline-variant); }
     .mark mat-icon { width: 16px; height: 16px; font-size: 16px; }
     .plus { align-self: start; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
@@ -180,6 +207,7 @@ const CAME_MS = 500;
   `,
 })
 export class AnoToolsPage {
+  private readonly anostore = inject(AnoStoreService);
   private readonly anotools = inject(AnoToolsService);
   private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly dialog = inject(MatDialog);
@@ -193,6 +221,8 @@ export class AnoToolsPage {
   protected readonly tools = signal<AnoToolItem[] | null>(null);
   /** The invitations to other people's anoCloudTools that this pod has not answered. */
   protected readonly invites = signal<AnoCloudToolInvite[]>([]);
+  /** The folders of the tools of the anoStore whose picture did not load: on the square of such a tool the wallet's icon shows. */
+  private readonly noPictures = signal<ReadonlySet<string>>(new Set());
   /** An answer to an invitation is on its way: the buttons of the invitations are off. */
   protected readonly busy = signal(false);
   /** The read failed: the page says so, and Retry reads again. */
@@ -231,6 +261,8 @@ export class AnoToolsPage {
     // A tool was kept in the tool maker right before this screen opened: the line says so, under the page's own column, and goes away by itself.
     let watcher: ResizeObserver | null = null;
     const kept = this.maker.takeKeptTool();
+    // And so does one that was added from the anoStore right before.
+    const added = this.anostore.takeAdded();
     afterNextRender(() => {
       if (before !== null) this.scroller()?.scrollTo({ top: before.scrolled });
       const place = () => {
@@ -243,6 +275,7 @@ export class AnoToolsPage {
       place();
       if (kept === 'anotool') this.say(this.t().toolMaker.keptTool);
       if (kept === 'anocloudtool') this.say(this.t().anocloudtools.kept, KEPT_CLOUD_LINE_MS);
+      if (added !== null) this.say(this.t().anostore.added(added));
     });
     inject(DestroyRef).onDestroy(() => {
       const tools = this.tools();
@@ -256,6 +289,18 @@ export class AnoToolsPage {
   /** The shell's own box, in which the wallet's pages scroll. */
   private scroller(): Element | null {
     return this.host.nativeElement.closest('mat-sidenav-content');
+  }
+
+  /** The URL of the picture of a tool that was added from the anoStore, or of an invitation to one: the file icon.png of the folder of that tool of the anoStore. Null for a tool that Joy made, and for a picture that did not load. */
+  protected picture(tool: { store: { folder: string } | null }): string | null {
+    const folder = tool.store?.folder;
+    return typeof folder !== 'string' || this.noPictures().has(folder) ? null : storePicture(folder);
+  }
+
+  /** A tool's own picture did not load: the wallet's icon shows on its square from now on. */
+  protected noPicture(tool: { store: { folder: string } | null }): void {
+    const folder = tool.store?.folder;
+    if (typeof folder === 'string') this.noPictures.update((folders) => new Set(folders).add(folder));
   }
 
   /** Reads the pod's tools and its open invitations: when the page opens, at Retry, and after an answer to an invitation, when what stands on the screen stays until the new lists are there (`quiet`). */
@@ -279,11 +324,11 @@ export class AnoToolsPage {
     if (who !== null) void this.router.navigate(who === 'others' ? ['/anopod/tools/new/anocloudtool'] : ['/anopod/tools/new']);
   }
 
-  /** "Accept": the confirmation box says what accepting means, and after the person's yes the masterpod puts them on the list of the people in the tool. The yes covers the script and the buttons that the box spoke of. */
+  /** "Accept": the confirmation box says what accepting means, and after the person's yes the masterpod puts them on the list of the people in the tool. The yes covers the script and the buttons that the box spoke of. Of a tool that its owner added from the anoStore the box says that, and that the owner can delete it: nobody made it in the wallet, and nobody can change it. */
   protected async accept(invite: AnoCloudToolInvite): Promise<void> {
     const words = this.t().anocloudtools;
     const owner = invite.owner.username;
-    const notes = [words.acceptOwner(owner), words.acceptStays, ...(invite.script ? [words.acceptScript] : []), ...(invite.ai ? [words.acceptAi] : [])];
+    const notes = [invite.store ? words.acceptAdded(owner) : words.acceptOwner(owner), words.acceptStays, ...(invite.script ? [words.acceptScript] : []), ...(invite.ai ? [words.acceptAi] : [])];
     if (!(await askConfirm(this.dialog, { title: words.acceptTitle(invite.title, owner), lines: [], notes, confirmLabel: this.t().common.accept }))) return;
     await this.answer(() => this.cloudTools.answer(invite.toolId, true, { script: invite.script, ai: invite.ai }), words.accepted(invite.title));
   }

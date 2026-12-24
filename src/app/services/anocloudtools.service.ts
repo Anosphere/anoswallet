@@ -140,7 +140,9 @@ export class AnoCloudToolsService {
    * tool whose entries nobody could ever read. Nothing is kept here. A
    * wallet makes new keys with every message until the tool is there, so
    * it has nothing to remember between two messages, and the masterpod
-   * takes those of the message with which it writes the tool. Throws in a
+   * takes those of the message with which it writes the tool. The adding
+   * of a cloud-enabled tool of the anoStore as an anoCloudTool takes the
+   * same keys, once, with its one request (anostore.service). Throws in a
    * tab with no chat keys.
    */
   async newKeys(): Promise<AnoCloudToolKeys> {
@@ -191,8 +193,9 @@ export class AnoCloudToolsService {
   async invite(toolId: string, anopodId: string): Promise<ApiResponse<Record<string, never>> | 'cannot'> {
     const words = this.lang.words();
     if (!this.held().has(toolId)) {
+      // The copy comes with a tool that Joy made and with one that was added from the anoStore alike.
       const read = await this.api.getAnoTool(toolId);
-      if (!read.ok || !('tool' in read.body) || read.body.cloud === null) throw new Error(read.ok ? words.anotools.failed : reasonOf(read));
+      if (!read.ok || !('tool' in read.body || 'store' in read.body) || read.body.cloud === null) throw new Error(read.ok ? words.anotools.failed : reasonOf(read));
       if ((await this.keysOf(toolId, read.body.cloud.secret)) === null) throw new Error(words.common.noChatKeysUnlock);
     }
     const keys = await this.api.getChatPublicKeys([anopodId]);

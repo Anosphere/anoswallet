@@ -383,6 +383,9 @@ const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
 /** The label of the encryption of a video, a video keeper's, a personal site's and a chat's: the HKDF info of the video's key; the masterpod, which encrypts the video's pieces under that key, has the same text (src/crypto/video-pieces.js). */
 const VIDEO_LABEL = 'masterpod/video/v1';
 
+/** The label of the encryption of a blob of the anoStore, which is everything that one added tool has saved at one moment: the HKDF info of the blob's key; the masterpod, which encrypts the blob's pieces under that key, has the same text (src/crypto/store-blob.js). */
+const STORE_BLOB_LABEL = 'masterpod/anostore-blob/v1';
+
 /** How many bytes the curve P-256 takes to make a secret from: 48, from which it works out a number below the curve's order with no bias that matters (p256.lengths.seed). */
 const P256_SEED_BYTES = 48;
 
@@ -1520,6 +1523,36 @@ export class CryptoService {
     const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
     const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
     return this.hkdf(concatBytes(ss1, ss2), VIDEO_LABEL, 32);
+  }
+
+  /**
+   * The key of one blob of the anoStore, worked out from the blob's head,
+   * its 1,601 bytes, which /get-anotool and /list-anostore-saves hand out:
+   * e.public (33) || ct (1568), the form of a video's head. A blob is
+   * everything that one added tool has saved at one moment. The masterpod
+   * made the key for that one blob when the tool had not been used for an
+   * hour, encrypted the tool's records under it and kept no copy. It is
+   * HKDF(ss1 || ss2, 'masterpod/anostore-blob/v1', 32), a video's key with
+   * a label of its own (videoKey), and it opens that one blob and nothing
+   * else. `chat` is the key pair that the blob was encrypted to: the pod's
+   * own chat keys for a tool that one member has alone, and for an
+   * anoCloudTool the tool's own pair, which the wallets of the people in
+   * it work out of the tool's secret (chatKeysFromSecret), as for the
+   * tool's photos.
+   *
+   * The wallet opens no blob itself. It hands this key to the masterpod,
+   * which decrypts the blob with it and writes the tool's records as rows
+   * again: at the first opening of the tool after the hour
+   * (/open-anostore-data), and when the member has an earlier save
+   * restored (/restore-anostore-save). The private half of the pair is
+   * never handed over. Throws when the head has not its 1601 bytes.
+   */
+  async storeBlobKey(head: Uint8Array, chat: ChatKeys): Promise<Bytes> {
+    const length = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (head.length !== length) throw new Error(`the head of a blob must be ${length} bytes, got ${head.length}`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
+    return this.hkdf(concatBytes(ss1, ss2), STORE_BLOB_LABEL, 32);
   }
 
   /**

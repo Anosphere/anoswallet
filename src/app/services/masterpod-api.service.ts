@@ -1434,16 +1434,17 @@ export interface KeeperSearchMore {
   unread: boolean;
 }
 
-/** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. For an anoCloudTool, which its owner uses together with the members whom they invite, `cloud` says whether the tool is this pod's own, its owner's username and how many people are in it; it is null for an ordinary anoTool. */
+/** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. For an anoCloudTool, which its owner uses together with the members whom they invite, `cloud` says whether the tool is this pod's own, its owner's username and how many people are in it; it is null for an ordinary anoTool. For a tool that was added from the anoStore, `store` names the folder of that tool of the anoStore, whose file icon.png is the added tool's picture; it is null for a tool that Joy made. */
 export interface AnoToolItem {
   toolId: string;
   title: string;
   icon: string;
   colour: string;
   cloud: { mine: boolean; owner: string; people: number } | null;
+  store: { folder: string } | null;
 }
 
-/** An invitation to an anoCloudTool as /list-anotools answers it: the tool's id, title, icon and colour; its owner, who invited this pod, and when; and what the wallet has to say before the person accepts: `script`, the tool has a script, and `ai`, some of its buttons ask an AI model. */
+/** An invitation to an anoCloudTool as /list-anotools answers it: the tool's id, title, icon and colour; its owner, who invited this pod, and when; and what the wallet has to say before the person accepts: `script`, the tool has a script, and `ai`, some of its buttons ask an AI model. `store` is what it is for a tool (AnoToolItem): for a tool that its owner added from the anoStore the wallet shows the tool's own picture, and says before the person accepts that the tool is from the anoStore. */
 export interface AnoCloudToolInvite {
   toolId: string;
   title: string;
@@ -1453,6 +1454,7 @@ export interface AnoCloudToolInvite {
   invitedAt: string;
   script: boolean;
   ai: boolean;
+  store: { folder: string } | null;
 }
 
 /** What a person agrees to before an anoCloudTool opens for them: that the tool's script runs on their devices, and that buttons of it send texts or photos to an AI company. */
@@ -1489,12 +1491,60 @@ export interface AnoCloudToolAsks {
   owner: string;
 }
 
-/** What /check-anopod-status answers of the anoCloudTool that the request names: how often the tool itself has been changed; the number of the last change of an entry that this pod can see, and of a document; and how many people are in the tool. Null when the pod is not in it, or no longer. */
+/** Where the data store of an added tool stands, as /get-anotool answers it: `open` is true while its records are rows at the masterpod, and for a tool that has saved nothing. For a closed one `blobId` and `head` are the id of its newest blob and that blob's head, 1,601 bytes as hex, from which the wallet works the blob's key out before it shows the tool (CryptoService.storeBlobKey); else both are null. `change` is the number of the data store's last change, `restores` how often an earlier save was restored, `bytes` how much it holds and `limit` how much it can hold. */
+export interface AnoStoreData {
+  open: boolean;
+  change: number;
+  restores: number;
+  bytes: number;
+  limit: number;
+  blobId: string | null;
+  head: string | null;
+}
+
+/** What /get-anotool answers for a tool that was added from the anoStore, in the place of AnoToolOpened: `store`, the tool of the anoStore that was added, with the name of its folder, under which its page is at /anostore/<folder>/index.html, and its title; `data`, where the added tool's data store stands; and `cloud`, null for a tool that one member has alone, and for an anoCloudTool what AnoCloudToolOpened says but `toolChanges`: an added tool is never changed. */
+export interface AnoStoreOpened {
+  toolId: string;
+  store: { storeToolId: string; folder: string; title: string };
+  data: AnoStoreData;
+  cloud: Omit<AnoCloudToolOpened, 'toolChanges'> | null;
+}
+
+/** A tool of the anoStore as /list-anostore answers it: its id; the name of its folder, under which its files are at /anostore/<folder>/, its picture at /anostore/<folder>/icon.png; its title; its one sentence; and whether its maker said that it is cloud enabled, which is that a member can add it as an anoCloudTool too. */
+export interface AnoStoreTool {
+  storeToolId: string;
+  folder: string;
+  title: string;
+  sentence: string;
+  cloudEnabled: boolean;
+}
+
+/** One tool of the anoStore as /get-anostore-tool answers it: what the list says of it, and `about`, the text of its about.md as its maker wrote it. The first three lines of that text are the title, the one sentence and whether the tool is cloud enabled, each in a fixed form. */
+export interface AnoStoreToolAbout extends AnoStoreTool {
+  about: string;
+}
+
+/** One earlier save of an added tool as /list-anostore-saves answers it: the id of the blob, the moment at which the masterpod made it, a text in the form of ISO 8601, in UTC, and the blob's head, 1,601 bytes as hex, from which the wallet works the blob's key out for a restore. */
+export interface AnoStoreSave {
+  blobId: string;
+  madeAt: string;
+  head: string;
+}
+
+/** One request of the page of an added tool to its data store, as /anostore-data takes it beside the tool's id: `do` says what, and with it comes what that takes (MasterpodApiService.anoStoreData). */
+export interface AnoStoreRequest {
+  do: 'get' | 'list' | 'find' | 'count' | 'load' | 'write' | 'changes';
+  [taken: string]: unknown;
+}
+
+/** What /check-anopod-status answers of the anoCloudTool that the request names: how often the tool itself has been changed; the number of the last change of an entry that this pod can see, and of a document; and how many people are in the tool. For a tool that was added from the anoStore it also says `dataChange`, the number of the last change of the tool's data store, and `dataRestores`, how often an earlier save of it was restored. Null when the pod is not in it, or no longer. */
 export interface AnoCloudToolNews {
   toolChanges: number;
   entriesChange: number;
   documentsChange: number;
   people: number;
+  dataChange?: number;
+  dataRestores?: number;
 }
 
 /** One person in an anoCloudTool as /list-anocloudtool-people answers them, with when they joined and whether they are its owner. */
@@ -2823,8 +2873,8 @@ export class MasterpodApiService {
     return this.signed('/list-anotools', {});
   }
 
-  /** One tool of this pod, or an anoCloudTool that it is in, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, `typed`, this pod's rows of typed words in it, the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height, and for an anoCloudTool what AnoCloudToolOpened says. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: an ordinary tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. An anoCloudTool of somebody else's that has a script, or a button that asks an AI model, is answered as AnoCloudToolAsks until the pod has agreed to it, which `agreed` says; the masterpod keeps that. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
-  getAnoTool(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks>> {
+  /** One tool of this pod, or an anoCloudTool that it is in, whole, and beside it `layouts`, the names of the tool's layouts, in the order of the names, `typed`, this pod's rows of typed words in it, the masterpod's two limits for a photo's file, `maxPhotoBytes`, the most bytes, and `maxPhotoPixels`, the most pixels, width times height, and for an anoCloudTool what AnoCloudToolOpened says. The answer names the tool's id again, as 64 small hex characters, whatever form the id was asked in: an ordinary tool's key is worked out from that text, and every press that reads or writes what the tool saved carries it. An anoCloudTool of somebody else's that has a script, or a button that asks an AI model, is answered as AnoCloudToolAsks until the pod has agreed to it, which `agreed` says; the masterpod keeps that. A tool that was added from the anoStore has no page of its own at the masterpod: it is answered as AnoStoreOpened, which says where its files are and where its data store stands. 400 invalid toolId, 404 tool not found for an id that names no tool of this pod. */
+  getAnoTool(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks | AnoStoreOpened>> {
     return this.signed('/get-anotool', agreed === undefined ? { toolId } : { toolId, agreed });
   }
 
@@ -3210,9 +3260,97 @@ export class MasterpodApiService {
     return this.signed('/remove-from-anocloudtool', { toolId, anopodId }, false, timeoutMs);
   }
 
+  // --- level setup: the anoStore, the tools that approved makers made ---
+  //
+  // All seven are for a personal anoPod: a business pod is answered 403
+  // not for a business pod. When the masterpod's database gives no answer,
+  // each answers 503 anostore unavailable. A tool of the anoStore is one
+  // folder of files, which the masterpod hands out to anybody (GET
+  // /anostore/<folder>/<path> at the wallet's server program). A member
+  // adds one, and the added tool is a tool of the pod like one that Joy
+  // made: /list-anotools lists it, /get-anotool opens it, /delete-anotool
+  // deletes it, and the six requests about the people in an anoCloudTool
+  // work for an added tool that is one. What an added tool saves is its
+  // data store: records, each a name and a JSON value, which are rows at
+  // the masterpod while the tool is in use and for an hour after, and
+  // then one encrypted blob, of which the masterpod keeps the last ten.
+  // `timeoutMs` is how long the wallet waits for the answer of each.
+
+  /** The tools of the anoStore, the newest first: what the page "anoStore" lists. */
+  listAnoStore(timeoutMs: number): Promise<ApiResponse<{ tools: AnoStoreTool[] }>> {
+    return this.signed('/list-anostore', {}, false, timeoutMs);
+  }
+
+  /** One tool of the anoStore, with the text of its about.md. 400 invalid storeToolId, 404 tool not found. */
+  getAnoStoreTool(storeToolId: string, timeoutMs: number): Promise<ApiResponse<AnoStoreToolAbout>> {
+    return this.signed('/get-anostore-tool', { storeToolId }, false, timeoutMs);
+  }
+
+  /** Adds a tool of the anoStore to this pod: 200 { toolId }, the added tool's id. `cloud` is null for a tool that the member has alone. For one that the member will use with people whom they invite it is the keys of a new anoCloudTool, which this wallet made (AnoCloudToolKeys): the masterpod encrypts the added tool's blobs to that key pair, and only a tool that is cloud enabled can be added so. Whether the added tool is an anoCloudTool is settled here and never changes. 400 invalid storeToolId, invalid cloud and tool is not cloud enabled; 404 tool not found; 409 too many tools, which carries `perPod`. */
+  addAnoStoreTool(storeToolId: string, cloud: AnoCloudToolKeys | null, timeoutMs: number): Promise<ApiResponse<{ toolId: string }>> {
+    return this.signed('/add-anostore-tool', { storeToolId, cloud }, false, timeoutMs);
+  }
+
+  /**
+   * One request of the page of an added tool to its data store. `taken`
+   * names what is asked (`do`) and carries what that takes:
+   *
+   *   get     { names }             200 { records }, the records of those
+   *                                 names, each [name, value, change number]
+   *   list    { prefix }            200 { names }, the names that begin
+   *                                 with that text
+   *   find    { query }             200 { records }, the records that fit,
+   *                                 in the asked order
+   *   count   { query }             200 { count }, how many fit
+   *   load    { after }             200 { records, next }: every record in
+   *                                 the order of the names, as many as one
+   *                                 answer carries, from the name `after`
+   *                                 on; `next` is there when more follow
+   *   write   { set, remove, expect }
+   *                                 200 { changes, bytes, change }: `set`
+   *                                 is a list of [name, value], `remove` a
+   *                                 list of names, `expect` a list of
+   *                                 [name, change number] or absent; all of
+   *                                 it is written, or nothing
+   *   changes { since }             200 { change, restores, names }: the
+   *                                 names of the records that somebody else
+   *                                 has written or removed since the change
+   *                                 number `since`
+   *
+   * The tool's id is this wallet's own and stands last, so nothing in
+   * `taken` can name another tool. A data store that is closed, because
+   * the tool was not used for an hour, is answered 409 data store closed
+   * with { blobId, head }: the wallet works the key of that blob out,
+   * hands it over (openAnoStoreData) and sends the request again. What the
+   * data store itself refuses carries `code`, which the tool's page is
+   * told: 400 wrong, 413 too-large, 409 full, 409 changed with `names`,
+   * and 409 gone. Also 400 invalid toolId and invalid do, and 404 tool not
+   * found for an id that names no added tool that this pod uses. The
+   * answer is not written into the wallet's log: it can hold ten megabytes
+   * of a tool's records.
+   */
+  anoStoreData(toolId: string, taken: AnoStoreRequest, timeoutMs: number): Promise<ApiResponse<unknown>> {
+    return this.signed('/anostore-data', { ...taken, toolId }, true, timeoutMs);
+  }
+
+  /** Hands the masterpod the key of the newest blob of an added tool, 32 bytes as hex, which this wallet worked out from the blob's head (CryptoService.storeBlobKey): the masterpod decrypts the blob with it, writes every record as a row, and the data store is open. It holds the key in its memory for this one request and writes it nowhere. 200 { open: true, records, bytes }, and { open: true } alone for a data store that somebody else in the tool opened meanwhile. 400 invalid toolId, invalid blobId and invalid key; 404 tool not found; 409 not the newest blob, with { blobId, head } of the newest one; 409 wrong key. */
+  openAnoStoreData(toolId: string, blobId: string, key: string, timeoutMs: number): Promise<ApiResponse<{ open: boolean; records?: number; bytes?: number }>> {
+    return this.signed('/open-anostore-data', { toolId, blobId, key }, false, timeoutMs);
+  }
+
+  /** The blobs of an added tool, the newest first: what the wallet shows as the tool's earlier saves. Beside them `kept`, how many blobs of a tool the masterpod keeps, and `minutesOpen`, after how many minutes without a use it makes one: the page of the earlier saves says both. Only the tool's owner is answered. 400 invalid toolId; 404 tool not found, also for somebody else in an anoCloudTool. */
+  listAnoStoreSaves(toolId: string, timeoutMs: number): Promise<ApiResponse<{ saves: AnoStoreSave[]; kept: number; minutesOpen: number }>> {
+    return this.signed('/list-anostore-saves', { toolId }, false, timeoutMs);
+  }
+
+  /** Has one of an added tool's blobs restored, with that blob's key, 32 bytes as hex, as openAnoStoreData takes one: the masterpod first writes the records as they are as a new blob, when something was written since the newest one, and then puts the chosen blob's records in their place. 200 { restored: true, records, bytes }. Only the tool's owner is answered. 400 invalid toolId, invalid blobId and invalid key; 404 tool not found and blob not found; 409 wrong key. */
+  restoreAnoStoreSave(toolId: string, blobId: string, key: string, timeoutMs: number): Promise<ApiResponse<{ restored: boolean; records: number; bytes: number }>> {
+    return this.signed('/restore-anostore-save', { toolId, blobId, key }, false, timeoutMs);
+  }
+
   // --- plumbing -----------------------------------------------------------
 
-  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of where the pod's last message in the tool maker stands and the stop of that message, the read of the pod's draft, the keeping of a draft, and the six requests about the people in an anoCloudTool. */
+  /** A signed call: the envelope for the masterpod's `path`, posted through the proxy. With `timeoutMs` the wait is capped as log.service says; the read of a post's comments passes one, and so do the start of a payment on a site, the question whether it is complete, a press of an anoTool's button that carries no picture, the two requests for an anoTool's photos, the delete of an anoTool, the three requests of an anoTool's document, the request for an anoTool's own pictures, the save of its typed words, the read of where the pod's last message in the tool maker stands and the stop of that message, the read of the pod's draft, the keeping of a draft, the six requests about the people in an anoCloudTool, and the seven requests of the anoStore. */
   private signed<T>(path: string, body: object, quiet = false, timeoutMs?: number): Promise<ApiResponse<T>> {
     const envelope = this.session.sign(path, body);
     if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

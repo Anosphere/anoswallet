@@ -354,7 +354,8 @@ export class ToolMakerService {
       if (!still()) return 'left';
       // An anoCloudTool of somebody else's is theirs to change: to this pod it is a tool that it does not have.
       const others = kept.ok && kept.body !== null && ('asks' in kept.body || kept.body.cloud?.mine === false);
-      if (others || !kept.ok || 'asks' in kept.body || typeof kept.body?.toolId !== 'string' || typeof kept.body.tool?.title !== 'string') {
+      // A tool that was added from the anoStore comes with no page that Joy could change (`tool`): it is answered as a tool that could not be read.
+      if (others || !kept.ok || 'asks' in kept.body || !('tool' in kept.body) || typeof kept.body?.toolId !== 'string' || typeof kept.body.tool?.title !== 'string') {
         const reason = (kept.body as Partial<ApiError> | null)?.error;
         const gone = others || (kept.status === 404 && reason === 'tool not found') || (kept.status === 400 && reason === 'invalid toolId');
         this.state.set(gone ? 'gone' : 'failed');

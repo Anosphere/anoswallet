@@ -5,17 +5,19 @@ import { MatDialog } from '@angular/material/dialog';
 import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { StoreFrame, StoreOwner } from '../anostore-frame';
 import { ToolFrame, ToolLine, ToolOwner, scriptRunAgain, scriptStopped, stoppedScriptsLook, typeName } from '../anotool-frame';
 import { AnoToolScreenComponent, ScreenEntry } from '../components/anotool-screen.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { showDocument } from '../components/document-dialog.component';
 import { showPhoto } from '../components/photo-dialog.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
+import { AnoStoreService } from '../services/anostore.service';
 import { AnoToolOpeningService } from '../services/anotool-opening.service';
 import { AnoToolsService, OpenedTool, maxPhotoOf } from '../services/anotools.service';
 import { KeepersService } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
-import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolOpened, AnoTool } from '../services/masterpod-api.service';
+import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolOpened, AnoStoreOpened, AnoTool } from '../services/masterpod-api.service';
 import { SessionService } from '../services/session.service';
 import { ToolMakerService } from '../services/tool-maker.service';
 
@@ -76,6 +78,23 @@ const DONE_LINE_MS = 4000;
  * yes: in the tool's place stands what is new, over two buttons, "Open"
  * and "Leave this anoCloudTool", so that whoever does not want it is not
  * kept in the tool.
+ *
+ * A tool that was added from the anoStore is shown on the same screen,
+ * with the same pill, and differs in three things. Its page is no page
+ * that the masterpod holds for it: it is the files of the tool of the
+ * anoStore, which stand in an iframe of another kind (anostore-frame.ts),
+ * and the wallet's kit has no part in it. What it saves is its data
+ * store, which that file reaches for it; when the tool was not used for
+ * an hour, the data store is closed, and the key of its newest blob is
+ * handed to the masterpod before the tool shows (anostore.service). And
+ * nobody changes such a tool, so its menu has no "Change this anoTool":
+ * it has "Earlier saves", which opens the page of the tool's earlier
+ * saves (anostore-saves.page), and "Delete this anoTool". One that is an
+ * anoCloudTool has "People" first, and only its owner has "Earlier
+ * saves" and "Delete this anoCloudTool"; anybody else has "Leave this
+ * anoCloudTool". What somebody else has written in it reaches the tool
+ * by itself, and when its owner has had an earlier save restored, the
+ * tool is opened anew.
  *
  * A script that never stops freezes the wallet on a phone. When the
  * wallet ended while a tool with a script was open and in front, that
@@ -186,6 +205,7 @@ export class AnoToolPage {
   /** The tool, from the address: its id. */
   readonly toolId = input.required<string>();
 
+  private readonly anostore = inject(AnoStoreService);
   private readonly anotools = inject(AnoToolsService);
   private readonly cloudTools = inject(AnoCloudToolsService);
   private readonly dialog = inject(MatDialog);
@@ -204,6 +224,8 @@ export class AnoToolPage {
 
   /** The tool that the page shows; null until it is read. */
   protected readonly tool = signal<AnoTool | null>(null);
+  /** For a tool that was added from the anoStore, in the place of `tool`: the tool of the anoStore that it is, with the name of its folder and its title. Null for a tool that Joy made, and until the tool is read. */
+  protected readonly added = signal<AnoStoreOpened['store'] | null>(null);
   /** For an anoCloudTool what came with it: whose it is, who is in it, and the number with which this page opened it. Null for an ordinary anoTool, and while no tool is shown. */
   protected readonly cloud = signal<AnoCloudToolOpened | null>(null);
   /** How many people are in the anoCloudTool now. */
@@ -230,7 +252,7 @@ export class AnoToolPage {
   private readonly seen = computed(() => this.opening.item(this.toolId()));
   /** The tool's title, icon and colour: as they were read, and until then as they stood on the anoTools screen. */
   protected readonly face = computed(() => this.tool() ?? this.seen());
-  protected readonly title = computed(() => this.face()?.title ?? this.asked()?.title ?? '');
+  protected readonly title = computed(() => this.added()?.title ?? this.face()?.title ?? this.asked()?.title ?? '');
   /** For the top of the menu: whose anoCloudTool it is, how many people are in it, and that others can read what is saved there. Null for an ordinary anoTool. */
   protected readonly about = computed(() => {
     const words = this.t().anocloudtools;
@@ -247,6 +269,14 @@ export class AnoToolPage {
   protected readonly entries = computed<ScreenEntry[]>(() => {
     const words = this.t();
     const title = this.title();
+    // A tool that was added from the anoStore: nobody changes it, and its owner can have an earlier save of it restored.
+    if (this.added() !== null) {
+      return [
+        ...(this.cloud() === null ? [] : [{ label: words.anocloudtools.people, run: () => this.openPeople() }]),
+        ...(this.mine() ? [{ label: words.anostore.saves, run: () => this.openSaves() }] : []),
+        this.mine() ? { label: words.anotools.deleteTool(this.name()), run: () => void this.deleteTool(title) } : { label: words.anocloudtools.leave, run: () => void this.leaveTool(title) },
+      ];
+    }
     if (this.tool() === null) return [];
     return [
       ...(this.cloud() === null ? [] : [{ label: words.anocloudtools.people, run: () => this.openPeople() }]),
@@ -258,6 +288,8 @@ export class AnoToolPage {
 
   /** The frame with the tool's page; null while there is none. */
   private frame: ToolFrame | null = null;
+  /** For a tool that was added from the anoStore, in the place of `frame`: what holds the iframe with the tool's own page; null while there is none. */
+  private storeFrame: StoreFrame | null = null;
   /** The id of the tool that the page shows, or asks about, as the masterpod wrote it; null while it shows none. */
   private shownId: string | null = null;
   /** The loads counted, so a tool that comes after another one was asked for, or after the page was left, is dropped. */
@@ -286,6 +318,7 @@ export class AnoToolPage {
         }
         this.people.set(heard.news.people);
         this.frame?.told(heard.news, cloud.toolChanges);
+        this.storeFrame?.told(heard.news);
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -293,6 +326,8 @@ export class AnoToolPage {
       this.cloudTools.onScreen.set(null);
       this.frame?.close();
       this.frame = null;
+      this.storeFrame?.close();
+      this.storeFrame = null;
       clearTimeout(this.lineTimer);
     });
   }
@@ -303,8 +338,11 @@ export class AnoToolPage {
     this.cloudTools.onScreen.set(null);
     this.frame?.close();
     this.frame = null;
+    this.storeFrame?.close();
+    this.storeFrame = null;
     this.shownId = null;
     this.tool.set(null);
+    this.added.set(null);
     this.cloud.set(null);
     this.changed.set(false);
     this.asked.set(null);
@@ -321,6 +359,12 @@ export class AnoToolPage {
     if (body !== null && 'asks' in body) {
       this.shownId = body.toolId;
       this.asked.set(body);
+      return;
+    }
+    // A tool that was added from the anoStore comes with no page of its own: with where its files are, and where its data store stands.
+    if (body !== null && 'store' in body) {
+      if (typeof body.toolId === 'string' && typeof body.store?.folder === 'string' && typeof body.store.title === 'string' && typeof body.data === 'object' && body.data !== null) await this.openAdded(load, body);
+      else this.trouble.set('failed');
       return;
     }
     if (body === null || typeof body.toolId !== 'string' || !body.tool) {
@@ -412,6 +456,57 @@ export class AnoToolPage {
     if (changed && load === this.loads && this.line() === null) this.show({ kind: 'done', text: this.t().toolMaker.keptChange(this.name()) });
   }
 
+  /**
+   * Shows a tool that was added from the anoStore, as /get-anotool
+   * answered it: the tool's own page, a file of the tool of the anoStore,
+   * in an iframe of its own kind (anostore-frame.ts). That file is handed
+   * what needs the wallet's services: the requests of the tool's page to
+   * its data store, the opening of a data store that is closed, and for
+   * an anoCloudTool the read of who is in it. A tool whose closed data
+   * store could not be opened is a tool that did not come: the pill
+   * stays, with its menu, so that the member can still have an earlier
+   * save restored, or delete the tool.
+   */
+  private async openAdded(load: number, body: AnoStoreOpened): Promise<void> {
+    const { toolId, store, data } = body;
+    const cloud = body.cloud ?? null;
+    this.added.set(store);
+    this.shownId = toolId;
+    this.tab.setTitle(typeName(cloud !== null));
+    if (cloud !== null) {
+      // An added tool is never changed, so the masterpod names no number of changes with it: 0 stands for it.
+      this.cloud.set({ ...cloud, toolChanges: 0 });
+      this.people.set(cloud.people.length);
+      this.cloudTools.onScreen.set(toolId);
+    }
+    const opened = { toolId, secret: cloud?.secret ?? null };
+    const owner: StoreOwner = {
+      data: (taken) => this.anostore.data(toolId, taken),
+      open: (blobId, head) => this.anostore.open(opened, blobId, head),
+      facts: async () => {
+        const again = await this.anotools.get(toolId);
+        const now = again.ok && 'store' in again.body ? again.body : null;
+        return now === null || !Array.isArray(now.cloud?.people) || typeof now.data?.limit !== 'number' ? null : { people: now.cloud.people.filter((one) => typeof one === 'string'), limit: now.data.limit };
+      },
+      line: (line) => this.show(line),
+      restored: () => {
+        if (load === this.loads) void this.load();
+      },
+      words: () => this.t(),
+    };
+    const frame = new StoreFrame(this.screen(), store, data, owner, this.session.username(), cloud === null ? null : cloud.people.filter((one) => typeof one === 'string'));
+    this.storeFrame = frame;
+    try {
+      await frame.open();
+    } catch {
+      if (load !== this.loads) return;
+      frame.close();
+      this.storeFrame = null;
+      this.show(null);
+      this.trouble.set('failed');
+    }
+  }
+
   /** X in the pill: the step back to the anoTools screen, or that screen in this page's place when the tool was reached another way. */
   protected close(): void {
     if ((this.location.getState() as { fromTools?: unknown } | null)?.fromTools === true) this.location.back();
@@ -429,8 +524,11 @@ export class AnoToolPage {
     this.dialog.closeAll();
     this.frame?.close();
     this.frame = null;
+    this.storeFrame?.close();
+    this.storeFrame = null;
     this.shownId = null;
     this.tool.set(null);
+    this.added.set(null);
     this.cloud.set(null);
     this.changed.set(false);
     this.held.set(false);
@@ -449,6 +547,11 @@ export class AnoToolPage {
   /** "People", the menu's entry of an anoCloudTool. */
   protected openPeople(): void {
     if (this.shownId !== null) void this.router.navigate(['/anopod/tools', this.shownId, 'people']);
+  }
+
+  /** "Earlier saves", the menu's entry of a tool that was added from the anoStore, for its owner: opens the page of the tool's earlier saves. */
+  protected openSaves(): void {
+    if (this.shownId !== null) void this.router.navigate(['/anopod/tools', this.shownId, 'saves']);
   }
 
   /** "Leave this anoCloudTool", the menu's entry for anybody but its owner, and a button where the page asks or where a script was stopped: the confirmation box asks first, and after the masterpod's yes the anoTools screen opens. What the person saved stays in the tool. */
@@ -492,7 +595,9 @@ export class AnoToolPage {
    * box asks first, with the tool's title and the red second button, and
    * for an anoCloudTool with how many others lose it. Then the tool is
    * deleted with everything that it saved, its photos too, and the
-   * anoTools screen opens, which reads the pod's tools anew. A delete
+   * anoTools screen opens, which reads the pod's tools anew. For a tool
+   * that was added from the anoStore the box says that its earlier saves
+   * go with it; the tool of the anoStore itself stays there. A delete
    * that the masterpod refused says so under the pill: that the tool is
    * not in the pod, when it was deleted before, and for anything else
    * that this did not work.
@@ -502,7 +607,8 @@ export class AnoToolPage {
     const load = this.loads;
     const toolId = this.shownId;
     if (toolId === null) return;
-    const text = this.cloud() === null ? words.deleteToolText(title) : this.t().anocloudtools.deleteText(title, this.people() - 1);
+    const others = this.cloud() === null ? 0 : this.people() - 1;
+    const text = this.added() !== null ? words.deleteAddedText(this.name(), title, others) : this.cloud() === null ? words.deleteToolText(title) : this.t().anocloudtools.deleteText(title, others);
     if (!(await askConfirm(this.dialog, { title: words.deleteToolTitle(this.name()), lines: [], notes: [text], confirmLabel: words.delete, danger: true }))) return;
     if (load !== this.loads) return;
     this.show({ kind: 'working' });
