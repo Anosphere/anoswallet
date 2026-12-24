@@ -298,8 +298,8 @@ export class AnoToolScreenComponent implements ToolScreen {
     return line === null ? (this.notice()?.text ?? '') : line.kind === 'working' ? (line.text ?? this.t().anotools.working) : `${line.text} ${line.kind === 'done' ? (line.note ?? '') : ''}`;
   });
 
-  /** The frame with the tool's page. */
-  private frame: ToolFrame | null = null;
+  /** The frame with the tool's page: the ToolFrame of a tool that Joy made (anotool-frame.ts), or the StoreFrame of a tool that was added from the anoStore (anostore-frame.ts). The screen asks two things of either: to hear how much room there is, and that the wheel of a mouse turned beside it. */
+  private frame: Pick<ToolFrame, 'room' | 'wheel'> | null = null;
   /** Somebody types in it. */
   private types: { keeps: boolean } | null = null;
   private since = 0;
@@ -389,7 +389,7 @@ export class AnoToolScreenComponent implements ToolScreen {
     return this.placeBox().nativeElement;
   }
 
-  holds(frame: ToolFrame | null): void {
+  holds(frame: Pick<ToolFrame, 'room' | 'wheel'> | null): void {
     this.frame = frame;
     this.types = null;
     this.standsNow.set(false);

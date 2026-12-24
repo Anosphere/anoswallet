@@ -11,6 +11,9 @@ import { AccountRemindersPage } from './pages/account-reminders.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AnoPodPage } from './pages/anopod.page';
 import { AnoCloudToolPeoplePage } from './pages/anocloudtool-people.page';
+import { AnoStorePage } from './pages/anostore.page';
+import { AnoStoreSavesPage } from './pages/anostore-saves.page';
+import { AnoStoreToolPage } from './pages/anostore-tool.page';
 import { AnoToolPage } from './pages/anotool.page';
 import { AnoToolsPage } from './pages/anotools.page';
 import { AssistedTransferPage } from './pages/assisted-transfer.page';
@@ -116,7 +119,7 @@ import { sessionGuard } from './session.guard';
  * /sites/<the business pod's id>/pay for the open Pay and /sites/<the
  * business pod's id>/pay/<a pay button's id> for a pay button, in every
  * edition; and /payments, a business pod's Payments page, carries the
- * matcher of /license and is no page for a personal anoPod. The ten
+ * matcher of /license and is no page for a personal anoPod. The thirteen
  * pages of the anoPod tab need a session and are the same in every
  * edition: /anopod, what a person's anoPod holds for them, as two
  * icons; under it the four pages of keepers, the photos that a person
@@ -130,8 +133,13 @@ import { sessionGuard } from './session.guard';
  * kept one, and /anopod/tools/<a tool's id>/people, the people in such
  * a tool. One address more shows no page of its own: /anopod/tools/maker
  * leads on to the tool maker's address for the thing that the pod's
- * last message there was about. The menu offers the anoPod page to a personal anoPod alone.
- * The masterpod refuses a business pod every request of the ten pages.
+ * last message there was about. And the three pages of the anoStore,
+ * where a member finds a tool that an approved maker made, and adds it:
+ * /anopod/store, the tools of the anoStore, /anopod/store/<the id of a
+ * tool of the anoStore>, one of them, with "Add", and /anopod/tools/<a
+ * tool's id>/saves, the earlier saves of a tool that was added from
+ * there. The menu offers the anoPod page to a personal anoPod alone.
+ * The masterpod refuses a business pod every request of the thirteen pages.
  * And the two pages of the help requests: /help, where a member asks
  * the moderators for help, needs a session and is the same in every
  * edition, and /help-requests, the moderators' page of the pending and
@@ -176,6 +184,9 @@ export const routes: Routes = [
   { path: 'anopod/tools/:toolId', component: AnoToolPage, canActivate: [sessionGuard, opensTool], canDeactivate: [closesTool], title: 'anoTool' },
   { path: 'anopod/tools/:toolId/change', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },
   { path: 'anopod/tools/:toolId/people', component: AnoCloudToolPeoplePage, canActivate: [sessionGuard], title: 'People in an anoCloudTool' },
+  { path: 'anopod/tools/:toolId/saves', component: AnoStoreSavesPage, canActivate: [sessionGuard], title: 'Earlier saves' },
+  { path: 'anopod/store', component: AnoStorePage, canActivate: [sessionGuard], title: 'anoStore' },
+  { path: 'anopod/store/:storeToolId', component: AnoStoreToolPage, canActivate: [sessionGuard], title: 'anoStore' },
   { path: 'license', component: LicensePage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Business license' },
   { path: 'payments', component: PaymentsPage, canMatch: [businessPodMatch], canActivate: [sessionGuard], title: 'Payments' },
   { path: 'wallet/notes', component: NotedTransactionsPage, canActivate: [sessionGuard], title: 'Noted transactions' },

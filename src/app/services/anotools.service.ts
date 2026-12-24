@@ -6,7 +6,7 @@ import { AnoCloudToolsService } from './anocloudtools.service';
 import { ChatKeys, CryptoService } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead } from './log.service';
-import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolInvite, AnoCloudToolOpened, AnoToolDocument, AnoToolItem, AnoToolOpened, AnoToolPhoto, AnoToolPhotoSize, AnoToolTyped, MasterpodApiService } from './masterpod-api.service';
+import { AnoCloudToolAgreed, AnoCloudToolAsks, AnoCloudToolInvite, AnoCloudToolOpened, AnoStoreOpened, AnoToolDocument, AnoToolItem, AnoToolOpened, AnoToolPhoto, AnoToolPhotoSize, AnoToolTyped, MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
 /** How long the wallet waits for the masterpod's answer to one press of a tool's button that asks no AI model, to the request for the heads of a photo's sizes, to the delete of a tool or of a document, to the request for the tool's own pictures, and to a save of typed words. Past it the call is answered like a request that got no answer. A press that asks an AI model is answered as a stream and has no limit on its whole (ask). */
@@ -72,7 +72,7 @@ const COLOURS: Record<string, string> = {
   grey: '#546e7a',
 };
 
-/** The icons that a tool can carry, each the name of one of the wallet's own icons. */
+/** The icons that a tool can carry, each the name of one of the wallet's own icons. The last one is not Joy's to pick: the masterpod names it for a tool that was added from the anoStore, and the wallet draws it where that tool's own picture does not load. */
 const ICONS = new Set([
   'photo_camera',
   'menu_book',
@@ -94,6 +94,7 @@ const ICONS = new Set([
   'travel_explore',
   'medical_services',
   'star',
+  'extension',
 ]);
 
 /** The colour of the square behind a tool's icon. A name that the wallet does not know is drawn grey. */
@@ -225,8 +226,8 @@ export class AnoToolsService {
     return this.api.listAnoTools();
   }
 
-  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts, its rows of typed words, the masterpod's two limits for a photo's file, and for an anoCloudTool what came with it; or, for an anoCloudTool of somebody else's, what the person has to agree to first. `agreed` is their yes to it. */
-  get(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks>> {
+  /** One tool of this pod, whole, with its id as the masterpod writes it, the names of its layouts, its rows of typed words, the masterpod's two limits for a photo's file, and for an anoCloudTool what came with it; or, for an anoCloudTool of somebody else's, what the person has to agree to first. `agreed` is their yes to it. A tool that was added from the anoStore comes in a form of its own, with where its files are and where its data store stands (anostore.service). */
+  get(toolId: string, agreed?: AnoCloudToolAgreed): Promise<ApiResponse<AnoToolOpened | AnoCloudToolAsks | AnoStoreOpened>> {
     return this.api.getAnoTool(toolId, agreed);
   }
 

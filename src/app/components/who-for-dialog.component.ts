@@ -13,7 +13,9 @@ export type WhoFor = 'me' | 'others';
  * tool is for. "Only me" makes an ordinary anoTool, and "Me and people I
  * invite" an anoCloudTool. Under the second answer stands that the type of
  * a tool is chosen here and for good: Joy makes the tool for one type or
- * for the other, and the two have different keys.
+ * for the other, and the two have different keys. "Add" on the page of a
+ * cloud-enabled tool of the anoStore (anostore-tool.page) asks the same
+ * question with the same box, before the tool is added.
  *
  * As with the confirmation box (confirm-dialog.component), a step back in
  * the browser's history closes the box with no answer. A tap outside it
