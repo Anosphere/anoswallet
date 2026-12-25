@@ -13,6 +13,7 @@ import { notificationGroupOf, notificationIconOf, notificationLabel, notificatio
 import { AnosApiService, FundProposalItem } from '../services/anos-api.service';
 import { BalancesService } from '../services/balances.service';
 import { ChatService, NO_PREVIEWS, RoomPreviews, withPreviews } from '../services/chat.service';
+import { EventsService } from '../services/events.service';
 import { JoyService } from '../services/joy.service';
 import { LanguageService } from '../services/language.service';
 import { LiveStatusService } from '../services/live-status.service';
@@ -87,6 +88,16 @@ function dropKept(): void {
  * after the other, right after a login. Until then one word, "Loading",
  * stands in their place. A pod whose setup is not complete has no lists,
  * and its tiles are drawn at once.
+ *
+ * An event that this pod made or is coming to (the plan is
+ * forclaude/events-plan-1.md) has a line under Things to do from one hour
+ * before its time on: "English practice begins in 40 minutes", then
+ * "English practice is about to begin" until its creator begins it, and
+ * "English practice is happening now" while its video call runs. The
+ * line leads to the event room, and it goes when the event is over. The
+ * tile Events carries a dot for as long. Both are worked out from the
+ * chat list in memory by this device's clock (events.service's near), so
+ * Home asks nothing for them.
  *
  * Home shows no anos: the balance card is on the Wallet page
  * (balance-card.component). Home reads the balances from a validator in
@@ -266,6 +277,8 @@ function dropKept(): void {
           <a class="tile" [routerLink]="tile.path">
             @if (tile.badge) {
               <span class="badge">{{ tile.badge }}</span>
+            } @else if (tile.dot) {
+              <span class="badge mark" [attr.aria-label]="t().events.dot"></span>
             }
             <mat-icon>{{ tile.icon }}</mat-icon>
             <span class="label">{{ tile.label }}</span>
@@ -313,6 +326,8 @@ function dropKept(): void {
     .label { font-weight: 500; }
     .badge, .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; }
     .badge { position: absolute; top: 12px; right: 12px; }
+    /* The dot of the tile Events, in the place of a count. */
+    .badge.mark { min-width: 0; width: 10px; height: 10px; padding: 0; border-radius: 50%; }
   `,
 })
 export class HomePage {
@@ -328,6 +343,7 @@ export class HomePage {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly siteKeys = inject(SiteKeysService);
+  private readonly events = inject(EventsService);
   protected readonly chat = inject(ChatService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
@@ -397,6 +413,12 @@ export class HomePage {
   protected readonly todo = computed((): TodoLine[] => {
     const home = this.t().home;
     const lines: TodoLine[] = [];
+    // An event that this pod made or is coming to and that is about to begin or is running: its line comes first, and leads to the event room.
+    for (const near of this.events.near()) {
+      const name = near.room.event?.name ?? '';
+      const words = near.minutes === null ? home.eventNow(name) : near.minutes === 0 ? home.eventDue(name) : home.eventSoon(name, near.minutes);
+      lines.push({ path: `/chat/${near.room.chatRoomId}`, icon: 'event', words });
+    }
     const status = this.session.status();
     const business = this.session.business();
     if (business?.active === false) {
@@ -510,9 +532,9 @@ export class HomePage {
     return !n.read && index < this.session.unread();
   }
 
-  /** A notification's sentence, from the dictionary (notificationLabel in ../notifications). */
+  /** A notification's sentence, from the dictionary (notificationLabel in ../notifications). A row about an event names the event, from the event room in the chat list. */
   protected label(row: NotificationItem): string {
-    return notificationLabel(row, this.t().notifications);
+    return notificationLabel(row, this.t().notifications, (eventId) => this.events.nameOf(eventId));
   }
 
   /** The time under a notification's sentence, as the Notifications page words it (notificationWhen in ../notifications). It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */

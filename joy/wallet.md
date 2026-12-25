@@ -31,6 +31,7 @@ The menu stands at the side on a computer and opens with the menu button on a ph
 - "Chat" [แชท], with the number of unread chats
 - "anoBox", with the number of posts that arrived since the member last opened it
 - "Sites" [ไซต์]: the sites of businesses and of people
+- "Events" [อีเวนต์]: the events that members make, with a dot while an event that the member made or is coming to is about to begin or running
 - "Joy": the wallet's AI
 - "Marketplace" [ตลาด]
 - "DAO"
@@ -44,7 +45,7 @@ Until a member is vouched the menu holds "Vouching" [การรับรอง
 
 Home shows a greeting, the list "Things to do" [สิ่งที่ต้องทำ], three short lists and one tile for each menu entry except Home and Log. It shows no balance card and no anos: those are on the Wallet page.
 
-- "Things to do" holds links for what is open: a business pod's license, a recovery selfie or details to add, a first account to open, an account whose creation did not get through, chat requests, proposals open for the member's vote. It has no line for unread chats, for new posts in the anoBox or for unread notifications.
+- "Things to do" holds links for what is open: a business pod's license, a recovery selfie or details to add, a first account to open, an account whose creation did not get through, chat requests, proposals open for the member's vote, an event that the member made or is coming to and that begins within the hour or is running. It has no line for unread chats, for new posts in the anoBox or for unread notifications.
 - The three lists stand between it and the tiles, in this order. "anoBox": the three newest posts of the anoBox, each as one line with the site's picture and name, the start of the text and the time. A post of pictures alone reads "1 picture" or "3 pictures", and a person's post that this wallet cannot open "(cannot read)". A post that arrived since the member last opened the anoBox is bold with a dot. "Chat": the chats with unread messages, three at the most, the newest first, each as the Chat page's row. "Notifications": the three newest, each as the Notifications page's row, an unread one bold with a dot.
 - Each list's heading is a link to its own page, carries the number of the menu entry and ends with "See all" [ดูทั้งหมด]. A tap on a post's line opens the anoBox, on a chat's line that chat, on a notification's line the Notifications page. Home marks nothing: a number goes when the member opens the anoBox, the chat or the Notifications page.
 - A list with nothing in it says so: "Your anoBox is empty. When a site that you follow posts something, it arrives here." with the button "To the Sites page" [ไปที่หน้าไซต์]; "No unread chats."; "No notifications yet."
@@ -706,7 +707,7 @@ The box itself puts the buyer's account id and the news of a started or released
 
 ## Chat
 
-Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the masterPod cannot read them. It does see who is in which chat and when messages are sent. A video is not encrypted on the device: the anoSphere's own servers convert and check it, and then it is kept encrypted, and only the wallets of the chat's members have its key. To play it, a wallet hands the masterPod the key of that one video, as for a video keeper.
+Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the masterPod cannot read them, except in an event room, whose key it keeps: see the part Events. It does see who is in which chat and when messages are sent. A video is not encrypted on the device: the anoSphere's own servers convert and check it, and then it is kept encrypted, and only the wallets of the chat's members have its key. To play it, a wallet hands the masterPod the key of that one video, as for a video keeper.
 
 ### The kinds of chat
 
@@ -715,6 +716,7 @@ Menu entry "Chat" [แชท]. Messages are encrypted on the device, and the mas
 - A chat about a listing, also called a marketplace chat: a private chat that "Connect" [ติดต่อ] on a listing made. Its title adds the trade, for example "You are selling N anos".
 - A chat about a case: a private chat that an attestor started with the member about a case. Its title adds the kind of case.
 - A help chat: the chat that a moderator starts after the member asked for help. See the last part below.
+- An event room: the chat of the people who are coming to an event. See the part Events.
 
 ### The list and starting a chat
 
@@ -731,7 +733,7 @@ While invites or requests wait, the row "Requests" [คำขอ] stands on top 
 - Enter sends a message, and Shift with Enter makes a new line. Under the member's newest message stands "Sent", then "Seen" once someone has read it.
 - New messages arrive every 3 seconds. Older ones load when the member scrolls up, or with "Load older messages" [โหลดข้อความเก่ากว่า].
 - Stickers: the smiling face in front of the message box opens the sets. A tap on a sticker sends it at once. The box for a comment under a post of a site has the same button.
-- A video: the paperclip in front of the message box, "Send a video" [ส่งวิดีโอ], picks one video of up to five minutes. It is there in a chat with one person, in a group chat and in a public room, and in no other chat. A bar over the message box shows the upload, and its cross stops it. At the end the wallet sends the message by itself, and everyone in the chat reads "A video is on its way." while the video is converted and the picture check looks at pictures taken from it. Then it shows as a picture with a play button and its length, and a tap plays it in the chat. When the check stops it, the sender reads why in its place, and the others read "This video is not available." A member can send 10 videos in 24 hours, to chats and posts together.
+- A video: the paperclip in front of the message box, "Send a video" [ส่งวิดีโอ], picks one video of up to five minutes. It is there in a chat with one person, in a group chat, in a public room and in an event room, and in no other chat. A bar over the message box shows the upload, and its cross stops it. At the end the wallet sends the message by itself, and everyone in the chat reads "A video is on its way." while the video is converted and the picture check looks at pictures taken from it. Then it shows as a picture with a play button and its length, and a tap plays it in the chat. When the check stops it, the sender reads why in its place, and the others read "This video is not available." A member can send 10 videos in 24 hours, to chats and posts together.
 - An account id in a message shows with a button that copies it, except for the two traders of a marketplace chat.
 
 The menu with three dots at the top of a chat:
@@ -752,7 +754,7 @@ In a chat about a listing and in a chat about a case no message can be edited or
 
 ### Video calls
 
-A chat with one person and a group chat have a button with a video camera at the top, beside the three dots: "Video call" [วิดีโอคอล]. A public room, a chat about a listing, a chat about a case and a help chat have none.
+A chat with one person and a group chat have a button with a video camera at the top, beside the three dots: "Video call" [วิดีโอคอล]. A public room, a chat about a listing, a chat about a case and a help chat have none. In an event room the member who made the event has "Begin the event" [เริ่มอีเวนต์] in its place: see the part Events.
 
 - The button opens a page with the picture of the member's own camera, a switch for the microphone, a switch for the camera, and "Start call" [เริ่มวิดีโอคอล]. The phone asks whether the wallet may use the camera and the microphone. Nobody is told anything before the member taps "Start call".
 - The other people in the chat learn of the call only while their wallet is open. Then their wallet plays its sound, the chat's row in the list reads "Video call" with the button "Join" [เข้าร่วม], and the open chat has a bar at the top, for example "N started a video call", with the same button. No phone rings, and no notification is sent. "Join" leads to the same page, where the button is "Join call" [เข้าร่วมวิดีโอคอล]. Every member of the chat can start a call, and every member can join it.
@@ -764,12 +766,12 @@ A chat with one person and a group chat have a button with a video camera at the
 - "Take out of the call" asks once. That person is then out of the call and reads "You were taken out of this call." They cannot join that call again, they stay in the chat, and they can join or start the next call.
 - "Turn off microphone" turns that person's microphone off, and they read, for example, "N turned your microphone off." They can turn it on again themselves. Nobody can turn another person's microphone on.
 - "End the call for everybody" asks once and then ends the call for everybody who is in it: each of them reads "The call has ended".
-- A call takes 50 people. One more reads "This call is full".
+- A call takes 200 people. One more reads "This call is full".
 - A member who answered the phone's question with no can join all the same, and then only watches and listens. To be seen and heard, they open the page again and allow both.
 - While the wallet is not on the screen, the phone gives it no picture of the camera, and the others see the member's selfie.
 - When the connection is cut, the screen says "Reconnecting…", and the call comes back by itself. When it does not come back, the screen says "The call was lost" and has "Join again" [เข้าร่วมอีกครั้ง].
 - The red button takes the member out and nobody else. Closing the wallet, loading its page again and the end of the login do the same. The call is over when the last person has left it, and within about a minute the chat stops showing it. A member who leaves the chat during a call stays in that call until they leave it.
-- Picture and sound are encrypted on the device, as the messages are, a shared screen and its sound too: only the members of the chat can see and hear a call. Nothing of a call is recorded, and afterwards the chat shows nothing of it.
+- Picture and sound are encrypted on the device, as the messages are, a shared screen and its sound too: only the members of the chat can see and hear a call; for an event's video call, see the part Events. Nothing of a call is recorded, and afterwards the chat shows nothing of it.
 
 ### Help: a chat with the moderators
 
@@ -779,6 +781,47 @@ Menu entry "Help" [ความช่วยเหลือ], once the anoPod is 
 - In a help chat nobody is invited, no message can be edited or deleted, and nobody can leave while it goes on. Only a moderator ends it.
 - After the end nobody can write in it. It stands in the Chat list under "Ended" [จบแล้ว], and the chat itself says until which day it can be read: 30 days from its end. Then it is deleted for everyone. Before that, everybody in it has "Leave" in its menu, which takes it out of that person's own list. The Help page offers "Ask for help" again.
 - No sound, email or phone call tells the moderators: they see a help request when they have the moderators' wallet open. A person who cannot log in cannot ask here: after a lost passkey the way is the recovery.
+
+## Events
+
+Menu entry "Events" [อีเวนต์]. An event is a video call at a day and a time that a member sets. Every member whose setup is complete finds it on the Events page and can come, and so can a business pod. Each event has an event room: a chat room for the people who are coming, in which the event's video call takes place.
+
+An event is public: every member sees its name, what it is about, its time, its picture, who made it and how many are coming. An event room is not private as the other chats are. While the event is on the Events page, any member can come and read its event room, with what was written before, and so that one tap is enough to come, the masterPod keeps the room's key. So the masterPod could read what is written in an event room and could see and hear its video call, which it cannot in any other chat.
+
+### The Events page
+
+- At the top are "All" [ทั้งหมด] and "Yours" [ของคุณ], which keeps the events that the member made and those that the member is coming to, and a menu with three orders: "Starting soonest" [เริ่มเร็วที่สุด], with which the page opens, "Newest" [ใหม่สุด] and "Most people coming" [คนเข้าร่วมมากที่สุด]. In each order an event that is running stands first.
+- Each event is a card: its picture, its name, the day and the time with how far away it is, for example "in 3 hours", who made it, and how many are coming, for example "4 coming". Small labels say "Yours", "You're coming" and "Happening now". A tap opens the page of the event.
+- The time is shown in the time of the member's own phone or computer. An event set for 19:00 in Bangkok reads 21:00 of the same day in Tokyo.
+- The page holds the events that are not over. An event is over when its video call has ended, and one that was never begun is over two hours after its time. A cancelled event goes at once. The page reads the list again every minute by itself.
+- "New event" [อีเวนต์ใหม่], on a phone the round button with a plus, opens the form.
+
+### Making, changing and cancelling an event
+
+- The form asks for a name of up to 100 characters, what the event is about in up to 2,000 characters, the date and the time, which must lie ahead, and a picture when the member wants one. The picture check looks at the picture first, and when it stops the picture, the event is made without one. "Create event" [สร้างอีเวนต์] makes the event and its event room, and the event is on the page at once.
+- A member can have ten events on the page at one time. One more is refused until one of the ten is over or cancelled.
+- Until the event has begun, the member who made it has "Edit" [แก้ไข] and "Cancel the event" [ยกเลิกอีเวนต์] on the page of the event. When the time changes, everybody who is coming gets a notification. "Cancel the event" asks once and cannot be undone: the event leaves the page, everybody who is coming gets a notification, and the event room stays a chat room.
+- Nothing checks the words of an event, and the wallet has no button that reports one. Only the member who made an event can take it off the page.
+
+### Coming to an event
+
+- The page of an event shows its picture, its name, the time, who made it, how many are coming and what it is about. "I'm coming" [ฉันจะเข้าร่วม] puts the member into the event room at once. Nobody approves it.
+- Until the event is over or cancelled, a member who is coming has "Open the event room" [เปิดห้องอีเวนต์] and "I'm not coming" [ฉันไม่เข้าร่วมแล้ว], which takes the member out of the event room. The member can come again while the event is on the Events page. Once the event is over or cancelled, the page keeps "Open the event room" alone, and the member leaves with "Leave" in the room's menu.
+- While the event is running, the page reads "Happening now" and has "Join" [เข้าร่วม] for every member, also for one who is not coming yet.
+
+### The event room
+
+- It is a chat like a group chat: messages, stickers, videos, editing and deleting, as the part Chat tells them. Its title is the event's name, its picture is the event's, and under the title stands the event's time. Its menu with three dots has "Event page" [หน้าอีเวนต์].
+- Nobody can be invited into it, and nobody asks to join: "I'm coming" is the only way in. "Leave" [ออกจากห้อง] does what "I'm not coming" does. The member who made the event can leave only once the event is over or cancelled.
+- After the event the room stays a chat room for the people in it, until each of them leaves it.
+
+### When the event begins
+
+- Only the member who made the event can begin it. The event room shows that member "Only you can begin this event." with the button "Begin the event" [เริ่มอีเวนต์], which opens the page before a video call, where the same button starts the call. That member decides when: earlier or later than the set time both work. That member is in charge of the call, as the person who starts a call in a group chat is.
+- Everybody who is coming is told. In an open wallet the sound plays within some seconds, the event room has a bar, for example "N began the event", with "Join", and a notification says that the event has begun. A phone on the member's list of the page "Security alerts" [การแจ้งเตือนความปลอดภัย] shows a notification with the event's name, also while the wallet is closed. A phone that the member has taken off that list with "Take off" shows none, from that tap on. A member with no phone on that list is told in the open wallet alone, and the page of an event says so.
+- Everybody but the member who made the event joins with the microphone off and reads "You join with your microphone off. Turn it on when you want to speak." The rest is a video call as the part Chat tells it.
+- From one hour before the set time until the event is over, the menu entry "Events" and its tile on Home carry a dot, and "Things to do" on Home has a line, for example "N begins in 40 minutes", which opens the event room.
+- The event is over when its video call has ended: the member who made it ended it for everybody, or the last person left. If that happened by mistake, that member can begin the call again in the event room with "Begin again" [เริ่มอีกครั้ง], and the people in the room are told again. The Events page does not show the event again. An event that was never begun and whose two hours have passed can still be begun by the member who made it, and stands on the Events page again while its video call runs.
 
 ## Cases
 
@@ -879,7 +922,7 @@ A switch, not a page. The wallet plays one short sound when a chat message from 
 Security alerts tell a member by email and on the phone when a transfer starts to wait in a guarded, vault or assisted account, and when a recovery is started in their name. The point is that the member can cancel a transfer that is not theirs.
 
 - Email: the member types an address and presses "Send the code" [ส่งรหัส]. A six-digit code goes to it and is good for 10 minutes. The email counts once the code is typed back with "Confirm" [ยืนยัน]. "Send a new code" [ส่งรหัสใหม่] works after a minute.
-- Phones: the button "Turn on alerts for this phone" [เปิดการแจ้งเตือนสำหรับโทรศัพท์เครื่องนี้] shows only where the wallet was opened from the phone's Home Screen. In a browser tab the page tells the member to put the wallet on the Home Screen first: on an iPhone from Safari's Share menu, on Android from Chrome's menu with the three dots. On a computer it says to open the wallet on the phone.
+- Phones: the button "Turn on alerts for this phone" [เปิดการแจ้งเตือนสำหรับโทรศัพท์เครื่องนี้] shows only where the wallet was opened from the phone's Home Screen. In a browser tab the page tells the member to put the wallet on the Home Screen first: on an iPhone from Safari's Share menu, on Android from Chrome's menu with the three dots. On a computer it says to open the wallet on the phone. A phone on the list is also told when an event that the member is coming to has begun. A phone that is being taken off is not: from the tap on "Take off" it shows no notification of an event.
 - "Take off" [นำออก] does not remove a confirmed email or a phone at once. It sets the day on which it comes off, and until that day it still gets every alert. The page names the day, and "Keep" [เก็บไว้] undoes it. This is so that a thief who gets into a wallet cannot switch the alerts off. An email that was never confirmed goes at once. Every email and phone on the list is told when the list changes.
 - There is a limit on how many emails and phones a member can have. Alerts by text message are not there yet: the page says "Coming soon."
 
@@ -940,7 +983,7 @@ Menu entry "Notifications" [การแจ้งเตือน], with the numb
 The number counts all unread notifications of the anoPod. Home shows it too, on the tile of that name and in the heading of its Notifications list, and both open the page. The wallet reads what is new every 5 seconds, so the number and the open page change by themselves. A notification by itself plays no sound.
 
 - Six filters at the top: "All" [ทั้งหมด] and one for each group of kinds, "Security" [ความปลอดภัย], "Chat" [แชท], "Cases" [เคส], "Vouching" [การรับรอง], which reads "Approval" [การอนุมัติ] in a business pod's wallet, and "Sites" [ไซต์]. One is on at a time.
-- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case; only those about an anoCloudTool name a member and the tool, and four of anoShare name a member. Where a row is a link, the whole row is the link.
+- A row has a round icon for its group, the notification's sentence and under it the time. The sentence names no person, chat, account or case; only those about an anoCloudTool name a member and the tool, four of anoShare name a member, and the three of an event name the event while the member is in its event room. Where a row is a link, the whole row is the link.
 - Opening the page marks every notification read, and the number goes away. There is no button for it. The rows that were unread keep a dot and bold words until the member leaves the page. While such rows are there, those at the top stand under the heading "New" and the rows after them under "Earlier". A notification that arrives while the page is open shows the same way.
 - A login loads the newest 30 notifications. While older ones are left, the button "Show older" [แสดงรายการเก่ากว่า] under the rows brings 30 more with each tap.
 - Nothing in the wallet deletes a notification, turns a kind off, or marks a single row read or unread. The page has no refresh button.
@@ -952,7 +995,7 @@ The kinds by group, and where a row leads:
 - "Cases": a case was opened on the member's assisted transfer or escrow dispute, a video call was scheduled for a case or a recovery, a case was decided or dismissed. Each leads to the case's page.
 - "Vouching": a request to vouch for someone leads to the page "Vouch requests" [คำขอรับรอง]. A seed's vouch or decline and the member being vouched are no link. A business pod's three kinds, a moderator's first approval, a decline and the second approval, lead to its page of the approval.
 - "Sites", twelve kinds, most of which lead to a site. A report that a moderator upheld or dismissed leads to the site of the business that the member reported. A post that a moderator took down, and the three months as pending anoCheck that started again, lead to the business's own site. The three of a request to follow a personal site and the two of a comment are told in their parts. A payment on a business's site leads to the business's Payments page. That a video is posted, or was not posted, leads to the member's own site.
-- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker. And two of a video keeper: that it is saved leads to the keeper, and that it could not be saved leads to the page "Upload keepers" [อัปโหลด keeper]. And eight of anoShare: an invitation to see what a member shares, and the yes or the no to the member's own invitation, lead to the anoShare page; newly shared keepers lead to the page of what that member shares; new comments lead to the keeper in that anoCircle; and that a video is shared, was stopped by the picture check or could not be shared leads to that keeper.
+- Under "All" alone, the five of an anoCloudTool: an invitation leads to the anoTools screen; a yes or a no to an invitation leads the owner to the page "People" [ผู้ใช้ร่วม]; that the member was removed from a tool, or that its owner has deleted it, is no link. And one of the tool maker: that Joy has answered there leads to the tool maker. And two of a video keeper: that it is saved leads to the keeper, and that it could not be saved leads to the page "Upload keepers" [อัปโหลด keeper]. And eight of anoShare: an invitation to see what a member shares, and the yes or the no to the member's own invitation, lead to the anoShare page; newly shared keepers lead to the page of what that member shares; new comments lead to the keeper in that anoCircle; and that a video is shared, was stopped by the picture check or could not be shared leads to that keeper. And three of an event, for the people who are coming: that it has begun, that it was moved to another time and that it was cancelled lead to the page of the event.
 
 ## The Log page
 
@@ -968,7 +1011,7 @@ The last menu entry, "Log" [บันทึก], lists the newest 40 calls the w
 - The cancel of a transfer that waits in a guarded, vault or assisted account.
 - A stake. It returns only by a fund proposal that the guardians vote for.
 - A support or a vote in the DAO, and a guardian's vote.
-- A closed listing. A deleted chat message. A new chat with Joy, and the delete of her memory.
+- A closed listing. A cancelled event. A deleted chat message. A new chat with Joy, and the delete of her memory.
 - A business pod's kind, name, country and registration number. A license payment. A payment on a business's site: only the business can send the anos back.
 - A personal site once it is created. A declined request to follow and a removal are not final: the person can ask again.
 - An unfollow: the posts that left the anoBox do not come back. A post deleted from the anoBox, and a kept post that went with its folder.

@@ -9,6 +9,7 @@ import { NOTIFICATIONS_PAGE } from '../constants';
 import { NOTIFICATION_GROUPS, NotificationGroup, notificationGroupOf, notificationIconOf, notificationLabel, notificationWhen } from '../notifications';
 import { ChatService } from '../services/chat.service';
 import { ConfigService } from '../services/config.service';
+import { EventsService } from '../services/events.service';
 import { LanguageService } from '../services/language.service';
 import { reasonOf } from '../services/log.service';
 import { MasterpodApiService } from '../services/masterpod-api.service';
@@ -164,6 +165,7 @@ export class NotificationsPage {
   private readonly api = inject(MasterpodApiService);
   private readonly chat = inject(ChatService);
   private readonly config = inject(ConfigService);
+  private readonly events = inject(EventsService);
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
   /** True in a business pod's wallet: its filter reads Approval where a person's reads Vouching, because the moderators approve a business pod and no seed vouches for it (wallet spec 14.4). */
@@ -370,9 +372,9 @@ export class NotificationsPage {
     return notificationIconOf(kind);
   }
 
-  /** A row's sentence, from the dictionary (notificationLabel in ../notifications). */
+  /** A row's sentence, from the dictionary (notificationLabel in ../notifications). A row about an event names the event, from the event room in the chat list. */
   protected label(row: NotificationItem): string {
-    return notificationLabel(row, this.t().notifications);
+    return notificationLabel(row, this.t().notifications, (eventId) => this.events.nameOf(eventId));
   }
 
   /** The time under a sentence (2026-11-25): "Just now" in the first minute, then "5 min ago", then "3 h ago" up to 24 hours, and after that as the chat list words a day: "Yesterday", the weekday within six days, else the date (notificationWhen in ../notifications, which Home's list shares). It reads the clock's minute (session.minute), so the words are drawn again each minute and at midnight. */
@@ -431,6 +433,8 @@ export class NotificationsPage {
     if (kind === 'anoshareShared') return ['/anopod/share/people', referenceId];
     if (kind === 'anoshareCommented') return ['/anopod/share/keepers', referenceId];
     if (kind === 'anoshareVideoShared' || kind === 'anoshareVideoStopped' || kind === 'anoshareVideoFailed') return ['/anopod/keepers', referenceId];
+    // The events. Each of the three leads to the page of the event, which has "Join" while the event runs and "Open the event room"; the reference is the event's id.
+    if (kind === 'eventBegun' || kind === 'eventMoved' || kind === 'eventCancelled') return ['/events', referenceId];
     return null;
   }
 }

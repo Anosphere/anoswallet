@@ -235,3 +235,15 @@ export const JOY_UPLOAD_JPEG = 0.85;
 /** The picture that the wallet still draws for a photo that an anoTool keeps (redrawImage in images.ts): the photo of an entry of a tool that keeps small pictures, and a picture of a tool's own, each with its longer side at most this many pixels, a fresh JPEG at this factor. It travels as bytes, and the masterpod has both kept sizes, 320 and 720 pixels, drawn anew from it. (A photo that goes with a question to a model is the wallet's other drawing for a tool, at JOY_UPLOAD_SIDE pixels.) The number is the middle one of a keeper's three sizes, 320, 720 and at most 4,096 pixels, which the masterpod has drawn from a keeper's file and from the file of a tool that keeps the full photo; the wallet draws none of those. */
 export const KEEPER_MEDIUM_SIDE = 720;
 export const KEEPER_MEDIUM_JPEG = 0.85;
+
+/** The list of events (the plan is forclaude/events-plan-1.md) reads this many events at a time, as the marketplace reads its listings; Show more reads the next ones. */
+export const EVENTS_PAGE = 200;
+/** While the list of events or the page of an event is on the screen, it reads again this often, so that a new event, a changed time, the number of people coming and "Happening now" show with no tap. */
+export const EVENTS_READ_MS = 60_000;
+/** From this long before an event that this pod made or is coming to, the menu's entry Events and Home's tile carry a dot, and Home has the event's line under Things to do. */
+export const EVENT_SOON_MS = 3_600_000;
+/** An event that its creator never began is over this long after its moment. The masterpod holds the same number (LATE_HOURS in its src/events/events.queries.js). */
+export const EVENT_LATE_MS = 7_200_000;
+/** An event's name has this many characters at the most, and its description this many. The masterpod holds the same numbers. */
+export const EVENT_NAME_CHARS = 100;
+export const EVENT_DESCRIPTION_CHARS = 2000;

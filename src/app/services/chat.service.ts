@@ -188,7 +188,13 @@ function withNews(list: RoomsAnswer, answer: RoomsRead): { list: RoomsAnswer; un
  * be sent (hasVideos); what the masterpod says about such a video with
  * the whole chat list, which is kept in the session (putWhole); and the
  * word "Video" as the one line of a newest message that is a video
- * (preview).
+ * (preview). And the event rooms (the plan is
+ * forclaude/events-plan-1.md): an event room is the chat room of the
+ * people who are coming to an event, a private room that carries its
+ * event (isEventRoom). Its title is the event's name, it counts as a
+ * group whatever the number of its people, its mark is the event's
+ * picture or the icon of an event, and only the event's creator begins
+ * a video call in it (canBegin), which the masterpod enforces.
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -441,6 +447,8 @@ export class ChatService {
   title(room: RoomItem): string {
     const rooms = this.lang.words().rooms;
     if (room.type === 'public') return room.name ?? rooms.publicRoom;
+    // An event room is named by its event.
+    if (room.event) return room.event.name;
     // A help chat: "Help chat" for the member who asked, and "Help chat with mai" for a moderator.
     if (room.help) return room.help.member.anopodId === this.session.anopodId() ? rooms.helpChat : rooms.helpChatWith(room.help.member.username);
     if (room.type === 'marketplace') {
@@ -489,9 +497,10 @@ export class ChatService {
     return seller ? rooms.theySelling(seller, anos) : this.listingWords(listing);
   }
 
-  /** Direct for a private room with exactly one other person, member or invited; else group, public or marketplace. In a marketplace chat the listing's owner counts as a person of the room also while the owner is not in it (ownerGone). */
+  /** Direct for a private room with exactly one other person, member or invited; else group, public or marketplace. In a marketplace chat the listing's owner counts as a person of the room also while the owner is not in it (ownerGone). An event room is a group, also while it has two people or one. */
   kind(room: RoomItem): RoomKind {
     if (room.type !== 'private') return room.type;
+    if (room.event) return 'group';
     return this.otherMembers(room).length + room.invited.length + (this.ownerGone(room) ? 1 : 0) === 1 ? 'direct' : 'group';
   }
 
@@ -511,14 +520,27 @@ export class ChatService {
     return room.type === 'public' || (room.type === 'private' && !room.listingId && !room.caseId && !room.help);
   }
 
-  /** The line about the video call that is running in a chat: who started it, by the chat's list of members; null for a chat with no call. */
+  /** The line about the video call that is running in a chat: who started it, by the chat's list of members; null for a chat with no call. In an event room it says who began the event. */
   callLine(room: RoomItem): string | null {
     const call = room.call;
     if (!call) return null;
     const words = this.lang.words().call;
-    if (call.startedBy === this.session.anopodId()) return words.youStarted;
+    const event = this.lang.words().events;
+    if (call.startedBy === this.session.anopodId()) return room.event ? event.youBegan : words.youStarted;
     const starter = room.members.find((member) => member.anopodId === call.startedBy);
+    if (room.event) return starter ? event.beganBy(starter.username) : event.happeningNow;
     return starter ? words.startedBy(starter.username) : words.running;
+  }
+
+  /** True for an event room: the chat room of the people who are coming to an event. The masterpod marks it (`event`). Nobody is invited into one, and only the event's creator begins a video call in one: the masterpod refuses both, and the conversation page offers neither. */
+  isEventRoom(room: RoomItem): boolean {
+    return !!room.event;
+  }
+
+  /** True when this pod can begin a video call in a chat while none is running there: in a chat with one person and in a group chat every member, and in an event room the event's creator alone, and not once the event is cancelled. */
+  canBegin(room: RoomItem): boolean {
+    if (!this.hasCalls(room)) return false;
+    return !room.event || (room.creatorAnopodId === this.session.anopodId() && room.event.cancelledAt === null);
   }
 
   /** True for a marketplace chat: a private room about a listing. An old marketplace room, which has the type `marketplace`, is none. */
@@ -614,10 +636,11 @@ export class ChatService {
     return this.sorted(open)[0] ?? null;
   }
 
-  /** The icon of a room that is not a direct chat. A help chat with more than one other person in it has an icon of its own. */
+  /** The icon of a room that is not a direct chat. A help chat with more than one other person in it has an icon of its own, and so has an event room, where the icon stands while the event has no picture. */
   icon(room: RoomItem): string {
     const kind = this.kind(room);
     if (room.help) return 'support_agent';
+    if (room.event) return 'event';
     return kind === 'public' ? 'public' : kind === 'marketplace' ? 'storefront' : 'group';
   }
 
@@ -738,8 +761,8 @@ export class ChatService {
    * first; with no list in memory and a read that failed, nobody knows
    * whether the two have a room, so the refusal is the answer and no room
    * is made. When the two already have a private room of just the two of
-   * them that is about no listing and no case and is no help chat, its id
-   * is the answer.
+   * them that is about no listing and no case and is no help chat or event
+   * room, its id is the answer.
    * Otherwise the person's chat public keys (read first, so a person
    * without them makes no room), a new room key wrapped to this pod,
    * /create-chat-room private, the key kept, the person invited with the
@@ -754,7 +777,7 @@ export class ChatService {
     const read = await this.refreshRooms();
     if (!read.ok && this.session.chatRooms() === null) return read;
     const existing = (this.session.chatRooms()?.rooms ?? []).find((room) => {
-      if (room.type !== 'private' || room.listingId || room.caseId || room.help) return false;
+      if (room.type !== 'private' || room.listingId || room.caseId || room.help || room.event) return false;
       const ids = [...room.members, ...room.invited].map((m) => m.anopodId);
       return ids.length === 2 && ids.includes(me) && ids.includes(anopodId);
     });

@@ -2,6 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { isBusinessSession } from '../business.match';
 import { ANOBOX_NEW_MAX } from '../constants';
 import { ConfigService } from './config.service';
+import { EventsService } from './events.service';
 import { LanguageService } from './language.service';
 import { SessionService } from './session.service';
 import { WorkBadgeService } from './work-badge.service';
@@ -12,6 +13,8 @@ export interface NavItem {
   label: string;
   icon: string;
   badge?: number | string;
+  /** True draws a dot in the place of a count: the entry Events carries it from one hour before an event that this pod made or is coming to, and while such an event runs (events.service's near). */
+  dot?: boolean;
 }
 
 /** The number of new posts in the anoBox as the menu, Home's tile and the heading of Home's anoBox list draw it: the number itself, and "99+" from ANOBOX_NEW_MAX on, where the masterpod stops counting. */
@@ -30,7 +33,9 @@ export function anoBoxCount(anoBoxNew: number): number | string {
  * photos that a person keeps for a long time), for a business pod License
  * (wallet spec 15) and Payments (wallet spec 21), cases, chat, anoBox (where the posts of the sites a
  * pod follows arrive, wallet spec 17), Sites (the sites of business pods,
- * wallet spec 16, and since wallet spec 19 the personal sites), Joy (the wallet's
+ * wallet spec 16, and since wallet spec 19 the personal sites), Events (the
+ * list of events, each a video call at a set time that every member can
+ * find and join; the plan is forclaude/events-plan-1.md), Joy (the wallet's
  * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
  * and account once it is, and Help after it, where a member asks the
  * moderators for help, in every edition; Moderation and, since the
@@ -47,6 +52,7 @@ export class NavigationService {
   private readonly config = inject(ConfigService);
   private readonly lang = inject(LanguageService);
   private readonly workBadge = inject(WorkBadgeService);
+  private readonly events = inject(EventsService);
 
   readonly items = computed<NavItem[]>(() => {
     const nav = this.lang.words().nav;
@@ -70,6 +76,8 @@ export class NavigationService {
         { path: '/chat', label: nav.chat, icon: 'chat', badge: this.session.unreadRoomCount() },
         { path: '/anobox', label: nav.anobox, icon: 'inbox', badge: anoBoxCount(this.session.anoBoxNew()) },
         { path: '/sites', label: nav.sites, icon: 'web' },
+        // Events, between Sites and Joy. Its dot says that an event which this pod made or is coming to begins within the hour, or is running.
+        { path: '/events', label: nav.events, icon: 'event', dot: this.events.near().length > 0 },
         { path: '/joy', label: nav.joy, icon: 'auto_awesome' },
         { path: '/marketplace', label: nav.marketplace, icon: 'storefront' },
         { path: '/dao', label: nav.dao, icon: 'how_to_vote' },

@@ -38,6 +38,9 @@ import { DaoNewPage } from './pages/dao-new.page';
 import { DaoProposalPage } from './pages/dao-proposal.page';
 import { DaoPage } from './pages/dao.page';
 import { EscrowTradePage } from './pages/escrow-trade.page';
+import { EventFormPage } from './pages/event-form.page';
+import { EventPage } from './pages/event.page';
+import { EventsPage } from './pages/events.page';
 import { GuardianNewPage } from './pages/guardian-new.page';
 import { GuardianProposalPage } from './pages/guardian-proposal.page';
 import { GuardiansPage } from './pages/guardians.page';
@@ -227,6 +230,11 @@ export const routes: Routes = [
   { path: 'sites/:anopodId/live', component: GoLivePage, canActivate: [sessionGuard], title: 'Live stream' },
   { path: 'sites/:anopodId/pay', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
   { path: 'sites/:anopodId/pay/:buttonId', component: SitePayPage, canActivate: [sessionGuard], title: 'Pay' },
+  // The events: the list, the form of a new event, the page of an event, and the creator's change of one. events/new stands in front of events/:eventId: the router takes the first match.
+  { path: 'events', component: EventsPage, canActivate: [sessionGuard], title: 'Events' },
+  { path: 'events/new', component: EventFormPage, canActivate: [sessionGuard], title: 'New event' },
+  { path: 'events/:eventId', component: EventPage, canActivate: [sessionGuard], title: 'Event' },
+  { path: 'events/:eventId/edit', component: EventFormPage, canActivate: [sessionGuard], title: 'Edit event' },
   { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },
   { path: 'marketplace', component: MarketplacePage, canActivate: [sessionGuard], title: 'Marketplace' },

@@ -53,7 +53,11 @@ interface Seen {
  * permission and puts this browser on the list (alerts.service, turnOn);
  * anywhere else the page says what is in the way. A refusal shows in red
  * under the part it belongs to, the known reasons as a sentence of their
- * own.
+ * own. The phones of the list are told one thing more, which is no
+ * security alert and which the page says in one line under "Phones":
+ * that an event which the person is coming to has begun (the plan is
+ * forclaude/events-plan-1.md). An email is not told that, and neither is
+ * a phone from the tap on "Take off" on.
  */
 @Component({
   selector: 'app-account-alerts-page',
@@ -134,6 +138,7 @@ interface Seen {
           }
 
           <h3>{{ t().accountAlerts.phonesHeading }}</h3>
+          <p class="muted">{{ t().accountAlerts.phonesEvents }}</p>
           @if (thisPhone(); as here) {
             <div class="entry">
               <div class="row">

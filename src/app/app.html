@@ -34,6 +34,8 @@
             <span matListItemTitle>{{ item.label }}</span>
             @if (item.badge) {
               <span matListItemMeta class="badge">{{ item.badge }}</span>
+            } @else if (item.dot) {
+              <span matListItemMeta class="dot" [attr.aria-label]="t().events.dot"></span>
             }
           </a>
         }

@@ -3,7 +3,11 @@
  * browser starts this file when the masterpod sends this phone a security
  * alert, also while the wallet is closed. It does two things: it shows the
  * alert as a notification, and it opens the wallet when the notification is
- * tapped. It keeps no copy of the wallet and answers no request of a page:
+ * tapped. The masterpod sends a phone on the list of the security alerts
+ * one thing more: that an event which the person is coming to has begun
+ * (the plan is forclaude/events-plan-1.md). That is no security alert:
+ * its notification stands under the event's name, and says that the
+ * event has begun. It keeps no copy of the wallet and answers no request of a page:
  * there is no fetch handler here, so every page load still comes from the
  * wallet's servers.
  *
@@ -18,6 +22,8 @@ const WORDS = {
   en: {
     tag: 'en-US',
     title: 'Security alert',
+    eventTitle: 'Event',
+    eventBegun: 'This event has begun. Open the wallet to join.',
     kinds: { spending: 'spending', guarded: 'guarded', vault: 'vault', assisted: 'assisted' },
     labels: { iphone: 'an iPhone', ipad: 'an iPad', android: 'an Android phone', computer: 'a computer', other: 'a device' },
     transferWaiting: (anos, kind) => `${anos} anos are waiting to leave your ${kind} account. Not you? Open the wallet and cancel the transfer.`,
@@ -38,6 +44,8 @@ const WORDS = {
   th: {
     tag: 'th-TH-u-ca-gregory',
     title: 'การแจ้งเตือนความปลอดภัย',
+    eventTitle: 'อีเวนต์',
+    eventBegun: 'อีเวนต์นี้เริ่มแล้ว เปิดกระเป๋าเงินเพื่อเข้าร่วม',
     kinds: { spending: 'ใช้จ่าย', guarded: 'หน่วงเวลา', vault: 'นิรภัย', assisted: 'มีผู้ยืนยัน' },
     labels: { iphone: 'iPhone', ipad: 'iPad', android: 'โทรศัพท์ Android', computer: 'คอมพิวเตอร์', other: 'อุปกรณ์เครื่องหนึ่ง' },
     transferWaiting: (anos, kind) => `${anos} anos กำลังรอออกจากบัญชี${kind}ของคุณ หากไม่ใช่คุณ ให้เปิดกระเป๋าเงินแล้วยกเลิกการโอน`,
@@ -105,6 +113,12 @@ self.addEventListener('push', (event) => {
     data = null;
   }
   const words = /^th(-|$)/i.test(self.navigator.language || '') ? WORDS.th : WORDS.en;
+  // An event that has begun: the notification stands under the event's name, which the masterpod sent, and not under "Security alert".
+  if (data !== null && typeof data === 'object' && data.kind === 'eventBegun') {
+    const name = typeof data.name === 'string' && data.name !== '' ? data.name : words.eventTitle;
+    event.waitUntil(self.registration.showNotification(name, { body: words.eventBegun, icon: '/icon-192.png' }));
+    return;
+  }
   event.waitUntil(self.registration.showNotification(words.title, { body: sentenceOf(data, words), icon: '/icon-192.png' }));
 });
 

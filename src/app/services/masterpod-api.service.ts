@@ -612,6 +612,50 @@ export interface RoomItem {
   help?: RoomHelp | null;
   /** The video call that is running in the room (RoomCall), null for a room with none. A masterpod of before sends no such field: a missing one reads as null. */
   call?: RoomCall | null;
+  /** The event that the room is the event room of (RoomEvent), null for every other room. A masterpod of before sends no such field: a missing one reads as null. */
+  event?: RoomEvent | null;
+}
+
+/** What /list-chat-rooms hands out with an event room, which is the chat room of the people who are coming to an event: the event's id, its name, the moment for which it is set, and when it was cancelled and when it was over, each null while it is not. The masterpod writes that an event is over when the first video call of its room has ended. */
+export interface RoomEvent {
+  eventId: string;
+  name: string;
+  startsAt: string;
+  cancelledAt: string | null;
+  overAt: string | null;
+}
+
+/** An event as /list-events hands it out: its room, its name, the moment for which it is set and when it was made, its creator, how many people are coming, which is the members of its room without the creator, when its picture was last set (null for an event without one), whether its video call is running, whether this pod made it, and whether this pod is coming. */
+export interface EventItem {
+  eventId: string;
+  chatRoomId: string;
+  name: string;
+  startsAt: string;
+  createdAt: string;
+  creator: { anopodId: string; username: string };
+  coming: number;
+  pictureAt: string | null;
+  running: boolean;
+  yours: boolean;
+  youAreComing: boolean;
+}
+
+/** An event as /get-event hands it out, for its page: the list's fields, its description, whether its creator cancelled it, whether it is over, and `open`: whether it is on the list, so that a pod can still come. */
+export interface EventDetail extends EventItem {
+  description: string;
+  cancelled: boolean;
+  over: boolean;
+  open: boolean;
+}
+
+/** The orders of the list of events: by the moment, the next one first; by when the event was made, the newest first; by how many people are coming, the most first. */
+export type EventOrder = 'soonest' | 'newest' | 'people';
+
+/** What /create-event and /update-event take of an event: its name, its description, and the moment for which it is set, in the form of toISOString. */
+export interface EventFields {
+  name: string;
+  description: string;
+  startsAt: string;
 }
 
 /** What /list-chat-rooms hands out with a room in which a video call is running: the call's id, the pod that started it and when. The pod that started it is in charge of the call while it runs. The masterpod writes the call when a member starts it and finds out by itself that it has ended, some seconds after the last person left it; it also writes the end when the person in charge ends the call for everybody. */
@@ -2363,12 +2407,12 @@ export class MasterpodApiService {
     return this.signed('/list-public-chat-rooms', body, quiet);
   }
 
-  /** Gives a public room its picture, or another in place of the one it has; only the room's creator (2026-11-22, masterpod spec 27). */
+  /** Gives a public room its picture, or another in place of the one it has; only the room's creator (2026-11-22, masterpod spec 27). The creator of an event room gives the event its picture in the same way, until the event has begun. */
   setChatRoomPicture(chatRoomId: string, picture: Image): Promise<ApiResponse<{ chatRoomId: string; pictureAt: string }>> {
     return this.signed('/set-chat-room-picture', { chatRoomId, picture });
   }
 
-  /** A public room's picture (2026-11-22, masterpod spec 27). Quiet unless asked otherwise: the room pictures are read like the faces. */
+  /** A public room's picture (2026-11-22, masterpod spec 27), or an event room's, which is the event's. Quiet unless asked otherwise: the room pictures are read like the faces. */
   getChatRoomPicture(chatRoomId: string, quiet = true): Promise<ApiResponse<{ chatRoomId: string; picture: Image; pictureAt: string }>> {
     return this.signed('/get-chat-room-picture', { chatRoomId }, quiet);
   }
@@ -2448,7 +2492,7 @@ export class MasterpodApiService {
     return this.signed('/join-help-chat', { helpRequestId });
   }
 
-  /** Starts a video call in a chat with one person or a group chat; when a call is running there already, the answer is that call's, as for joinChatCall. 201 or 200 with the call, the media server's address and this pod's access token. 403 no calls in this chat, 403 taken out of this call (the person in charge of the running call took this pod out of it), 409 call full, 503 when calls are off or the media server gives no answer. */
+  /** Starts a video call in a chat with one person or a group chat; when a call is running there already, the answer is that call's, as for joinChatCall. In an event room only the event's creator starts one: 403 only the creator begins the event, and 409 event cancelled. 201 or 200 with the call, the media server's address and this pod's access token. 403 no calls in this chat, 403 taken out of this call (the person in charge of the running call took this pod out of it), 409 call full, 503 when calls are off or the media server gives no answer. */
   startChatCall(chatRoomId: string): Promise<ApiResponse<CallEntry>> {
     return this.signed('/start-chat-call', { chatRoomId });
   }
@@ -2515,6 +2559,43 @@ export class MasterpodApiService {
   /** One listing, open or closed, in the list's form (2026-11-06). */
   getListing(listingId: string): Promise<ApiResponse<{ listing: ListingItem }>> {
     return this.signed('/get-listing', { listingId });
+  }
+
+  // --- level setup: events -------------------------------------------------
+
+  /** Makes an event with its event room. `roomKey` is the room's key itself, hex, which the masterpod keeps so that it can hand it to whoever comes; `hpkeKey` is that key wrapped for this pod, as for every room that a pod makes. 201 with the event's id and its room's. 403 event limit reached at ten events on the list. */
+  createEvent(fields: EventFields, roomKey: string, hpkeKey: string): Promise<ApiResponse<{ eventId: string; chatRoomId: string }>> {
+    return this.signed('/create-event', { ...fields, roomKey, hpkeKey });
+  }
+
+  /** The creator gives an event another name, description and moment, until it has begun. `moved` says that the moment is another one: the people who are coming were told. 403 not your event, 403 event limit reached, 409 event cancelled, 409 event begun, 409 event over. */
+  updateEvent(eventId: string, fields: EventFields): Promise<ApiResponse<{ eventId: string; moved: boolean }>> {
+    return this.signed('/update-event', { eventId, ...fields });
+  }
+
+  /** The creator cancels an event, until it has begun. The refusals of updateEvent. */
+  cancelEvent(eventId: string): Promise<ApiResponse<{ eventId: string }>> {
+    return this.signed('/cancel-event', { eventId });
+  }
+
+  /** The events that are on the list, at most `limit` from `offset` on, in one of the three orders; those whose video call is running come first in each. With `mine`, the events that this pod made or is coming to. */
+  listEvents(query: { order: EventOrder; mine: boolean; limit: number; offset: number }, quiet = false): Promise<ApiResponse<{ events: EventItem[] }>> {
+    return this.signed('/list-events', query, quiet);
+  }
+
+  /** One event with its description, also a cancelled one and one that is over. 404 event not found. */
+  getEvent(eventId: string, quiet = false): Promise<ApiResponse<{ event: EventDetail }>> {
+    return this.signed('/get-event', { eventId }, quiet);
+  }
+
+  /** The key of an event room itself, hex, for a pod that wants to come while the event is on the list. 409 event cancelled, 409 event over. */
+  getEventRoomKey(eventId: string): Promise<ApiResponse<{ eventId: string; chatRoomId: string; roomKey: string }>> {
+    return this.signed('/get-event-room-key', { eventId });
+  }
+
+  /** This pod comes to an event: it is written into the event room, with the room's key wrapped for it by this wallet. 409 already a member, and the refusals of getEventRoomKey. */
+  joinEvent(eventId: string, hpkeKey: string): Promise<ApiResponse<{ eventId: string; chatRoomId: string }>> {
+    return this.signed('/join-event', { eventId, hpkeKey });
   }
 
   // --- level setup: anos accounts (wallet spec 4.4) -------------------------

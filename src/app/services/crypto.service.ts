@@ -1289,7 +1289,8 @@ export class CryptoService {
    * converted video and its still picture to them. The wallet of every
    * member of the chat holds the room's key too and works the same pair
    * out, so it can work out the video's key from the video's head
-   * (videoKey). The masterpod never has a room's key, so it cannot. The
+   * (videoKey). The masterpod has no room's key but an event room's, so
+   * in every other chat it cannot. The
    * message that names the video holds its id and no key. Nothing of the
    * pair is kept anywhere: it is worked out anew when it is needed. The
    * key of a video call is worked out from the room's key in the same
