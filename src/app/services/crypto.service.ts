@@ -369,6 +369,8 @@ const INFO = {
   siteVideo: 'masterpod/site-video/v1/',
   /** The first part of the info of the key pair of one video of a chat, from the chat's room key: the video's id follows it, as 64 small hex characters (chatVideoPair). */
   chatVideo: 'masterpod/chat-video/v1/',
+  /** The first part of the info of the key pair of one photo of a chat, from the chat's room key: the photo's id follows it, as 64 small hex characters (chatPhotoPair). */
+  chatPhoto: 'masterpod/chat-photo/v1/',
   /** The key under which the keys of a shared keeper are encrypted for one anoCircle, from the circle's 96 secret bytes (circleKeys). The same text stands in front of the authenticated data of those keys (sealKeeperKeys). */
   circleKeys: 'masterpod/anocircle-keys/v1',
   /** The key under which the comments on the keepers that are shared with one anoCircle are encrypted, from the circle's 96 secret bytes (circleKeys). The same text stands in front of the authenticated data of a comment (sealCircleText). */
@@ -385,6 +387,9 @@ const KEEPER_LABEL = 'masterpod/keeper/v1';
 
 /** The label of the encryption of an anoTool's photo: the HKDF info of the key of each of its sizes, and what stands in front of the authenticated data of each size; the masterpod, which encrypts a tool's photo, uses the same bytes. */
 const TOOL_PHOTO_LABEL = 'masterpod/tool-photo/v1';
+
+/** The label of the encryption of a chat's photo: the HKDF info of the photo's key, and what stands in front of the photo's id in its authenticated data; the masterpod, which encrypts a chat's photo, uses the same bytes. */
+const CHAT_PHOTO_LABEL = 'masterpod/chat-photo/v1';
 
 /** The label of the encryption of a video, a video keeper's, a personal site's and a chat's: the HKDF info of the video's key; the masterpod, which encrypts the video's pieces under that key, has the same text (src/crypto/video-pieces.js). */
 const VIDEO_LABEL = 'masterpod/video/v1';
@@ -1308,6 +1313,61 @@ export class CryptoService {
     if (!/^[0-9a-f]{64}$/.test(videoIdHex)) throw new Error("a video's id must be 64 small hex characters");
     const made = await this.hkdf(roomKey, `${INFO.chatVideo}${videoIdHex}`, P256_SEED_BYTES + 64);
     return this.chatKeysFrom(p256.utils.randomSecretKey(made.subarray(0, P256_SEED_BYTES)), made.subarray(P256_SEED_BYTES));
+  }
+
+  /**
+   * The key pair that one photo of a chat is encrypted to, from the
+   * chat's room key and the photo's id: a pair of the chat keys' kind,
+   * P-256 with ML-KEM-1024. The sender's wallet works it out and hands the
+   * masterpod the pair's public halves with the photo, and the masterpod
+   * encrypts the photo to them once the picture check has passed it. The
+   * wallet of every member of the chat holds the room's key too and works
+   * the same pair out, so it can decrypt the photo (openChatPhoto). The
+   * masterpod has no room's key but an event room's, so in every other
+   * chat it cannot. The message that the photo is sent with holds no id
+   * and no key. Nothing of the pair is kept anywhere: it is worked out
+   * anew when it is needed.
+   *
+   * HKDF-SHA-256 over the room's key gives 112 bytes, with an empty salt
+   * and the info 'masterpod/chat-photo/v1/' and the photo's id. The first
+   * 48 become the P-256 secret, by the curve's own rule for making a
+   * secret from that many bytes, and the last 64 are the ML-KEM seed, as
+   * for a chat's video (chatVideoPair). The id is the text that the
+   * masterpod hands a photo out under, 64 small hex characters, and any
+   * other text throws.
+   */
+  async chatPhotoPair(roomKey: Uint8Array, photoIdHex: string): Promise<ChatKeys> {
+    if (!/^[0-9a-f]{64}$/.test(photoIdHex)) throw new Error("a photo's id must be 64 small hex characters");
+    const made = await this.hkdf(roomKey, `${INFO.chatPhoto}${photoIdHex}`, P256_SEED_BYTES + 64);
+    return this.chatKeysFrom(p256.utils.randomSecretKey(made.subarray(0, P256_SEED_BYTES)), made.subarray(P256_SEED_BYTES));
+  }
+
+  /**
+   * A chat's photo, as /get-chat-photo hands it out behind the photo's
+   * id, opened with the photo's pair (chatPhotoPair): the JPEG. The
+   * masterpod encrypted it to the pair's public halves in the form of a
+   * keeper's size (openKeeper), with a label of its own: e.public (33) ||
+   * ct (1568) || iv (12) || the photo under the key || tag (16), which is
+   * 1629 bytes more than the photo. The key is HKDF(ss1 || ss2,
+   * 'masterpod/chat-photo/v1', 32). The authenticated data is that label
+   * and the photo's id (32 bytes), so bytes that are handed out as
+   * another photo's do not open. Throws when the pair is not that
+   * photo's or the bytes are not that photo.
+   */
+  async openChatPhoto(locked: Uint8Array, pair: ChatKeys, photoIdHex: string): Promise<Bytes> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`photo too short: ${locked.length} bytes`);
+    const ephemeralPublic = locked.subarray(0, P256_PUBLIC_BYTES);
+    const cipherText = locked.subarray(P256_PUBLIC_BYTES, head);
+    const iv = locked.subarray(head, head + IV_BYTES);
+    const sealed = locked.subarray(head + IV_BYTES);
+    const ss1 = p256.getSharedSecret(pair.p256Secret, ephemeralPublic, true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(cipherText, pair.kemSecret);
+    const key = await this.hkdf(concatBytes(ss1, ss2), CHAT_PHOTO_LABEL, 32);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const aad = concatBytes(utf8ToBytes(CHAT_PHOTO_LABEL), idBytes(photoIdHex));
+    const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
+    return new Uint8Array(plaintext);
   }
 
   /**

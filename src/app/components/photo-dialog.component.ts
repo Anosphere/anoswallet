@@ -1,12 +1,18 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, Signal, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { firstValueFrom } from 'rxjs';
 import { LanguageService } from '../services/language.service';
 
-/** What opens the box: the picture, which hands out its address, one of the browser's own, once it is there, or null when it did not come or did not open. */
+/** What opens the box: the picture, which hands out its address, one of the browser's own, once it is there, or null when it did not come or did not open. For a chat's photo also `download`, which the button Download runs straight from its tap; `canDelete`, which gives the box the button Delete; `deleteOff`, which is true while that button cannot be tapped; and `said`, a sentence that the box shows under the picture, or null. */
 export interface PhotoData {
   picture: Promise<string | null>;
+  download?: () => void;
+  canDelete?: boolean;
+  deleteOff?: Signal<boolean>;
+  said?: Signal<string | null>;
 }
 
 /**
@@ -25,12 +31,26 @@ export interface PhotoData {
  * and the Escape key do nothing, the focus goes to the box itself, and
  * a step back in the browser's history closes it.
  *
- * The box owns nothing: the picture's address belongs to the page that
- * opened it, which hands it back to the browser when it is left.
+ * A conversation opens the same box for a chat's photo, when a member
+ * taps the photo (showChatPhoto; forclaude/chat-photos-plan-1.md). The
+ * box then has two buttons more. Download hands the photo over as a
+ * file, straight from its tap: on an iPhone or an iPad through the
+ * phone's own share sheet, where "Save Image" puts the photo into
+ * Photos, and everywhere else as a plain download (handOver in
+ * keepers.service); when the phone would not open its sheet, the box
+ * says the sentence that the conversation hands it. Delete is there for
+ * the photo's sender, in a chat in which a member deletes their own
+ * messages: it closes the box, and the conversation then asks before it
+ * deletes anything.
+ *
+ * The box owns nothing. The picture's address belongs to whoever opened
+ * the box: to the page of an anoTool, which hands it back to the browser
+ * when it is left, and for a chat's photo to chat-photos.service, which
+ * hands it back when no box shows the photo any more.
  */
 @Component({
   selector: 'app-photo-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatProgressBarModule],
+  imports: [MatButtonModule, MatDialogModule, MatIconModule, MatProgressBarModule],
   template: `
     <mat-dialog-content>
       @if (picture(); as address) {
@@ -40,8 +60,17 @@ export interface PhotoData {
       } @else {
         <mat-progress-bar mode="indeterminate" />
       }
+      @if (data.said?.(); as sentence) {
+        <p class="said" role="status">{{ sentence }}</p>
+      }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
+      @if (data.canDelete) {
+        <button mat-button type="button" [mat-dialog-close]="'delete'" [disabled]="data.deleteOff?.() ?? false">{{ t().chatRoom.delete }}</button>
+      }
+      @if (data.download; as download) {
+        <button mat-button type="button" (click)="download()" [disabled]="picture() === null"><mat-icon>download</mat-icon>{{ t().keepers.download }}</button>
+      }
       <button mat-button type="button" [mat-dialog-close]="true">{{ t().anotools.close }}</button>
     </mat-dialog-actions>
   `,
@@ -49,11 +78,12 @@ export interface PhotoData {
     mat-dialog-content { padding-top: 20px; }
     .picture { display: block; max-width: 100%; height: auto; max-height: 60vh; margin: 0 auto; border-radius: 8px; background: var(--mat-sys-surface-container); }
     .error { margin: 0; color: var(--mat-sys-error); }
+    .said { margin: 12px 0 0; }
     mat-progress-bar { margin: 12px 0; }
   `,
 })
 export class PhotoDialogComponent {
-  private readonly data = inject<PhotoData>(MAT_DIALOG_DATA);
+  protected readonly data = inject<PhotoData>(MAT_DIALOG_DATA);
   protected readonly t = inject(LanguageService).words;
 
   /** The picture's address, once it is there; null until then, and when the picture did not come. */
@@ -82,4 +112,17 @@ export function showPhoto(dialog: MatDialog, picture: Promise<string | null>, na
     width: '480px',
     maxWidth: 'calc(100vw - 32px)',
   });
+}
+
+/** Opens the box for one photo of a chat, with the buttons Download and, when `canDelete` says so, Delete beside Close, and waits until it is closed: true when it was closed by Delete, false for every other way. `download` is run straight from the tap on Download. Delete cannot be tapped while `deleteOff` is true, and the box shows the sentence of `said` while it has one. The box is otherwise the one that showPhoto opens. */
+export function showChatPhoto(dialog: MatDialog, picture: Promise<string | null>, name: string, download: () => void, canDelete: boolean, deleteOff: Signal<boolean>, said: Signal<string | null>): Promise<boolean> {
+  const ref = dialog.open<PhotoDialogComponent, PhotoData, unknown>(PhotoDialogComponent, {
+    data: { picture, download, canDelete, deleteOff, said },
+    disableClose: true,
+    autoFocus: 'dialog',
+    ariaLabel: name,
+    width: '480px',
+    maxWidth: 'calc(100vw - 32px)',
+  });
+  return firstValueFrom(ref.afterClosed()).then((answer) => answer === 'delete');
 }

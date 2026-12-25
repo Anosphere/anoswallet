@@ -1435,6 +1435,16 @@ export type VideoStanding =
 /** The three sizes in which a keeper is kept, by the names that /add-keeper and /get-keeper use: the small picture of the list, the picture of the keeper's own page, and the original. */
 export type KeeperSize = 'thumbnail' | 'medium' | 'original';
 
+/** What the signed request of /send-chat-photo says about one photo, whose JPEG travels beside it as bytes: the chat that the photo is sent into; the id that the wallet makes for the photo, 32 random bytes as hex; `publicKey`, the public halves of the key pair that the photo is encrypted to, which the wallet works out from the room's key and that id; `message`, the ciphertext of the message that the photo is sent with, as base64, as /send-message takes one; `photoBytes`, the JPEG's number of bytes, and `photoSha256`, the SHA-256 of those bytes as 64 small hex characters, which the masterpod holds the bytes against. */
+export interface ChatPhotoUpload {
+  chatRoomId: string;
+  photoId: string;
+  publicKey: { p256: string; mlkem: string };
+  message: string;
+  photoBytes: number;
+  photoSha256: string;
+}
+
 /** What the signed request of /add-keeper says about one photo, whose file travels beside it as bytes: the id that the wallet makes for the keeper, 32 random bytes as hex; `photoBytes`, the file's number of bytes, and `photoSha256`, the SHA-256 of those bytes as 64 small hex characters, which the masterpod holds against the file that came, so that the request's two signatures cover the photo; the day and time the photo was taken, as the camera wrote them, YYYY-MM-DDTHH:MM:SS with no time zone, or the phone's own day and time when the file named none, which `takenKnown` tells; the place when the file named one; and the member's own tags, 10 at the most, each of 1 to 40 characters and each once. */
 export interface KeeperUpload {
   keeperId: string;
@@ -2424,6 +2434,51 @@ export class MasterpodApiService {
 
   sendMessage(chatRoomId: string, message: string): Promise<ApiResponse<{ messageId: string; position: number }>> {
     return this.signed('/send-message', { chatRoomId, message });
+  }
+
+  /**
+   * Sends one photo into a chat, with the chat message that it is sent
+   * with: 201 { messageId, position }, the message's id and its position
+   * in the chat, or 200 with the same two when this pod has sent a photo
+   * with that id into that chat already, which is how a photo that was
+   * sent a second time is answered. The request is a form with two parts:
+   * the signed request (ChatPhotoUpload), and `photo`, the wallet's JPEG
+   * of the photo, as bytes. The masterpod has the redraw server draw the
+   * JPEG again and the AI server judge it, encrypts the redrawn JPEG to
+   * the public key that the request names and writes it with the
+   * message, so the answer takes a second or more; `timeoutMs` is how
+   * long the wallet waits for it, the photo's way up included. The
+   * refusals: 400 invalid and the field's name; 409 photo id taken; 403
+   * not a member; 409 chat closed, in a marketplace chat whose listing is
+   * closed and in a help chat that has ended; 400 invalid photo, for
+   * bytes that are not the ones that the signed request names and for
+   * anything but a JPEG of at most 720 pixels a side and 600,000 bytes;
+   * 429 too many photos, which carries `nextAt`, the moment at which the
+   * pod can send one more, and `perDay`, how many it sends in 24 hours;
+   * 422 picture stopped: and the name of the rule under which the picture
+   * check stopped the photo; 503 picture check unavailable. A refused
+   * photo writes nothing. A masterpod of before answers 404.
+   */
+  sendChatPhoto(photo: ChatPhotoUpload, jpeg: Blob, timeoutMs: number): Promise<ApiResponse<{ messageId: string; position: number }>> {
+    return this.signedUpload('/send-chat-photo', photo, jpeg, timeoutMs);
+  }
+
+  /**
+   * The photo that was sent with a chat message, by the message's id. The
+   * answer is bytes and no JSON: the photo's id, 32 bytes, and behind it
+   * the photo as the masterpod stores it, encrypted, which this wallet
+   * decrypts with the photo's key pair (CryptoService.chatPhotoPair,
+   * openChatPhoto). Only a pod that is a member of the photo's chat at
+   * that moment is answered. 400 invalid messageId; 404 photo not found,
+   * for a message that has no photo, for a message of a chat that this
+   * pod is not in, and from a masterpod of before, which answers every
+   * path that it does not know so. The Log gets the call only when it was
+   * refused. `timeoutMs` is how long the wallet waits for the answer.
+   */
+  getChatPhoto(messageId: string, timeoutMs: number): Promise<ApiResponse<Uint8Array>> {
+    const envelope = this.session.sign('/get-chat-photo', { messageId });
+    if (!envelope) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as unknown as Uint8Array });
+    return this.log.postForBytes(`${BASE}/get-chat-photo`, envelope, timeoutMs);
   }
 
   /** Tells the masterpod that the escrow trade with this transaction id belongs to this marketplace chat. Only the chat's seller is taken, and the pinned card sends it after it has built the trade's transfer and before the transfer goes to a signing server or a validator: unless the answer is 201 or 200 the card sends nothing. 200 says that the chat holds the id already. Refused with 409 when another chat holds the id, since one trade stands on one chat, and when the chat holds 20 trades; with 403 for anybody but the chat's seller and for a room that is no private room about a listing. A masterpod of before answers 404. */
@@ -3701,7 +3756,7 @@ export class MasterpodApiService {
     return this.log.post<T>(BASE + path, body, quiet, timeoutMs);
   }
 
-  /** A signed call that carries a photo as bytes: the form of formOf, posted through the proxy, with the wait capped at `timeoutMs`. /add-keeper is sent so, and a press of an anoTool's button that carries a picture. One part of a video's file is sent so too, under the part's name `part`, and `quiet`, so that a part that is taken leaves no line in the wallet's log. */
+  /** A signed call that carries a photo as bytes: the form of formOf, posted through the proxy, with the wait capped at `timeoutMs`. /add-keeper is sent so, a press of an anoTool's button that carries a picture, and /send-chat-photo. One part of a video's file is sent so too, under the part's name `part`, and `quiet`, so that a part that is taken leaves no line in the wallet's log. */
   private signedUpload<T>(path: string, body: object, photo: Blob, timeoutMs: number, name: 'photo' | 'part' = 'photo', quiet = false): Promise<ApiResponse<T>> {
     const form = this.formOf(path, body, photo, name);
     if (form === null) return Promise.resolve({ ok: false, status: 0, body: { error: this.lang.words().api.noSession } as T });

@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, input, out
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { isPhotoText } from '../chat-photo';
 import { videoNamed } from '../chat-video';
 import { CALL_CHAT_MESSAGES, MESSAGES_PAGE, MESSAGES_POLL_MS } from '../constants';
 import { ChatService } from '../services/chat.service';
@@ -58,12 +59,13 @@ interface Shown {
  * deleted shows as the grey line, and one whose text did not open shows
  * the words that say so. It draws the newest CALL_CHAT_MESSAGES of them,
  * each with its writer's username, the newest at the bottom. A sticker is
- * drawn as its picture and a video as the word for one. A text is drawn
+ * drawn as its picture, and a video and a photo each as the word for
+ * one. A text is drawn
  * as plain text: a tap on it leads nowhere, since leaving the call's page
  * leaves the call.
  *
  * It does less than the chat's page, on purpose. A person writes a text
- * here; sending a sticker or a video, editing and deleting a message,
+ * here; sending a sticker, a video or a photo, editing and deleting a message,
  * older messages, and who has seen a message are the chat's page's.
  * While the panel is on the screen the masterpod is told how far this pod
  * has read, as the chat's page tells it, so the chat is read on every
@@ -293,7 +295,8 @@ export class CallChatComponent {
       if (said === null) continue;
       const sticker = said.opened ? stickerNamed(said.text) : null;
       const video = said.opened && this.chats.hasVideos(room) && videoNamed(said.text) !== null;
-      list.push({ ...base, deleted: false, text: video ? this.t().chatRoom.video : said.text, sticker: sticker ? stickerSrc(sticker) : null });
+      const photo = said.opened && isPhotoText(said.text);
+      list.push({ ...base, deleted: false, text: video ? this.t().chatRoom.video : photo ? this.t().chatRoom.photo : said.text, sticker: sticker ? stickerSrc(sticker) : null });
     }
     const kept = list.slice(-CALL_CHAT_MESSAGES);
     const ids = new Set(kept.map((m) => m.messageId));
