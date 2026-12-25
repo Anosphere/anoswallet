@@ -68,6 +68,21 @@ export const SITE_POSTS_PAGE = 20;
 export const POST_PICTURE_SIDE = 720;
 export const POST_PICTURE_JPEG = 0.85;
 
+/** A photo that a member sends into a chat goes out redrawn, as a post's picture does (redrawImage in images.ts; the plan is forclaude/chat-photos-plan-1.md): its longer side at most this many pixels, a fresh JPEG at this factor. The masterpod takes a JPEG of at most as many pixels wide and high and of at most CHAT_PHOTO_MAX_BYTES bytes. A drawing that comes out heavier than that is drawn again at each of CHAT_PHOTO_LOWER_JPEG in turn, until one is light enough. */
+export const CHAT_PHOTO_SIDE = 720;
+export const CHAT_PHOTO_JPEG = 0.85;
+export const CHAT_PHOTO_MAX_BYTES = 600_000;
+export const CHAT_PHOTO_LOWER_JPEG = [0.7, 0.5, 0.3];
+/** How long the wallet waits for the masterpod's answer to a photo that it sends into a chat, the photo's way up and the picture check included, and to the request for a photo of a chat. */
+export const CHAT_PHOTO_SEND_MS = 120_000;
+export const CHAT_PHOTO_GET_MS = 60_000;
+/** The box of a photo that got no answer asks again after this long, as the box of a video does. */
+export const CHAT_PHOTO_AGAIN_MS = 5_000;
+/** A photo's box asks for its photo when its place comes within this many pixels of the part of the conversation that is on the screen, and lets its picture go when its place is further away than that. */
+export const CHAT_PHOTO_NEAR_PX = 800;
+/** The page's memory holds the photos of the chats that it has fetched or sent, decrypted, up to this many bytes in all: past it the photos that no conversation shows at that moment are let go, the ones that were shown longest ago first, and such a photo is fetched again when its place comes near the screen again. */
+export const CHAT_PHOTOS_HELD_BYTES = 40_000_000;
+
 /** What the masterpod takes for a site (its spec, section 41): at most this many pictures in a post, and at most this many characters in a post's text, in the few lines about a business, or about a person on a personal site (wallet spec 19.1), and in a report's words. The pages count with these numbers, so a person sees a limit before the masterpod refuses. */
 export const POST_MAX_PICTURES = 4;
 export const POST_MAX_CHARS = 5000;

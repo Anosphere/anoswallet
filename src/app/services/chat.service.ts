@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { millionthsToAnos } from '../amounts';
+import { isPhotoText } from '../chat-photo';
 import { videoNamed } from '../chat-video';
 import { stickerNamed } from '../stickers';
 import { TradeMessageKind, tradeMessageKind } from '../trade-messages';
@@ -390,7 +391,7 @@ export class ChatService {
 
   // --- a room's newest message as one line (wallet spec 8.2, Chat, and 18) -----
 
-  /** The one-line preview of a room's newest message, for a row of the Chat page and of Home's Chat list; `opened` is what the page that draws the row has opened so far (openPreviews). "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. A newest message that is a video, in a chat that takes videos (hasVideos), shows as the word "Video", after "You: " when it is this pod's own. Empty until the page has opened the message. */
+  /** The one-line preview of a room's newest message, for a row of the Chat page and of Home's Chat list; `opened` is what the page that draws the row has opened so far (openPreviews). "You: " before this pod's own message; the two texts for a room without messages or a message that will not open. For the two traders of a marketplace chat (2026-11-19), a newest message that the pinned card posted shows as the conversation's grey line does, with no account id: "You sent your account for this trade.", "mai sent their account for this trade." or "Trade update. Look at the box at the top of this chat." Since 2026-11-23 a newest message that is a sticker shows as the word "Sticker", after "You: " when it is this pod's own. Since 2026-11-24 a newest message that was deleted shows as "Message deleted", with no "You: " before it, and one that was edited shows with its new text, which is what the masterpod hands out for it. A newest message that is a video, in a chat that takes videos (hasVideos), shows as the word "Video", after "You: " when it is this pod's own. A newest message that is a photo, which is one whose whole text is the text of a photo message (../chat-photo), shows as the word "Photo" in the same way, in every kind of chat. Empty until the page has opened the message. */
   preview(room: RoomItem, opened: RoomPreviews): string {
     const words = this.lang.words();
     const last = room.lastMessage;
@@ -405,7 +406,7 @@ export class ChatService {
     }
     const text = opened.texts.get(previewKey(last));
     if (text === undefined) return '';
-    return (mine ? words.chat.youPrefix : '') + (stickerNamed(text) ? words.chatRoom.sticker : this.hasVideos(room) && videoNamed(text) !== null ? words.chatRoom.video : text);
+    return (mine ? words.chat.youPrefix : '') + (stickerNamed(text) ? words.chatRoom.sticker : this.hasVideos(room) && videoNamed(text) !== null ? words.chatRoom.video : isPhotoText(text) ? words.chatRoom.photo : text);
   }
 
   /** Decrypts the newest message of each of `rooms` that is not in `opened` yet, and gives what it opened, for the page to add to what it holds (withPreviews); null when there was nothing to open. A page calls it for the rooms it draws, each time its list changed, and keeps the result for as long as it is open, as the Chat page always did. Since 2026-11-24 a newest message that was deleted is passed over: it has no ciphertext, and its preview is words of the wallet's own. */

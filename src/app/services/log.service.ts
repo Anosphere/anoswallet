@@ -52,7 +52,9 @@ export interface LogEntry {
  * call carries a photo as bytes, upload: a form (multipart/form-data)
  * with the signed request in one part and the photo in another; a
  * question to an AI model that carries a photo goes as such a form
- * through postLines.
+ * through postLines. And one kind of call is answered with bytes,
+ * postForBytes: the request for a photo of a chat, which the masterpod
+ * answers with the encrypted photo as it is.
  */
 @Injectable({ providedIn: 'root' })
 export class LogService {
@@ -87,9 +89,9 @@ export class LogService {
    * POST a form to `path` on this origin: `multipart/form-data`, the
    * format in which a browser sends a file together with other fields.
    * The browser writes the parts and the line that tells them apart, so
-   * no type is named here. A keeper's photo and the picture of a press of
-   * an anoTool's button travel so, as bytes, beside the signed request
-   * that names them. `timeoutMs` caps the wait as it does for a post: a
+   * no type is named here. A keeper's photo, the picture of a press of
+   * an anoTool's button and a chat's photo travel so, as bytes, beside
+   * the signed request that names them. `timeoutMs` caps the wait as it does for a post: a
    * call that has not answered by then is `{ ok: false, status: 0 }` with
    * api.noAnswer as its reason. The Log gets the call's path, status and
    * answer, and nothing of the form. With `quiet` it gets the call only
@@ -99,6 +101,48 @@ export class LogService {
   async upload<T>(path: string, form: FormData, timeoutMs: number, quiet = false): Promise<ApiResponse<T>> {
     const result = await this.request<T>(() => this.http.post<T>(path, form, { observe: 'response' }).pipe(timeout(timeoutMs)), timeoutMs);
     if (!quiet || !result.ok) this.record('POST', path, result);
+    return result;
+  }
+
+  /**
+   * POST `body` as JSON to `path` on this origin, for an answer that is
+   * bytes and no JSON: the request for a photo of a chat, which the
+   * masterpod answers with the photo's id and the encrypted photo. A 2xx
+   * resolves with the answer's bytes as they came; the type that the
+   * answer names is not looked at. A refusal is JSON, as every refusal
+   * is, and resolves as it does for post(): `{ ok: false, status }` with
+   * the backend's body. `timeoutMs` caps the wait as it does for a post.
+   * The Log gets the call only when it was not answered with a 2xx, and
+   * never the bytes of a photo.
+   */
+  async postForBytes(path: string, body: unknown, timeoutMs: number): Promise<ApiResponse<Uint8Array>> {
+    let result: ApiResponse<Uint8Array>;
+    try {
+      const res = await firstValueFrom(this.http.post(path, body, { observe: 'response', responseType: 'arraybuffer' }).pipe(timeout(timeoutMs)));
+      result = { ok: true, status: res.status, body: new Uint8Array(res.body ?? new ArrayBuffer(0)) };
+    } catch (err) {
+      let reason: unknown;
+      let status = 0;
+      if (err instanceof TimeoutError) {
+        reason = { error: this.lang.words().api.noAnswer(Math.round(timeoutMs / 1000)) };
+      } else if (err instanceof HttpErrorResponse) {
+        status = err.status;
+        reason = err.status === 0 ? { error: this.lang.words().api.network } : err.error;
+        // HttpClient hands the body of a refusal over as bytes too, since bytes were asked for: it is read as the JSON that it is.
+        if (reason instanceof ArrayBuffer) {
+          const text = new TextDecoder().decode(reason);
+          try {
+            reason = JSON.parse(text);
+          } catch {
+            reason = text;
+          }
+        }
+      } else {
+        throw err;
+      }
+      result = { ok: false, status, body: reason as Uint8Array };
+    }
+    if (!result.ok) this.record('POST', path, result);
     return result;
   }
 

@@ -9,21 +9,27 @@ import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
+import { PHOTO_TEXT, isPhotoText } from '../chat-photo';
 import { videoNamed } from '../chat-video';
 import { AvatarComponent } from '../components/avatar.component';
+import { ChatPhotoComponent } from '../components/chat-photo.component';
 import { ChatVideoComponent } from '../components/chat-video.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { CopyButtonComponent } from '../components/copy-button.component';
 import { PersonSearchComponent } from '../components/person-search.component';
+import { showChatPhoto } from '../components/photo-dialog.component';
+import { askPhotoPick } from '../components/photo-pick-dialog.component';
 import { FoundAccountId, PinnedListingComponent } from '../components/pinned-listing.component';
 import { RoomPictureComponent } from '../components/room-picture.component';
 import { MEMBERS_PAGE, MESSAGES_PAGE, MESSAGES_POLL_MS, ROOM_PICTURE_JPEG, ROOM_PICTURE_SIDE } from '../constants';
 import type { Words } from '../i18n/en';
 import { redrawSquare } from '../images';
 import { ChatService, Piece, piecesOf } from '../services/chat.service';
+import { ChatPhotosService, PhotoOutcome } from '../services/chat-photos.service';
 import { ChatVideoUpload, ChatVideosService } from '../services/chat-videos.service';
 import { CryptoService } from '../services/crypto.service';
 import { EventsService } from '../services/events.service';
+import { handOver } from '../services/keepers.service';
 import { LanguageService } from '../services/language.service';
 import { ApiError, ApiResponse, reasonOf } from '../services/log.service';
 import { MasterpodApiService, MessageItem, MessagesAnswer, Profile, RoomItem, RoomMember } from '../services/masterpod-api.service';
@@ -52,6 +58,10 @@ interface ShownMessage {
   sticker: Sticker | null;
   /** The video the message's text names (../chat-video): its whole text is a video's code, in a chat that takes videos; null for every other message. The thread draws the video's box where the bubble's text would stand (chat-video.component). */
   video: string | null;
+  /** True for a message whose whole text is the text of a photo message (../chat-photo), in every kind of chat: the thread draws the photo's box where the bubble's text would stand (chat-photo.component), unless the masterpod has no photo for the message (noPhotos). */
+  photo: boolean;
+  /** For a photo that this wallet is still sending (chat-photos.service): the address of the wallet's own JPEG of it, which the photo's box shows with the word "Sending"; null for every other message. */
+  sendingPhoto: string | null;
   /** The text the bubble shows, as it was written (2026-11-24): what Edit puts into the message box. Null where there is no such text: a message that did not open, a message that was deleted, and one that waits. */
   text: string | null;
   /** The position of the edit whose text the bubble shows (2026-11-24); null for a message that shows its own text. With one, the bubble carries the word "edited", and "Seen" under it is counted from this position. */
@@ -242,7 +252,8 @@ const REST_CHECK_MS = 40;
  * on a message of this pod's own, a click on a computer, opens a small
  * menu at the bubble: Edit and Delete. Edit is in it for 15 minutes
  * after the message was sent, by this device's clock, and never for a
- * sticker. A long press stays the browser's own, which marks text; a tap
+ * sticker. A photo message has no menu: a tap on it opens the box of
+ * that photo, where Delete is. A long press stays the browser's own, which marks text; a tap
  * on the copy button of an account id opens no menu, and neither does a
  * click that ends a marking of text. No bubble has a menu in a chat
  * about a listing, in an old marketplace room, in a chat about an
@@ -358,9 +369,9 @@ const REST_CHECK_MS = 40;
  * A video in a chat (forclaude/video-in-the-wallet-plan-3.md). In a chat
  * with one person, in a group chat and in a public room, which are the
  * chats in which a person edits and deletes their own messages
- * (chat.service's hasVideos), a paperclip stands in front of the message
- * box, beside the stickers button, while the masterpod has videos on. It
- * opens the phone's own picker for one video. A picked video of more
+ * (chat.service's hasVideos), the paperclip in front of the message
+ * box, beside the stickers button, also picks a video while the
+ * masterpod has videos on: one video in a pick. A picked video of more
  * than five minutes, or of more bytes than the masterpod takes, is not
  * sent, and the red line says why. Every other one is uploaded at once
  * (chat-videos.service): a bar over the message box shows how far it is,
@@ -384,10 +395,34 @@ const REST_CHECK_MS = 40;
  * page's list a newest message that is a video shows as the word
  * "Video". In the four kinds of chat that take no video a message with
  * such a text is drawn as its text.
+ *
+ * A photo in a chat (forclaude/chat-photos-plan-1.md). The paperclip
+ * stands in every kind of chat, wherever the page shows a message box.
+ * It opens the phone's own picker for photos, several at one pick, and
+ * in a chat that takes videos for photos and videos. After the pick a
+ * box shows the picked photos small, each with a cross that takes it
+ * out, and the buttons Cancel and Send (photo-pick-dialog.component):
+ * nothing leaves the phone before Send. Then the photos stand at the
+ * thread's end as messages of this pod's own, each in a row of its own
+ * with the word "Sending", and the wallet sends them one after the
+ * other (chat-photos.service); each gets its tick when the masterpod
+ * has checked and written it. A photo that is not sent leaves the
+ * thread, and the red line says why: the picture check stopped it, the
+ * picture check is not answering, or the pod has sent its photos of 24
+ * hours. A message whose whole text is the text of a photo message
+ * (../chat-photo) is drawn as the photo's box (chat-photo.component):
+ * the word "Photo" until the photo has come, then the photo; every box
+ * has the same height, so nothing moves when a photo arrives. A tap on
+ * a photo opens the box of that one photo (openPhoto), with Close,
+ * Download and, where the sender can delete it, Delete. A photo message
+ * has no menu and no Edit. In the Chat page's list a newest message that
+ * is a photo shows as the word "Photo". While a video of this wallet is
+ * on its way, the paperclip cannot be tapped. While photos are, it can:
+ * what is picked then is sent after them.
  */
 @Component({
   selector: 'app-chat-room-page',
-  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, MatProgressBarModule, AvatarComponent, ChatVideoComponent, CopyButtonComponent, PersonSearchComponent, PinnedListingComponent, RoomPictureComponent],
+  imports: [FormsModule, RouterLink, TextFieldModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatMenuModule, MatProgressBarModule, AvatarComponent, ChatPhotoComponent, ChatVideoComponent, CopyButtonComponent, PersonSearchComponent, PinnedListingComponent, RoomPictureComponent],
   template: `
     @if (room(); as room) {
       <header class="head">
@@ -512,10 +547,12 @@ const REST_CHECK_MS = 40;
                 @if (item.group.showSender) {
                   <span class="sender">{{ item.group.senderName }}</span>
                 }
-                @for (m of item.group.messages; track m.messageId) {
-                  <div class="bubble" [class.pending]="m.pending" [class.sticker]="pictureOf(m) !== null" [class.video]="m.video !== null" (click)="tapped(m, $event)">
+                @for (m of item.group.messages; track photos.rowKey(m.messageId)) {
+                  <div class="bubble" [class.pending]="m.pending" [class.sticker]="pictureOf(m) !== null" [class.video]="m.video !== null" [class.photo]="photoOf(m)" (click)="tapped(m, $event)">
                     @if (m.video; as videoId) {
                       <app-chat-video [room]="room" [videoId]="videoId" [mine]="m.mine" (changed)="videoChanged()" />
+                    } @else if (photoOf(m)) {
+                      <app-chat-photo [room]="room" [messageId]="m.messageId" [sending]="m.sendingPhoto" (opened)="openPhoto(m)" (none)="noPhoto(m.messageId)" />
                     } @else if (pictureOf(m); as picture) {
                       <img [src]="picture" [alt]="t().chatRoom.sticker" width="148" height="128" (error)="pictureFailed(picture)" />
                     } @else if (m.sticker) {
@@ -608,7 +645,7 @@ const REST_CHECK_MS = 40;
             <button mat-icon-button type="button" (click)="stopEdit()" [disabled]="busy()" [attr.aria-label]="t().chatRoom.stopEditing"><mat-icon>close</mat-icon></button>
           </div>
         }
-        @if (readingVideo()) {
+        @if (readingVideo() || readingPhotos()) {
           <div class="video-bar">
             <mat-progress-bar mode="indeterminate" />
           </div>
@@ -638,9 +675,9 @@ const REST_CHECK_MS = 40;
           @if (stickerSets().length > 0 && !editing()) {
             <button mat-icon-button type="button" class="stickers-button" (click)="toggleStickers()" [attr.aria-label]="t().chatRoom.stickers" [attr.aria-expanded]="showStickers()"><mat-icon>mood</mat-icon></button>
           }
-          @if (canSendVideo() && !editing()) {
-            <button mat-icon-button type="button" class="video-button" (click)="videoInput.click()" [disabled]="videos.busy() || readingVideo()" [attr.aria-label]="t().chatRoom.addVideo"><mat-icon>attach_file</mat-icon></button>
-            <input #videoInput type="file" name="video" accept="video/*" hidden (change)="videoPicked($event)" />
+          @if (!editing()) {
+            <button mat-icon-button type="button" class="attach-button" (click)="fileInput.click()" [disabled]="videos.busy() || readingVideo() || readingPhotos()" [attr.aria-label]="canSendVideo() ? t().chatRoom.addPhotoOrVideo : t().chatRoom.addPhoto"><mat-icon>attach_file</mat-icon></button>
+            <input #fileInput type="file" name="attachment" [accept]="canSendVideo() ? 'image/*,video/*' : 'image/*'" multiple hidden (change)="filesPicked($event)" />
           }
           <mat-form-field appearance="outline" class="grow" subscriptSizing="dynamic">
             <mat-label>{{ t().chatRoom.message }}</mat-label>
@@ -727,9 +764,11 @@ const REST_CHECK_MS = 40;
     .grow { flex: 1; min-width: 0; }
     .send { flex: none; margin-bottom: 4px; }
     .stickers-button { flex: none; margin-bottom: 4px; }
-    .video-button { flex: none; margin-bottom: 4px; margin-left: -8px; }
+    .attach-button { flex: none; margin-bottom: 4px; margin-left: -8px; }
     .bubble.video, .group.mine .bubble.video { display: flex; align-items: flex-end; padding: 4px; }
     .bubble.video .state { margin-bottom: 2px; margin-right: 4px; }
+    .bubble.photo, .group.mine .bubble.photo { position: relative; display: flex; padding: 4px; }
+    .bubble.photo .state { position: absolute; right: 10px; bottom: 10px; margin: 0; padding: 2px 6px; border-radius: 10px; background: rgb(0 0 0 / 55%); color: #fff; }
     .video-bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 8px 12px; border-top: 1px solid var(--mat-sys-outline-variant); font-size: 13px; }
     .video-line { display: flex; align-items: center; gap: 8px; min-height: 40px; }
     .video-line > span { flex: 1; min-width: 0; }
@@ -772,6 +811,8 @@ export class ChatRoomPage {
   private readonly copies = inject(RoomCopiesService);
   /** The videos in chats (chat-videos.service): the one upload that this wallet holds, which this page shows over its message box when it is for this chat, and the delete of a video with its message. */
   protected readonly videos = inject(ChatVideosService);
+  /** The photos in chats (chat-photos.service): the photos that this wallet is sending, which this page draws at the end of its thread when they are for this chat, the photos that the thread's boxes show, and the file that Download hands over. */
+  protected readonly photos = inject(ChatPhotosService);
   /** The profiles that the faces read, one read for each pod in a tab: the name of a message's sender who is not in the chat any more comes from there (senderName). */
   private readonly profiles = inject(ProfileCacheService);
   private readonly injector = inject(Injector);
@@ -900,10 +941,52 @@ export class ChatRoomPage {
     return room !== null && room.type !== 'marketplace' && !room.listingId && !room.caseId && !room.help;
   });
 
-  /** True where the page offers the paperclip: the chat takes videos (chat.service's hasVideos), the masterpod has videos on, which it said with the whole chat list, and the page shows a message box. */
+  /** True where the paperclip also picks a video: the chat takes videos (chat.service's hasVideos), the masterpod has videos on, which it said with the whole chat list, and the page shows a message box. In every other chat with a message box the paperclip picks photos alone. */
   protected readonly canSendVideo = computed(() => {
     const room = this.room();
     return room !== null && this.chat.hasVideos(room) && this.session.chatVideo() !== null && !this.readOnly();
+  });
+  /** True while the page draws the JPEGs of the photos that were just picked, before the box that asks whether to send them: the paperclip cannot be tapped, and a moving line stands over the message box. */
+  protected readonly readingPhotos = signal(false);
+  /** The picks counted, so that a pick whose photos are still being drawn ends when another chat is opened meanwhile. */
+  private picks = 0;
+  /** The messages whose text is the text of a photo message and for which the masterpod has no photo, or handed out one that did not open, since the conversation was opened: the thread draws each as its text. Emptied when a conversation opens. */
+  private readonly noPhotos = signal<ReadonlySet<string>>(new Set());
+  /**
+   * The messages that the thread draws: the room's messages as the page
+   * holds them, and behind them the photos that this wallet is sending
+   * into this chat (chat-photos.service), each as a message of this pod's
+   * own. A photo that waits or is on its way is drawn with the wallet's
+   * own JPEG and the word "Sending". One that the masterpod has written
+   * is drawn under its message's id, with its tick, until the page has
+   * read that message itself; from then on the message is the page's own,
+   * and the entry leaves the service's list (the effect in the
+   * constructor). Its row keeps its key through both changes
+   * (chat-photos.service's rowKey), so the photo's box is not made anew.
+   *
+   * The photo whose request is under way is the first entry that has no
+   * message yet. When the page has already read a photo message of this
+   * pod's own that lies beyond the entry's position (SendingPhoto's
+   * `after`) and that no entry names, that message is this photo: the
+   * answer to its request has not come yet, or was lost on its way. The
+   * entry is then not drawn, so that the photo does not stand twice.
+   */
+  private readonly drawn = computed<ShownMessage[]>(() => {
+    const room = this.room();
+    const list = this.messages();
+    const sending = this.photos.sending();
+    if (!room || sending.length === 0) return list;
+    const here = sending.filter((one) => one.chatRoomId === room.chatRoomId);
+    if (here.length === 0) return list;
+    const ids = new Set(list.map((m) => m.messageId));
+    const named = new Set(here.map((one) => one.messageId));
+    const under = here.find((one) => one.messageId === null) ?? null;
+    const arrived = under !== null && list.some((m) => m.mine && m.photo && !m.deleted && m.position > under.after && !named.has(m.messageId));
+    const me = this.session.anopodId() ?? '';
+    const more = here
+      .filter((one) => (one.messageId === null ? !(arrived && one === under) : !ids.has(one.messageId)))
+      .map((one): ShownMessage => ({ messageId: one.messageId ?? one.key, position: one.position, senderAnopodId: me, createdAt: one.createdAt, pieces: [], mine: true, pending: one.messageId === null, notice: null, sticker: null, video: null, photo: true, sendingPhoto: one.messageId === null ? one.url : null, text: PHOTO_TEXT, editPosition: null, deleted: false, waiting: false }));
+    return more.length === 0 ? list : [...list, ...more];
   });
   /** The upload that this wallet holds, when it is for the chat that the page shows: the bar over the message box is this chat's alone. */
   protected readonly videoUpload = computed(() => {
@@ -965,7 +1048,7 @@ export class ChatRoomPage {
     const items: ThreadItem[] = [];
     let group: Group | null = null;
     let lastDay = '';
-    for (const m of this.messages()) {
+    for (const m of this.drawn()) {
       if (m.waiting) continue;
       const day = dayKey(m.createdAt);
       if (day !== lastDay) {
@@ -997,7 +1080,7 @@ export class ChatRoomPage {
           messages: [m],
           time: this.chat.timeOf(m.createdAt),
         };
-        items.push({ kind: 'group', key: m.messageId, group });
+        items.push({ kind: 'group', key: this.photos.rowKey(m.messageId), group });
       }
     }
     return items;
@@ -1126,9 +1209,9 @@ export class ChatRoomPage {
       if (this.closed() && this.error() === this.t().chatRoom.closed) untracked(() => this.error.set(null));
       if (this.helpEnded() && this.error() === this.t().chatRoom.helpEndedShort) untracked(() => this.error.set(null));
     });
-    // The bar of a video's upload takes its height from the thread, as the strip of suggestions does. A reader who is at the thread's end when it comes up stays there.
+    // The bar of a video's upload, and the moving line while picked photos are drawn, take their height from the thread, as the strip of suggestions does. A reader who is at the thread's end when one comes up stays there.
     effect(() => {
-      if (this.videoUpload() === null && !this.readingVideo()) return;
+      if (this.videoUpload() === null && !this.readingVideo() && !this.readingPhotos()) return;
       untracked(() => {
         if (this.nearBottom()) this.scrollToBottom();
       });
@@ -1140,6 +1223,38 @@ export class ChatRoomPage {
       if (sent === videosSent) return;
       videosSent = sent;
       untracked(() => void this.poll(true).then(() => this.tellSeen()));
+    });
+    // The wallet has sent a photo with its message (chat-photos.service): the chat's new rows are read at once, as after a video's message. The first run, when the page is made, reads nothing.
+    let photosSent = this.photos.sent();
+    effect(() => {
+      const sent = this.photos.sent();
+      if (sent === photosSent) return;
+      photosSent = sent;
+      untracked(() => void this.poll(true).then(() => this.tellSeen()));
+    });
+    // A photo that this wallet sent and that the masterpod has written leaves the service's list: one of this chat once the page has read its message itself, from when the thread draws the message; one of another chat at once, since this thread draws nothing of it and that chat's conversation reads the message when it is opened.
+    effect(() => {
+      const room = this.room();
+      const sending = this.photos.sending();
+      if (room === null || !sending.some((one) => one.messageId !== null)) return;
+      const ids = new Set(this.messages().map((m) => m.messageId));
+      const done = sending.filter((one) => one.messageId !== null && (one.chatRoomId !== room.chatRoomId || ids.has(one.messageId)));
+      if (done.length > 0) untracked(() => done.forEach((one) => this.photos.landed(one.key)));
+    });
+    // A photo of this chat was not sent (chat-photos.service): the red line says why.
+    effect(() => {
+      this.photos.outcomes();
+      this.room();
+      untracked(() => this.takePhotoOutcome());
+    });
+    // The photos that this wallet is sending are drawn at the thread's end, and the thread goes to its end when one joins them: the member has just tapped Send.
+    let photosDrawn = 0;
+    effect(() => {
+      const room = this.room();
+      const count = room === null ? 0 : this.photos.sending().filter((one) => one.chatRoomId === room.chatRoomId).length;
+      const more = count > photosDrawn;
+      photosDrawn = count;
+      if (more) untracked(() => this.scrollToBottom());
     });
     // This login's list of the sets of stickers arrived (2026-11-23, stickers.service.ts): the stickers sent lately from this phone are read, since only the ones the list has count.
     effect(() => {
@@ -1355,10 +1470,15 @@ export class ChatRoomPage {
     this.showPicture.set(false);
     this.closeStickers();
     this.failedPictures.set(new Set());
+    this.noPhotos.set(new Set());
+    // A pick whose photos are still being drawn was made in the chat of before: it ends at its next step, and this chat's paperclip is free.
+    this.picks += 1;
+    this.readingPhotos.set(false);
     this.inviteTarget.set(null);
     this.setDisputeCase(null);
     this.error.set(null);
     this.readError = null;
+    this.takePhotoOutcome();
     this.arrival.set('coming');
     void this.stickers.load();
     const copy = this.copies.held(room.chatRoomId) ?? (await this.copies.stored(room.chatRoomId, room.lastPosition));
@@ -1646,7 +1766,7 @@ export class ChatRoomPage {
    */
   private present(room: RoomItem, row: { messageId: string; position: number; senderAnopodId: string; createdAt: string }, own: Opened | null, change: Change | undefined): ShownMessage {
     const base = { messageId: row.messageId, position: row.position, senderAnopodId: row.senderAnopodId, createdAt: row.createdAt, mine: row.senderAnopodId === this.session.anopodId(), pending: false };
-    const none = { pieces: [], notice: null, sticker: null, video: null, text: null, editPosition: null };
+    const none = { pieces: [], notice: null, sticker: null, video: null, photo: false, sendingPhoto: null, text: null, editPosition: null };
     if (change?.kind === 'delete') return { ...base, ...none, deleted: true, waiting: false };
     const shown = change ? change.text : own;
     if (shown === null) return { ...base, ...none, deleted: false, waiting: true };
@@ -1658,6 +1778,8 @@ export class ChatRoomPage {
       notice: this.chat.isTrader(room) ? tradeMessageKind(shown.text) : null,
       sticker: stickerNamed(shown.text),
       video,
+      photo: shown.opened && isPhotoText(shown.text),
+      sendingPhoto: null,
       text: shown.opened ? shown.text : null,
       editPosition: change ? change.position : null,
       deleted: false,
@@ -1697,6 +1819,8 @@ export class ChatRoomPage {
     const named = new Set<string>();
     for (const { target, change } of read.changes) {
       if (this.keepChange(target, change)) named.add(target);
+      // A message that was deleted: its photo, when the page's memory holds one, is let go.
+      if (change.kind === 'delete') this.photos.forget(target);
     }
     const fresh = read.messages.map(({ row, own }) => this.present(room, row, own, this.changes.get(row.messageId)));
     if (fresh.length === 0 && named.size === 0) return;
@@ -1747,6 +1871,8 @@ export class ChatRoomPage {
         notice: null,
         sticker,
         video: null,
+        photo: false,
+        sendingPhoto: null,
         text,
         editPosition: null,
         deleted: false,
@@ -1786,22 +1912,24 @@ export class ChatRoomPage {
     });
   }
 
-  /** True for a message that has a menu (2026-11-24; forclaude/chat-edit-delete-plan-1.md, section 7): the chat is one where editing and deleting are on (changeable), and the message is this pod's own, has been sent and is not deleted. So the menu shows only where the masterpod would say yes. */
+  /** True for a message that its sender can delete (2026-11-24; forclaude/chat-edit-delete-plan-1.md, section 7): the chat is one where editing and deleting are on (changeable), and the message is this pod's own, has been sent and is not deleted. Such a message has a menu, and such a photo has Delete in its box (openPhoto). So both show only where the masterpod would say yes. */
   private canChange(m: ShownMessage): boolean {
     return this.changeable() && m.mine && !m.pending && !m.deleted && !m.waiting;
   }
 
-  /** True when that menu has Edit (2026-11-24): the message is a text that opened, not a sticker and not a video, and was sent at most EDIT_MINUTES ago by this device's clock. The masterpod decides by its own clock: a device whose clock is off gets its refusal as a sentence (saveEdit). */
+  /** True when that menu has Edit (2026-11-24): the message is a text that opened, not a sticker, not a video and not a photo, and was sent at most EDIT_MINUTES ago by this device's clock. The masterpod decides by its own clock: a device whose clock is off gets its refusal as a sentence (saveEdit). */
   private canEdit(m: ShownMessage): boolean {
-    return this.canChange(m) && m.sticker === null && m.video === null && m.text !== null && Date.now() - Date.parse(m.createdAt) <= EDIT_MINUTES * 60_000;
+    return this.canChange(m) && m.sticker === null && m.video === null && !this.photoOf(m) && m.text !== null && Date.now() - Date.parse(m.createdAt) <= EDIT_MINUTES * 60_000;
   }
 
   /**
    * A tap on a bubble, a click on a computer (2026-11-24;
    * forclaude/chat-edit-delete-plan-1.md, decision 6). On a message of
-   * this pod's own that has a menu (canChange) it opens that menu at the
-   * bubble: Edit, when the message can be edited (canEdit), and Delete.
-   * On every other bubble it does nothing, as before. No menu either for
+   * this pod's own that its sender can delete (canChange) it opens the
+   * menu at the bubble: Edit, when the message can be edited (canEdit),
+   * and Delete. A photo message has no menu: its box takes the tap and
+   * opens the box of that photo. On every other bubble it does nothing,
+   * as before. No menu either for
    * a tap on the copy button of an account id, nor for a click that ends
    * a marking of text: the text is then still marked when the click
    * arrives. A long press is not a tap and stays the browser's own, which
@@ -1809,6 +1937,8 @@ export class ChatRoomPage {
    * over the part of the bubble that the thread shows.
    */
   protected tapped(m: ShownMessage, event: Event): void {
+    // A photo's box takes its tap itself: it opens the box of that photo (openPhoto), where Delete is.
+    if (this.photoOf(m)) return;
     if (!this.canChange(m) || this.busy()) return;
     const bubble = event.currentTarget;
     if (!(bubble instanceof HTMLElement)) return;
@@ -1846,7 +1976,7 @@ export class ChatRoomPage {
    */
   protected startEdit(messageId: string): void {
     const m = this.messages().find((entry) => entry.messageId === messageId);
-    if (!m || !this.canChange(m) || m.sticker !== null || m.video !== null || m.text === null || this.busy()) return;
+    if (!m || !this.canChange(m) || m.sticker !== null || m.video !== null || this.photoOf(m) || m.text === null || this.busy()) return;
     const follow = this.nearBottom();
     const draft = this.editing()?.draft ?? this.messageText();
     this.editing.set({ messageId, text: m.text, draft });
@@ -1929,14 +2059,18 @@ export class ChatRoomPage {
    * refusal as the page shows one. For a video message the box says that
    * the video is deleted for everyone, and the masterpod is asked to
    * delete the video (/delete-video) before the message: when that is
-   * refused, the message stays, and Delete can be tapped again.
+   * refused, the message stays, and Delete can be tapped again. For a
+   * photo message, which is reached through the box of the photo
+   * (openPhoto), the box says that the photo is deleted for everyone:
+   * the masterpod deletes the photo with the message, and the page's
+   * memory lets it go.
    */
   protected async deleteMessage(messageId: string): Promise<void> {
     const room = this.room();
     const m = this.messages().find((entry) => entry.messageId === messageId);
     if (!room || !m || !this.canChange(m) || this.busy()) return;
     const words = this.t().chatRoom;
-    const yes = await askConfirm(this.dialog, { title: words.deleteTitle, lines: [], notes: [m.video === null ? words.deleteText : words.deleteVideoText], confirmLabel: words.delete, danger: true });
+    const yes = await askConfirm(this.dialog, { title: words.deleteTitle, lines: [], notes: [m.video !== null ? words.deleteVideoText : this.photoOf(m) ? words.deletePhotoText : words.deleteText], confirmLabel: words.delete, danger: true });
     if (!yes || this.openedFor !== room.chatRoomId) return;
     await this.run(async () => {
       // A video message: the video goes first, for everybody, and then the message. A video that the masterpod no longer knows is gone already.
@@ -1955,6 +2089,7 @@ export class ChatRoomPage {
       }
       if (this.editing()?.messageId === messageId) this.endEdit();
       this.drawChange(room, messageId, { kind: 'delete', position: res.body.position });
+      this.photos.forget(messageId);
       await this.poll(false);
       void this.tellSeen();
       return res;
@@ -1971,39 +2106,188 @@ export class ChatRoomPage {
   }
 
   /**
-   * A video picked with the paperclip (forclaude/video-in-the-wallet-plan-3.md).
-   * The page reads the video's length before a byte is sent
-   * (../video-file). A video that is longer than the masterpod takes, or
-   * whose file has more bytes, is not sent, and the red line says why. A
-   * file whose length the browser cannot read is sent all the same: the
-   * converting server says what it is. Every other video becomes the
-   * wallet's one upload (chat-videos.service), and the bar stands over
-   * the message box from that moment.
+   * What was picked with the paperclip (forclaude/chat-photos-plan-1.md):
+   * photos, and in a chat that takes videos also one video. A file whose
+   * type begins with "video/" is a video; every other file is taken for
+   * a photo, and the browser's own decoder says whether it is one. A
+   * file that names no type and that the browser cannot read as a
+   * picture is taken for a video in a chat that takes videos, as
+   * production's paperclip took every picked file for one: the
+   * converting server says what it is.
+   *
+   * Each photo is drawn anew as the JPEG that would be sent
+   * (chat-photos.service's drawn), one after the other, with a moving
+   * line over the message box meanwhile. The video, when the chat takes
+   * videos, then goes the way of a picked video (sendVideo). Of several
+   * videos in one pick the first is sent, and the red line says that the
+   * others were left out. Then the box of the pick opens
+   * (photo-pick-dialog.component): the photos small, a cross on each,
+   * Cancel and Send. Nothing has left the phone by then. After Send the
+   * photos that were left in the box are handed to chat-photos.service,
+   * which sends them one after the other, each with its message; the
+   * thread draws them at its end with the word "Sending" from that
+   * moment (drawn). After Cancel nothing is sent. A file that the
+   * browser cannot read as a picture is left out, and the red line says
+   * how many were; a video that was picked in a chat that takes no
+   * videos is counted with them.
    */
-  protected async videoPicked(event: Event): Promise<void> {
+  protected async filesPicked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = '';
     const room = this.room();
-    const settings = this.session.chatVideo();
-    if (!file || !room || settings === null || !this.canSendVideo() || this.videos.busy() || this.readingVideo()) return;
+    if (files.length === 0 || !room || this.readOnly() || this.editing() || this.videos.busy() || this.readingVideo() || this.readingPhotos()) return;
     this.error.set(null);
     this.readError = null;
     const words = this.t().chatRoom;
-    if (file.size > settings.maxFileBytes) {
-      this.error.set(words.videoTooLarge(Math.floor(settings.maxFileBytes / 1_073_741_824)));
-      return;
+    const pick = (this.picks += 1);
+    const here = () => pick === this.picks && this.openedFor === room.chatRoomId && this.session.hasSession();
+    const takesVideo = this.canSendVideo();
+    const videos: File[] = [];
+    const jpegs: Blob[] = [];
+    let unreadable = 0;
+    this.readingPhotos.set(true);
+    try {
+      for (const file of files) {
+        if (file.type.startsWith('video/')) {
+          // A video that was picked in a chat that takes none is counted with the files that are no picture.
+          if (takesVideo) videos.push(file);
+          else unreadable += 1;
+          continue;
+        }
+        const jpeg = await this.photos.drawn(file);
+        if (!here()) return;
+        if (jpeg !== null) jpegs.push(jpeg);
+        else if (file.type === '' && takesVideo) videos.push(file);
+        else unreadable += 1;
+      }
+    } finally {
+      if (pick === this.picks) this.readingPhotos.set(false);
     }
+    const said: string[] = [];
+    if (videos.length > 0) {
+      const refused = await this.sendVideo(room, videos[0]);
+      if (!here()) return;
+      if (refused !== null) said.push(refused);
+      if (videos.length > 1) said.push(words.oneVideoAtATime);
+    }
+    if (unreadable > 0) said.push(words.photosUnreadable(unreadable));
+    if (said.length > 0) this.error.set(said.join(' '));
+    if (jpegs.length === 0) return;
+    const addresses = jpegs.map((jpeg) => URL.createObjectURL(jpeg));
+    const kept = await askPhotoPick(this.dialog, addresses);
+    for (const address of addresses) URL.revokeObjectURL(address);
+    if (kept === null || !here() || this.readOnly()) return;
+    // The highest position that the page has read in this chat: a photo message of this pod's own beyond it is one of the photos that are sent now. A page that has read nothing yet names no such position, so that no entry is ever taken for a message.
+    const after = this.ready ? this.messages().reduce((most, m) => Math.max(most, m.position), 0) : Number.MAX_SAFE_INTEGER;
+    this.photos.send(
+      room,
+      kept.map((place) => jpegs[place]),
+      after,
+    );
+  }
+
+  /**
+   * A video picked with the paperclip (forclaude/video-in-the-wallet-plan-3.md).
+   * The page reads the video's length before a byte is sent
+   * (../video-file). A video that is longer than the masterpod takes, or
+   * whose file has more bytes, is not sent, and the sentence that says
+   * why is answered, for the red line. A file whose length the browser
+   * cannot read is sent all the same: the converting server says what it
+   * is. Every other video becomes the wallet's one upload
+   * (chat-videos.service), and the bar stands over the message box from
+   * that moment; null is answered then.
+   */
+  private async sendVideo(room: RoomItem, file: File): Promise<string | null> {
+    const settings = this.session.chatVideo();
+    if (settings === null) return null;
+    const words = this.t().chatRoom;
+    if (file.size > settings.maxFileBytes) return words.videoTooLarge(Math.floor(settings.maxFileBytes / 1_073_741_824));
     this.readingVideo.set(true);
     const facts = await videoFacts(file);
     this.readingVideo.set(false);
-    if (this.openedFor !== room.chatRoomId || this.videos.busy() || !this.session.hasSession()) return;
+    if (this.openedFor !== room.chatRoomId || this.videos.busy() || !this.session.hasSession()) return null;
     // A whole second over the longest length, as the converting server counts it and as the pages of the keepers and of the sites do.
-    if (facts !== null && facts.seconds >= settings.maxSeconds + 1) {
-      this.error.set(words.videoTooLong(Math.floor(settings.maxSeconds / 60)));
-      return;
-    }
+    if (facts !== null && facts.seconds >= settings.maxSeconds + 1) return words.videoTooLong(Math.floor(settings.maxSeconds / 60));
     this.videos.start(room, file, settings);
+    return null;
+  }
+
+  /** True for a message that the thread draws as a photo's box: its whole text is the text of a photo message, and the masterpod has not said since the conversation was opened that it has no photo for it. */
+  protected photoOf(m: ShownMessage): boolean {
+    return m.photo && !this.noPhotos().has(m.messageId);
+  }
+
+  /** The masterpod has no photo for a message whose text is the text of a photo message, or what it handed out did not open: the thread draws the message as its text from now on. A member who types that text sends such a message. */
+  protected noPhoto(messageId: string): void {
+    this.noPhotos.update((ids) => new Set(ids).add(messageId));
+  }
+
+  /**
+   * A tap on a photo in the thread (forclaude/chat-photos-plan-1.md):
+   * the box of that one photo opens (photo-dialog.component's
+   * showChatPhoto), with the photo larger and the buttons Close and
+   * Download, and for a photo of this pod's own in a chat in which a
+   * person deletes their own messages (canChange) also Delete. A tap on
+   * a box that still shows the word "Photo" opens the same box, which
+   * waits for the photo with its moving bar and says so when the photo
+   * did not come: so the sender can delete a photo whose picture does
+   * not arrive. Download hands the photo over as a file, straight from
+   * its tap, from the JPEG that the page's memory holds: nothing is
+   * fetched for it. Delete closes the box and goes the way of the menu's
+   * Delete (deleteMessage), which asks first; it cannot be tapped while
+   * the page is busy with another request, as the menu's cannot. The
+   * photo is held for as long as the box is open, so the page's memory
+   * does not let it go meanwhile.
+   */
+  protected async openPhoto(m: ShownMessage): Promise<void> {
+    const room = this.room();
+    if (!room || m.pending) return;
+    const messageId = m.messageId;
+    // The photo's address, once the page's memory holds the photo: at once for a photo that is there, and after the photo was fetched for one whose box still shows the word. Null when it did not come.
+    let held = false;
+    const picture = (async () => {
+      let address = this.photos.hold(messageId);
+      if (address === null && (await this.photos.look(room, messageId, () => true, () => true)) === 'here') address = this.photos.hold(messageId);
+      held = address !== null;
+      return address;
+    })();
+    const said = signal<string | null>(null);
+    const download = () => {
+      const file = this.photos.fileOf(messageId, m.createdAt);
+      // The phone would not open its share sheet: the box says the sentence that a keeper's page says then.
+      if (file !== null) handOver(file, () => said.set(this.t().keepers.downloadReady));
+    };
+    const remove = await showChatPhoto(this.dialog, picture, this.t().chatRoom.photo, download, this.canChange(m), this.busy, said);
+    await picture.catch(() => null);
+    if (held) this.photos.release(messageId);
+    if (remove && this.openedFor === room.chatRoomId) await this.deleteMessage(messageId);
+  }
+
+  /** What chat-photos.service says of a photo of this chat that was not sent becomes the red line, and is taken away there. A chat that takes no message any more is read anew with the whole chat list, so that the message box goes. */
+  private takePhotoOutcome(): void {
+    const room = this.room();
+    const outcome = room ? this.photos.outcomes().get(room.chatRoomId) : undefined;
+    if (!room || outcome === undefined) return;
+    this.photos.taken(room.chatRoomId);
+    this.readError = null;
+    this.error.set(this.photoSentence(room, outcome));
+    if (outcome.kind === 'closed') void this.chat.refreshRooms();
+  }
+
+  /** Why a photo was not sent, as a sentence. The picture check's stop has a sentence for nudity or sex, for violence and for a hate sign, and a general one for every other rule. The day's number says how many photos the pod sends in 24 hours and, when the masterpod named the moment, in about how long it can send one more. */
+  private photoSentence(room: RoomItem, outcome: PhotoOutcome): string {
+    const words = this.t().chatRoom;
+    if (outcome.kind === 'stopped') return outcome.rule === 'sexual' ? words.photoStoppedSexual : outcome.rule === 'violence' ? words.photoStoppedViolence : outcome.rule === 'hate' ? words.photoStoppedHate : words.photoStopped;
+    if (outcome.kind === 'unavailable') return words.photoCheckUnavailable;
+    if (outcome.kind === 'closed') return room.help ? words.helpEndedShort : words.closed;
+    if (outcome.kind === 'refused') return outcome.line;
+    if (outcome.kind === 'failed') return words.photoNotSent;
+    const reached = words.photoLimitReached(outcome.perDay);
+    const left = outcome.nextAt === null ? Number.NaN : Date.parse(outcome.nextAt) - Date.now();
+    if (Number.isNaN(left)) return reached;
+    const minutes = Math.max(1, Math.ceil(left / 60_000));
+    return `${reached} ${minutes < 60 ? words.photoMoreInMinutes(minutes) : words.photoMoreInHours(Math.round(minutes / 60))}`;
   }
 
   /** True while the page reads the length of a picked video, before the upload begins: the paperclip cannot be tapped, and a moving line stands where the bar will. */
