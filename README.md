@@ -106,7 +106,7 @@ Who sees a page:
 | `/vouching` | a pod with a session | Until vouched: find a seed and ask for a vouch. A business pod asks the moderators here and sees where its request stands. |
 | `/identity` | a pod with a session | The birth record: nine answers that make the public ledger id and the lookup id on the device; the answers are sent nowhere. |
 | `/setup` | a pod with a session | Setup: deposits the backup code with the keyholders and stores the pod's keys and blobs on the masterpod. |
-| `/account` | a pod with a session | The Account list: Account recovery, Passkeys, Public ledger id, the sound's switch, Security alerts and Reminders. |
+| `/account` | a pod with a session | The Account list: Account recovery, Passkeys, Public ledger id, the sound's switch, Security alerts, Reminders and the pod's level of anoScore. |
 | `/account/recovery` | a pod with a session | The way back to the recovery walkthrough: Recovery selfie and Recovery details, each with how many are on file. |
 | `/account/recovery/selfie` | a pod with a session | The account recovery walkthrough, opened at the selfie, which goes to security bucket one. |
 | `/account/recovery/details` | a pod with a session | The same walkthrough, opened at the ID: the ID, an email, a phone, a contact and more, which go to security bucket two. |

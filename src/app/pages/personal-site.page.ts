@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
+import { LevelComponent } from '../components/level.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LivePostComponent } from '../components/live-post.component';
 import { LockedPictureComponent } from '../components/locked-picture.component';
@@ -37,7 +38,8 @@ interface PickedPicture {
  * One personal site (wallet spec 19; masterpod spec 43), at
  * /sites/personal/<the personal anoPod's id>, in every edition. A personal
  * site is a person's own page. Everybody can open it and sees whose it is,
- * the few lines its owner wrote and how many follow it. Its posts are for
+ * with the level that the owner's anoScore gives them beside the username
+ * (level.component.ts), the few lines its owner wrote and how many follow it. Its posts are for
  * its followers alone, and nobody follows it with one tap: a person asks,
  * and the owner approves or rejects.
  *
@@ -114,7 +116,7 @@ interface PickedPicture {
  */
 @Component({
   selector: 'app-personal-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent, PostVideoComponent, PostVideoUploadComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent, LevelComponent, LivePostComponent, LockedPictureComponent, PostFeedbackComponent, PostVideoComponent, PostVideoUploadComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -123,7 +125,7 @@ interface PickedPicture {
           <app-avatar [anopodId]="s.anopodId" [username]="s.username" [size]="72" />
           <div class="texts">
             <h1>{{ s.name }}</h1>
-            <div class="line"><code>{{ s.username }}</code></div>
+            <div class="line"><code>{{ s.username }}</code> <app-level [anopodId]="s.anopodId" /></div>
             <div class="line">{{ t().sites.personal }}</div>
           </div>
         </header>

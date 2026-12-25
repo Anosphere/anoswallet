@@ -7,6 +7,7 @@ import { ApiResponse, reasonOf } from '../services/log.service';
 import { InviteItem, ListingItem, MasterpodApiService, RoomItem, RoomMember } from '../services/masterpod-api.service';
 import { MarketplaceService } from '../services/marketplace.service';
 import { AvatarComponent } from './avatar.component';
+import { LevelComponent } from './level.component';
 
 /**
  * The owner's block of a listing (wallet spec 8.7), on the listing page
@@ -14,13 +15,15 @@ import { AvatarComponent } from './avatar.component';
  * listing: avatar, "somchai wants to chat", Accept, which calls
  * /accept-invite and refreshes the rooms, and Decline), then the chats (the
  * rooms about it: avatar, username, Open chat to the conversation);
- * "Nobody has connected yet." when both are empty. The lists are live from
+ * "Nobody has connected yet." when both are empty. Beside each person's
+ * username stands the level that the person's anoScore gives them
+ * (level.component.ts). The lists are live from
  * session.chatRooms. `changed` fires after an answer, so a page can read
  * its listing again.
  */
 @Component({
   selector: 'app-listing-people',
-  imports: [RouterLink, MatButtonModule, AvatarComponent],
+  imports: [RouterLink, MatButtonModule, AvatarComponent, LevelComponent],
   template: `
     @if (error(); as text) {
       <p class="error">{{ text }}</p>
@@ -28,7 +31,7 @@ import { AvatarComponent } from './avatar.component';
     @for (invite of invites(); track invite.inviteId) {
       <div class="item">
         <app-avatar [anopodId]="invite.from.anopodId" [username]="invite.from.username" />
-        <span class="text"><strong>{{ invite.from.username }}</strong> {{ t().listingPeople.wantsToChat }}</span>
+        <span class="text"><strong>{{ invite.from.username }}</strong> <app-level [anopodId]="invite.from.anopodId" /> {{ t().listingPeople.wantsToChat }}</span>
         <span class="actions">
           <button mat-flat-button type="button" (click)="accept(invite)" [disabled]="busy()">{{ t().common.accept }}</button>
           <button mat-button type="button" (click)="decline(invite)" [disabled]="busy()">{{ t().common.decline }}</button>
@@ -38,7 +41,7 @@ import { AvatarComponent } from './avatar.component';
     @for (room of rooms(); track room.chatRoomId) {
       <div class="item">
         <app-avatar [anopodId]="person(room).anopodId" [username]="person(room).username" />
-        <span class="text"><strong>{{ person(room).username }}</strong></span>
+        <span class="text"><strong>{{ person(room).username }}</strong> <app-level [anopodId]="person(room).anopodId" /></span>
         <a mat-stroked-button [routerLink]="['/chat', room.chatRoomId]">{{ t().common.openChat }}</a>
       </div>
     }

@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { millionthsToAnos } from '../amounts';
 import { AvatarComponent } from '../components/avatar.component';
+import { LevelComponent } from '../components/level.component';
 import { ListingPeopleComponent } from '../components/listing-people.component';
 import { countryName } from '../countries';
 import { formatPrice, totalOf } from '../prices';
@@ -22,7 +23,8 @@ import { SessionService } from '../services/session.service';
  * /marketplace/:listingId: /get-listing when it opens and after Connect,
  * Accept, Decline and Close; the price in large bold text, the side and
  * quantity, the total, the country, when it was posted, the owner with
- * their avatar (8.6) and name; a Closed banner when closed. Someone else's
+ * their avatar (8.6), their name and, beside the username, the level that
+ * their anoScore gives them (level.component.ts); a Closed banner when closed. Someone else's
  * listing shows, by its state for this pod, Connect (the first-message box
  * with the ready-made words, Send, Cancel), "Waiting for somchai to
  * accept", Open chat, or "somchai did not accept." with Connect again; a
@@ -31,7 +33,7 @@ import { SessionService } from '../services/session.service';
  */
 @Component({
   selector: 'app-listing-page',
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, AvatarComponent, ListingPeopleComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, AvatarComponent, LevelComponent, ListingPeopleComponent],
   template: `
     <header class="head">
       <a mat-icon-button routerLink="/marketplace" [attr.aria-label]="t().common.backToMarketplace"><mat-icon>arrow_back</mat-icon></a>
@@ -48,7 +50,7 @@ import { SessionService } from '../services/session.service';
       <div class="owner">
         <app-avatar [anopodId]="listing.owner.anopodId" [username]="listing.owner.username" [size]="56" />
         <span class="texts">
-          <span class="title">{{ listing.owner.username }}</span>
+          <span class="title">{{ listing.owner.username }} <app-level [anopodId]="listing.owner.anopodId" /></span>
           <span class="muted">{{ listing.owner.firstName }} {{ listing.owner.lastName }}</span>
         </span>
       </div>
@@ -140,8 +142,9 @@ import { SessionService } from '../services/session.service';
     .price { font-size: 1.6rem; font-weight: 700; line-height: 1.3; margin: 4px 0 8px; }
     .line { font-size: 1.05rem; margin: 2px 0; }
     .owner { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
-    .texts { display: flex; flex-direction: column; }
-    .title { font-weight: 500; font-size: 1.05rem; }
+    .texts { display: flex; flex-direction: column; min-width: 0; }
+    /* A username that is wider than its place goes on to a second line, and the level stands behind its last letter. */
+    .title { font-weight: 500; font-size: 1.05rem; overflow-wrap: anywhere; }
     .big { width: 100%; height: 48px; font-size: 1rem; margin: 12px 0 4px; }
     .wide { width: 100%; margin-top: 12px; }
     .buttons { display: flex; gap: 8px; margin: 8px 0; }

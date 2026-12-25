@@ -847,7 +847,7 @@ The card "Guardians" [ผู้คุ้มครอง] on the DAO page opens t
 
 ## The Account page
 
-Menu entry "Account" [บัญชี], page title "Your account" [บัญชีของคุณ]. It has five rows.
+Menu entry "Account" [บัญชี], page title "Your account" [บัญชีของคุณ].
 
 ### "Account recovery" [การกู้คืนบัญชี]: the recovery selfie and details
 
@@ -882,6 +882,12 @@ Security alerts tell a member by email and on the phone when a transfer starts t
 - Phones: the button "Turn on alerts for this phone" [เปิดการแจ้งเตือนสำหรับโทรศัพท์เครื่องนี้] shows only where the wallet was opened from the phone's Home Screen. In a browser tab the page tells the member to put the wallet on the Home Screen first: on an iPhone from Safari's Share menu, on Android from Chrome's menu with the three dots. On a computer it says to open the wallet on the phone.
 - "Take off" [นำออก] does not remove a confirmed email or a phone at once. It sets the day on which it comes off, and until that day it still gets every alert. The page names the day, and "Keep" [เก็บไว้] undoes it. This is so that a thief who gets into a wallet cannot switch the alerts off. An email that was never confirmed goes at once. Every email and phone on the list is told when the list changes.
 - There is a limit on how many emails and phones a member can have. Alerts by text message are not there yet: the page says "Coming soon."
+
+### "anoScore"
+
+The last row of the page. It opens nothing. Its title is "anoScore: Level N" [anoScore: ระดับ N], with the member's own level in the place of N, and under it stands: "Your level in the anoSphere. It grows as you take part and as other members choose to engage with you." The wallet says nothing more about how a level is reached.
+
+The wallet also shows another person's level beside their username, as "Level N" [ระดับ N]: on a listing's card and on a listing's page in the marketplace, beside each person on the chats' page "Requests" [คำขอ], beside the people who ask to follow and the followers on the followers page of a personal site, and at the top of a site. Everybody starts at "Level 1" [ระดับ 1]. A level that has changed shows once the wallet is opened anew.
 
 ## Recovery after a lost passkey
 

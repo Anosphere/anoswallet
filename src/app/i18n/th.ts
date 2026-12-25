@@ -433,6 +433,9 @@ export const th: Words = {
     alertsLine: 'อีเมลและการแจ้งเตือนบนโทรศัพท์ของคุณ เมื่อมีการโอนเริ่มรอ',
     remindersTitle: 'การเตือนความจำ',
     remindersLine: 'เลือกว่าจะให้กระเป๋าเงินเตือนคุณเรื่องใดบ้าง',
+    scoreTitle: 'anoScore',
+    scoreLevel: (level: number) => `anoScore: ระดับ ${level}`,
+    scoreLine: 'ระดับของคุณใน anoSphere จะสูงขึ้นเมื่อคุณมีส่วนร่วม และเมื่อสมาชิกคนอื่นเลือกที่จะมีปฏิสัมพันธ์กับคุณ',
   },
   accountPasskeys: {
     title: 'พาสคีย์',
@@ -2801,6 +2804,7 @@ export const th: Words = {
     timeToBeConfirmed: 'เวลาที่จะยืนยันภายหลัง',
     dismissed: (reason: string) => `ถูกยกคำร้อง: ${reason}`,
     yourAccount: 'บัญชีของคุณ',
+    level: (level: number) => `ระดับ ${level}`,
     noKeyInRamSentence: 'กุญแจเข้ารหัสไม่อยู่ใน RAM: ปลดล็อกอีกครั้ง',
     noKeyBlobKey: 'กุญแจที่ใช้เปิดกุญแจบัญชีของคุณไม่อยู่ใน RAM: ปลดล็อกอีกครั้ง',
     seller: 'ผู้ขาย',
