@@ -161,6 +161,15 @@ type Found = 'open' | 'released' | 'elsewhere' | 'none' | 'unread';
  * with the chat told. Nothing is posted into a closed chat, one whose
  * listing is closed: the masterpod refuses every message there.
  *
+ * The same check tells the masterpod of a released trade (confirm): when
+ * the card finds the chat's released trade, it sends
+ * /confirm-chat-trade with the four values of the trade's row on the
+ * chain, and sends it again at each later check until the masterpod
+ * answers that it is done. The masterpod asks three validators and
+ * writes the points of the anoScore for the chat's two traders, the
+ * trust score that it works out for every anoPod. The card shows nothing
+ * of it, whatever the answer.
+ *
  * The check also finds the open dispute case of the chat's trade
  * (2026-11-12, forclaude/wallet-case-chats-plan-1.md), as the escrow trade
  * page finds it, and the output disputeCase gives the page its id: with
@@ -544,6 +553,8 @@ export class PinnedListingComponent {
   private waiting = 0;
   /** This card asked the masterpod for the pod's accounts, once, because the tab had none. */
   private accountsAsked = false;
+  /** The masterpod answered that it is done with the chat's released trade, or refused the question: the card asks no more until it is given another room. */
+  private confirmed = false;
   /** The open dispute case of the chat's trade as the page was last told (disputeCase); null when none is known. */
   private disputeCaseId: string | null = null;
   private roomId: string | null = null;
@@ -582,6 +593,7 @@ export class PinnedListingComponent {
     this.showSteps.set(false);
     this.seen = false;
     this.told.clear();
+    this.confirmed = false;
     this.tellDisputeCase(null);
   }
 
@@ -847,7 +859,8 @@ export class PinnedListingComponent {
    * leaves that list, so a trade gone from it is already on the chain. A
    * trade seen open and then gone with nothing released is cancelled. A
    * trade this pod sent, found open or released, gets its message posted
-   * when the chat has none for it (tell). A trade found also closes the
+   * when the chat has none for it (tell). A released trade is told to
+   * the masterpod, until the masterpod is done with it (confirm). A trade found also closes the
    * Start form, so the form does not come back by itself once that
    * trade is cancelled (until 2026-11-19 the form held the question of
    * Start too; a Start box that is open stays open, and its Yes then
@@ -940,6 +953,7 @@ export class PinnedListingComponent {
         if (done.mine) {
           await this.tell(room, named, done.transactionId, this.t().pinned.releasedMessage(millionthsToAnos(done.amount), done.from, done.to, done.transactionId));
         }
+        await this.confirm(room, done);
         return 'released';
       }
       if (this.seen) {
@@ -984,6 +998,32 @@ export class PinnedListingComponent {
       if (res.ok && this.roomId === room.chatRoomId) this.told.add(transactionId);
     } catch {
       // The next check posts it.
+    }
+  }
+
+  /**
+   * Tells the masterpod that the chat's trade is released, with what the
+   * card read of it from a validator: the transfer's id, its two
+   * accounts and its amount (/confirm-chat-trade). The check that first
+   * finds the released trade sends it, and each later check sends it
+   * again, every 5 seconds, until the masterpod answers that it is done
+   * with the trade; a refusal ends the asking too, a masterpod of
+   * before's 404 among them. Then nothing more is sent while the card
+   * keeps its room: a chat that is opened again asks once more and is
+   * answered from the masterpod's own row. No answer, a failure or
+   * anything thrown changes nothing, and the next check asks again. The
+   * card shows nothing of any answer: the masterpod writes points of
+   * the anoScore, which no page shows. A check that ends after the card
+   * was given another room changes nothing.
+   */
+  private async confirm(room: RoomItem, done: ReleasedTrade): Promise<void> {
+    if (this.confirmed || done.from === '' || done.to === '') return;
+    try {
+      const res = await this.masterpod.confirmChatTrade(done.transactionId, done.from, done.to, done.amount);
+      if (this.roomId !== room.chatRoomId) return;
+      if (res.ok ? res.body.done === true : res.status >= 400 && res.status < 500) this.confirmed = true;
+    } catch {
+      // The next check asks again.
     }
   }
 

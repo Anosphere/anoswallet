@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, SITE_PAYMENT_START_TIMEOUT_MS } from '../constants';
+import { CHAT_TRADE_CONFIRM_TIMEOUT_MS, JOY_SILENCE_MS, SITE_COMMENTS_READ_TIMEOUT_MS, SITE_PAYMENT_CONFIRM_TIMEOUT_MS, SITE_PAYMENT_START_TIMEOUT_MS } from '../constants';
 import { AttestationPayload, Envelope, EscrowVerdictPayload, FollowUp, HybridPublicKey, SignOffMessage, Signatures, Verdict } from './crypto.service';
 import { LanguageService } from './language.service';
 import { ApiResponse, LinesRead, LogService } from './log.service';
@@ -20,6 +20,8 @@ export interface Profile {
   isSeed: boolean;
   isSuperSeed: boolean;
   selfie?: Image | null;
+  /** The level that the pod's anoScore gives it, a whole number from 1 on: only the answer to /get-anopod-profile carries it, and a masterpod of before sends none. The anoScore is a trust score that the masterpod works out for every anoPod; the wallet is handed the level and never the points behind it. */
+  level?: number;
 }
 
 /** An image on the wire: the content type and the bytes as base64 (plaintext for a selfie and, since 2026-11-22, for a public room's picture; ciphertext in a bucket). */
@@ -2383,6 +2385,11 @@ export class MasterpodApiService {
   /** Tells the masterpod that the escrow trade with this transaction id belongs to this marketplace chat. Only the chat's seller is taken, and the pinned card sends it after it has built the trade's transfer and before the transfer goes to a signing server or a validator: unless the answer is 201 or 200 the card sends nothing. 200 says that the chat holds the id already. Refused with 409 when another chat holds the id, since one trade stands on one chat, and when the chat holds 20 trades; with 403 for anybody but the chat's seller and for a room that is no private room about a listing. A masterpod of before answers 404. */
   recordChatTrade(chatRoomId: string, transactionId: string): Promise<ApiResponse<{ chatRoomId: string; transactionId: string }>> {
     return this.signed('/record-chat-trade', { chatRoomId, transactionId });
+  }
+
+  /** Tells the masterpod that the anos of a marketplace chat's trade were released, with the four values that the pinned card has just read from a validator: the id of the trade's transfer, its sending and its receiving account, and its amount in millionths. The masterpod asks three validators, which can take some seconds, so the call has a time limit of its own, and on three yeses it writes the points of the anoScore for the chat's two traders. `done` is true when the masterpod is done with the trade, whether it wrote points or the trade earns none: the card then asks no more. It is false while nothing is settled, and the card asks again at its next check. Only the chat's two traders are answered: 403 for anybody else, 404 for an id that no chat holds. A masterpod of before answers 404. The wallet shows nothing of the answer. */
+  confirmChatTrade(transactionId: string, accountId: string, accountIdTo: string, amount: string): Promise<ApiResponse<{ done: boolean }>> {
+    return this.signed('/confirm-chat-trade', { transactionId, accountId, accountIdTo, amount }, true, CHAT_TRADE_CONFIRM_TIMEOUT_MS);
   }
 
   /** Gives a message of this pod's own a new text (2026-11-24, masterpod spec 31; wallet spec 4.19): `message` is the new text's ciphertext, as for /send-message. The masterpod writes a new row that names the message and changes none; the answer is that row's id and position. Refused in a chat about a listing, an old marketplace room, a chat about an attestor case and a help chat (403), for another person's message (403), for a deleted one (409 message deleted) and more than 15 minutes after the message was sent (409 too late to edit). A masterpod of before answers 404. */

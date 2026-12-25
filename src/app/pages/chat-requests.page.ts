@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
+import { LevelComponent } from '../components/level.component';
 import { ChatService } from '../services/chat.service';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
@@ -13,13 +14,14 @@ import { SessionService } from '../services/session.service';
  * The chat requests (wallet spec 8.2, Chat), at /chat/requests inside the
  * chat page's pane: the invites to this pod with Accept and Decline, and the
  * join requests on the rooms it created with Approve and Decline, each with
- * the person's avatar. Accept opens the room; Approve wraps the room key to
- * the requester. The lists come from session.chatRooms, refreshed after
- * every answer.
+ * the person's avatar and, beside the username, the level that the
+ * person's anoScore gives them (level.component.ts). Accept opens the
+ * room; Approve wraps the room key to the requester. The lists come from
+ * session.chatRooms, refreshed after every answer.
  */
 @Component({
   selector: 'app-chat-requests-page',
-  imports: [RouterLink, MatButtonModule, MatIconModule, AvatarComponent],
+  imports: [RouterLink, MatButtonModule, MatIconModule, AvatarComponent, LevelComponent],
   template: `
     <header class="head">
       <a mat-icon-button class="back" routerLink="/chat" [attr.aria-label]="t().common.backToChats"><mat-icon>arrow_back</mat-icon></a>
@@ -36,7 +38,7 @@ import { SessionService } from '../services/session.service';
         @for (invite of invites(); track invite.inviteId) {
           <div class="item">
             <app-avatar [anopodId]="invite.from.anopodId" [username]="invite.from.username" />
-            <span class="text"><strong>{{ invite.from.username }}</strong> {{ inviteText(invite) }}</span>
+            <span class="text"><strong>{{ invite.from.username }}</strong> <app-level [anopodId]="invite.from.anopodId" /> {{ inviteText(invite) }}</span>
             <span class="actions">
               <button mat-flat-button type="button" (click)="accept(invite)" [disabled]="busy()">{{ t().common.accept }}</button>
               <button mat-button type="button" (click)="decline(invite)" [disabled]="busy()">{{ t().common.decline }}</button>
@@ -49,7 +51,7 @@ import { SessionService } from '../services/session.service';
         @for (request of joinRequests(); track request.joinRequestId) {
           <div class="item">
             <app-avatar [anopodId]="request.from.anopodId" [username]="request.from.username" />
-            <span class="text"><strong>{{ request.from.username }}</strong> {{ t().chatRequests.asksToJoin(roomTitle(request.chatRoomId)) }}</span>
+            <span class="text"><strong>{{ request.from.username }}</strong> <app-level [anopodId]="request.from.anopodId" /> {{ t().chatRequests.asksToJoin(roomTitle(request.chatRoomId)) }}</span>
             <span class="actions">
               <button mat-flat-button type="button" (click)="approve(request)" [disabled]="busy()">{{ t().common.approve }}</button>
               <button mat-button type="button" (click)="declineJoin(request)" [disabled]="busy()">{{ t().common.decline }}</button>

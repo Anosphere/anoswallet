@@ -9,7 +9,10 @@ const TRY_AGAIN_MS = 30_000;
  * Profiles by anopod id for the avatars (wallet spec 8.3 and 8.6): one
  * /get-anopod-profile per id for the tab's life, quiet, as a signal that is
  * undefined while the read runs, null when the masterpod has no such pod,
- * else the profile with its selfie. A read that fails for another reason
+ * else the profile with its selfie and with the level that the pod's
+ * anoScore gives it, which the level tag beside a username
+ * (level.component.ts) and the Account page's row anoScore read from
+ * here too. A read that fails for another reason
  * answers null too, and the first ask after TRY_AGAIN_MS tries again. At most
  * PROFILE_READS_AT_ONCE reads are in flight at a time (2026-11-08); the
  * other ids wait in a queue, oldest ask first, so a page with many faces

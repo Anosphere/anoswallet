@@ -422,6 +422,9 @@ export const en = {
     alertsLine: 'An email and a notification on your phone when a transfer starts to wait',
     remindersTitle: 'Reminders',
     remindersLine: 'Choose what the wallet reminds you of',
+    scoreTitle: 'anoScore',
+    scoreLevel: (level: number) => `anoScore: Level ${level}`,
+    scoreLine: 'Your level in the anoSphere. It grows as you take part and as other members choose to engage with you.',
   },
   accountPasskeys: {
     title: 'Passkeys',
@@ -2813,6 +2816,7 @@ export const en = {
     timeToBeConfirmed: 'a time to be confirmed',
     dismissed: (reason: string) => `Dismissed: ${reason}`,
     yourAccount: 'Your account',
+    level: (level: number) => `Level ${level}`,
     noKeyInRamSentence: 'The encryption key is not in RAM: unlock again.',
     noKeyBlobKey: 'The key that opens your account keys is not in RAM: unlock again.',
     seller: 'Seller',

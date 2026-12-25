@@ -9,6 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { millionthsToAnos } from '../amounts';
 import { AvatarComponent } from '../components/avatar.component';
+import { LevelComponent } from '../components/level.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { LivePostComponent } from '../components/live-post.component';
 import { PostFeedbackComponent } from '../components/post-feedback.component';
@@ -44,7 +45,8 @@ interface PickedPicture {
  *
  * The top says what the business is, from the masterpod's own facts: its
  * picture and its name, which two moderators looked at and which no route
- * changes; its username; "Registered business" or "A person who runs the
+ * changes; its username, with the level that the business pod's anoScore
+ * gives it beside it (level.component.ts); "Registered business" or "A person who runs the
  * business as themselves"; its country; and "pending anoCheck" or
  * "anoChecked", with a sentence that says what the word means and gives
  * the day of the approval and, while the business is pending, the day it
@@ -151,7 +153,7 @@ interface PickedPicture {
  */
 @Component({
   selector: 'app-site-page',
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent, LivePostComponent, PostFeedbackComponent, PostVideoComponent, PostVideoUploadComponent],
+  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, AvatarComponent, LevelComponent, LivePostComponent, PostFeedbackComponent, PostVideoComponent, PostVideoUploadComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -160,7 +162,7 @@ interface PickedPicture {
           <app-avatar [anopodId]="s.anopodId" [username]="s.username" [size]="72" />
           <div class="texts">
             <h1>{{ s.name }}</h1>
-            <div class="line"><code>{{ s.username }}</code></div>
+            <div class="line"><code>{{ s.username }}</code> <app-level [anopodId]="s.anopodId" /></div>
             <div class="line">{{ s.kind === 'registered' ? t().site.registered : t().site.solo }} · {{ country(s.country) }}</div>
           </div>
         </header>

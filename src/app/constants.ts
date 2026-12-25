@@ -207,6 +207,9 @@ export const SITE_PAYMENT_START_TIMEOUT_MS = 30_000;
 /** How long the question whether a payment on a site is complete may take, in milliseconds (wallet spec 21): the masterpod asks three validators within eight seconds. Past it the wait for the payment takes the question for unanswered and asks again at its next look. */
 export const SITE_PAYMENT_CONFIRM_TIMEOUT_MS = 15_000;
 
+/** How long the masterpod may take to answer that the anos of a marketplace chat's trade were released, in milliseconds: it asks three validators within eight seconds. Past it the pinned card takes the question for unanswered and asks again at its next check. */
+export const CHAT_TRADE_CONFIRM_TIMEOUT_MS = 15_000;
+
 /** Millionths of an anos in one anos: every amount on the wire is millionths as a decimal string. */
 export const MILLIONTHS_PER_ANOS = 1_000_000n;
 

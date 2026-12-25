@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
+import { LevelComponent } from '../components/level.component';
 import { SITE_FOLLOWERS_PAGE } from '../constants';
 import { LanguageService } from '../services/language.service';
 import { ApiResponse, reasonOf } from '../services/log.service';
@@ -27,7 +28,9 @@ import { SiteKeysService } from '../services/site-keys.service';
  * page's title; one sentence on what following a personal site is; while
  * somebody asks to follow, who asks, the oldest first, each with Approve
  * and Decline; and the followers, the one approved last first, each with
- * Remove, which asks once. Approve wraps the site's secret to the asker's
+ * Remove, which asks once. Beside the username of each person, of those
+ * who ask and of those who follow, stands the level that the person's
+ * anoScore gives them (level.component.ts). Approve wraps the site's secret to the asker's
  * chat key and sends it with /approve-site-follow; Decline is
  * /reject-site-follow; Remove is /remove-site-follower.
  *
@@ -48,7 +51,7 @@ import { SiteKeysService } from '../services/site-keys.service';
  */
 @Component({
   selector: 'app-site-followers-page',
-  imports: [RouterLink, MatButtonModule, MatIconModule, AvatarComponent],
+  imports: [RouterLink, MatButtonModule, MatIconModule, AvatarComponent, LevelComponent],
   template: `
     @if (site(); as s) {
       <section class="page">
@@ -70,7 +73,7 @@ import { SiteKeysService } from '../services/site-keys.service';
               <app-avatar [anopodId]="request.from.anopodId" [username]="request.from.username" [size]="40" />
               <span class="texts">
                 <span class="name">{{ nameOf(request.from) }}</span>
-                <code>{{ request.from.username }}</code>
+                <span class="username"><code>{{ request.from.username }}</code> <app-level [anopodId]="request.from.anopodId" /></span>
                 @if (request.from.business) {
                   <span class="line">{{ t().site.business }}</span>
                 }
@@ -92,7 +95,7 @@ import { SiteKeysService } from '../services/site-keys.service';
             <app-avatar [anopodId]="follower.anopodId" [username]="follower.username" [size]="40" />
             <span class="texts">
               <span class="name">{{ nameOf(follower) }}</span>
-              <code>{{ follower.username }}</code>
+              <span class="username"><code>{{ follower.username }}</code> <app-level [anopodId]="follower.anopodId" /></span>
               @if (follower.business) {
                 <span class="line">{{ t().site.business }}</span>
               }
@@ -137,6 +140,7 @@ import { SiteKeysService } from '../services/site-keys.service';
     .texts { min-width: 0; display: flex; flex-direction: column; }
     .person .texts { flex: 1; min-width: 120px; }
     .name { font-weight: 500; overflow-wrap: anywhere; }
+    .username { overflow-wrap: anywhere; }
     .line { color: var(--mat-sys-on-surface-variant); }
     .hint { margin: 0 0 8px; font-size: 13px; }
     .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
