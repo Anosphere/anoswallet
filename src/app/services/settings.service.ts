@@ -5,7 +5,7 @@ import { reasonOf } from './log.service';
 import { MasterpodApiService } from './masterpod-api.service';
 import { SessionService } from './session.service';
 
-/** What settingsBlob holds: version 1; `protect` the Protect your passkey answer, absent until setup or the protect page recorded one; `passkeyNames` the names of the added passkeys, absent until the Passkeys page saved one; and the two fields of the spending account reminder (spending-reminder.service). */
+/** What settingsBlob holds: version 1; `protect` the Protect your passkey answer, absent until setup or the protect page recorded one; `passkeyNames` the names of the added passkeys, absent until the Passkeys page saved one; the two fields of the spending account reminder (spending-reminder.service); and `anoCircles`, that the four anoCircles of the start were made (anoshare.service). */
 export interface WalletSettings {
   v: 1;
   protect?: 'on' | 'skipped';
@@ -15,15 +15,17 @@ export interface WalletSettings {
   spendingReminder?: 'off';
   /** When a wallet of this pod last read the balances for the spending account reminder: an ISO time by that device's clock. Absent until the first such read. The next one is made SPENDING_REMINDER_EVERY_MS later at the earliest, on whichever phone or computer. */
   spendingReminderAt?: string;
+  /** 'made' once a wallet of this pod has made the four anoCircles that every member has from the start, or has found that the pod has circles: a member who deletes them all does not get them again. No field means that no wallet has looked yet. */
+  anoCircles?: 'made';
 }
 
 /**
  * The small things the wallet remembers for the pod: one encrypted JSON
  * object on the masterpod, which stores it whole and cannot open it. It
- * holds the Protect your passkey answer, the names of the added passkeys
- * and the two fields of the spending account reminder; a later thing is
- * one more field, with no masterpod change. Home reads it each time it
- * opens.
+ * holds the Protect your passkey answer, the names of the added passkeys,
+ * the two fields of the spending account reminder and that the four
+ * anoCircles of the start were made; a later thing is one more field,
+ * with no masterpod change. Home reads it each time it opens.
  *
  * The object is written whole, so a save has to start from what is
  * stored. A pod has one live login at a time (the masterpod replaces a

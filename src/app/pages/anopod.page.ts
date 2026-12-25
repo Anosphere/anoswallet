@@ -8,10 +8,12 @@ import { LanguageService } from '../services/language.service';
  * The anoPod page, at /anopod: what a person's anoPod holds for them, as
  * a screen of icons. It is reached from the menu's entry anoPod, which
  * stands right after Wallet, and from Home's tile of the same name; a
- * business pod has neither. The page shows two icons, each on a square
+ * business pod has neither. The page shows three icons, each on a square
  * with its name under it, and nothing else: Keepers, which opens the
- * keepers' page (keepers-home.page), and anoTools, which opens the
- * anoTools screen (anotools.page).
+ * keepers' page (keepers-home.page), anoTools, which opens the anoTools
+ * screen (anotools.page), and anoShare, which opens the page of the
+ * keepers that other members share with this person and of this person's
+ * own anoCircles (anoshare.page).
  *
  * The page reads nothing and sends nothing.
  */
@@ -29,6 +31,10 @@ import { LanguageService } from '../services/language.service';
           <a class="tile" routerLink="/anopod/tools">
             <span class="square"><mat-icon>widgets</mat-icon></span>
             <span class="name">{{ t().anotools.title }}</span>
+          </a>
+          <a class="tile" routerLink="/anopod/share">
+            <span class="square"><mat-icon>group</mat-icon></span>
+            <span class="name">{{ t().anoshare.title }}</span>
           </a>
         </nav>
       </mat-card-content>

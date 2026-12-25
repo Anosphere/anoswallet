@@ -10,7 +10,9 @@ import { AccountRecoveryPage } from './pages/account-recovery.page';
 import { AccountRemindersPage } from './pages/account-reminders.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AnoPodPage } from './pages/anopod.page';
+import { AnoCirclePage } from './pages/anocircle.page';
 import { AnoCloudToolPeoplePage } from './pages/anocloudtool-people.page';
+import { AnoSharePage } from './pages/anoshare.page';
 import { AnoStorePage } from './pages/anostore.page';
 import { AnoStoreSavesPage } from './pages/anostore-saves.page';
 import { AnoStoreToolPage } from './pages/anostore-tool.page';
@@ -68,6 +70,8 @@ import { RecoverOpenPage } from './pages/recover-open.page';
 import { RecoverPage } from './pages/recover.page';
 import { SeedPage } from './pages/seed.page';
 import { SetupPage } from './pages/setup.page';
+import { SharedKeeperPage } from './pages/shared-keeper.page';
+import { SharedKeepersPage } from './pages/shared-keepers.page';
 import { PaymentsPage } from './pages/payments.page';
 import { SiteAboutPage } from './pages/site-about.page';
 import { SiteFollowersPage } from './pages/site-followers.page';
@@ -175,6 +179,10 @@ export const routes: Routes = [
   { path: 'anopod/upload', component: KeepersUploadPage, canActivate: [sessionGuard], title: 'Upload keepers' },
   { path: 'anopod/keepers', component: KeepersPage, canActivate: [sessionGuard], title: 'Your keepers' },
   { path: 'anopod/keepers/:keeperId', component: KeeperPage, canActivate: [sessionGuard], title: 'Keeper' },
+  { path: 'anopod/share', component: AnoSharePage, canActivate: [sessionGuard], title: 'anoShare' },
+  { path: 'anopod/share/circles/:circleId', component: AnoCirclePage, canActivate: [sessionGuard], title: 'anoCircle' },
+  { path: 'anopod/share/people/:anopodId', component: SharedKeepersPage, canActivate: [sessionGuard], title: 'Shared keepers' },
+  { path: 'anopod/share/keepers/:sharedId', component: SharedKeeperPage, canActivate: [sessionGuard], title: 'Shared keeper' },
   { path: 'anopod/tools', component: AnoToolsPage, canActivate: [sessionGuard], title: 'anoTools' },
   // The tool maker for a new tool stands in front of anopod/tools/:toolId: the router takes the first match, and that route would otherwise take "new" for a tool's id.
   { path: 'anopod/tools/new', component: ToolMakerPage, canActivate: [sessionGuard], title: 'Tool maker' },

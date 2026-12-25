@@ -369,6 +369,12 @@ const INFO = {
   siteVideo: 'masterpod/site-video/v1/',
   /** The first part of the info of the key pair of one video of a chat, from the chat's room key: the video's id follows it, as 64 small hex characters (chatVideoPair). */
   chatVideo: 'masterpod/chat-video/v1/',
+  /** The key under which the keys of a shared keeper are encrypted for one anoCircle, from the circle's 96 secret bytes (circleKeys). The same text stands in front of the authenticated data of those keys (sealKeeperKeys). */
+  circleKeys: 'masterpod/anocircle-keys/v1',
+  /** The key under which the comments on the keepers that are shared with one anoCircle are encrypted, from the circle's 96 secret bytes (circleKeys). The same text stands in front of the authenticated data of a comment (sealCircleText). */
+  circleText: 'masterpod/anocircle-text/v1',
+  /** The key under which the names of a member's anoCircles are encrypted, from the anoPod encryption key (circleNameKey). The same text stands in front of the authenticated data of a name (sealCircleName). */
+  circleName: 'masterpod/anocircle-name/v1',
 } as const;
 
 /** What stands in front of the authenticated data of a picture of a personal site's post (masterpod spec section 43); the masterpod, which encrypts the picture, puts the same bytes there. */
@@ -396,6 +402,12 @@ const TOOL_MAKER_ANSWER_LABEL = 'masterpod/tool-maker-answer/v1';
 function toolTypedAad(kind: 'form' | 'list', name: string, toolIdHex: string): Uint8Array {
   if (!/^[0-9a-f]{64}$/.test(toolIdHex)) throw new Error("a tool's id must be 64 small hex characters");
   return concatBytes(utf8ToBytes(`${INFO.toolTyped}${kind}/${name}`), hexToBytes(toolIdHex));
+}
+
+/** An id as its 32 bytes: 64 small hex characters, as the masterpod hands every id out. Any other text throws, so that the same id in capital letters never makes other authenticated data. */
+function idBytes(idHex: string): Uint8Array {
+  if (!/^[0-9a-f]{64}$/.test(idHex)) throw new Error('an id must be 64 small hex characters');
+  return hexToBytes(idHex);
 }
 
 const P256_PUBLIC_BYTES = 33;
@@ -1354,6 +1366,149 @@ export class CryptoService {
     const aad = concatBytes(utf8ToBytes(KEEPER_LABEL), hexToBytes(keeperIdHex), new Uint8Array([size]));
     const plaintext = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(iv), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed));
     return new Uint8Array(plaintext);
+  }
+
+  // --- anoShare: keepers that a member shares with their anoCircles -----------------
+  //
+  // An anoCircle, a circle for short, is a list of people that belongs to
+  // one member, its owner. A circle has a secret, 96 random bytes that the
+  // owner's wallet makes (newCircleSecret). The owner and each person in
+  // the circle have a copy of it, each encrypted to that pod's chat keys in
+  // the form of a personal site's secret (wrapSiteSecret, unwrapSiteSecret),
+  // and the masterpod can decrypt none of the copies. Two keys come from
+  // the secret (circleKeys): one for the keys of the keepers that are
+  // shared with the circle, and one for the comments on them. A circle's
+  // name is for its owner alone, and is encrypted with a key from the
+  // owner's anoPod encryption key (circleNameKey).
+  //
+  // A shared keeper is not copied. The owner's wallet works out the key of
+  // each of the keeper's three sizes from that size's head
+  // (keeperSizeKey), and for a video keeper the video's key (videoKey),
+  // and encrypts them for the circle (sealKeeperKeys). The wallet of a
+  // person in the circle decrypts them (openKeeperKeys) and with them a
+  // size as the masterpod hands it out from the owner's own file
+  // (openKeeperWithKey). It has no private key of the owner's.
+
+  /** The secret of a new circle: 96 random bytes. */
+  newCircleSecret(): Bytes {
+    return this.randomBytes(CASE_SECRET_BYTES);
+  }
+
+  /**
+   * The two keys of a circle, 32 bytes each, from the circle's 96 secret
+   * bytes, with an empty salt: `keys` is HKDF(secret,
+   * 'masterpod/anocircle-keys/v1', 32), under which the keys of a shared
+   * keeper are encrypted (sealKeeperKeys), and `text` is HKDF(secret,
+   * 'masterpod/anocircle-text/v1', 32), under which a comment is
+   * (sealCircleText). Throws when the secret has not its 96 bytes.
+   */
+  async circleKeys(secret: Uint8Array): Promise<{ keys: Bytes; text: Bytes }> {
+    if (secret.length !== CASE_SECRET_BYTES) throw new Error(`a circle's secret must be ${CASE_SECRET_BYTES} bytes, got ${secret.length}`);
+    return { keys: await this.hkdf(secret, INFO.circleKeys, 32), text: await this.hkdf(secret, INFO.circleText, 32) };
+  }
+
+  /** The key of the names of a member's circles, 32 bytes: HKDF(the anoPod encryption key, 'masterpod/anocircle-name/v1', 32). Only the owner's wallet has it, so only the owner reads a circle's name. */
+  circleNameKey(encryptionKey: Uint8Array): Promise<Bytes> {
+    return this.hkdf(encryptionKey, INFO.circleName, 32);
+  }
+
+  /** A circle's name as the masterpod keeps it, as base64: iv (12) || the name under the names' key || tag (16). The authenticated data is the names' label and the circle's id (32 bytes), so a name that is handed back as another circle's does not decrypt. */
+  async sealCircleName(nameKey: Uint8Array, circleIdHex: string, name: string): Promise<string> {
+    return this.toBase64(await this.sealWith(nameKey, concatBytes(utf8ToBytes(INFO.circleName), idBytes(circleIdHex)), utf8ToBytes(name)));
+  }
+
+  /** The reverse of sealCircleName. Throws when the key is not this pod's names' key or the bytes are not that circle's name. */
+  async openCircleName(nameKey: Uint8Array, circleIdHex: string, sealedBase64: string): Promise<string> {
+    return this.fromUtf8(await this.openWith(nameKey, concatBytes(utf8ToBytes(INFO.circleName), idBytes(circleIdHex)), this.fromBase64(sealedBase64)));
+  }
+
+  /**
+   * The key of one size of a keeper, 32 bytes, from the head of that
+   * encrypted size and the pod's chat keys. The head is the size's first
+   * 1601 bytes, which /get-keeper-heads hands out: e.public (33) || ct
+   * (1568). The key is HKDF(ss1 || ss2, 'masterpod/keeper/v1', 32), the
+   * key that openKeeper works out for itself, and it decrypts that one
+   * size of that one keeper and nothing else.
+   *
+   * The owner's wallet works it out when a keeper is shared. It encrypts
+   * the keys of the three sizes for the circle (sealKeeperKeys), and it
+   * hands the masterpod the key of the 720-pixel size for the picture
+   * check. The private half of the pod's key is never handed over. Throws
+   * when the head has not its 1601 bytes.
+   */
+  async keeperSizeKey(head: Uint8Array, chat: ChatKeys): Promise<Bytes> {
+    const length = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (head.length !== length) throw new Error(`the head of a size must be ${length} bytes, got ${head.length}`);
+    const ss1 = p256.getSharedSecret(chat.p256Secret, head.subarray(0, P256_PUBLIC_BYTES), true).subarray(1);
+    const ss2 = ml_kem1024.decapsulate(head.subarray(P256_PUBLIC_BYTES), chat.kemSecret);
+    return this.hkdf(concatBytes(ss1, ss2), KEEPER_LABEL, 32);
+  }
+
+  /**
+   * The keys of a shared keeper, encrypted for one circle: iv (12) || the
+   * keys under the circle's key || tag (16). `keys` is the keys of the
+   * keeper's three sizes in their order, the small picture, the 720-pixel
+   * size and the original, and for a video keeper the video's key behind
+   * them, 32 bytes each: 124 bytes for a photo, 156 for a video. The
+   * authenticated data is the label of the circle's key, the circle's id
+   * and the keeper's id (32 bytes each), so keys that are handed out as
+   * another keeper's, or as another circle's, do not decrypt.
+   */
+  async sealKeeperKeys(circleKey: Uint8Array, circleIdHex: string, keeperIdHex: string, keys: Uint8Array[]): Promise<Bytes> {
+    if (keys.some((key) => key.length !== 32)) throw new Error('each key of a keeper must be 32 bytes');
+    return this.sealWith(circleKey, concatBytes(utf8ToBytes(INFO.circleKeys), idBytes(circleIdHex), idBytes(keeperIdHex)), concatBytes(...keys));
+  }
+
+  /** The reverse of sealKeeperKeys: the keys, 32 bytes each, in their order. Throws when the circle's key, the circle or the keeper is another one, or when what decrypts is not three or four keys. */
+  async openKeeperKeys(circleKey: Uint8Array, circleIdHex: string, keeperIdHex: string, sealed: Uint8Array): Promise<Bytes[]> {
+    const plain = await this.openWith(circleKey, concatBytes(utf8ToBytes(INFO.circleKeys), idBytes(circleIdHex), idBytes(keeperIdHex)), sealed);
+    if (plain.length !== 96 && plain.length !== 128) throw new Error(`the keys of a keeper must be 96 or 128 bytes, got ${plain.length}`);
+    const keys: Bytes[] = [];
+    for (let at = 0; at < plain.length; at += 32) keys.push(plain.slice(at, at + 32));
+    plain.fill(0);
+    return keys;
+  }
+
+  /**
+   * One size of a keeper, as the masterpod hands it out, decrypted with
+   * the key of that size and with no private key: what follows the
+   * size's first 1601 bytes is iv (12) || the picture under the key ||
+   * tag (16), and the authenticated data is the keeper's label, the
+   * keeper's id and the size's number, as in openKeeper. The wallet of a
+   * person in a circle decrypts a shared keeper so. Throws when the key
+   * is not that size's, or the bytes are not that keeper's picture of
+   * that size.
+   */
+  async openKeeperWithKey(locked: Uint8Array, key: Uint8Array, keeperIdHex: string, size: 1 | 2 | 3): Promise<Bytes> {
+    const head = P256_PUBLIC_BYTES + KEM_CIPHERTEXT_BYTES;
+    if (locked.length < head + IV_BYTES + TAG_BYTES) throw new Error(`keeper too short: ${locked.length} bytes`);
+    return this.openWith(key, concatBytes(utf8ToBytes(KEEPER_LABEL), idBytes(keeperIdHex), new Uint8Array([size])), locked.subarray(head));
+  }
+
+  /** A comment on a shared keeper as the masterpod keeps it, as base64: iv (12) || the text under the comments' key of the circle || tag (16). The authenticated data is the label of that key and the shared keeper's id (32 bytes), so a comment that is handed out under another shared keeper does not decrypt. */
+  async sealCircleText(textKey: Uint8Array, sharedIdHex: string, text: string): Promise<string> {
+    return this.toBase64(await this.sealWith(textKey, concatBytes(utf8ToBytes(INFO.circleText), idBytes(sharedIdHex)), utf8ToBytes(text)));
+  }
+
+  /** The reverse of sealCircleText. Throws when the key is not that circle's, or the bytes are not a comment on that shared keeper. */
+  async openCircleText(textKey: Uint8Array, sharedIdHex: string, sealedBase64: string): Promise<string> {
+    return this.fromUtf8(await this.openWith(textKey, concatBytes(utf8ToBytes(INFO.circleText), idBytes(sharedIdHex)), this.fromBase64(sealedBase64)));
+  }
+
+  /** AES-256-GCM with a fresh random IV and with authenticated data: iv || ciphertext || tag. */
+  private async sealWith(key: Uint8Array, aad: Uint8Array, plain: Uint8Array): Promise<Bytes> {
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['encrypt']);
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const sealed = await this.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: toBuffer(aad) }, aesKey, toBuffer(plain));
+    return toBuffer(concatBytes(iv, new Uint8Array(sealed)));
+  }
+
+  /** The reverse of sealWith. Throws when the key or the authenticated data is another one, and when the bytes were changed. */
+  private async openWith(key: Uint8Array, aad: Uint8Array, sealed: Uint8Array): Promise<Bytes> {
+    if (sealed.length < IV_BYTES + TAG_BYTES) throw new Error(`ciphertext too short: ${sealed.length} bytes`);
+    const aesKey = await this.subtle.importKey('raw', toBuffer(key), 'AES-GCM', false, ['decrypt']);
+    const plain = await this.subtle.decrypt({ name: 'AES-GCM', iv: toBuffer(sealed.subarray(0, IV_BYTES)), additionalData: toBuffer(aad) }, aesKey, toBuffer(sealed.subarray(IV_BYTES)));
+    return new Uint8Array(plain);
   }
 
   /**

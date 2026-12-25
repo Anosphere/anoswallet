@@ -1438,6 +1438,123 @@ export interface KeeperSearchMore {
   unread: boolean;
 }
 
+/** A circle of this pod's own, as /list-anoshare hands it out: its id; this pod's own copy of the circle's secret, encrypted to its chat keys, 1,725 bytes as hex, which an answer that was asked for without the copies leaves out; the circle's name as this wallet encrypted it, as base64, which the masterpod cannot read; how many people are in it; how many invitations to it are not answered yet; and when it was made. */
+export interface AnoCircleItem {
+  circleId: string;
+  secret?: string;
+  name: string;
+  people: number;
+  invited: number;
+  createdAt: string;
+}
+
+/** What /list-anoshare answers, for the anoShare page: this pod's own circles, in the order in which they were made; the members who share keepers with this pod, the one who shared last first, each with how many keepers they share with it; the invitations to this pod that are not answered yet, the oldest first; how many people one circle takes, an invitation that is not answered counted; and how many circles a pod has at the most. No field names a circle of another member's. */
+export interface AnoShareAnswer {
+  circles: AnoCircleItem[];
+  sharing: { owner: Profile; keepers: number }[];
+  invites: { owner: Profile; invitedAt: string }[];
+  places: number;
+  circlesMax: number;
+}
+
+/** A person in a circle of this pod's own, or somebody who is invited to it: their profile, and `at`, when they came into the circle or, for an invitation, when they were invited. */
+export interface AnoCirclePerson extends Profile {
+  at: string;
+}
+
+/** What /list-anocircle-people answers when no `after` is sent: the first people in a circle of this pod's own and its first invitations that are not answered yet, 30 of each at the most, in the order of the usernames; how many there are of each in all; the username to ask on with, or null when the answer holds the last one; and how many places a circle has. */
+export interface AnoCirclePeople {
+  people: AnoCirclePerson[];
+  peopleNext: string | null;
+  peopleTotal: number;
+  invites: AnoCirclePerson[];
+  invitesNext: string | null;
+  invitesTotal: number;
+  places: number;
+}
+
+/** What /list-anocircle-people answers when `after` is sent: the next people, or with `invited` the next invitations that are not answered yet, and the username to ask on with. */
+export interface AnoCircleMorePeople {
+  people?: AnoCirclePerson[];
+  peopleNext?: string | null;
+  invites?: AnoCirclePerson[];
+  invitesNext?: string | null;
+}
+
+/** What /get-keeper-heads answers: the head of each of a keeper's three sizes, the small picture, the 720-pixel size and the original, each the size's first 1,601 bytes as base64; and for a video keeper the head of its video, null for a photo. The wallet works out the key of each size from its head (CryptoService.keeperSizeKey), and the video's key from the video's head (videoKey). */
+export interface KeeperHeads {
+  keeperId: string;
+  heads: string[];
+  videoHead: string | null;
+}
+
+/** One circle of a request of /share-keeper: the circle's id, and the keeper's keys encrypted for that circle (CryptoService.sealKeeperKeys), as hex. */
+export interface KeeperShare {
+  circleId: string;
+  keys: string;
+}
+
+/** What /share-keeper answers. For a photo, and for a video that is shared with a circle already: `shared`, one for each circle of the request, with the id under which the keeper is shared with it. For a video that was shared with no circle: `checking`, the masterpod is checking the video and shares it when that is done. */
+export interface KeeperShared {
+  keeperId: string;
+  shared?: { circleId: string; sharedId: string }[];
+  checking?: boolean;
+}
+
+/** What /list-keeper-circles answers for a keeper of this pod's own: the circles that it is shared with, each with the id under which it is shared there, when it was shared, and its numbers of likes and of comments in that circle; and `checking`, for a video that the masterpod is checking the ids of the circles that it will be shared with, null otherwise. */
+export interface KeeperCircles {
+  keeperId: string;
+  shared: { circleId: string; sharedId: string; sharedAt: string; likes: number; comments: number }[];
+  checking: string[] | null;
+}
+
+/** A keeper that is shared with one circle, as the masterpod hands it to the keeper's owner and to the people in that circle: the id under which it is shared there; the circle's id, which names no circle to a person in it; the keeper's id; when it was shared; the keeper's keys as the owner's wallet encrypted them for the circle, as hex; its numbers of likes and of comments in that circle; and the masterpod's running number, by which a list is read on. */
+export interface SharedKeeperRow {
+  sharedId: string;
+  circleId: string;
+  keeperId: string;
+  sharedAt: string;
+  keys: string;
+  likes: number;
+  comments: number;
+  seq: number;
+}
+
+/** A shared keeper in a list: `videoMs` is a video keeper's length in thousandths of a second, null for a photo, and `thumbnail` is the keeper's small picture as it lies in its owner's file, encrypted, as base64, or null when the bucket that the masterpod reads does not have the file. An answer that was asked for without the small pictures has no field `thumbnail`. */
+export interface SharedKeeperItem extends SharedKeeperRow {
+  videoMs: number | null;
+  thumbnail?: string | null;
+}
+
+/** What /list-shared-keepers answers: the member who shares, 30 shared keepers at the most, the one that was shared last first; `secrets`, this pod's own copy of the secret of each of that member's circles that it is in, by the circle's id, 1,725 bytes as hex, which an answer without the small pictures leaves out; how many keepers that member shares with this pod in all; and `next`, what the read of the keepers before these sends as `before`, null when no keeper is left. */
+export interface SharedKeepersAnswer {
+  owner: Profile;
+  keepers: SharedKeeperItem[];
+  secrets?: Record<string, string>;
+  total: number;
+  next: number | null;
+}
+
+/** What /get-shared-keeper answers: one size of one shared keeper as it lies in its owner's file, encrypted, as base64, with the keeper's owner, whether that is this pod, this pod's own copy of the circle's secret, 1,725 bytes as hex, and whether this pod likes the keeper. */
+export interface SharedKeeperPicture extends SharedKeeperRow {
+  owner: Profile;
+  mine: boolean;
+  secret: string;
+  liked: boolean;
+  videoMs: number | null;
+  size: KeeperSize;
+  picture: string;
+}
+
+/** A comment on a shared keeper as /list-shared-keeper-comments hands it out: its id, the masterpod's running number, the text as its writer's wallet encrypted it, as base64, when it was written, and who wrote it. */
+export interface SharedKeeperComment {
+  commentId: string;
+  seq: number;
+  sealed: string;
+  createdAt: string;
+  from: Profile;
+}
+
 /** A tool as /list-anotools answers it, for the anoTools screen: its id, its title, the name of its icon, which is one of the wallet's own, and the colour of the square behind the icon, by its name. For an anoCloudTool, which its owner uses together with the members whom they invite, `cloud` says whether the tool is this pod's own, its owner's username and how many people are in it; it is null for an ordinary anoTool. For a tool that was added from the anoStore, `store` names the folder of that tool of the anoStore, whose file icon.png is the added tool's picture; it is null for a tool that Joy made. */
 export interface AnoToolItem {
   toolId: string;
@@ -2830,6 +2947,122 @@ export class MasterpodApiService {
     return this.signed('/search-keepers', query);
   }
 
+  // --- level setup: anoShare, the keepers that a member shares with their anoCircles ---
+  //
+  // An anoCircle, a circle for short, is a list of people that belongs to
+  // one member. All twenty-one are for a personal anoPod: a business pod
+  // is answered 403 not for a business pod, and while the masterpod has
+  // keepers off, each answers 503 keepers are off. When the masterpod's
+  // database gives no answer, each answers 503 anoshare unavailable.
+  // `timeoutMs` is how long the wallet waits for the answer of each. A
+  // shared video is played by the two requests of the videos below, under
+  // the keeper's id.
+
+  /** What the anoShare page shows: this pod's circles, who shares with it, and the invitations to it. With `secrets` false the answer carries no copy of a circle's secret: the wallet asks so once it has the copies of this login. `quiet` keeps the call out of the wallet's log, for a read that the page makes by itself. 400 invalid secrets. */
+  listAnoShare(timeoutMs: number, quiet = false, secrets = true): Promise<ApiResponse<AnoShareAnswer>> {
+    return this.signed('/list-anoshare', secrets ? {} : { secrets }, quiet, timeoutMs);
+  }
+
+  /** Makes a circle: its id, 32 random bytes as hex, which this wallet makes; this pod's own copy of the circle's secret, 1,725 bytes as hex; and the circle's name as ciphertext, base64. 201 { circleId }, or 200 when this pod has a circle with that id already. 400 invalid circleId, invalid secret and invalid name; 409 circle id taken; 409 no circle left, with `circles`, how many a pod has at the most. */
+  createAnoCircle(circleId: string, secret: string, name: string, timeoutMs: number): Promise<ApiResponse<{ circleId: string }>> {
+    return this.signed('/create-anocircle', { circleId, secret, name }, false, timeoutMs);
+  }
+
+  /** Gives a circle of this pod's own a new name, as ciphertext, base64: 200 { circleId }. 400 invalid circleId and invalid name; 404 circle not found. */
+  renameAnoCircle(circleId: string, name: string, timeoutMs: number): Promise<ApiResponse<{ circleId: string }>> {
+    return this.signed('/rename-anocircle', { circleId, name }, false, timeoutMs);
+  }
+
+  /** Deletes a circle of this pod's own, with the people in it and with the likes and comments on what was shared with it; the keepers stay. 200 { circleId }, also when there was no such circle. 400 invalid circleId. */
+  deleteAnoCircle(circleId: string, timeoutMs: number): Promise<ApiResponse<{ circleId: string }>> {
+    return this.signed('/delete-anocircle', { circleId }, false, timeoutMs);
+  }
+
+  /** The first people in a circle of this pod's own and its first open invitations, 30 of each at the most, with how many there are in all. 400 invalid circleId; 404 circle not found. */
+  listAnoCirclePeople(circleId: string, timeoutMs: number, quiet = false): Promise<ApiResponse<AnoCirclePeople>> {
+    return this.signed('/list-anocircle-people', { circleId }, quiet, timeoutMs);
+  }
+
+  /** The next people of that circle after the username `after`, or with `invited` its next open invitations. 400 invalid invited; 400 invalid after. */
+  listMoreAnoCirclePeople(circleId: string, invited: boolean, after: string, timeoutMs: number): Promise<ApiResponse<AnoCircleMorePeople>> {
+    return this.signed('/list-anocircle-people', { circleId, invited, after }, false, timeoutMs);
+  }
+
+  /** Puts somebody into a circle of this pod's own: `secret` is the circle's secret, encrypted to that person's chat keys, 1,725 bytes as hex. 201 { state }, or 200 when they have a place in it or an invitation to it already: `invited` for a person who is in none of this pod's circles, who is asked, and `added` for a person who is in another one, who is in this one at once. 400 invalid circleId, invalid anopodId and invalid secret; 409 invitee cannot be invited; 404 circle not found; 409 no place left, with `people`, how many a circle takes. */
+  inviteToAnoCircle(circleId: string, anopodId: string, secret: string, timeoutMs: number): Promise<ApiResponse<{ state: 'invited' | 'added' }>> {
+    return this.signed('/invite-to-anocircle', { circleId, anopodId, secret }, false, timeoutMs);
+  }
+
+  /** Takes back an invitation to a circle of this pod's own: 200, also when there was none. 400 invalid circleId and invalid anopodId; 404 circle not found; 409 already in the circle when the person has accepted meanwhile. */
+  withdrawAnoCircleInvite(circleId: string, anopodId: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/withdraw-anocircle-invite', { circleId, anopodId }, false, timeoutMs);
+  }
+
+  /** Takes somebody out of a circle of this pod's own: 200, also when they were not in it. They are told nothing. 400 invalid circleId and invalid anopodId; 404 circle not found. */
+  removeFromAnoCircle(circleId: string, anopodId: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/remove-from-anocircle', { circleId, anopodId }, false, timeoutMs);
+  }
+
+  /** Answers the invitation of a member who wants to share keepers with this pod, with yes or no: 200 { anopodId }. It is one answer to that member, whichever of their circles invite this pod. 400 invalid anopodId and invalid accept; 404 invitation not found for a yes to an invitation that is no longer there. */
+  answerAnoCircleInvite(anopodId: string, accept: boolean, timeoutMs: number): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/answer-anocircle-invite', { anopodId, accept }, false, timeoutMs);
+  }
+
+  /** Takes this pod out of every circle of one member: it is no longer shown what that member shares. 200 { anopodId }, also when it was in none. The member is told nothing. 400 invalid anopodId. */
+  leaveAnoCircles(anopodId: string, timeoutMs: number): Promise<ApiResponse<{ anopodId: string }>> {
+    return this.signed('/leave-anocircles', { anopodId }, false, timeoutMs);
+  }
+
+  /** The heads of the three sizes of a keeper of this pod's own, and of a video keeper's video, from which this wallet works out their keys. 400 invalid keeperId; 404 keeper not found; 503 anoshare unavailable. */
+  getKeeperHeads(keeperId: string, timeoutMs: number): Promise<ApiResponse<KeeperHeads>> {
+    return this.signed('/get-keeper-heads', { keeperId }, false, timeoutMs);
+  }
+
+  /** Shares a keeper of this pod's own with circles of its own: for each circle the keeper's keys, encrypted for it. `checkKey` is the key of the keeper's 720-pixel size, 32 bytes as hex, with which the masterpod decrypts that size for the picture check, and `videoKey` a video keeper's video key, for the check of the video; both are null for a keeper that is shared with a circle already, which is not checked again. 200 with `shared`, or 202 with `checking` for a video that was shared with no circle. 400 invalid keeperId, invalid circles, invalid checkKey and invalid videoKey; 404 keeper not found and circle not found; 409 being checked; 400 check key needed and video key needed; 503 videos are off; 400 wrong video key; 409 wrong check key; 422 picture stopped: and the rule; 503 picture check unavailable; 503 anoshare unavailable. */
+  shareKeeper(keeperId: string, circles: KeeperShare[], checkKey: string | null, videoKey: string | null, timeoutMs: number): Promise<ApiResponse<KeeperShared>> {
+    return this.signed('/share-keeper', { keeperId, circles, ...(checkKey === null ? {} : { checkKey }), ...(videoKey === null ? {} : { videoKey }) }, false, timeoutMs);
+  }
+
+  /** Takes a keeper of this pod's own out of circles: 200 { keeperId }, also when it was shared with none of them. The likes and comments that it had there are deleted, and the keeper stays. 400 invalid keeperId and invalid circleIds; 404 keeper not found. */
+  unshareKeeper(keeperId: string, circleIds: string[], timeoutMs: number): Promise<ApiResponse<{ keeperId: string }>> {
+    return this.signed('/unshare-keeper', { keeperId, circleIds }, false, timeoutMs);
+  }
+
+  /** The circles that a keeper of this pod's own is shared with. 400 invalid keeperId; 404 keeper not found. */
+  listKeeperCircles(keeperId: string, timeoutMs: number, quiet = false): Promise<ApiResponse<KeeperCircles>> {
+    return this.signed('/list-keeper-circles', { keeperId }, quiet, timeoutMs);
+  }
+
+  /** The keepers that one member shares with this pod, the one that was shared last first, 30 at a time: with null the newest, and with what the answer before handed out as `next` the ones before those. With `thumbnails` false the answer carries no small picture and no secret: the wallet asks so when it reads again a list whose small pictures it has. 400 invalid anopodId, invalid before and invalid thumbnails; 404 not shared with you; 503 anoshare unavailable. */
+  listSharedKeepers(anopodId: string, before: number | null, thumbnails: boolean, timeoutMs: number, quiet = false): Promise<ApiResponse<SharedKeepersAnswer>> {
+    return this.signed('/list-shared-keepers', { anopodId, ...(before === null ? {} : { before }), ...(thumbnails ? {} : { thumbnails }) }, quiet, timeoutMs);
+  }
+
+  /** One size of one shared keeper, for its owner and for the people in the circle that it is shared with. 400 invalid sharedId and invalid size; 404 shared keeper not found; 503 anoshare unavailable. */
+  getSharedKeeper(sharedId: string, size: KeeperSize, timeoutMs: number): Promise<ApiResponse<SharedKeeperPicture>> {
+    return this.signed('/get-shared-keeper', { sharedId, size }, false, timeoutMs);
+  }
+
+  /** This pod likes a shared keeper from now on, or no longer does: 200 { sharedId, liked, likes }, with how many like it after that. 400 invalid sharedId; 404 shared keeper not found. */
+  likeSharedKeeper(sharedId: string, liked: boolean, timeoutMs: number): Promise<ApiResponse<{ sharedId: string; liked: boolean; likes: number }>> {
+    return this.signed(liked ? '/like-shared-keeper' : '/unlike-shared-keeper', { sharedId }, false, timeoutMs);
+  }
+
+  /** The comments on a shared keeper, the newest first: with null the newest, and with the running number of a comment the ones older than it. The answer also carries how many comments the shared keeper has, how many like it, and whether this pod does. 400 invalid sharedId, invalid before and invalid limit; 404 shared keeper not found. */
+  listSharedKeeperComments(sharedId: string, before: number | null, limit: number, timeoutMs: number, quiet = false): Promise<ApiResponse<{ comments: SharedKeeperComment[]; total: number; likes: number; liked: boolean }>> {
+    return this.signed('/list-shared-keeper-comments', { sharedId, limit, ...(before === null ? {} : { before }) }, quiet, timeoutMs);
+  }
+
+  /** Writes a comment on a shared keeper: `sealed` is the text as this wallet encrypted it (CryptoService.sealCircleText), as base64. 201 { commentId, seq, createdAt, comments }. 400 invalid sharedId, invalid sealed and empty comment; 404 shared keeper not found; 429 too many comments today. */
+  createSharedKeeperComment(sharedId: string, sealed: string, timeoutMs: number): Promise<ApiResponse<{ commentId: string; seq: number; createdAt: string; comments: number }>> {
+    return this.signed('/create-shared-keeper-comment', { sharedId, sealed }, false, timeoutMs);
+  }
+
+  /** Deletes a comment on a shared keeper: one that this pod wrote, or any comment on a keeper that this pod shared. 200 { commentId, deleted: true, comments }. 400 invalid commentId; 404 comment not found; 403 not your comment. */
+  deleteSharedKeeperComment(commentId: string, timeoutMs: number): Promise<ApiResponse<{ commentId: string; deleted: boolean; comments: number }>> {
+    return this.signed('/delete-shared-keeper-comment', { commentId }, false, timeoutMs);
+  }
+
   // --- level setup: videos, the videos that a member keeps on their anoPod, the videos in the posts of sites and the videos in chats ---
   //
   // A video keeper is a personal anoPod's: a business pod's start of one
@@ -2851,12 +3084,12 @@ export class MasterpodApiService {
     return this.signedUpload('/add-video-part', part, bytes, timeoutMs, 'part', true);
   }
 
-  /** Where a video stands, by the id that its upload was started with: an upload of this pod's own, the upload of a video for a chat that this pod is in, or a saved video that this pod is handed: a video keeper of its own, the video of a post that it is handed, or a video of a chat that it is in. 404 video not found. `quiet` keeps the call out of the wallet's log: the wallet asks every few seconds while a video is converted, and once for every post and every chat message with a video that a page shows. */
+  /** Where a video stands, by the id that its upload was started with: an upload of this pod's own, the upload of a video for a chat that this pod is in, or a saved video that this pod is handed: a video keeper of its own, a video keeper that another member shares with it (anoShare), the video of a post that it is handed, or a video of a chat that it is in. 404 video not found. `quiet` keeps the call out of the wallet's log: the wallet asks every few seconds while a video is converted, and once for every post and every chat message with a video that a page shows. */
   getVideo(videoId: string, timeoutMs: number, quiet = false): Promise<ApiResponse<VideoStanding>> {
     return this.signed('/get-video', { videoId }, quiet, timeoutMs);
   }
 
-  /** Starts a play of a video that this pod is handed. `videoKey` is the video's key, 32 bytes as hex, which this wallet works out from the video's head (CryptoService.videoKey), and the masterpod holds it for this one play; null for a business site's video, which is not encrypted. 201 { playId, bytes, milliseconds }: the play's id, 64 hex characters, under which the browser's player asks this wallet's server for the video. The pod's other plays are ended by it. 404 video not found; 400 wrong video key. */
+  /** Starts a play of a video that this pod is handed. `videoKey` is the video's key, 32 bytes as hex, which this wallet works out from the video's head (CryptoService.videoKey), or, for a video keeper that another member shares with this pod, decrypts from the keeper's keys (anoshare.service), and the masterpod holds it for this one play; null for a business site's video, which is not encrypted. 201 { playId, bytes, milliseconds }: the play's id, 64 hex characters, under which the browser's player asks this wallet's server for the video. The pod's other plays are ended by it. 404 video not found; 400 wrong video key. */
   startVideoPlay(videoId: string, videoKey: string | null, timeoutMs: number): Promise<ApiResponse<{ playId: string; bytes: number; milliseconds: number }>> {
     return this.signed('/start-video-play', videoKey === null ? { videoId } : { videoId, videoKey }, false, timeoutMs);
   }

@@ -10,7 +10,7 @@
 /** The five groups of the kinds; the Notifications page has one filter for each, and All. */
 export type NotificationGroup = 'security' | 'chat' | 'cases' | 'vouching' | 'sites';
 
-/** The five groups, which hold thirty-seven of the forty-six kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6, the personal sites' three, wallet spec 19, the two of the comments under a post, wallet spec 20, the one of a payment on a business's site, wallet spec 21, and the two of a video in a post: videoPostSaved, which tells a pod that its video is posted on its site, and videoPostRefused, which tells it that its video was not posted). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. Nine kinds are in none: videoKeeperSaved and videoKeeperRefused, which tell a person that their video is among their keepers or was not saved, anotoolEntriesEnding, which tells a person that the oldest entries of one of their anoTools will be deleted in 30 days, toolMakerAnswered, which tells a person that Joy has answered them in the tool maker while their wallet was not connected, and the five of the anoCloudTools: an invitation, the yes or the no to one, that the person was taken out of one, and that one was deleted. Their rows stand under All, with the bell. The group Chat also holds helpChatStarted, which tells a member that a moderator has started the chat of their help request. */
+/** The five groups, which hold thirty-seven of the fifty-four kinds (2026-11-25; wallet spec 4.22; the last three of Vouching are a business pod's, wallet spec 14.4, and in a business pod's wallet that group's filter reads Approval; the group Sites is the business sites' four kinds, wallet spec 16.6, the personal sites' three, wallet spec 19, the two of the comments under a post, wallet spec 20, the one of a payment on a business's site, wallet spec 21, and the two of a video in a post: videoPostSaved, which tells a pod that its video is posted on its site, and videoPostRefused, which tells it that its video was not posted). Which kinds make a group is the wallet's list: the masterpod knows no groups and is sent these kind names. A kind that is in no group shows under All only. Seventeen kinds are in none: videoKeeperSaved and videoKeeperRefused, which tell a person that their video is among their keepers or was not saved, anotoolEntriesEnding, which tells a person that the oldest entries of one of their anoTools will be deleted in 30 days, toolMakerAnswered, which tells a person that Joy has answered them in the tool maker while their wallet was not connected, the five of the anoCloudTools: an invitation, the yes or the no to one, that the person was taken out of one, and that one was deleted, and the eight of anoShare: an invitation to see what a member shares, the yes or the no to one, that a member shared new keepers, that a keeper which the person shared has new comments, and that a video which the person shared is shared, was stopped by the picture check, or could not be shared. Their rows stand under All, with the bell. The group Chat also holds helpChatStarted, which tells a member that a moderator has started the chat of their help request. */
 export const NOTIFICATION_GROUPS: Record<NotificationGroup, string[]> = {
   security: ['passkeyAdded', 'transferWaiting', 'recoveryMoveWaiting', 'recoveryCaseOpened', 'alertSettingsChanged'],
   chat: ['chatInvite', 'inviteAccepted', 'inviteDeclined', 'joinRequest', 'joinApproved', 'joinDeclined', 'helpChatStarted'],
@@ -34,10 +34,15 @@ export function notificationIconOf(kind: string): string {
   return group ? NOTIFICATION_ICONS[group] : 'notifications';
 }
 
-/** A row's sentence (i18n: notifications). The five kinds of the anoCloudTools name who did it and the tool's title, which the masterpod wrote into the row; every other kind has a sentence of its own, and a kind that the wallet does not know shows as it is. */
-export function notificationLabel(row: { kind: string; username?: string; title?: string }, words: { labels: Record<string, string>; toolLabels: Record<string, (who: string, title: string) => string> }): string {
+/** A row's sentence (i18n: notifications). The five kinds of the anoCloudTools name who did it and the tool's title, which the masterpod wrote into the row, and four kinds of anoShare name who did it; every other kind has a sentence of its own, and a kind that the wallet does not know shows as it is. */
+export function notificationLabel(
+  row: { kind: string; username?: string; title?: string },
+  words: { labels: Record<string, string>; toolLabels: Record<string, (who: string, title: string) => string>; shareLabels: Record<string, (who: string) => string> },
+): string {
   const ofTool = Object.hasOwn(words.toolLabels, row.kind) ? words.toolLabels[row.kind] : undefined;
-  return ofTool === undefined ? (words.labels[row.kind] ?? row.kind) : ofTool(row.username ?? '', row.title ?? '');
+  if (ofTool !== undefined) return ofTool(row.username ?? '', row.title ?? '');
+  const ofShare = Object.hasOwn(words.shareLabels, row.kind) ? words.shareLabels[row.kind] : undefined;
+  return ofShare === undefined ? (words.labels[row.kind] ?? row.kind) : ofShare(row.username ?? '');
 }
 
 /** The words for a row's time, as a page hands them (i18n: notifications). */
