@@ -23,6 +23,7 @@ import { redrawSquare } from '../images';
 import { ChatService, Piece, piecesOf } from '../services/chat.service';
 import { ChatVideoUpload, ChatVideosService } from '../services/chat-videos.service';
 import { CryptoService } from '../services/crypto.service';
+import { EventsService } from '../services/events.service';
 import { LanguageService } from '../services/language.service';
 import { ApiError, ApiResponse, reasonOf } from '../services/log.service';
 import { MasterpodApiService, MessageItem, MessagesAnswer, Profile, RoomItem, RoomMember } from '../services/masterpod-api.service';
@@ -313,6 +314,26 @@ const REST_CHECK_MS = 40;
  * the chat list says that they are in. Every other chat draws its names
  * as before.
  *
+ * An event room, which is the chat room of the people who are coming to
+ * an event (chat.service's isEventRoom; the plan is
+ * forclaude/events-plan-1.md), is drawn as a group chat with four things
+ * of its own, and the masterpod enforces each rule. Its title is the
+ * event's name and its mark the event's picture, and the line under the
+ * title is the event's day and time with how far away it is, or what
+ * has become of the event, where another chat names its members. It has
+ * no camera button: only the event's creator begins the video call, and
+ * the creator has a bar at the top for it, "Only you can begin this
+ * event." with the button "Begin the event", while no call runs there
+ * and the event is not cancelled; once the end of the event's video
+ * call is written, the bar reads "This event is over. You can begin its
+ * video call again." with "Begin again". The creator of an event that
+ * was never begun keeps "Begin the event", also when its two hours have
+ * passed. While the call runs, everybody in the room has the
+ * bar "somchai began the event" with "Join". Its menu has no "Invite
+ * someone" and has "Event page", which opens the page of the event.
+ * Leave is there for every member but the creator, and for the creator
+ * once the event is over or cancelled.
+ *
  * A help chat, which is the chat that a moderator started for a member's
  * help request, has rules of its own too (chat.service's isHelpChat), and
  * the masterpod enforces each of them. Its menu has no "Invite someone",
@@ -378,9 +399,9 @@ const REST_CHECK_MS = 40;
         }
         <div class="texts">
           <div class="title">{{ chat.title(room) }}</div>
-          <div class="line">{{ membersLine(room) }}</div>
+          <div class="line" [class.event]="!!room.event">{{ membersLine(room) }}</div>
         </div>
-        @if (chat.hasCalls(room)) {
+        @if (chat.hasCalls(room) && !room.event) {
           <a mat-icon-button [routerLink]="['/call', room.chatRoomId]" [state]="{ fromChat: true }" [attr.aria-label]="t().call.button"><mat-icon>videocam</mat-icon></a>
         }
         <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="t().chatRoom.more"><mat-icon>more_vert</mat-icon></button>
@@ -392,17 +413,27 @@ const REST_CHECK_MS = 40;
             <button mat-menu-item type="button" (click)="toggleAttestors()" [disabled]="busy()"><mat-icon>fact_check</mat-icon><span>{{ t().chatRoom.inviteAttestor }}</span></button>
           }
           <button mat-menu-item type="button" (click)="toggleMembers()"><mat-icon>group</mat-icon><span>{{ t().chatRoom.members }}</span></button>
+          @if (room.event; as event) {
+            <a mat-menu-item [routerLink]="['/events', event.eventId]"><mat-icon>event</mat-icon><span>{{ t().events.eventPage }}</span></a>
+          }
           @if (isCreator() && room.type === 'public') {
             <button mat-menu-item type="button" (click)="showPicture.set(!showPicture())"><mat-icon>image</mat-icon><span>{{ t().chatRoom.roomPicture }}</span></button>
           }
           @if (canEndHelp()) {
             <button mat-menu-item type="button" (click)="endHelp()" [disabled]="busy()"><mat-icon>task_alt</mat-icon><span>{{ t().helpRequests.endChat }}</span></button>
           }
-          @if (helpChat() ? helpEnded() : !isCreator() && !marketChat()) {
+          @if (helpChat() ? helpEnded() : eventRoom() ? !isCreator() || eventDone() : !isCreator() && !marketChat()) {
             <button mat-menu-item type="button" (click)="leave()" [disabled]="busy()"><mat-icon>logout</mat-icon><span>{{ t().chatRoom.leave }}</span></button>
           }
         </mat-menu>
       </header>
+      @if (room.event && !room.call && chat.canBegin(room)) {
+        <div class="call-bar">
+          <mat-icon>event</mat-icon>
+          <span class="call-line">{{ room.event.overAt ? t().events.overBeginAgain : t().events.onlyYouBegin }}</span>
+          <a mat-flat-button [routerLink]="['/call', room.chatRoomId]" [state]="{ fromChat: true }">{{ room.event.overAt ? t().events.beginAgain : t().events.begin }}</a>
+        </div>
+      }
       @if (chat.callLine(room); as line) {
         <div class="call-bar">
           <mat-icon>videocam</mat-icon>
@@ -653,6 +684,7 @@ const REST_CHECK_MS = 40;
     .texts { flex: 1; min-width: 0; }
     .title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .line { font-size: 13px; color: var(--mat-sys-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .line.event { white-space: normal; text-wrap: balance; }
     .panel { padding: 8px 12px; border-bottom: 1px solid var(--mat-sys-outline-variant); }
     .picture-what { flex: 1; min-width: 200px; }
     .form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -731,6 +763,7 @@ export class ChatRoomPage {
 
   protected readonly session = inject(SessionService);
   protected readonly chat = inject(ChatService);
+  private readonly events = inject(EventsService);
   private readonly api = inject(MasterpodApiService);
   private readonly crypto = inject(CryptoService);
   private readonly router = inject(Router);
@@ -760,7 +793,19 @@ export class ChatRoomPage {
   protected readonly loaded = computed(() => this.session.chatRooms() !== null);
   protected readonly room = computed(() => this.session.chatRooms()?.rooms.find((r) => r.chatRoomId === this.chatRoomId()) ?? null);
   protected readonly isCreator = computed(() => this.room()?.creatorAnopodId === this.session.anopodId());
-  protected readonly canInvite = computed(() => this.isCreator() && this.room()?.type !== 'marketplace' && !this.helpChat());
+  protected readonly canInvite = computed(() => this.isCreator() && this.room()?.type !== 'marketplace' && !this.helpChat() && !this.eventRoom());
+  /** True in an event room, the chat room of the people who are coming to an event: its menu has no "Invite someone", it has no camera button, and only the event's creator has the bar that begins the event. */
+  protected readonly eventRoom = computed(() => {
+    const room = this.room();
+    return room !== null && this.chat.isEventRoom(room);
+  });
+  /** True in the room of an event that is over or cancelled: its creator can leave it then. An event that was never begun is over two hours after its time, by this device's clock, which the page reads each minute (session.minute). */
+  protected readonly eventDone = computed(() => {
+    this.session.minute();
+    const room = this.room();
+    const standing = room === null ? null : this.events.standingOf(room);
+    return standing === 'over' || standing === 'cancelled';
+  });
   /** True for the two traders of a marketplace chat (2026-11-19): they read the card's messages as grey lines, and an account id in a message has no copy button. */
   protected readonly trader = computed(() => {
     const room = this.room();
@@ -1181,8 +1226,12 @@ export class ChatRoomPage {
     return anopodId.slice(0, 8);
   }
 
-  /** The line under the title: the members' usernames, then the invited as "(invited)". In a marketplace chat whose listing's owner is not in the chat it says that instead, since the title names the owner. */
+  /** The line under the title: the members' usernames, then the invited as "(invited)". In a marketplace chat whose listing's owner is not in the chat it says that instead, since the title names the owner. In an event room it is the event's day and time with how far away it is, or what has become of the event; it reads the clock's minute (session.minute), so "in 40 minutes" is worded again each minute. */
   protected membersLine(room: RoomItem): string {
+    if (room.event) {
+      this.session.minute();
+      return this.events.line({ startsAt: room.event.startsAt, cancelled: room.event.cancelledAt !== null, over: room.event.overAt !== null, running: !!room.call });
+    }
     const gone = this.chat.ownerGone(room);
     if (gone) return this.t().chatRoom.notHere(gone.username);
     return [...room.members.map((m) => m.username), ...room.invited.map((m) => this.t().rooms.invited(m.username))].join(', ');
@@ -2172,7 +2221,7 @@ const PICTURE_STOPPED = 'picture stopped: ';
 /**
  * What a person reads when the image scanner refused a picture (masterpod spec 38), or null for any other answer: a sentence for `503 picture check unavailable`, and one for `422 picture stopped: <rule>`. The rules sexual, violence and hate have a sentence of their own. Every other rule, monarchy among them, gets the general sentence, which names no reason.
  */
-function pictureCheckSentence(res: ApiResponse<unknown>, words: Words['chatRoom']): string | null {
+export function pictureCheckSentence(res: ApiResponse<unknown>, words: Words['chatRoom']): string | null {
   const body = res.body as Partial<ApiError> | null;
   const error = body && typeof body.error === 'string' ? body.error : null;
   if (error === null) return null;

@@ -96,8 +96,8 @@ function limited<T>(request: Promise<T>): Promise<T | null> {
  * THE MESSAGE. When the file is whole at the masterpod, this wallet
  * sends the chat message itself: a message whose whole text is the
  * video's code (chat-video.ts), encrypted under the room's key as every
- * message is. The masterpod cannot write it, because it never has a
- * room's key. A message that did not get through is sent again every
+ * message is. The masterpod does not write it: it has no room's key
+ * but an event room's. A message that did not get through is sent again every
  * few seconds for as long as the wallet is open; before a second send
  * the wallet reads the chat's rows since the pick, so that a message
  * whose answer was lost is not sent twice, and while those rows cannot

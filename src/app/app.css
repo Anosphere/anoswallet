@@ -106,6 +106,15 @@ main {
   justify-content: center;
 }
 
+/* The dot of the entry Events: an event that this person made or is coming to begins within the hour, or is running. It stands where a count stands, in the same colour. */
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mat-sys-primary);
+  align-self: center;
+}
+
 @media (max-width: 839px) {
   .menu {
     display: inline-flex;

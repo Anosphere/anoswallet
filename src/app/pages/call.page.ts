@@ -95,6 +95,18 @@ interface Picture {
  * person who was taken out reads on the page before the call that they
  * were.
  *
+ * In an event room, the chat room of the people who are coming to an
+ * event (the plan is forclaude/events-plan-1.md), the page before the
+ * call is the event's. Only the event's creator has the button that
+ * starts a call there, which reads "Begin the event", and "Begin again"
+ * once the event is over; everybody else has "Join call" while the call
+ * runs, and reads who can begin the event while it does not. A person
+ * who joins has the microphone switched off on that page, with one line
+ * that says so, and joins that way; the creator joins with it on. The
+ * creator is the person in charge of the call, with the menu on each
+ * other person and the choice behind the red button, as in a group
+ * chat.
+ *
  * Leaving the page leaves the call: the red button, the browser's Back,
  * closing the wallet or loading it again, and the end of the session.
  * The page does not stay in the browser's history behind the chat: the
@@ -249,7 +261,14 @@ interface Picture {
         @if (said(); as text) {
           <p class="said">{{ text }}</p>
         }
-        <button mat-flat-button type="button" class="go" (click)="enter()" [disabled]="call.asking()">{{ go() }}</button>
+        @if (quiet() && call.hasMic()) {
+          <p class="muted">{{ t().events.micStartsOff }}</p>
+        }
+        @if (canGo()) {
+          <button mat-flat-button type="button" class="go" (click)="enter()" [disabled]="call.asking()">{{ go() }}</button>
+        } @else {
+          <p class="said">{{ whoBegins() }}</p>
+        }
       </section>
     }
   `,
@@ -470,11 +489,32 @@ export class CallPage {
     }
   });
 
-  /** The words on the page's one button: "Join call" while the chat list shows a call, "Start a new call" after a call that this page found over, and "Start call". */
+  /** The words on the page's one button: "Join call" while the chat list shows a call, "Start a new call" after a call that this page found over, and "Start call". In an event room the creator's button reads "Begin the event", and "Begin again" once the event is over. */
   protected readonly go = computed(() => {
     const words = this.t().call;
-    if (this.call.running(this.room()) !== null) return words.joinCall;
+    const room = this.room();
+    if (this.call.running(room) !== null) return words.joinCall;
+    if (room !== null && this.chats.isEventRoom(room)) return this.call.phase() === 'ended' || room.event?.overAt ? this.t().events.beginAgain : this.t().events.begin;
     return this.call.phase() === 'ended' ? words.startNew : words.start;
+  });
+
+  /** The page has its button: a call is running in the chat, which every member joins, or this pod can begin one. In an event room only the event's creator begins. */
+  protected readonly canGo = computed(() => {
+    const room = this.room();
+    return room !== null && (this.call.running(room) !== null || this.chats.canBegin(room));
+  });
+
+  /** What a person reads in the place of the button, in an event room whose call is not running: who can begin the event, by the username of the event's creator. */
+  protected readonly whoBegins = computed(() => {
+    const room = this.room();
+    const creator = room?.members.find((member) => member.anopodId === room.creatorAnopodId);
+    return creator ? this.t().events.onlyTheyBegin(creator.username) : this.t().events.onlyCreatorBegins;
+  });
+
+  /** This person joins the call of this page with the microphone off: in an event room, everybody but the event's creator (call.service's joinsQuiet, worked out here from the chat list, which is a signal). */
+  protected readonly quiet = computed(() => {
+    const room = this.room();
+    return room !== null && this.chats.isEventRoom(room) && room.creatorAnopodId !== this.me();
   });
 
   constructor() {

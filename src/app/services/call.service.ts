@@ -68,8 +68,10 @@ const CAMERA = { width: 960, height: 540 } as const;
  *
  * Every frame of picture and sound is encrypted before it leaves the
  * browser, with a key that this service derives from the chat's room key
- * and the call's id (crypto.service's callKey). The masterpod and the
- * media server have no room key, so neither can decrypt a frame. The
+ * and the call's id (crypto.service's callKey). The media server has no
+ * room key, and the masterpod has none but an event room's
+ * (events.service.ts), so neither can decrypt a frame of a call in any
+ * other chat. The
  * library does the encrypting in a worker, a file of the wallet's own
  * (call-e2ee.worker.ts). In the other direction this service shows and
  * plays only what was encrypted with that key: a picture or a sound that
@@ -111,6 +113,13 @@ const CAMERA = { width: 960, height: 540 } as const;
  * both lead to the phase removed. A microphone that the person in charge
  * turned off is off at this device's own switch too, and its person can
  * turn it on again.
+ *
+ * In an event room, the chat room of the people who are coming to an
+ * event (the plan is forclaude/events-plan-1.md), only the event's
+ * creator starts a call, which is how the event begins; the masterpod
+ * refuses everybody else's start, and the page offers them none. A
+ * person who joins an event's call joins with the microphone off and
+ * turns it on to speak; the creator joins with it on (prepare).
  */
 @Injectable({ providedIn: 'root' })
 export class CallService {
@@ -236,7 +245,11 @@ export class CallService {
         else this.videoTrack = track as LocalVideoTrack;
       }
       this.hasMic.set(this.audioTrack !== null);
-      this.micOn.set(this.audioTrack !== null);
+      // In an event room a person joins with the microphone off: with dozens of people in a call every open microphone is heard by all. The event's creator joins with it on.
+      const quiet = this.audioTrack !== null && this.joinsQuiet();
+      if (quiet) await this.audioTrack!.mute();
+      if (opening !== this.opening) return;
+      this.micOn.set(this.audioTrack !== null && !quiet);
       this.hasCamera.set(this.videoTrack !== null);
       this.cameraOn.set(this.videoTrack !== null);
       this.ownVideo.set(this.videoTrack);
@@ -267,6 +280,12 @@ export class CallService {
       }
     }
     return { tracks: [], refused: false };
+  }
+
+  /** True when this pod joins the call of this page with the microphone off: in an event room, for everybody but the event's creator. */
+  private joinsQuiet(): boolean {
+    const chat = this.chat();
+    return chat !== null && this.chats.isEventRoom(chat) && chat.creatorAnopodId !== this.session.anopodId();
   }
 
   /** How many cameras this device has. A browser names them all only once the phone has allowed the camera. */
