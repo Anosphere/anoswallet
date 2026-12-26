@@ -16,7 +16,8 @@ const TAGS: Record<Language, string> = { en: 'en-US', th: 'th-TH-u-ca-gregory' }
  * English, for as long as this tab lives. Nothing is stored. Since 2026-11-22
  * that is until the page is loaded again, which Lock, the Update button and
  * the box "You are logged out" do (app.ts): the page that comes back follows
- * the browser again. The words of that
+ * the browser again. The analytics edition is English alone: its page sets
+ * English when it is made (pages/analytics.page.ts). The words of that
  * language (every page reads `t = this.lang.words` and writes `t().page.key`),
  * the locale tag for the browser's own formatting, the two date shapes, and
  * the page's `lang` attribute, the date pickers' calendar and Material's
@@ -45,7 +46,7 @@ export class LanguageService {
     });
   }
 
-  /** Switch to English, the landing page's button while the app is in Thai: for this tab, which since 2026-11-22 means until the page is loaded again (Lock and every other refresh load it, app.ts). */
+  /** Switch to English, the landing page's button while the app is in Thai: for this tab, which since 2026-11-22 means until the page is loaded again (Lock and every other refresh load it, app.ts). The analytics page calls it when it is made. */
   useEnglish(): void {
     this.language.set('en');
   }

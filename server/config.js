@@ -3,8 +3,8 @@
  * default so no env file is needed on this machine. Read once at boot. The
  * list variables are comma separated, in validator, keyholder and signing
  * server order; the browser only ever learns the three counts. EDITION
- * (12.1, 13.1, 14.1) picks the wallet, the moderator, the attestor or the
- * business edition of the same app; RP_ID is the relying-party id of the
+ * (12.1, 13.1, 14.1) picks the wallet, the moderator, the attestor, the
+ * business or the analytics edition of the same app; RP_ID is the relying-party id of the
  * browser's two passkey ceremonies, which the business edition's unit sets
  * to its own address's name. The three lock numbers are the validators' (anossoftware's
  * network/testnet.env on the testnet) and reach the browser through
@@ -78,8 +78,8 @@ const ports = (from, count) => Array.from({ length: count }, (_, i) => `http://l
 
 export const config = Object.freeze({
   port: integer('PORT', 4300),
-  /** Which app this proxy serves (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, or the business edition, where a business pod is made and used. */
-  edition: oneOf('EDITION', ['wallet', 'moderator', 'attestor', 'business'], 'wallet'),
+  /** Which app this proxy serves (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, the business edition, where a business pod is made and used, or the analytics edition, which is the analytics page and no other page of the wallet. */
+  edition: oneOf('EDITION', ['wallet', 'moderator', 'attestor', 'business', 'analytics'], 'wallet'),
   /** The WebAuthn relying-party id the browser registers and asserts under: the masterpod's RP_ID and, in the business edition, the masterpod's BUSINESS_RP_ID (wallet spec 14.1). localhost in development; on the servers wallet.anocloud.com, and business.wallet.anocloud.com for the business edition, whose unit sets it (deploy/wallet-business.service). */
   rpId: text('RP_ID', 'localhost'),
   masterpodUrl: url('MASTERPOD_URL', 'http://localhost:3100'),

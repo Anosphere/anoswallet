@@ -39,7 +39,7 @@ export const businessEditionMatch: CanMatchFn = async () => {
  * status after it opens the session), and the menu shows in that moment.
  * For that moment the edition answers: at the business address every
  * session is a business pod's, since no personal passkey logs in there,
- * and at the three other addresses none is. A session cannot be open
+ * and at the four other addresses none is. A session cannot be open
  * before the configuration is read, because both passkey steps read it.
  * The matcher asks nothing of the masterpod, so a tap on the menu's entry
  * never waits on it.

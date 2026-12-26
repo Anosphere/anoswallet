@@ -1978,6 +1978,12 @@ export interface ToolMakerMessage {
 /** Whether the pod can keep a new tool now, as /get-anotool-draft answers it, and why not: it holds its tools in all, `perPod` of them, or it has kept `perDay` tools in the last 24 hours, and `nextAt` is the moment at which the next one is free. A change of a kept tool can always be kept, whatever this says. */
 export type AnoToolKeep = { can: true } | { can: false; reason: 'too many tools'; perPod: number } | { can: false; reason: 'too many tools today'; nextAt: string; perDay: number };
 
+/** What /get-active-daily-users answers the analytics page: the current UTC day and the two days before it, the newest first, each with how many anoPods were active daily users on it, and the moment of the counting by the masterpod's clock. A day is written YYYY-MM-DD. */
+export interface ActiveDailyUsersAnswer {
+  days: { day: string; activeDailyUsers: number }[];
+  countedAt: string;
+}
+
 /**
  * All HTTP calls to the masterpod live here, one method per route (the
  * keyholder test app's api.service.ts, base path /api/masterpod, the two
@@ -3741,6 +3747,13 @@ export class MasterpodApiService {
   /** Has one of an added tool's blobs restored, with that blob's key, 32 bytes as hex, as openAnoStoreData takes one: the masterpod first writes the records as they are as a new blob, when something was written since the newest one, and then puts the chosen blob's records in their place. 200 { restored: true, records, bytes }. Only the tool's owner is answered. 400 invalid toolId, invalid blobId and invalid key; 404 tool not found and blob not found; 409 wrong key. */
   restoreAnoStoreSave(toolId: string, blobId: string, key: string, timeoutMs: number): Promise<ApiResponse<{ restored: boolean; records: number; bytes: number }>> {
     return this.signed('/restore-anostore-save', { toolId, blobId, key }, false, timeoutMs);
+  }
+
+  // --- the analytics page ---------------------------------------------------
+
+  /** The analytics page's one request: the numbers of active daily users. The masterpod answers it to the anoPods of its setting ANALYTICS_ANOPODS and refuses every other with 403 not for this anopod; it makes nobody an active daily user. */
+  getActiveDailyUsers(quiet = false): Promise<ApiResponse<ActiveDailyUsersAnswer>> {
+    return this.signed('/get-active-daily-users', {}, quiet);
   }
 
   // --- plumbing -----------------------------------------------------------

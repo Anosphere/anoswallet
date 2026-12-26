@@ -1,5 +1,5 @@
 <mat-toolbar color="primary" class="toolbar" [class.updating]="update.available()" [class.away]="whole()" [class.settling]="settling()">
-  @if (session.hasSession()) {
+  @if (session.hasSession() && !config.analyticsEdition()) {
     <button mat-icon-button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-label]="t().shell.menu">
       <mat-icon>menu</mat-icon>
     </button>
@@ -7,7 +7,7 @@
   @if (session.setupComplete()) {
     <a class="brand" routerLink="/home">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : config.businessEdition() ? t().shell.brandBusiness : t().shell.brandWallet }}</a>
   } @else {
-    <span class="brand">{{ config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : config.businessEdition() ? t().shell.brandBusiness : t().shell.brandWallet }}</span>
+    <span class="brand">{{ config.analyticsEdition() ? 'Analytics' : config.attestorEdition() ? t().shell.brandAttestor : config.moderatorEdition() ? t().shell.brandModerator : config.businessEdition() ? t().shell.brandBusiness : t().shell.brandWallet }}</span>
   }
   <span class="spacer"></span>
   @if (update.available()) {
@@ -20,7 +20,7 @@
 </mat-toolbar>
 
 <mat-sidenav-container class="container" [class.whole]="whole()">
-  @if (session.hasSession()) {
+  @if (session.hasSession() && !config.analyticsEdition()) {
     <mat-sidenav
       class="sidenav"
       [mode]="handset() ? 'over' : 'side'"
