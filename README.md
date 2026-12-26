@@ -1,6 +1,6 @@
 # wallet
 
-The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them, saves photos and videos as keepers, shares them with circles of people, has small apps of their own made, the anoTools, uses some of them together with other members, the anoCloudTools, and talks to Joy. The same app runs in four editions, each at an address of its own: wallet, moderator, attestor and business.
+The anoPod wallet: one Angular 22 app (Angular Material, standalone components, signals) with a small Express proxy in front of it. In it a person creates an anoPod, gets vouched, gives the birth record, sets up, fills the two security buckets, makes anos accounts, sends anos, chats, trades, follows sites, pays on them, saves photos and videos as keepers, shares them with circles of people, has small apps of their own made, the anoTools, uses some of them together with other members, the anoCloudTools, and talks to Joy. The same app runs in five editions, each at an address of its own: wallet, moderator, attestor, business and analytics. The analytics edition is one page and no other page of the wallet: the analytics page, which shows numbers about the wallet's use to the anoPods that the masterpod's settings name.
 
 The browser talks to one address only, the proxy's. The proxy passes each call on to the masterpod, a validator, a keyholder or a signing server. Everything secret lives in the page's memory and dies with the tab; the part "What the browser keeps" names what is written down, and how.
 
@@ -38,7 +38,7 @@ The files under `/anotool-libraries/` are the build's own: the ready-made librar
 
 A fourth address outside `/api` that is asked of the masterpod is a file of a tool of the anoStore. Such a tool is one folder of files that an approved maker made, which the masterpod holds in its database, and a member adds it in the wallet. `GET /anostore/<the folder's name>/<path>` is one file of such a folder: the proxy asks the masterpod for `/anostore-file/<the folder's name>/<path>`, a read with no login, with the browser's `Range` header and no other, and hands the bytes on as they arrive, under the type that it writes itself by the file's ending (`ANOSTORE_TYPES` in `server/app.js`, and `application/octet-stream` for any other ending), with the length and the range as the masterpod said them, marked to be kept for a year (`Cache-Control: public, max-age=31536000, immutable`): a file never changes under its address, because no tool of the anoStore is replaced or updated. A tool's file is no page of the wallet. It goes out without `X-Frame-Options`, with `Access-Control-Allow-Origin: *`, and with a content security policy whose one rule is `sandbox`, with the values of the iframe in which a wallet page shows an added tool. So the page of a tool belongs to no address, also when somebody opens a file's address in a tab of its own, and it may load, run and reach anything. For the path `anostore.js` the proxy sends the build's own file of that name, the same for every tool, whatever file of that name the folder holds, marked `no-cache`: it changes with a build of the wallet. A file that the masterpod does not have is a 404, a range that the file has not is a 416, and anything else under `/anostore` is a 404 that a browser does not keep: an address of another form, another method, a request that brings a body. An answer that is no file goes out without `Access-Control-Allow-Origin`, so a `fetch()` of a tool's page for a file that is not there is rejected.
 
-Everything else is the Angular build (`dist/wallet/browser`), with `index.html` for the router's deep links. Every answer of the proxy, the build's files and the answers under `/api` alike, carries three safety headers: `X-Content-Type-Options: nosniff` (the browser does not guess a file's type), `X-Frame-Options: DENY` (no other site can show the wallet inside its own page) and `Referrer-Policy: no-referrer` (no other site is told which wallet page a person came from). Two kinds of answer go out without `X-Frame-Options`: the file of an anoTool's frame, which the wallet's own page shows in a frame and no other site can, and a file of a tool of the anoStore, which any page can show in a frame and which belongs to no address there either. The page and the build's files also carry the page's content security policy, which lets scripts run from the proxy's own files only, so the production build writes no script into the page (`"inlineCritical": false` in `angular.json`); it names nothing for frames, so a frame in a wallet page can show a file of the proxy's own address alone. For the requests of the wallet's own code the policy names the proxy's own address and, when `LIVEKIT_URL` is set, one more: the media server's, which a page reaches directly during a video call and during a live stream of a site. It stands there twice, once as it is set, for the connection that stays open meanwhile, and once with `https` in the place of `wss`, for the plain requests that the library of the two sends there when that connection fails.
+Everything else is the Angular build (`dist/wallet/browser`), with `index.html` for the router's deep links. In the analytics edition every address that would hand out that page leads to `/analytics`, the edition's one page. Every answer of the proxy, the build's files and the answers under `/api` alike, carries three safety headers: `X-Content-Type-Options: nosniff` (the browser does not guess a file's type), `X-Frame-Options: DENY` (no other site can show the wallet inside its own page) and `Referrer-Policy: no-referrer` (no other site is told which wallet page a person came from). Two kinds of answer go out without `X-Frame-Options`: the file of an anoTool's frame, which the wallet's own page shows in a frame and no other site can, and a file of a tool of the anoStore, which any page can show in a frame and which belongs to no address there either. The page and the build's files also carry the page's content security policy, which lets scripts run from the proxy's own files only, so the production build writes no script into the page (`"inlineCritical": false` in `angular.json`); it names nothing for frames, so a frame in a wallet page can show a file of the proxy's own address alone. For the requests of the wallet's own code the policy names the proxy's own address and, when `LIVEKIT_URL` is set, one more: the media server's, which a page reaches directly during a video call and during a live stream of a site. It stands there twice, once as it is set, for the connection that stays open meanwhile, and once with `https` in the place of `wss`, for the plain requests that the library of the two sends there when that connection fails.
 
 ### Routes
 
@@ -62,12 +62,12 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 
 ### Settings
 
-`server/config.js` reads every setting once at the start. Each has a default for this machine, so no env file is needed here. These stop the start: a number that is no positive whole number, a percent above 100, an edition that is not one of the four, an empty `RP_ID`, a `DEFAULT_VALIDATOR` above the number of validators, and a list with no signing server. An address is not checked. On the wallet servers the settings come from `network/wallet.env` and from the units (the part "The wallet servers").
+`server/config.js` reads every setting once at the start. Each has a default for this machine, so no env file is needed here. These stop the start: a number that is no positive whole number, a percent above 100, an edition that is not one of the five, an empty `RP_ID`, a `DEFAULT_VALIDATOR` above the number of validators, and a list with no signing server. An address is not checked. On the wallet servers the settings come from `network/wallet.env` and from the units (the part "The wallet servers").
 
 | Setting | Default | What it sets |
 | --- | --- | --- |
 | `PORT` | `4300` | The port that the proxy listens on. |
-| `EDITION` | `wallet` | Which edition of the app this proxy serves: `wallet`, `moderator`, `attestor` or `business`. |
+| `EDITION` | `wallet` | Which edition of the app this proxy serves: `wallet`, `moderator`, `attestor`, `business` or `analytics`. |
 | `RP_ID` | `localhost` | The name that the browser makes and uses passkeys under: the masterpod's `RP_ID`, and in the business edition its `BUSINESS_RP_ID`. |
 | `MASTERPOD_URL` | `http://localhost:3100` | Where the masterpod is. |
 | `LIVEKIT_URL` | none: no media server | The media server's address, as the masterpod has it: the one address beyond the proxy's own that a wallet page may connect to, for a call or a live stream. |
@@ -85,7 +85,7 @@ One row for each route: its path, who may call it, one sentence. A row with no m
 
 ## Pages
 
-One row for each address of `src/app/app.routes.ts`, in that file's order: the address, who sees it, one sentence. What a page shows, reads and sends is told in the comment at the top of its file in `src/app/pages/`. An address that is not in the list leads to `/`.
+One row for each address of `src/app/app.routes.ts`, in that file's order: the address, who sees it, one sentence. What a page shows, reads and sends is told in the comment at the top of its file in `src/app/pages/`. An address that is not in the list leads to `/`, and in the analytics edition to `/analytics`.
 
 Who sees a page:
 
@@ -95,6 +95,7 @@ Who sees a page:
 - the site's owner: a session of the pod whose site the address names. Anybody else with a session is led on to that site's own page.
 - a moderator, an attestor: a session in the moderator edition or in the attestor edition. Whether the pod is a moderator or an attestor is the masterpod's call, and the page says so when it is not.
 - a recovery session: a person who opened or continued a recovery case in this tab. Anybody else is sent to `/recover`.
+- everybody, in the analytics edition: the address is a page in that edition alone, where it is the only page. In the four other editions it is no page.
 
 | Address | Who sees it | What it is |
 | --- | --- | --- |
@@ -192,6 +193,7 @@ Who sees a page:
 | `/cases/recovery/:caseId` | a pod with a session | The person's side of their recovery case: the status, the video call, the chat with the attestor and the accounts being moved. |
 | `/cases/:caseId` | a pod with a session | The person's side of a trade case or a dispute case: the timeline, and Share my lookup id or Evidence. |
 | `/log` | a pod with a session | The activity log: the newest 40 calls of this tab. |
+| `/analytics` | everybody, in the analytics edition | The analytics page: Log in, for the anoPods that the masterpod's settings name and no other, then the active daily users of three UTC days. |
 
 ## Where things are
 
@@ -206,7 +208,7 @@ src/
   styles.css, material-theme.scss  the style rules of the whole app
   app/
     app.ts, app.html, app.css      the shell: the top bar, the menu, the 5-second read of what is new, the Update button
-    app.routes.ts                  the pages' addresses; the four guards and business.match.ts say who gets to each
+    app.routes.ts                  the pages' addresses; the four guards, business.match.ts and analytics.match.ts say who gets to each
     the other files of app/        what pages share and what needs no service, such as amounts.ts, sites.ts and unlock.ts, and the constants
     call-e2ee.worker.ts            the worker in which the picture and the sound of a video call, and of a personal site's live stream, are encrypted and decrypted; the build writes it as a file of its own
     pages/           one file for each page of the list above
@@ -217,9 +219,9 @@ public/              plain files that the build copies beside index.html: the ma
 joy/                 Joy's three files, wallet.md, anosphere.md and anotools.md, which the masterpod's script joy-files puts into its database
 network/
   wallet.env         the wallet servers' settings; nothing in it is secret
-deploy/              the four units, the nginx site and the closed page of the wallet servers
+deploy/              the five units, the nginx site and the closed page of the wallet servers
 scripts/
-  install-system-files.sh   puts the files of deploy/ in place on a wallet server and restarts the four units
+  install-system-files.sh   puts the files of deploy/ in place on a wallet server and restarts the five units
 docs/                public-ledger-id.md, the one spec of the public ledger id, kept up with the code; and the old papers, frozen: see the last part
 proxy.conf.json      ng serve forwards /api, /stickers, /site-pictures, /video-play and /anostore to the proxy
 angular.json         the build's settings; "scripts" names the kit, which is built beside the app and put into no page
@@ -241,7 +243,7 @@ The files of `public/`: the manifest says that the wallet is an app once it is a
 | `lucide-1.94.0.js` | `lucide@1.94.0`, `dist/umd/lucide.min.js` | `d45fe1b5878ed67d6dd4aa434c4426b72d82d329f00f0dc029eb64efe63e8ca9` |
 | `confetti-1.9.4.js` | `canvas-confetti@1.9.4`, `dist/confetti.browser.js` | `49f4bcbc56e7ceb5c3d25d13db1d0da965b6cd1c8a54a707bb055be0685b0a95` | Joy reads the three files of `joy/`: two to answer about the wallet and about the anoSphere, and the third, her guide to anoTools, before she makes or changes an anoTool. Nothing in this program reads them.
 
-The app speaks English and Thai. The language follows the browser's first language, English unless it is Thai, and the first page offers Switch to English for the tab while the app is in Thai; nothing is stored. A refresh (Lock, the Update button, the box "You are logged out") loads the page again, and the wallet then follows the browser again.
+The app speaks English and Thai. The language follows the browser's first language, English unless it is Thai, and the first page offers Switch to English for the tab while the app is in Thai; nothing is stored. A refresh (Lock, the Update button, the box "You are logged out") loads the page again, and the wallet then follows the browser again. The analytics edition is English alone: its page sets English when it is made.
 
 ## What the browser keeps
 
@@ -261,21 +263,21 @@ In the browser's own database (IndexedDB) the wallet keeps four kinds of blob. E
 The wallet runs on two Hetzner servers, wallet1 and wallet2, behind the balancer wallet-lb1, which passes TCP with the PROXY protocol. The plan is `forclaude/wallet-deploy-plan-1.md` beside the repos; the operator runs it paste by paste, and nothing runs against the servers from a chat. On each server:
 
 - The code is the clone of this repository at `/opt/wallet/web_app`, owned by the system user `wallet`, home `/opt/wallet`. The Angular build is made there with `npx ng build`; `dist/` stays out of git.
-- Four units from `deploy/`: `wallet.service` (EDITION wallet, port 4300), `wallet-attestor.service` (attestor, 4301), `wallet-moderator.service` (moderator, 4302) and `wallet-business.service` (business, 4303). Each runs `node --env-file=network/wallet.env server/index.js` as `wallet`.
+- Five units from `deploy/`: `wallet.service` (EDITION wallet, port 4300), `wallet-attestor.service` (attestor, 4301), `wallet-moderator.service` (moderator, 4302), `wallet-business.service` (business, 4303) and `wallet-analytics.service` (analytics, 4304). Each runs `node --env-file=network/wallet.env server/index.js` as `wallet`.
 - The environment is the committed `network/wallet.env`: the masterpod, the media server of the video calls, the validators and the keyholders in registry order, the signing servers, the threshold, the default validator, RP_ID, the three lock numbers, equal to the validators', and the limit of the spending account reminder. Nothing in it is secret and both servers hold it byte for byte; EDITION and PORT come from the unit. The business unit sets RP_ID too, `business.wallet.anocloud.com`: a business pod's passkeys are tied to that address's own name, and a variable of the unit wins over the same line of the file. No `.env` exists on the servers.
-- nginx ends TLS for https://wallet.anocloud.com, https://attestor.wallet.anocloud.com, https://moderator.wallet.anocloud.com and https://business.wallet.anocloud.com with the site `deploy/nginx/wallet.conf`, each name to its edition's port on loopback. The certificate is the operator's, at `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a renewal hook that ends in `systemctl reload nginx`. The site adds `Strict-Transport-Security: max-age=31536000` to every answer under the four names: a browser that has seen it uses https only for that name for a year, and shows an error with no way past it if the certificate ever runs out.
+- nginx ends TLS for https://wallet.anocloud.com, https://attestor.wallet.anocloud.com, https://moderator.wallet.anocloud.com, https://business.wallet.anocloud.com and https://analytics.wallet.anocloud.com with the site `deploy/nginx/wallet.conf`, each name to its edition's port on loopback. The certificate is the operator's, at `/etc/wallet/tls/fullchain.pem` and `/etc/wallet/tls/key.pem`, with a renewal hook that ends in `systemctl reload nginx`. The site adds `Strict-Transport-Security: max-age=31536000` to every answer under the five names: a browser that has seen it uses https only for that name for a year, and shows an error with no way past it if the certificate ever runs out.
 - The site sends the build's script and style files gzip-compressed to a browser that asks for it, so the script of close to 3 MB travels as about 0.5 MB. HTML is compressed already, by nginx's own default. The answers under `/api` are not compressed.
-- The closed page, `deploy/nginx/closed.html`: nginx shows it in place of the wallet, on all four names, while the file `/etc/wallet/closed` exists, and whenever the wallet proxy does not answer. The four units keep running behind it and the balancer's `/api/health` check is let through, so both servers stay in the rotation. Closing the wallet is `touch /etc/wallet/closed` as root on each server, opening it is `rm /etc/wallet/closed`; neither needs a restart or a reload. The page asks every two minutes whether the wallet is open, every 15 seconds once the launch hour has passed, and loads the wallet as soon as it answers, so a phone left on it shows the wallet once it opens. In its last five minutes before the launch hour the page plays a show, by `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and its music are the one thing nginx serves while the wallet is closed, from `/var/www/wallet/launch` under `/launch/` on all four names. The folder is copied onto each server by hand, is removed after the launch, and is in no repository.
-- `scripts/install-system-files.sh`, run as root from the repo root, puts the deploy files in place (the TLS folder, the nginx site, the closed page, the four units) and restarts the four units. It runs twice at setup: before the certificate exists it skips the site, after it installs the site; and again after any pull that touched `deploy/` or `server/` (its restart of the units is what starts a changed `server/app.js`).
+- The closed page, `deploy/nginx/closed.html`: nginx shows it in place of the wallet, on all five names, while the file `/etc/wallet/closed` exists, and whenever the wallet proxy does not answer. The five units keep running behind it and the balancer's `/api/health` check is let through, so both servers stay in the rotation. Closing the wallet is `touch /etc/wallet/closed` as root on each server, opening it is `rm /etc/wallet/closed`; neither needs a restart or a reload. The page asks every two minutes whether the wallet is open, every 15 seconds once the launch hour has passed, and loads the wallet as soon as it answers, so a phone left on it shows the wallet once it opens. In its last five minutes before the launch hour the page plays a show, by `forclaude/launch-show-plan-1.md` beside the repos. Its pictures and its music are the one thing nginx serves while the wallet is closed, from `/var/www/wallet/launch` under `/launch/` on all five names. The folder is copied onto each server by hand, is removed after the launch, and is in no repository.
+- `scripts/install-system-files.sh`, run as root from the repo root, puts the deploy files in place (the TLS folder, the nginx site, the closed page, the five units) and restarts the five units. It runs twice at setup: before the certificate exists it skips the site, after it installs the site; and again after any pull that touched `deploy/` or `server/` (its restart of the units is what starts a changed `server/app.js`).
 
-Updating, wallet1 first, then wallet2 minutes later: the pull as `wallet`, `npm ci` when the pull names `package-lock.json`, the build after every pull, then the install script, which restarts the four units.
+Updating, wallet1 first, then wallet2 minutes later: the pull as `wallet`, `npm ci` when the pull names `package-lock.json`, the build after every pull, then the install script, which restarts the five units.
 
     sudo -iu wallet git -C /opt/wallet/web_app pull --ff-only
     sudo -iu wallet bash -c 'cd /opt/wallet/web_app && npm ci'
     sudo -iu wallet bash -c 'cd /opt/wallet/web_app && npx ng build'
     sh /opt/wallet/web_app/scripts/install-system-files.sh
 
-A change to `network/wallet.env` alone, a new validator or another threshold, is the pull and then `systemctl restart wallet wallet-attestor wallet-moderator wallet-business`.
+A change to `network/wallet.env` alone, a new validator or another threshold, is the pull and then `systemctl restart wallet wallet-attestor wallet-moderator wallet-business wallet-analytics`.
 
 ## Old papers
 

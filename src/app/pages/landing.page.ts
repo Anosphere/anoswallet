@@ -87,7 +87,7 @@ export class LandingPage {
   protected readonly lang = inject(LanguageService);
   protected readonly t = this.lang.words;
   protected readonly config = inject(ConfigService);
-  /** The page's own words: the business edition's at the business address (wallet spec 14.3), the wallet's at the three others. */
+  /** The page's own words: the business edition's at the business address (wallet spec 14.3), the wallet's at the others. */
   protected readonly words = computed(() => (this.config.businessEdition() ? this.t().landingBusiness : this.t().landing));
 
   protected readonly busy = signal(false);

@@ -8,6 +8,7 @@ import { AccountProtectPage } from './pages/account-protect.page';
 import { AccountRecoveryHomePage } from './pages/account-recovery-home.page';
 import { AccountRecoveryPage } from './pages/account-recovery.page';
 import { AccountRemindersPage } from './pages/account-reminders.page';
+import { AnalyticsPage } from './pages/analytics.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AnoPodPage } from './pages/anopod.page';
 import { AnoCirclePage } from './pages/anocircle.page';
@@ -85,6 +86,7 @@ import { ToolMakerPage } from './pages/tool-maker.page';
 import { TransactionHistoryPage } from './pages/transaction-history.page';
 import { VouchingPage } from './pages/vouching.page';
 import { WalletPage } from './pages/wallet.page';
+import { analyticsEditionMatch } from './analytics.match';
 import { attestingGuard } from './attesting.guard';
 import { businessEditionMatch, businessPodMatch } from './business.match';
 import { moderationGuard } from './moderation.guard';
@@ -152,6 +154,13 @@ import { sessionGuard } from './session.guard';
  * edition, and /help-requests, the moderators' page of the pending and
  * the current help requests, needs a session and the moderator edition,
  * as /business-pods does.
+ *
+ * One address is a page in the analytics edition alone: /analytics, the
+ * analytics page (analytics.match.ts). It is that edition's only page:
+ * its proxy leads every other address of a page to /analytics, so none
+ * of the pages above is opened there. Where a comment of this program
+ * says "every edition", it speaks of the four editions of the wallet
+ * itself.
  */
 export const routes: Routes = [
   { path: '', component: LandingPage, title: 'Wallet' },
@@ -264,5 +273,7 @@ export const routes: Routes = [
   { path: 'cases/recovery/:caseId', component: MyRecoveryCasePage, canActivate: [sessionGuard], title: 'My recovery case' },
   { path: 'cases/:caseId', component: MyCasePage, canActivate: [sessionGuard], title: 'My case' },
   { path: 'log', component: LogPage, canActivate: [sessionGuard], title: 'Log' },
+  // The analytics page, the one page of the analytics edition: in the four other editions the matcher says no, and the address is no page.
+  { path: 'analytics', component: AnalyticsPage, canMatch: [analyticsEditionMatch], title: 'Analytics' },
   { path: '**', redirectTo: '' },
 ];

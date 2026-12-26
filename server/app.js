@@ -669,6 +669,9 @@ function unknownNumber(kind, who, count) {
   };
 }
 
+/** The address of the analytics page, the one page of the analytics edition (src/app/analytics.match.ts). In that edition every other address of a page leads to it. */
+const ANALYTICS_PAGE = '/analytics';
+
 export function createApp(config) {
   const app = express();
   app.disable('x-powered-by');
@@ -1014,7 +1017,36 @@ export function createApp(config) {
 
   // The Angular build: its files, and index.html for any path that is not a
   // file, so the router's deep links load.
+  //
+  // The analytics edition has one page, at /analytics, and no other page
+  // of the wallet: there every other address that would hand out the
+  // page leads to /analytics. /analytics is the one address whose route
+  // waits for /api/config before it draws (src/app/analytics.match.ts),
+  // so the first page of the four other editions waits for nothing. The
+  // build's files and everything under /api are answered as in every
+  // edition.
   const index = resolve(dist, 'index.html');
+  const analytics = config.edition === 'analytics';
+  if (analytics) {
+    // The build's file handler below would answer the page itself for
+    // the build's folder and for index.html, however the address spells
+    // them (//index.html, a letter written with a percent sign). So the
+    // address is read here as that handler reads it.
+    app.use((req, res, next) => {
+      let path = req.path;
+      try {
+        path = decodeURIComponent(path);
+      } catch {
+        // An address that cannot be decoded stays as it came.
+      }
+      const file = resolve(dist, `.${path}`);
+      if ((req.method === 'GET' || req.method === 'HEAD') && (file === index || file === dist)) {
+        res.redirect(ANALYTICS_PAGE);
+        return;
+      }
+      next();
+    });
+  }
   app.use(express.static(dist, { index: 'index.html' }));
   app.use((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1023,6 +1055,10 @@ export function createApp(config) {
     }
     if (!existsSync(index)) {
       res.status(404).type('text/plain').send(`no build at ${dist}: run npm run build`);
+      return;
+    }
+    if (analytics && req.path !== ANALYTICS_PAGE) {
+      res.redirect(ANALYTICS_PAGE);
       return;
     }
     res.sendFile(index);

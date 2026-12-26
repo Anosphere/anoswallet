@@ -30,8 +30,9 @@ const SCRIPT_NAME = /main-[A-Z0-9]+\.js/;
  * no reload button to get off a browser's error page. The Update button,
  * Lock and the box "You are logged out" all end in it, and the shell sees
  * to it that the page stands on the first page, with no session, before
- * it is loaded again (app.ts). The keys of a session live in the page's
- * memory, so the page that comes back has none.
+ * it is loaded again (app.ts); after the box of the analytics edition
+ * the analytics page does that itself. The keys of a session live in the
+ * page's memory, so the page that comes back has none.
  */
 @Injectable({ providedIn: 'root' })
 export class UpdateService {

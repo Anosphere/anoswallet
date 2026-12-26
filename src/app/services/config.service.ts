@@ -1,8 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { LogService, reasonOf } from './log.service';
 
-/** The four editions of the app (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, or the business edition, where a business pod is made and used. */
-export type Edition = 'wallet' | 'moderator' | 'attestor' | 'business';
+/** The five editions of the app (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, the business edition, where a business pod is made and used, or the analytics edition, which is the analytics page and no other page of the wallet (pages/analytics.page.ts). */
+export type Edition = 'wallet' | 'moderator' | 'attestor' | 'business' | 'analytics';
 
 /** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id, the three lock numbers and the limit of the spending account reminder; the browser never sees an address. */
 export interface WalletConfig {
@@ -43,6 +43,9 @@ export class ConfigService {
 
   /** True in the business edition (wallet spec 14.1), once the configuration is loaded. */
   readonly businessEdition = computed(() => this.config()?.edition === 'business');
+
+  /** True in the analytics edition, once the configuration is loaded. */
+  readonly analyticsEdition = computed(() => this.config()?.edition === 'analytics');
 
   /** Why the last read of the configuration failed; null before a read, while one runs and after a good one. Without the configuration the wallet does not know which edition it is, so the first page shows this reason and Create waits (business.match.ts, wallet spec 14.2). */
   readonly unreadable = signal<string | null>(null);

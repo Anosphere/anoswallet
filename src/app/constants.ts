@@ -15,6 +15,9 @@ export const MESSAGES_POLL_MS = 3_000;
 export const ACCOUNT_POLL_MS = 5_000;
 export const VOUCH_REQUESTS_POLL_MS = 5_000;
 
+/** How often the analytics page asks the masterpod for its numbers while it is open, in milliseconds (pages/analytics.page.ts). */
+export const ANALYTICS_POLL_MS = 60_000;
+
 /** The first read of the notifications after a login brings this many of the newest rows, and so does a filter's first read and each tap on "Show older" of the Notifications page (wallet spec 4.22; 2026-11-25). */
 export const NOTIFICATIONS_PAGE = 30;
 

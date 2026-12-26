@@ -30,8 +30,8 @@ import { UpdateService } from './services/update.service';
 /** The three answers of the masterpod's session check (masterpod spec 3) that say this page's login has ended: the hours of a login are over, or a recovery ended it; a newer login of the same anoPod took its place; the anoPod is gone. */
 const LOGIN_ENDED = new Set(['session expired', 'bad signature', 'unknown anopod']);
 
-/** True when the masterpod refused a plain read of the shell's poll with one of those three. A wrong clock, a masterpod that is down and a phone with no connection answer otherwise and are passed over, as before. */
-function loginEnded(res: ApiResponse<unknown>): boolean {
+/** True when the masterpod refused a plain read of the shell's poll with one of those three. A wrong clock, a masterpod that is down and a phone with no connection answer otherwise and are passed over, as before. The analytics page asks the same of its own request (pages/analytics.page.ts). */
+export function loginEnded(res: ApiResponse<unknown>): boolean {
   const reason = (res.body as Partial<ApiError> | null)?.error;
   return !res.ok && res.status === 401 && typeof reason === 'string' && LOGIN_ENDED.has(reason);
 }
@@ -69,6 +69,12 @@ function loginEnded(res: ApiResponse<unknown>): boolean {
  * build (update.service.ts), tells a person whose login has ended, with
  * the box "You are logged out", and loads the page again after that box,
  * after the Update button and after Lock, under the words "Refreshing…".
+ * In the analytics edition the shell is the top bar alone, with the word
+ * "Analytics", which is no dictionary entry, the username and Lock: it
+ * has no menu, and the shell's poll asks nothing there, because the
+ * analytics page sends that edition's one signed request itself
+ * (pages/analytics.page.ts) and shows the box "You are logged out"
+ * itself.
  */
 @Component({
   selector: 'app-root',
@@ -162,6 +168,8 @@ export class App {
       this.heardLive = null;
       return;
     }
+    // The analytics edition: its page asks for its numbers itself, and nothing else is read there.
+    if (this.config.analyticsEdition()) return;
     if (this.polling) return;
     this.polling = true;
     const anoBoxMarks = this.session.anoBoxMarks;
@@ -351,9 +359,9 @@ export class App {
     void this.update.refresh(() => this.toFirstPage());
   }
 
-  /** Drops the session, if one is open, and shows the first page inside the app. */
+  /** Drops the session, if one is open, and shows the first page inside the app: in the analytics edition that is the analytics page, which then shows Log in. */
   private toFirstPage(): Promise<boolean> {
     this.session.close();
-    return this.router.navigateByUrl('/');
+    return this.router.navigateByUrl(this.config.analyticsEdition() ? '/analytics' : '/');
   }
 }
