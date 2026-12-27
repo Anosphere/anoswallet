@@ -18,10 +18,5 @@
     "target": "http://localhost:4300",
     "secure": false,
     "changeOrigin": false
-  },
-  "/anostore": {
-    "target": "http://localhost:4300",
-    "secure": false,
-    "changeOrigin": false
   }
 }

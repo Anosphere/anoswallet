@@ -8,6 +8,14 @@ import { config } from './config.js';
  * build from here too.
  */
 const server = createApp(config).listen(config.port, () => {
+  if (config.edition === 'anostore') {
+    // In this edition the program serves the files of the tools of the anoStore and nothing else: it calls the masterpod alone.
+    console.log(`wallet proxy, edition anostore, listening on http://localhost:${config.port}`);
+    console.log(`  masterpod       ${config.masterpodUrl}`);
+    console.log(`  build           ${config.distDir}`);
+    console.log(`  anoStore        ${config.anostoreUrl}`);
+    return;
+  }
   console.log(`wallet proxy listening on http://localhost:${config.port}`);
   console.log(`  masterpod       ${config.masterpodUrl}`);
   console.log(`  validators      ${config.validatorUrls.join(', ')} (default ${config.defaultValidator})`);
@@ -15,6 +23,7 @@ const server = createApp(config).listen(config.port, () => {
   console.log(`  signing servers ${config.signingServerUrls.join(', ')}`);
   console.log(`  build           ${config.distDir}`);
   console.log(`  edition         ${config.edition}`);
+  console.log(`  anoStore        ${config.anostoreUrl}`);
   console.log(`  rp id           ${config.rpId}`);
   console.log(`  locks           guarded ${config.guardedLockMinutes} min, vault ${config.vaultLockMinutes} min, offset ${config.lockOffsetMinutes} min`);
 });

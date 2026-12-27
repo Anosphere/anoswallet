@@ -1679,7 +1679,7 @@ export interface AnoStoreData {
   head: string | null;
 }
 
-/** What /get-anotool answers for a tool that was added from the anoStore, in the place of AnoToolOpened: `store`, the tool of the anoStore that was added, with the name of its folder, under which its page is at /anostore/<folder>/index.html, and its title; `data`, where the added tool's data store stands; and `cloud`, null for a tool that one member has alone, and for an anoCloudTool what AnoCloudToolOpened says but `toolChanges`: an added tool is never changed. */
+/** What /get-anotool answers for a tool that was added from the anoStore, in the place of AnoToolOpened: `store`, the tool of the anoStore that was added, with the name of its folder, which is the first part of the tool's own host name (AnoStoreService.origin), and its title as it is now; `data`, where the added tool's data store stands; and `cloud`, null for a tool that one member has alone, and for an anoCloudTool what AnoCloudToolOpened says but `toolChanges`: the masterpod counts no changes of an added tool. */
 export interface AnoStoreOpened {
   toolId: string;
   store: { storeToolId: string; folder: string; title: string };
@@ -1687,7 +1687,7 @@ export interface AnoStoreOpened {
   cloud: Omit<AnoCloudToolOpened, 'toolChanges'> | null;
 }
 
-/** A tool of the anoStore as /list-anostore answers it: its id; the name of its folder, under which its files are at /anostore/<folder>/, its picture at /anostore/<folder>/icon.png; its title; its one sentence; and whether its maker said that it is cloud enabled, which is that a member can add it as an anoCloudTool too. */
+/** A tool of the anoStore as /list-anostore answers it: its id; the name of its folder, which is the first part of the host name under which its files are served, its picture being the file icon.png there (AnoStoreService.picture); its title; its one sentence; and whether its maker said that it is cloud enabled, which is that a member can add it as an anoCloudTool too. */
 export interface AnoStoreTool {
   storeToolId: string;
   folder: string;
@@ -3666,8 +3666,9 @@ export class MasterpodApiService {
   // All seven are for a personal anoPod: a business pod is answered 403
   // not for a business pod. When the masterpod's database gives no answer,
   // each answers 503 anostore unavailable. A tool of the anoStore is one
-  // folder of files, which the masterpod hands out to anybody (GET
-  // /anostore/<folder>/<path> at the wallet's server program). A member
+  // folder of files, which the masterpod hands out to anybody (the
+  // wallet's server program serves them under the tool's own host name,
+  // in its edition "anostore"). A member
   // adds one, and the added tool is a tool of the pod like one that Joy
   // made: /list-anotools lists it, /get-anotool opens it, /delete-anotool
   // deletes it, and the six requests about the people in an anoCloudTool

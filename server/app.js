@@ -31,8 +31,8 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * (PAGE_HEADERS; 2026-11-19, wallet spec 2), but for two kinds: the file
  * that an anoTool's frame loads carries two of them and no
  * X-Frame-Options, because the wallet's own page shows that one file in
- * a frame, and so does a file of a tool of the anoStore, whose page the
- * wallet's own page shows in a frame too. The page
+ * a frame, and so does a file of a tool of the anoStore, whose page a
+ * wallet page shows in a frame too (createStoreApp). The page
  * also gets its
  * content security policy (pagePolicy), which says where a wallet page
  * may take its scripts, style rules, fonts and pictures from; whether a
@@ -66,7 +66,9 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * nginx in front of this proxy sends "Connection: close" with every call,
  * and passed on it would tell the doorman to close after its answer. The
  * masterpod, the keyholders and the signing servers get a new connection
- * for every call.
+ * for every call of an edition of the app. In its edition "anostore"
+ * this program keeps its connections to the masterpod open
+ * (createStoreApp).
  *
  * One address outside /api is asked of a backend too:
  * GET /stickers/<set>/<number>, the picture of a sticker, which a person
@@ -103,14 +105,16 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * masterpod's 206 comes back with its range and its length; the lines
  * are where createApp mounts it.
  *
- * A fourth address outside /api is asked of the masterpod: GET
- * /anostore/<the folder's name>/<path>, a file of a tool of the
- * anoStore, which is one folder of files that an approved maker made and
- * that a member adds in the wallet. The file goes on under a type that
- * this program writes by the file's ending, with a policy of its own in
- * the place of the page's, and marked to be kept for a year. For the
- * path anostore.js this program sends the build's own file. The lines
- * are where createApp mounts it.
+ * The files of the tools of the anoStore are not served under an address
+ * of the wallet. A tool of the anoStore is one folder of files that an
+ * approved maker made and that a member adds in the wallet, and its
+ * files are served under the anoStore's own domain name, each tool under
+ * a host name of its own (config.anostoreUrl). This program serves them
+ * when it is started with EDITION=anostore, and then it serves nothing
+ * else: no page of the wallet and nothing under /api (createStoreApp).
+ * Started as an edition of the app, it answers every address under
+ * /anostore with a 404, so that no file of a tool can ever have the
+ * wallet's origin.
  */
 
 /**
@@ -122,8 +126,9 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * adds it, where TLS is (deploy/nginx/wallet.conf). Two kinds of answer
  * go without X-Frame-Options: the file that an anoTool's frame loads,
  * which the wallet's own page shows in a frame (frameFile), and a file
- * of a tool of the anoStore (the lines where createApp mounts
- * /anostore).
+ * of a tool of the anoStore, which this program serves in its edition
+ * "anostore" alone (createStoreApp, with headers of its own:
+ * STORE_HEADERS).
  */
 const PAGE_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -143,18 +148,17 @@ const PAGE_HEADERS = Object.freeze({
  * a member sends her, since 2026-11-26; and, since the business sites,
  * a picture picked for a new post, wallet spec 16.3; and, since the
  * personal sites, a picture of a personal site's post that the page
- * fetched and opened, wallet spec 19.3). Three more kinds
+ * fetched and opened, wallet spec 19.3). Two more kinds
  * come from this program's own address, as the build's files do, so
- * 'self' covers them: a sticker's picture (/stickers), since the
- * business sites, a post's (/site-pictures, wallet spec 4.27), and the
- * picture of a tool of the anoStore, the file icon.png of the tool's
- * folder (/anostore). Every
+ * 'self' covers them: a sticker's picture (/stickers) and, since the
+ * business sites, a post's (/site-pictures, wallet spec 4.27). One kind
+ * comes from another address: the picture of a tool of the anoStore,
+ * the file icon.png of the tool's folder, which is served under the
+ * tool's own host name (`anostoreUrl`, which names every tool's). Every
  * call goes to
- * /api on this address, but for three: the update check's read of the page
- * itself (wallet spec 8.1), since the personal sites, the page's own
- * fetch of an encrypted picture under /site-pictures (wallet spec 19.3),
- * and the page's fetch of a file of a tool of the anoStore, which it
- * hands into the tool's page (/anostore; src/app/anostore-frame.ts).
+ * /api on this address, but for two: the update check's read of the page
+ * itself (wallet spec 8.1) and, since the personal sites, the page's own
+ * fetch of an encrypted picture under /site-pictures (wallet spec 19.3).
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  * It also holds for a worker, since no rule here names workers: the
@@ -177,24 +181,34 @@ const PAGE_HEADERS = Object.freeze({
  * it is sent, and from which the Upload keepers page shows the video's
  * pictures while the member chooses the moment of its thumbnail.
  *
- * No rule here names frames, so the first rule holds for them: a frame
- * in a wallet page shows a file of this program's own address and
- * nothing else. An anoTool is shown in such a frame, and it can hold a
- * script that a member had Joy write. This is what stops that frame from
- * sending itself to another address, and from opening the phone's other
- * apps. A tool of the anoStore is shown in such a frame too, with a file
- * of its own folder as the frame's page (/anostore), and a tool that
- * sends its own page to another site is left with an empty page. No
- * later change may name more for frames.
+ * frame-src names what a frame in a wallet page may show: a file of
+ * this program's own address, and a page of a tool of the anoStore under
+ * the tool's own host name (`anostoreUrl`), and nothing else. An anoTool
+ * is shown in a frame, and it can hold a script that a member had Joy
+ * write. This rule is what stops that frame from sending itself to
+ * another site, and from opening the phone's other apps: the one place
+ * outside this program's own address that such a script can send its
+ * frame to is a page of a tool of the anoStore. The wallet's page hears
+ * whatever page stands in an anoTool's frame by the kit's messages
+ * alone (src/app/anotool-frame.ts): the messages of anostore.js get no
+ * answer there, and a tool's page that is written to send the kit's
+ * own messages is answered as the anoTool's own page is. A tool of the
+ * anoStore is its maker's program, and it can connect to the internet,
+ * which an anoTool's own page cannot. A tool of the anoStore is shown
+ * in a frame too, with the file index.html of its own folder as the
+ * frame's page, and a tool that sends its own page to another site is
+ * left with an empty page.
+ * No later change may name more for frames than these two.
  */
-function pagePolicy(livekitUrl) {
+function pagePolicy(livekitUrl, anostoreUrl) {
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob: ${anostoreUrl}`,
     "media-src 'self' blob:",
+    `frame-src 'self' ${anostoreUrl}`,
     livekitUrl === null ? "connect-src 'self'" : `connect-src 'self' ${livekitUrl} ${livekitUrl.replace(/^ws/, 'http')}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -506,31 +520,51 @@ function ownVideoAnswer(proxyRes, req, res) {
 }
 
 /**
- * The address of a file of a tool of the anoStore at this program: the
- * name of the tool's folder, small letters, digits and hyphens, and the
- * file's path inside it, as the masterpod has them. A question mark and
- * what follows it are not part of the address.
+ * The path of a file of a tool of the anoStore under the tool's own host
+ * name: the file's path inside the tool's folder, as the masterpod has
+ * it. A question mark and what follows it are not part of the path.
  */
-const ANOSTORE_PATH = /^\/anostore\/([a-z0-9][a-z0-9-]{0,39})\/((?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*)$/;
+const STORE_FILE_PATH = /^\/((?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*)$/;
 
 /**
  * What the page of a tool of the anoStore may do: the values of the
- * sandbox attribute of the frame that the wallet's page shows it in, and
- * of the sandbox rule in the policy of each of the tool's files. A page
- * gets only what both allow, so the two are the same words. Without
- * allow-same-origin the page belongs to no address, also when somebody
- * opens a file's address in a tab of its own, so it reaches neither the
- * wallet's page nor what the browser keeps for the wallet's address.
+ * sandbox attribute of the iframe that a wallet page shows it in
+ * (src/app/anostore-frame.ts), and of the sandbox rule in the policy of
+ * each of the tool's files. A page gets only what both allow, so the two
+ * are the same words. With allow-same-origin the page has the origin of
+ * its own URL, which is the tool's own host name under the anoStore's
+ * domain name and never a name of the wallet: so the same-origin policy
+ * keeps it away from the wallet's page and from what the browser keeps
+ * for the wallet's origin, and the browser keeps the tool's files as it
+ * keeps any site's.
  */
-const ANOSTORE_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-forms allow-pointer-lock allow-orientation-lock';
+const ANOSTORE_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-forms allow-pointer-lock allow-orientation-lock';
 
 /**
  * What a file of a tool of the anoStore says to the browser about keeping
- * it: for a year, with no question in that time whether it has changed.
- * A file never changes under its address: no tool of the anoStore is
- * replaced or updated.
+ * it: the browser may keep the file, and before each use it asks whether
+ * the file has changed. A tool of the anoStore can be updated, so a file
+ * can change under its URL. The browser asks with the file's ETag, and
+ * for a file that has not changed the answer is 304 with no body.
  */
-const ANOSTORE_KEEP = 'public, max-age=31536000, immutable';
+const ANOSTORE_KEEP = 'no-cache';
+
+/**
+ * The headers of every answer of this program in its edition "anostore":
+ * two of the page's three safety headers. X-Frame-Options is not among
+ * them, because a wallet page shows a tool in an iframe and a tool's
+ * page may show another file of its folder in an iframe of its own.
+ */
+const STORE_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+});
+
+/** How many connections to the masterpod this program keeps open at the most in its edition "anostore", for the files of all tools together. A request that finds all of them at work waits for one to be free. */
+const STORE_CONNECTIONS = 32;
+
+/** How long a connection to the masterpod that this program keeps open in its edition "anostore" may sit unused before the program closes it, in milliseconds, and how long a new one may take to open. It has to stay under the 30 seconds after which a doorman in front of the masterpod closes a connection on which nothing came (timeout client in the doormen's haproxy.cfg), so that this program is always the first to close and no request meets a closing connection. */
+const STORE_IDLE_MS = 10_000;
 
 /** The type that a file of a tool of the anoStore is sent with, by its ending. A file with another ending is sent as application/octet-stream. */
 const ANOSTORE_TYPES = Object.freeze({
@@ -577,25 +611,40 @@ function storeFileType(path) {
  * Called with the masterpod's answer to a file of a tool of the anoStore,
  * which this program hands on itself. A 200 and a 206 go on with the
  * file's type, which this program writes by the file's ending, with the
- * length and the range as the masterpod said them, and with
- * ANOSTORE_KEEP; the bytes go on as they arrive. A 416, for a range that
- * the file has not, goes on with the file's length. Every other answer
- * goes on as a 404 for a file that is not there and as a 502 for
- * anything else, with no body, and is not kept by a browser
- * (Cache-Control: no-store, set where the address is mounted). An answer
- * that is no file goes out without Access-Control-Allow-Origin, so a
- * fetch() of a tool's page for a file that its folder does not hold is
- * rejected, and the page reads no status from it.
+ * length and the range as the masterpod said them, with the file's ETag
+ * as the masterpod said it, and with ANOSTORE_KEEP; the bytes go on as
+ * they arrive. When the masterpod's answer breaks off before it is
+ * whole, as it does when the file was updated while it was being sent,
+ * the browser's answer is cut at once, so that the browser has a
+ * download that broke off and does not wait for bytes that never come.
+ * A 304, the masterpod's answer to a browser that asked
+ * whether the file has changed when it has not, goes on with the ETag
+ * and ANOSTORE_KEEP and no body. A 416, for a range that the file has
+ * not, goes on with the file's length. Every other answer goes on as a
+ * 404 for a file that is not there and as a 502 for anything else, with
+ * no body, and is not kept by a browser (Cache-Control: no-store, set
+ * where the files are mounted). An answer that is no file goes out
+ * without Access-Control-Allow-Origin.
  */
 function ownStoreFileAnswer(proxyRes, req, res) {
   const status = proxyRes.statusCode;
-  if (status === 200 || status === 206) {
+  if (status === 200 || status === 206 || status === 304) {
     res.status(status);
-    res.set('Content-Type', storeFileType(req.anostoreFile[2]));
+    res.set('Cache-Control', ANOSTORE_KEEP);
+    if (proxyRes.headers.etag !== undefined) res.set('ETag', proxyRes.headers.etag);
+    if (status === 304) {
+      proxyRes.resume();
+      res.end();
+      return;
+    }
+    res.set('Content-Type', storeFileType(req.anostoreFile.path));
     for (const name of ['content-length', 'content-range', 'accept-ranges']) {
       if (proxyRes.headers[name] !== undefined) res.set(name, proxyRes.headers[name]);
     }
-    res.set('Cache-Control', ANOSTORE_KEEP);
+    // pipe ends the browser's answer only when the masterpod's ends whole.
+    proxyRes.once('close', () => {
+      if (!proxyRes.complete) res.destroy();
+    });
     proxyRes.pipe(res);
     return;
   }
@@ -672,7 +721,172 @@ function unknownNumber(kind, who, count) {
 /** The address of the analytics page, the one page of the analytics edition (src/app/analytics.match.ts). In that edition every other address of a page leads to it. */
 const ANALYTICS_PAGE = '/analytics';
 
+/**
+ * The host names of the tools of the anoStore, from the setting that
+ * names them (config.anostoreUrl, such as https://*.example.com): a
+ * pattern that takes a host name of that form and gives the name of the
+ * tool's folder, the host name's first part. The folder's name is in the
+ * masterpod's form, 1 to 40 small letters, digits and hyphens with a
+ * letter or a digit first. The setting's scheme and port are not looked
+ * at here: nginx in front of this program hands on the host name alone.
+ */
+function storeHosts(anostoreUrl) {
+  const domain = new URL(anostoreUrl.replace('*', 'a')).hostname.slice(2);
+  return new RegExp(`^([a-z0-9][a-z0-9-]{0,39})\\.${domain.replace(/\./g, '\\.')}$`);
+}
+
+/**
+ * What this program sends as anostore.js, the anoStore's own script,
+ * which is the same for every tool: the build's file of that name, with
+ * an ETag that is the SHA-256 of its bytes, so that both wallet servers
+ * hand out the same ETag for the same build. Returns a function that
+ * gives { body, etag }, made anew when the build's file has changed, or
+ * null when the build has no such file.
+ */
+function storeScript(file) {
+  let made = null;
+  let madeFrom = '';
+  return () => {
+    let from;
+    try {
+      const { mtimeMs, size } = statSync(file);
+      from = `${mtimeMs}:${size}`;
+    } catch {
+      return null;
+    }
+    if (from !== madeFrom) {
+      const body = readFileSync(file);
+      made = { body, etag: `"${createHash('sha256').update(body).digest('hex')}"` };
+      madeFrom = from;
+    }
+    return made;
+  };
+}
+
+/**
+ * This program in its edition "anostore": it serves the files of the
+ * tools of the anoStore, and nothing else. A tool of the anoStore is one
+ * folder of files that an approved maker made, which the masterpod holds
+ * in its database. Each tool has a host name of its own, its folder's
+ * name in front of the anoStore's domain name (config.anostoreUrl), and
+ * with it an origin of its own, which is never the wallet's.
+ *
+ * GET <the tool's host name>/<path> is asked of the masterpod as
+ * /anostore-file/<the folder's name>/<path>, a read that needs no login:
+ * a tool's files are the same for everybody. The folder's name is read
+ * from the request's Host header, which this program checks itself: a
+ * host name that is not a tool's is answered 404. Three of the browser's
+ * headers go with the ask: Range, for a sound or a video file that a
+ * player asks for in parts; If-None-Match, by which a browser that has
+ * kept a file asks whether it has changed; and If-Range. The answer is
+ * handed on by ownStoreFileAnswer: a file goes out with its ETag, which
+ * is the SHA-256 of its bytes, and with ANOSTORE_KEEP, and a file that
+ * has not changed is answered 304 with no body. This program keeps no
+ * file and writes none.
+ *
+ * A tool's file is not a page of the wallet. It goes out with two of the
+ * page's safety headers (STORE_HEADERS); with a policy whose one rule is
+ * sandbox (ANOSTORE_SANDBOX), so that a tool's page may load, run and
+ * reach anything of its own and has the tool's own origin, also when
+ * somebody opens a file's URL in a tab; and with
+ * Access-Control-Allow-Origin: *, because a tool's files are public and
+ * a page that a tool shows in a sandboxed iframe of its own is a
+ * stranger to them. For the path anostore.js this program sends the
+ * build's own file, the same for every tool, whatever file of that name
+ * the tool's folder holds. Whatever else is asked, a path of another
+ * form, a method other than GET or HEAD and an ask that brings a body,
+ * is a 404 with no body that the browser does not keep. No page of the
+ * wallet and nothing under /api is served here.
+ *
+ * The connections to the masterpod stay open, as those to the validators
+ * do in the app's editions (the comment of forward): a tool's page asks
+ * for each of its files at every opening, hundreds of requests at one
+ * moment for a large tool, and each would otherwise open a connection
+ * and set up the encryption anew. A connection that sat unused for
+ * STORE_IDLE_MS is closed, and at most STORE_CONNECTIONS are open at one
+ * moment: a request beyond those waits for one to be free, so a rush of
+ * first openings of a large tool asks the masterpod for no more files at
+ * one moment than that.
+ */
+function createStoreApp(config) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  const hosts = storeHosts(config.anostoreUrl);
+  const script = storeScript(resolve(config.distDir, 'anostore.js'));
+  const agent = new (config.masterpodUrl.startsWith('https:') ? https : http).Agent({
+    keepAlive: true,
+    timeout: STORE_IDLE_MS,
+    maxSockets: STORE_CONNECTIONS,
+    maxFreeSockets: STORE_CONNECTIONS,
+  });
+
+  app.use((req, res, next) => {
+    res.set(STORE_HEADERS);
+    res.set('Cache-Control', 'no-store');
+    const host = hosts.exec(String(req.headers.host ?? '').toLowerCase().replace(/:[0-9]+$/, ''));
+    const length = req.headers['content-length'];
+    const bodiless = req.headers['transfer-encoding'] === undefined && (length === undefined || length === '0');
+    const file = host !== null && (req.method === 'GET' || req.method === 'HEAD') && bodiless ? STORE_FILE_PATH.exec(req.originalUrl.split('?')[0]) : null;
+    if (file === null) {
+      res.status(404).end();
+      return;
+    }
+    res.set('Content-Security-Policy', `sandbox ${ANOSTORE_SANDBOX}`);
+    res.set('Access-Control-Allow-Origin', '*');
+    if (file[1] === 'anostore.js') {
+      const own = script();
+      if (own === null) {
+        res.status(404).type('text/plain').send('no anostore.js in this build');
+        return;
+      }
+      // The browser keeps it and asks each time whether it has changed: it changes with a build of the wallet.
+      res.set('Cache-Control', ANOSTORE_KEEP);
+      res.set('ETag', own.etag);
+      res.type('text/javascript; charset=utf-8').send(own.body);
+      return;
+    }
+    const kept = {};
+    for (const name of ['range', 'if-none-match', 'if-range']) {
+      if (typeof req.headers[name] === 'string') kept[name] = req.headers[name];
+    }
+    for (const name of Object.keys(req.headers)) {
+      if (name !== 'connection') delete req.headers[name];
+    }
+    Object.assign(req.headers, kept);
+    req.anostoreFile = { folder: host[1], path: file[1] };
+    next();
+  });
+  app.use(
+    createProxyMiddleware({
+      target: config.masterpodUrl,
+      changeOrigin: true,
+      proxyTimeout: config.proxyTimeoutMs,
+      timeout: config.proxyTimeoutMs,
+      pathRewrite: (path, req) => `/anostore-file/${req.anostoreFile.folder}/${req.anostoreFile.path}`,
+      selfHandleResponse: true,
+      agent,
+      headers: { connection: 'keep-alive' },
+      on: {
+        error: (err, req, res) => {
+          console.log(`502 masterpod unavailable: ${req.method} ${req.anostoreFile.folder} ${req.originalUrl}: ${err.message}`);
+          if (!res.headersSent) {
+            res.removeHeader('Access-Control-Allow-Origin');
+            res.status(502).end();
+          } else res.end();
+        },
+        proxyRes: ownStoreFileAnswer,
+      },
+    }),
+  );
+  return app;
+}
+
 export function createApp(config) {
+  // Started with EDITION=anostore, this program is no edition of the app:
+  // it serves the files of the tools of the anoStore and nothing else.
+  if (config.edition === 'anostore') return createStoreApp(config);
+
   const app = express();
   app.disable('x-powered-by');
 
@@ -680,7 +894,7 @@ export function createApp(config) {
   // them the page's content security policy (pagePolicy), in force: the
   // browser blocks what the policy does not allow. Under /api the lines
   // below write API_HEADERS's own policy over it.
-  const policy = pagePolicy(config.livekitUrl);
+  const policy = pagePolicy(config.livekitUrl, config.anostoreUrl);
   app.use((req, res, next) => {
     res.set(PAGE_HEADERS);
     res.set('Content-Security-Policy', policy);
@@ -731,6 +945,7 @@ export function createApp(config) {
       vaultLockMinutes: config.vaultLockMinutes,
       lockOffsetMinutes: config.lockOffsetMinutes,
       spendingReminderAnos: config.spendingReminderAnos,
+      anostoreUrl: config.anostoreUrl,
     });
   });
   app.get('/api/health', (req, res) => {
@@ -914,74 +1129,17 @@ export function createApp(config) {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 
-  // The files of the tools of the anoStore, in front of the build's files
-  // and outside /api: GET /anostore/<the folder's name>/<path> is asked
-  // of the masterpod as /anostore-file/<the folder's name>/<path>, a read
-  // that needs no login: a tool's files are the same for everybody. Of
-  // the browser's headers only Range goes with the ask, for a sound or a
-  // video file that a player asks for in parts. A tool's file is not a
-  // page of the wallet: it goes out without X-Frame-Options, because the
-  // wallet's own page shows a tool in a frame and a tool's page may show
-  // another file of its folder in a frame of its own; with a policy whose
-  // one rule is sandbox (ANOSTORE_SANDBOX), so that a tool's page may
-  // load, run and reach anything and belongs to no address; and with
-  // Access-Control-Allow-Origin: *, because a page that belongs to no
-  // address is a stranger to its own files too. For the path anostore.js
-  // this program sends the build's own file, the same for every tool,
-  // whatever file of that name the tool's folder holds. Whatever else is
-  // under /anostore, an address of another form, a method other than GET
-  // or HEAD and an ask that brings a body, is a 404 that the browser does
-  // not keep.
-  const storeScript = resolve(config.distDir, 'anostore.js');
-  app.use('/anostore', (req, res, next) => {
+  // No file of a tool of the anoStore is served under an address of the
+  // wallet: a tool's files are served under the anoStore's own domain
+  // name, by this program in its edition "anostore" (createStoreApp).
+  // So every address under /anostore is a 404 here, in front of the
+  // build's files, and never the wallet's page, which the lines at the
+  // end would send for a path that is no file. A file of a tool under
+  // the wallet's own name would have the wallet's origin.
+  app.use('/anostore', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const length = req.headers['content-length'];
-    const bodiless = req.headers['transfer-encoding'] === undefined && (length === undefined || length === '0');
-    const file = (req.method === 'GET' || req.method === 'HEAD') && bodiless ? ANOSTORE_PATH.exec(req.originalUrl.split('?')[0]) : null;
-    if (file === null) {
-      res.status(404).json({ error: 'Not Found', path: req.originalUrl });
-      return;
-    }
-    res.removeHeader('X-Frame-Options');
-    res.set('Content-Security-Policy', `sandbox ${ANOSTORE_SANDBOX}`);
-    res.set('Access-Control-Allow-Origin', '*');
-    if (file[2] === 'anostore.js') {
-      // The browser keeps it and asks each time whether it has changed: it changes with a build of the wallet.
-      res.set('Cache-Control', 'no-cache');
-      res.sendFile(storeScript, (err) => {
-        if (err && !res.headersSent) res.status(404).type('text/plain').send('no anostore.js in this build');
-      });
-      return;
-    }
-    const range = req.headers.range;
-    for (const name of Object.keys(req.headers)) {
-      if (name !== 'connection') delete req.headers[name];
-    }
-    if (typeof range === 'string') req.headers.range = range;
-    req.anostoreFile = file;
-    next();
+    res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
-  app.use(
-    createProxyMiddleware({
-      target: config.masterpodUrl,
-      changeOrigin: true,
-      proxyTimeout: config.proxyTimeoutMs,
-      timeout: config.proxyTimeoutMs,
-      pathFilter: (path, req) => req.anostoreFile !== undefined,
-      pathRewrite: (path, req) => `/anostore-file/${req.anostoreFile[1]}/${req.anostoreFile[2]}`,
-      selfHandleResponse: true,
-      on: {
-        error: (err, req, res) => {
-          console.log(`502 masterpod unavailable: ${req.method} ${req.originalUrl}: ${err.message}`);
-          if (!res.headersSent) {
-            res.removeHeader('Access-Control-Allow-Origin');
-            res.status(502).end();
-          } else res.end();
-        },
-        proxyRes: ownStoreFileAnswer,
-      },
-    }),
-  );
 
   // The libraries that an anoTool's script can use (three.js, Chart.js
   // and the others), in front of the build's other files: the files of

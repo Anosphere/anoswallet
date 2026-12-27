@@ -4,7 +4,7 @@ import { LogService, reasonOf } from './log.service';
 /** The five editions of the app (wallet spec 12.1, 13.1, 14.1): the wallet, the same app with the moderator or the attestor section switched on, the business edition, where a business pod is made and used, or the analytics edition, which is the analytics page and no other page of the wallet (pages/analytics.page.ts). */
 export type Edition = 'wallet' | 'moderator' | 'attestor' | 'business' | 'analytics';
 
-/** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id, the three lock numbers and the limit of the spending account reminder; the browser never sees an address. */
+/** What GET /api/config answers: the three counts, the threshold, the deposit floor, the edition, the relying-party id, the three lock numbers, the limit of the spending account reminder, and where the files of the tools of the anoStore are served; the browser never sees a backend's address. */
 export interface WalletConfig {
   validators: number;
   keyholders: number;
@@ -24,6 +24,8 @@ export interface WalletConfig {
   lockOffsetMinutes?: number;
   /** The limit of the spending account reminder, in whole anos: the proxy's SPENDING_REMINDER_ANOS. Optional: a proxy that does not send it has no such reminder, and the wallet then reads no balance for it and shows neither its box nor the row Reminders of the Account page. */
   spendingReminderAnos?: number;
+  /** Where the files of the tools of the anoStore are served: the URL of a tool with a star in the place of the tool's folder name, such as https://*.example.com: the proxy's ANOSTORE_URL. Each tool has a host name of its own there, its folder's name in the star's place, and with it an origin of its own, which is never the wallet's. Optional: with a proxy that does not send it the wallet can show no tool of the anoStore and no tool's picture. */
+  anostoreUrl?: string;
 }
 
 /** The wallet's configuration, fetched from the proxy once (wallet spec 8.3). */

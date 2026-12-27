@@ -87,7 +87,9 @@ const DONE_LINE_MS = 4000;
  * store, which that file reaches for it; when the tool was not used for
  * an hour, the data store is closed, and the key of its newest blob is
  * handed to the masterpod before the tool shows (anostore.service). And
- * nobody changes such a tool, so its menu has no "Change this anoTool":
+ * a member does not change such a tool, so its menu has no "Change this
+ * anoTool"; its maker can update it, and the member then has the updated
+ * tool at its next opening:
  * it has "Earlier saves", which opens the page of the tool's earlier
  * saves (anostore-saves.page), and "Delete this anoTool". One that is an
  * anoCloudTool has "People" first, and only its owner has "Earlier
@@ -269,7 +271,7 @@ export class AnoToolPage {
   protected readonly entries = computed<ScreenEntry[]>(() => {
     const words = this.t();
     const title = this.title();
-    // A tool that was added from the anoStore: nobody changes it, and its owner can have an earlier save of it restored.
+    // A tool that was added from the anoStore: a member does not change it, and its owner can have an earlier save of it restored.
     if (this.added() !== null) {
       return [
         ...(this.cloud() === null ? [] : [{ label: words.anocloudtools.people, run: () => this.openPeople() }]),
@@ -474,7 +476,7 @@ export class AnoToolPage {
     this.shownId = toolId;
     this.tab.setTitle(typeName(cloud !== null));
     if (cloud !== null) {
-      // An added tool is never changed, so the masterpod names no number of changes with it: 0 stands for it.
+      // The masterpod names no number of changes with an added tool, also not after its maker updated the tool of the anoStore: 0 stands for it, so the wallet never opens an added tool anew because the tool was updated.
       this.cloud.set({ ...cloud, toolChanges: 0 });
       this.people.set(cloud.people.length);
       this.cloudTools.onScreen.set(toolId);
@@ -494,7 +496,7 @@ export class AnoToolPage {
       },
       words: () => this.t(),
     };
-    const frame = new StoreFrame(this.screen(), store, data, owner, this.session.username(), cloud === null ? null : cloud.people.filter((one) => typeof one === 'string'));
+    const frame = new StoreFrame(this.screen(), store, this.anostore.origin(store.folder), data, owner, this.session.username(), cloud === null ? null : cloud.people.filter((one) => typeof one === 'string'));
     this.storeFrame = frame;
     try {
       await frame.open();

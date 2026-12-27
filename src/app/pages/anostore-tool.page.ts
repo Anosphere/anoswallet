@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { askWhoFor } from '../components/who-for-dialog.component';
-import { AnoStoreService, storePicture } from '../services/anostore.service';
+import { AnoStoreService } from '../services/anostore.service';
 import { LanguageService } from '../services/language.service';
 import { AnoStoreToolAbout } from '../services/masterpod-api.service';
 
@@ -51,7 +51,9 @@ import { AnoStoreToolAbout } from '../services/masterpod-api.service';
       <mat-card-content>
         @if (tool(); as now) {
           <div class="head">
-            <img [src]="picture(now.folder)" alt="" />
+            @if (picture(now.folder); as address) {
+              <img [src]="address" alt="" />
+            }
             <h2>{{ now.title }}</h2>
           </div>
           <p class="about">{{ about() }}</p>
@@ -111,7 +113,10 @@ export class AnoStoreToolPage {
   /** The page was left: an answer that comes now changes nothing. */
   private left = false;
 
-  protected readonly picture = storePicture;
+  /** The URL of the tool's picture, or null while the wallet's settings are not read. */
+  protected picture(folder: string): string | null {
+    return this.anostore.picture(folder);
+  }
 
   constructor() {
     // The tool is read when the page opens, and again when the page's URL names another one.

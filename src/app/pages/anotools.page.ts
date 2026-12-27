@@ -9,7 +9,7 @@ import { AvatarComponent } from '../components/avatar.component';
 import { askConfirm } from '../components/confirm-dialog.component';
 import { askWhoFor } from '../components/who-for-dialog.component';
 import { AnoCloudToolsService } from '../services/anocloudtools.service';
-import { AnoStoreService, storePicture } from '../services/anostore.service';
+import { AnoStoreService } from '../services/anostore.service';
 import { AnoToolOpeningService } from '../services/anotool-opening.service';
 import { AnoToolsService, toolColour, toolIcon, toolIconDark } from '../services/anotools.service';
 import { LanguageService } from '../services/language.service';
@@ -294,7 +294,7 @@ export class AnoToolsPage {
   /** The URL of the picture of a tool that was added from the anoStore, or of an invitation to one: the file icon.png of the folder of that tool of the anoStore. Null for a tool that Joy made, and for a picture that did not load. */
   protected picture(tool: { store: { folder: string } | null }): string | null {
     const folder = tool.store?.folder;
-    return typeof folder !== 'string' || this.noPictures().has(folder) ? null : storePicture(folder);
+    return typeof folder !== 'string' || this.noPictures().has(folder) ? null : this.anostore.picture(folder);
   }
 
   /** A tool's own picture did not load: the wallet's icon shows on its square from now on. */

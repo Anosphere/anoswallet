@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { AnoCloudToolsService } from './anocloudtools.service';
+import { ConfigService } from './config.service';
 import { CryptoService } from './crypto.service';
 import { ApiResponse } from './log.service';
 import { AnoStoreRequest, AnoStoreSave, AnoStoreTool, AnoStoreToolAbout, MasterpodApiService } from './masterpod-api.service';
@@ -17,16 +18,17 @@ export interface AddedTool {
   secret: string | null;
 }
 
-/** The URL of the picture of a tool of the anoStore: the file icon.png of the tool's folder, which the wallet's server program hands out. */
-export function storePicture(folder: string): string {
-  return `/anostore/${encodeURIComponent(folder)}/icon.png`;
-}
+/** What the name of the folder of a tool of the anoStore can be: the masterpod's form, 1 to 40 small letters, digits and hyphens, with a letter or a digit first. A tool's host name is built from it. */
+const FOLDER_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /**
  * The anoStore in this wallet: a place where a member finds a tool that
  * an approved maker made, and adds it. A tool of the anoStore is one
- * folder of files, made outside the wallet, which the masterpod holds and
- * hands out, and which nobody changes. This service reads the tools for
+ * folder of files, made outside the wallet, which the masterpod holds.
+ * Its files are served under the anoStore's own domain name, each tool
+ * under a host name of its own (origin), and its maker can update it:
+ * every member who has added the tool then has the updated one at its
+ * next opening. This service reads the tools for
  * the page "anoStore" (anostore.page) and one tool for its own page
  * (anostore-tool.page), adds a tool, sends the requests of an added
  * tool's page to its data store (anostore-frame.ts), opens a closed data
@@ -69,11 +71,33 @@ export function storePicture(folder: string): string {
 export class AnoStoreService {
   private readonly api = inject(MasterpodApiService);
   private readonly cloudTools = inject(AnoCloudToolsService);
+  private readonly config = inject(ConfigService);
   private readonly crypto = inject(CryptoService);
   private readonly session = inject(SessionService);
 
   /** The tool that was added right before the anoTools screen opens: its title, and the pod that added it. It is taken once (takeAdded). */
   private added: { pod: string; title: string } | null = null;
+
+  /**
+   * The origin of a tool of the anoStore, which is the URL of the tool's
+   * folder: the tool's own host name, its folder's name in front of the
+   * anoStore's domain name, as the wallet's server program names it
+   * (anostoreUrl of /api/config, with a star in the folder's place). The
+   * tool's page is the file index.html there, and every other file of
+   * the folder is under it by its path. Null while the wallet's settings
+   * are not read, with a server program that names no such URL, and for
+   * a folder's name that is not in its form.
+   */
+  origin(folder: string): string | null {
+    const url = this.config.config()?.anostoreUrl;
+    return typeof url !== 'string' || !url.includes('*') || !FOLDER_NAME.test(folder) ? null : url.replace('*', folder);
+  }
+
+  /** The URL of the picture of a tool of the anoStore: the file icon.png of the tool's folder, under the tool's own host name. Null when the tool's origin is (origin). */
+  picture(folder: string): string | null {
+    const origin = this.origin(folder);
+    return origin === null ? null : `${origin}/icon.png`;
+  }
 
   /** The tools of the anoStore, the newest first. */
   list(): Promise<ApiResponse<{ tools: AnoStoreTool[] }>> {
