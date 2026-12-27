@@ -4,7 +4,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import { AnoStoreService, storePicture } from '../services/anostore.service';
+import { AnoStoreService } from '../services/anostore.service';
 import { LanguageService } from '../services/language.service';
 import { AnoStoreTool } from '../services/masterpod-api.service';
 
@@ -17,8 +17,9 @@ import { AnoStoreTool } from '../services/masterpod-api.service';
  * Under the title stands one sentence that says what the anoStore is,
  * and under it the tools (/list-anostore), the newest first, each with
  * its picture, its title and its one sentence. A tool's picture is the
- * file icon.png of the tool's folder, which the wallet's server program
- * hands out. A tap on a tool opens that tool's page, where a member
+ * file icon.png of the tool's folder, which is served under the tool's
+ * own host name (AnoStoreService.picture). A tap on a tool opens that
+ * tool's page, where a member
  * reads what its maker wrote about it and adds it. An anoStore with no
  * tool says so. A read that fails shows one sentence with Retry, which
  * is what a business pod sees: the masterpod refuses it the read.
@@ -42,7 +43,9 @@ import { AnoStoreTool } from '../services/masterpod-api.service';
           }
           @for (tool of list; track tool.storeToolId) {
             <a class="row" [routerLink]="['/anopod/store', tool.storeToolId]">
-              <img [src]="picture(tool.folder)" alt="" />
+              @if (picture(tool.folder); as address) {
+                <img [src]="address" alt="" />
+              }
               <span class="texts">
                 <span class="name">{{ tool.title }}</span>
                 <span class="muted">{{ tool.sentence }}</span>
@@ -84,7 +87,10 @@ export class AnoStorePage {
   /** The reads counted, so an answer that comes after a newer read began, or after the page was left, is dropped. */
   private reads = 0;
 
-  protected readonly picture = storePicture;
+  /** The URL of a tool's picture, or null while the wallet's settings are not read. */
+  protected picture(folder: string): string | null {
+    return this.anostore.picture(folder);
+  }
 
   constructor() {
     void this.load();

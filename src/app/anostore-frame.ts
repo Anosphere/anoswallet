@@ -20,34 +20,44 @@ import type { AnoCloudToolNews, AnoStoreData, AnoStoreRequest } from './services
  * shown as a stranger:
  *
  * - The tool's page stands in <iframe sandbox="allow-scripts
- *   allow-popups allow-popups-to-escape-sandbox allow-downloads
- *   allow-modals allow-forms allow-pointer-lock allow-orientation-lock"
- *   allowfullscreen src="/anostore/<folder>/index.html">: the tool's own
- *   page is its `src`. The `sandbox` attribute never has
- *   allow-same-origin, so the page in the iframe has no origin: it
- *   reaches neither the wallet's page nor its memory, its keys or what
- *   the browser keeps for the wallet's origin. It never has
- *   allow-top-navigation either, so a tool cannot send the wallet's tab
- *   to another page. The iframe has no `allow` attribute, so a tool gets
- *   no camera, no microphone and no location.
- * - The wallet's server program hands out the tool's files
- *   (server/app.js), each with a policy whose one rule is sandbox, with
- *   the same values, so a file that is opened in a tab of its own has no
- *   origin either. Unlike a tool that Joy made, a tool of the anoStore
+ *   allow-same-origin allow-popups allow-popups-to-escape-sandbox
+ *   allow-downloads allow-modals allow-forms allow-pointer-lock
+ *   allow-orientation-lock" allowfullscreen
+ *   src="<the tool's origin>/index.html">: the tool's own page is its
+ *   `src`. The tool's origin is the tool's own host name under the
+ *   anoStore's domain name, its folder's name in front
+ *   (AnoStoreService.origin), and never a name of the wallet. With
+ *   allow-same-origin the page in the iframe has that origin, and the
+ *   browser's same-origin policy keeps it away from the wallet's page,
+ *   its memory, its keys and what the browser keeps for the wallet's
+ *   origin, as it keeps any website away from any other. The `sandbox`
+ *   attribute never has allow-top-navigation, so a tool cannot send the
+ *   wallet's tab to another page. The iframe has no `allow` attribute,
+ *   so a tool gets no camera, no microphone, no location and no passkey.
+ * - The wallet's server program serves the tool's files under that host
+ *   name, in its edition "anostore" (createStoreApp in server/app.js),
+ *   each with a policy whose one rule is sandbox, with the same values.
+ *   No file of a tool is served under a name of the wallet, so no
+ *   mistake in the attribute or in that policy can give a tool the
+ *   wallet's origin. Unlike a tool that Joy made, a tool of the anoStore
  *   loads any file of its folder, runs any script and may connect to the
- *   internet.
+ *   internet. With an origin of its own it can also keep things in the
+ *   browser on the phone, which are no part of its data store.
  * - Nothing passes between the iframe and the wallet's page but
  *   messages (postMessage). No message carries a key, in either
  *   direction, and none carries the added tool's id: the id of the tool
  *   that the wallet's page read itself goes into every request.
  *
- * A tool reaches two things through the wallet. The first is its data
- * store, which is everything that the added tool has saved, as records,
- * each a name and a value of any JSON. The second is a file of its own
- * folder in a way that the browser keeps (fileAsked). Inside the tool's
- * page the anoStore's own script, anostore.js (public/anostore.js),
- * offers the functions for both and sends this file one message for
- * each call; its head lists the functions.
+ * A tool reaches one thing through the wallet: its data store, which is
+ * everything that the added tool has saved, as records, each a name and
+ * a value of any JSON. Inside the tool's page the anoStore's own script,
+ * anostore.js (public/anostore.js), offers the functions for it and
+ * sends this file one message for each call; its head lists the
+ * functions. A file of its own folder the tool's page loads by itself,
+ * by the file's path or with the function file() of anostore.js, which
+ * fetches the file in the tool's page. A tool of the anoStore can be
+ * updated, so the browser keeps a tool's files and asks at each opening
+ * whether a file has changed (server/app.js).
  *
  * The messages. From the iframe: { anoStore: <what>, id, ... }, one
  * call, to which one answer with the same id goes back; and { anoStore:
@@ -61,23 +71,25 @@ import type { AnoCloudToolNews, AnoStoreData, AnoStoreRequest } from './services
  * a stranger's (heard):
  *
  * - It hears a message only from the `contentWindow` of the iframe that
- *   it made, and posts only to that window.
+ *   it made, and only when the message's origin is the tool's own. It
+ *   posts only to that window, with the tool's origin as the target. So
+ *   a page of another origin that stands in the iframe, another tool's
+ *   among them, is not heard and is told nothing.
  * - A message is an object whose `anoStore` is a text, and a call's `id`
  *   is a whole number. Anything else is dropped.
- * - A call is one of nine (`what`). `me` and `people` are answered
+ * - A call is one of eight (`what`). `me` and `people` are answered
  *   here, from what the wallet's page read: this member's username, and
  *   the usernames of everybody in the tool. `get`, `list`, `find`,
  *   `count`, `load` and `write` each become one signed request to the
  *   masterpod (/anostore-data). The request is built from the named
  *   parts that the call takes, as JSON, and from nothing else of the
  *   message. A part that JSON cannot say, and any other `what`, is
- *   answered with the code `wrong`. `file` is the ninth (fileAsked).
+ *   answered with the code `wrong`.
  * - The calls are counted (counted), as the requests of a tool that Joy
  *   made are: 300 in one minute of the clock are sent on. One beyond
  *   that waits until the next minute begins, and the wallet says so
  *   under its pill while calls wait. At most 300 wait; one beyond those
- *   is answered at once with the code `too-many`. A call `file` is not
- *   counted: it is no request to the masterpod's data store.
+ *   is answered at once with the code `too-many`.
  * - Nothing of a message is ever written into the wallet's page.
  *
  * An answer of the masterpod goes back with the parts that anostore.js
@@ -87,21 +99,6 @@ import type { AnoCloudToolNews, AnoStoreData, AnoStoreRequest } from './services
  * `changed`, with the names of the records, and `gone`. For everything
  * else it is `no-answer`: a request that got no answer, a wallet that is
  * logged out, a tool that this member is no longer in.
- *
- * A file of the tool's own folder. The tool's page can load every file
- * of its folder by the file's path. Chrome keeps nothing of what a page
- * with no origin loads, so a phone with Chrome downloads such a file
- * again at every opening of the tool. For the call `file` this file
- * fetches the file itself, at /anostore/<folder>/<path>, and posts its
- * bytes into the iframe, where anostore.js makes a Blob of them. What
- * the wallet's page fetches, the browser keeps as it keeps the wallet's
- * own files, for the year that the file's Cache-Control names
- * (server/app.js): a later opening then gets the file from the phone.
- * The path is held to the form of a path inside a tool's folder, so the
- * fetch reaches a file of this tool's own folder and nothing else. The
- * bytes are handed over and not copied, and nothing of the file stays
- * in the wallet's page. The wallet writes nothing to the phone for it:
- * what is kept, and for how long, is the browser's own cache.
  *
  * A closed data store. While a tool is in use, and for an hour after,
  * its records are rows at the masterpod. Then the masterpod encrypts
@@ -135,11 +132,8 @@ import type { AnoCloudToolNews, AnoStoreData, AnoStoreRequest } from './services
  * leaves free. The tool's page is told nothing of the screen around it.
  */
 
-/** What the name of the folder of a tool of the anoStore can be: the masterpod's form, 1 to 40 small letters, digits and hyphens. The iframe's `src` is built from it. */
-const FOLDER_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-
-/** The values of the iframe's `sandbox` attribute. They are the words of the sandbox rule in the policy of each of the tool's files (ANOSTORE_SANDBOX in server/app.js): a page gets only what both allow. */
-const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-forms allow-pointer-lock allow-orientation-lock';
+/** The values of the iframe's `sandbox` attribute. They are the words of the sandbox rule in the policy of each of the tool's files (ANOSTORE_SANDBOX in server/app.js): a page gets only what both allow. allow-same-origin lets the tool's page keep the origin of its own URL, which is never the wallet's. */
+const SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-forms allow-pointer-lock allow-orientation-lock';
 
 /** How many calls of one open tool are sent on in one minute of the clock, and how many more wait for the next minute at the most: the numbers of a tool that Joy made (anotool-frame.ts). */
 const REQUESTS_PER_MINUTE = 300;
@@ -149,10 +143,6 @@ const NAMES_AT_ONCE = 1_000;
 
 /** How many characters one request of a tool's page has at the most, as JSON. The masterpod takes ten megabytes of records in one request, and anostore.js sends no more: this bound stands far above that, and keeps a message that no honest call makes from being signed. */
 const REQUEST_MAX_CHARS = 80_000_000;
-
-/** What the path of a file inside a tool's folder can be, from the folder's top: parts of small letters, digits, hyphens, underscores and dots, each with a letter or a digit first, with slashes between them, and at most FILE_PATH_MAX_CHARS characters. It is the masterpod's form and the one of the address under /anostore (server/app.js). No such path leads out of the folder. */
-const FILE_PATH = /^(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/;
-const FILE_PATH_MAX_CHARS = 200;
 
 /** The parts of a call that go into its request, by what the call asks: the named parts that the masterpod takes for it, and nothing else of the message. */
 const TAKEN = new Map<string, readonly string[]>([
@@ -224,8 +214,7 @@ function closedOf(res: ApiResponse<unknown>): { blobId: string; head: string } |
 export class StoreFrame {
   /** The iframe with the tool's page; null until `open` has made it. */
   private frame: HTMLIFrameElement | null = null;
-  /** The tool of the anoStore that was added: the name of its folder, and its title. */
-  private readonly folder: string;
+  /** The tool of the anoStore that was added: its title. */
   private readonly title: string;
   /** The name of the tool's type, for the wallet's sentences. */
   private readonly typeName: string;
@@ -258,27 +247,29 @@ export class StoreFrame {
   private waiting = 0;
   /** The page of the tool was left: an answer that comes now changes nothing. */
   private closed = false;
-  /** Ends the fetches of the tool's files that are under way when the page of the tool is left. */
-  private readonly left = new AbortController();
 
   /**
    * `store` is the tool of the anoStore that was added, as /get-anotool
-   * named it: the name of its folder, from which the iframe's `src` is
-   * built, and its title. `data` says where the added tool's data store
-   * stands. `me` is this member's username. `people` holds, for an
-   * anoCloudTool, the usernames of everybody in it, the owner's first,
-   * and is null for a tool that one member has alone. No message carries
-   * the added tool's id: the page's service adds it to each request.
+   * named it: its title. `origin` is the tool's origin, the URL of its
+   * folder under the tool's own host name (AnoStoreService.origin), from
+   * which the iframe's `src` is built, by which a message of the tool's
+   * page is known and to which every message for it is posted; null for
+   * a tool whose origin the wallet does not know, which cannot be shown.
+   * `data` says where the added tool's data store stands. `me` is this
+   * member's username. `people` holds, for an anoCloudTool, the
+   * usernames of everybody in it, the owner's first, and is null for a
+   * tool that one member has alone. No message carries the added tool's
+   * id: the page's service adds it to each request.
    */
   constructor(
     private readonly screen: StoreScreen,
-    store: { folder: string; title: string },
+    store: { title: string },
+    private readonly origin: string | null,
     data: AnoStoreData,
     private readonly owner: StoreOwner,
     private readonly me: string,
     people: string[] | null,
   ) {
-    this.folder = store.folder;
     this.title = store.title;
     this.people = people;
     this.typeName = typeName(people !== null);
@@ -288,15 +279,15 @@ export class StoreFrame {
     this.blob = data.open !== false ? null : typeof data.blobId === 'string' && typeof data.head === 'string' ? { blobId: data.blobId, head: data.head } : 'none';
   }
 
-  /** Opens the tool: when its data store is closed, the key of its newest blob is worked out and handed to the masterpod first. Then the iframe is made and put into its place, where it loads the tool's own page. It resolves when the iframe is in its place, or when the page of the tool was left meanwhile. It throws for a tool that cannot be shown: a folder whose name is not in its form, and a closed data store that could not be opened. */
+  /** Opens the tool: when its data store is closed, the key of its newest blob is worked out and handed to the masterpod first. Then the iframe is made and put into its place, where it loads the tool's own page. It resolves when the iframe is in its place, or when the page of the tool was left meanwhile. It throws for a tool that cannot be shown: a tool whose origin the wallet does not know, and a closed data store that could not be opened. */
   async open(): Promise<void> {
-    if (!FOLDER_NAME.test(this.folder) || this.blob === 'none') throw new Error('the anoTool could not be loaded');
+    if (this.origin === null || this.blob === 'none') throw new Error('the anoTool could not be loaded');
     if (this.blob !== null && !(await this.unlock(this.blob.blobId, this.blob.head)) && !this.closed) throw new Error("the anoTool's data store could not be opened");
     if (this.closed) return;
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', SANDBOX);
     frame.setAttribute('allowfullscreen', '');
-    frame.setAttribute('src', `/anostore/${this.folder}/index.html`);
+    frame.setAttribute('src', `${this.origin}/index.html`);
     frame.title = this.title;
     frame.style.display = 'block';
     frame.style.width = '100%';
@@ -311,10 +302,9 @@ export class StoreFrame {
     this.screen.holds(this);
   }
 
-  /** Takes the iframe away. An answer that is still on its way changes nothing afterwards, and a file of the tool that is still arriving is fetched no further. */
+  /** Takes the iframe away. An answer that is still on its way changes nothing afterwards. */
   close(): void {
     this.closed = true;
-    this.left.abort();
     window.removeEventListener('message', this.hears);
     this.frame?.removeEventListener('load', this.loaded);
     this.frame?.remove();
@@ -333,14 +323,14 @@ export class StoreFrame {
 
   // --- the iframe's messages ------------------------------------------------------
 
-  /** Posts one message to the iframe's `contentWindow`, and to no other. The page in the iframe has no origin, so the message can name none. What `handedOver` lists goes to the iframe's page whole and is no longer this page's. */
-  private post(message: Record<string, unknown>, handedOver: Transferable[] = []): void {
-    if (!this.closed) this.frame?.contentWindow?.postMessage(message, '*', handedOver);
+  /** Posts one message to the iframe's `contentWindow`, and to no other, with the tool's origin as the target: the browser hands the message over only while a page of that origin stands in the iframe. */
+  private post(message: Record<string, unknown>): void {
+    if (!this.closed && this.origin !== null) this.frame?.contentWindow?.postMessage(message, this.origin);
   }
 
-  /** One message of whatever window: only one from the `contentWindow` of this file's own iframe is heard, and it is taken as a stranger's. */
+  /** One message of whatever window: only one from the `contentWindow` of this file's own iframe is heard, and only when its origin is the tool's own, and it is taken as a stranger's. */
   private heard(event: MessageEvent): void {
-    if (this.closed || this.frame === null || event.source === null || event.source !== this.frame.contentWindow) return;
+    if (this.closed || this.frame === null || event.source === null || event.source !== this.frame.contentWindow || event.origin !== this.origin) return;
     const message: unknown = event.data;
     if (typeof message !== 'object' || message === null) return;
     const said = message as Record<string, unknown>;
@@ -366,10 +356,9 @@ export class StoreFrame {
     this.post({ anoStoreAnswer: true, id, error, code, ...(names === undefined ? {} : { names }) });
   }
 
-  /** One call of anostore.js: counted, held to its form, done, and answered once. A call for a file of the tool's own folder is answered before the count: it is no request to the masterpod's data store. */
+  /** One call of anostore.js: counted, held to its form, done, and answered once. */
   private async called(id: number, what: string, said: Record<string, unknown>): Promise<void> {
     try {
-      if (what === 'file') return await this.fileAsked(id, said['path']);
       if (!(await this.counted())) return this.refuse(id, 'too-many', 'the tool asks too fast');
       if (what === 'me') return this.answer(id, { me: this.me });
       if (what === 'people') {
@@ -397,41 +386,6 @@ export class StoreFrame {
       // A request that threw is a request that got no answer.
       this.refuse(id, 'no-answer', 'no answer');
     }
-  }
-
-  /**
-   * The call `file`: a file of the tool's own folder, for a tool that
-   * wants the browser to keep it. `path` is the file's path from the
-   * folder's top, as the tool's page said it. A path that is not in the
-   * form of one is answered with the code `wrong`, and nothing is
-   * fetched. Else this page fetches the file at its address under
-   * /anostore, as the tool's own page would, and the browser's cache
-   * answers when it holds the file. A folder that has no such file is
-   * answered with `wrong`: the tool's code names a file that is not
-   * there. A file that did not arrive whole is answered with
-   * `no-answer`. A file that arrived is posted into the iframe as
-   * { anoStoreAnswer: true, id, type, bytes }: `type` is the type that
-   * the wallet's server program sent it with, and `bytes` its bytes,
-   * handed over and not copied. The fetch has no time limit, as the call
-   * has none in anostore.js: a large file takes as long as the
-   * connection needs. It ends when the page of the tool is left.
-   */
-  private async fileAsked(id: number, path: unknown): Promise<void> {
-    if (typeof path !== 'string' || path.length < 1 || path.length > FILE_PATH_MAX_CHARS || !FILE_PATH.test(path)) {
-      return this.refuse(id, 'wrong', "file() takes the path of a file of the tool's folder from the folder's top");
-    }
-    let type: string;
-    let bytes: ArrayBuffer;
-    try {
-      const res = await fetch(`/anostore/${this.folder}/${path}`, { signal: this.left.signal });
-      if (res.status === 404) return this.refuse(id, 'wrong', `the folder has no file ${path}`);
-      if (!res.ok) return this.refuse(id, 'no-answer', 'the file did not arrive');
-      type = res.headers.get('content-type') ?? '';
-      bytes = await res.arrayBuffer();
-    } catch {
-      return this.refuse(id, 'no-answer', 'the file did not arrive');
-    }
-    this.post({ anoStoreAnswer: true, id, type, bytes }, [bytes]);
   }
 
   /** Sends one request to the tool's data store and posts the masterpod's answer back. A request that met a closed data store is sent again, once, after the key of the newest blob was handed over. A write that the full data store refused also has the wallet say its own sentence. */

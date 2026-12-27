@@ -3,9 +3,9 @@
  *
  * The wallet's server program sends this file for the path anostore.js of
  * every tool of the anoStore, whatever file of that name the tool's folder
- * holds (server/app.js). It gives a tool's page the object anoStore, through
- * which the tool reads and writes its data store, which is everything that
- * the added tool has saved:
+ * holds (createStoreApp in server/app.js). It gives a tool's page the object
+ * anoStore, through which the tool reads and writes its data store, which is
+ * everything that the added tool has saved:
  *
  *   anoStore.get(name)                   the value of one record, or null
  *   anoStore.set(name, value, options)   writes one record whole
@@ -21,26 +21,29 @@
  *   anoStore.people()                    the usernames of everybody in the tool, the owner's first
  *   anoStore.load()                      every record as one object, or null
  *   anoStore.save(data)                  writes what changed in that object
- *   anoStore.file(path)                  a file of the tool's folder as a Blob, which the browser keeps
+ *   anoStore.file(path)                  a file of the tool's folder as a Blob
  *
  * Every function but onChange returns a Promise. A rejected Promise carries
  * an Error whose code is 'full', 'too-large', 'changed', 'gone', 'too-many',
  * 'wrong' or 'no-answer'.
  *
- * A tool's page stands in an iframe of the wallet's page and has no origin,
- * so it reaches nothing of the wallet. This script and the wallet's page
- * talk in messages (postMessage) alone, and no message carries a key or the
- * added tool's id. To the wallet's page go { anoStore: <what>, id, ... } for
- * a call, and { anoStore: 'hello' } when a page of the tool begins. From it
- * come { anoStoreAnswer: true, id, ... }, the answer to the call `id`, and
- * { anoStoreChange: true, names }, the names of the records that somebody
- * else in the tool wrote or deleted. The wallet's side of it is
- * src/app/anostore-frame.ts: it counts the calls, sends each call for
- * records to the masterpod as one signed request, and posts the answer back.
- * For file() it fetches the file of the tool's folder itself and posts the
- * file's bytes back: what the wallet's page fetches, the browser keeps as it
- * keeps the wallet's own files, where Chrome keeps nothing of what a page
- * with no origin loads.
+ * A tool's page stands in an iframe of the wallet's page. Its origin is the
+ * tool's own, the tool's host name under the anoStore's domain name, and
+ * never the wallet's, so it reaches nothing of the wallet. This script and
+ * the wallet's page talk in messages (postMessage) alone, and no message
+ * carries a key or the added tool's id. To the wallet's page go
+ * { anoStore: <what>, id, ... } for a call, and { anoStore: 'hello' } when a
+ * page of the tool begins. From it come { anoStoreAnswer: true, id, ... },
+ * the answer to the call `id`, and { anoStoreChange: true, names }, the
+ * names of the records that somebody else in the tool wrote or deleted. The
+ * wallet's side of it is src/app/anostore-frame.ts: it counts the calls,
+ * sends each call for records to the masterpod as one signed request, and
+ * posts the answer back.
+ *
+ * file() sends no message: it fetches the file of the tool's folder in the
+ * tool's own page. The browser keeps a tool's files, and asks at each
+ * opening whether a file has changed, whether a tool loads a file by its
+ * path or with file().
  *
  * The script works in the tool's own page, the one that the wallet's page
  * shows in its iframe. A page that is opened by itself, or inside an iframe
@@ -122,8 +125,8 @@
     return { text: text };
   }
 
-  /** Sends one call to the page around this one and waits for its answer, WAIT_MS at the most; with `noLimit` for as long as it takes. */
-  function ask(what, fields, noLimit) {
+  /** Sends one call to the page around this one and waits for its answer, WAIT_MS at the most. */
+  function ask(what, fields) {
     if (!framed) return refuse('no-answer', 'anoStore does not work in this page: it is open by itself, or inside an iframe that the tool made. Open the tool in the wallet.');
     return new Promise(function (resolve, reject) {
       var id = nextId++;
@@ -137,7 +140,7 @@
         reject(failure('wrong', 'an argument of the call cannot be sent: it is not JSON'));
         return;
       }
-      var timer = noLimit ? null : setTimeout(function () {
+      var timer = setTimeout(function () {
         delete waiting[id];
         reject(failure('no-answer', 'no answer'));
       }, WAIT_MS);
@@ -410,18 +413,31 @@
 
   /**
    * A file of the tool's own folder, as a Blob. `path` is the file's path
-   * from the folder's top, such as 'img/world.png'. The page around the
-   * tool fetches the file, so the browser keeps it as it keeps that page's
-   * own files, also a browser that keeps nothing of what the tool's own
-   * page loads. The call has no time limit: a large file takes as long as
-   * the connection needs.
+   * from the folder's top, such as 'img/world.png'. The file is fetched in
+   * this page, under the tool's own host name, where the folder's top is
+   * the top of the address. The browser keeps the file as it keeps every
+   * file that the tool's page loads, and asks at each opening whether it
+   * has changed. A folder that has no such file is the code 'wrong': the
+   * tool's code names a file that is not there. A file that did not arrive
+   * is 'no-answer'. The Blob has the type that the file was sent with. The
+   * call has no time limit: a large file takes as long as the connection
+   * needs.
    */
   function file(path) {
     if (typeof path !== 'string' || path.length < 1 || path.length > PATH_LENGTH || !/^(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/.test(path)) {
       return refuse('wrong', 'file() takes the path of a file of the tool\'s folder from the folder\'s top, such as "img/world.png"');
     }
-    return ask('file', { path: path }, true).then(function (answer) {
-      return new Blob([answer.bytes], { type: answer.type || 'application/octet-stream' });
+    if (!framed) return refuse('no-answer', 'anoStore does not work in this page: it is open by itself, or inside an iframe that the tool made. Open the tool in the wallet.');
+    return fetch('/' + path).then(function (res) {
+      if (res.status === 404) throw failure('wrong', 'the folder has no file ' + path);
+      if (!res.ok) throw failure('no-answer', 'the file did not arrive');
+      var type = res.headers.get('content-type') || 'application/octet-stream';
+      return res.blob().then(function (blob) {
+        return blob.slice(0, blob.size, type);
+      });
+    }).catch(function (error) {
+      // A fetch that was rejected, and a file that broke off on its way, carry no code of the anoStore's.
+      throw error && error.code ? error : failure('no-answer', 'the file did not arrive');
     });
   }
 
