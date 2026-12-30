@@ -507,14 +507,12 @@ export class JoyService {
     return failure;
   }
 
-  /** The sentence for a refusal of /ask-joy: the four of the masterpod's own checks in the member's words, anything else as the wallet shows every refusal. Since 2026-11-26 (wallet spec 4.23) two more of the masterpod's checks have a sentence, both for a message with a picture: the day's pictures, and uploads switched off. */
+  /** The sentence for a refusal of /ask-joy: the four of the masterpod's own checks in the member's words, anything else as the wallet shows every refusal. The four: Joy is switched off; the anoPod has nothing left of its total limit, the limit for Joy and the AI models, which is told with the moment at which it resets; the conversation is too long; and the memory file is too long. */
   private refusalWords(res: ApiResponse<unknown>): string {
     const words = this.lang.words().joy;
     const reason = (res.body as Partial<ApiError> | null)?.error;
     if (reason === 'joy is off') return words.off;
-    if (reason === 'daily limit reached') return words.dailyLimit(this.nextDay());
-    if (reason === 'daily upload limit reached') return words.uploadLimit(this.nextDay());
-    if (reason === 'uploads are off') return words.uploadsOff;
+    if (res.status === 429 && reason === 'total limit reached') return words.totalLimit(this.dayEnd((res.body as { nextAt?: unknown } | null)?.nextAt));
     if (reason === 'conversation too long') return words.messageTooLong;
     if (reason === 'memory too long') return words.memoryTooLong;
     return `/ask-joy: ${reasonOf(res)}`;
@@ -528,11 +526,12 @@ export class JoyService {
     return words.cutOff;
   }
 
-  /** When the masterpod's day ends, as a time of the member's own clock: the count of messages is for a day of UTC, which in Thailand begins at 07:00. Since 2026-11-26 (wallet spec 4.23) the count of the pictures that a member sends is for the same day. */
-  private nextDay(): string {
+  /** When the masterpod's day ends, as a time of the member's own clock: the total limit gets its next amount when a day of UTC ends, which in Thailand is at 07:00, and the refusal names that moment (`nextAt`). When it names none, the day ends at the next midnight of UTC. */
+  private dayEnd(nextAt: unknown): string {
     const now = new Date();
-    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-    return next.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' });
+    const named = typeof nextAt === 'string' ? new Date(nextAt) : new Date(Number.NaN);
+    const end = Number.isNaN(named.getTime()) ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)) : named;
+    return end.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' });
   }
 
   /**
