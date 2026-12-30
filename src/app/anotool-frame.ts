@@ -645,10 +645,6 @@ const PRESS_ENTRIES_MAX = 100;
 const PHOTOS_PER_DAY = 100;
 const KEEPERS_PER_DAY = 40;
 
-/** How many questions a pod's tools ask the small AI model on one day, and how many the large one: the masterpod's two settings as production has them. Each stands in the sentence of the day's questions when the masterpod's refusal names no number. */
-const SMALL_QUESTIONS_PER_DAY = 200;
-const LARGE_QUESTIONS_PER_DAY = 50;
-
 /** How the masterpod's refusal of a picture that the picture check stopped begins; the rule's name follows it. */
 const PICTURE_STOPPED = 'picture stopped: ';
 
@@ -1487,21 +1483,20 @@ export class ToolFrame {
     return this.owner.words().keepers.tooLarge(Math.floor(most.bytes / 1_048_576), Math.floor(most.pixels / 1_000_000));
   }
 
-  /** The sentence for a question, or for a press of "Make a layout", that the masterpod refused or that got no answer: a model that is switched off, a question that is too long, a picture that the masterpod could not read as one, and the day's questions, with the limit and with the phone's own time of the moment at which the masterpod's day ends. A new layout counts as a question to the large model. Everything else as every press (refused). */
-  private questionRefused(res: ApiResponse<unknown>, row: AnoToolButton): ToolLine {
+  /** The sentence for a question, or for a press of "Make a layout", that the masterpod refused or that got no answer: a model that is switched off, a question that is too long, a picture that the masterpod could not read as one, and an anoPod that has nothing left of its total limit, the limit for Joy and the AI models, with the phone's own time of the moment at which the masterpod's day ends. What a question costs counts toward the limit of the person who presses, and so does a new layout. Everything else as every press (refused). */
+  private questionRefused(res: ApiResponse<unknown>): ToolLine {
     const words = this.owner.words();
     const reason = errorOf(res);
     if (res.status === 503 && (reason === 'small model is off' || reason === 'large model is off')) return this.failed(words.anotools.modelOff);
     if (res.status === 400 && reason === 'question too long') return this.failed(words.anotools.questionTooLong);
     if (res.status === 400 && reason === 'invalid picture') return this.failed(words.camera.unreadable);
-    if (res.status === 429 && reason === 'too many questions today') {
-      const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
-      const limit = typeof perDay === 'number' ? perDay : row.skill === 'ask_small_model' ? SMALL_QUESTIONS_PER_DAY : LARGE_QUESTIONS_PER_DAY;
+    if (res.status === 429 && reason === 'total limit reached') {
+      const { nextAt } = res.body as { nextAt?: unknown };
       // The masterpod's day is a day of UTC: when the refusal names no moment, it ends at the next midnight of UTC.
       const now = new Date();
       const named = typeof nextAt === 'string' ? new Date(nextAt) : new Date(Number.NaN);
       const end = Number.isNaN(named.getTime()) ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)) : named;
-      return this.failed(words.anotools.questionsLimit(limit, end.toLocaleTimeString(this.owner.tag(), { hour: 'numeric', minute: '2-digit' })));
+      return this.failed(words.joy.totalLimit(end.toLocaleTimeString(this.owner.tag(), { hour: 'numeric', minute: '2-digit' })));
     }
     return this.refused(res);
   }
@@ -1868,7 +1863,7 @@ export class ToolFrame {
     }
     const res = await this.owner.ask(row.name, carried, (line) => this.post({ kind: 'line', id, line }), picture);
     if (this.closed) return;
-    this.answer(id, res, this.questionRefused(res, row));
+    this.answer(id, res, this.questionRefused(res));
   }
 
   /** "Make a layout". The answer is a stream of lines, as a question's is, and each goes into the frame as it arrives. What the AI model wrote about a thing that it left out stands in the last line: this file keeps it from the stream that it reads itself, for the sentence that the layout is made. A refusal for the two texts together says that the description is too long when it is longer than the masterpod takes. */
@@ -1889,7 +1884,7 @@ export class ToolFrame {
     const description = (carried['values'] as { description?: unknown } | null)?.description;
     if (res.status === 400 && reason === 'invalid values' && typeof description === 'string' && Array.from(description).length > DESCRIPTION_MAX_CHARS) return this.answer(id, res, this.failed(words.descriptionLong));
     if (res.status === 409 && reason === 'too many layouts') return this.answer(id, res, this.failed(words.layoutsFull(this.typeName, TOOL_LAYOUTS_MAX)));
-    this.answer(id, res, this.questionRefused(res, row));
+    this.answer(id, res, this.questionRefused(res));
   }
 
   // --- the pictures ---------------------------------------------------------------

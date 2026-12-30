@@ -2750,12 +2750,12 @@ export class MasterpodApiService {
    * off`.
    *
    * A refusal comes with its status in place of the lines: 503 joy is
-   * off, 429 daily limit reached, 400 conversation too long, 400 memory
-   * too long, and the refusals of every route at level setup. Since
-   * 2026-11-26 three more, each only for a message with a picture: 400
+   * off, 429 total limit reached, which carries `nextAt`, the moment at
+   * which the masterpod's day ends, beside `error`, 400 conversation too
+   * long, 400 memory too long, and the refusals of every route at level
+   * setup. And one only for a message with a picture: 400
    * invalid upload: and the reason (a picture that the masterpod's check
-   * does not take, which the wallet's own redraw never sends), 503
-   * uploads are off, and 429 daily upload limit reached.
+   * does not take, which the wallet's own redraw never sends).
    */
   askJoy(messages: JoyMessage[], memory: string, onLine: (line: unknown) => void): Promise<ApiResponse<LinesRead>> {
     const envelope = this.session.sign('/ask-joy', { messages, memory });
@@ -3443,8 +3443,8 @@ export class MasterpodApiService {
    * photo 400 invalid entryId and invalid photoKey, 503 photos are off,
    * 404 entry not found, 400 entry has no photo, 503 anotools
    * unavailable and 409 wrong photo key; 400 nothing to ask; and 429
-   * too many questions today, which carries `nextAt`, the moment at
-   * which the masterpod's day ends, and `perDay` beside `error`. The
+   * total limit reached, which carries `nextAt`, the moment at
+   * which the masterpod's day ends, beside `error`. The
    * wallet gives the call up when nothing arrives for JOY_SILENCE_MS.
    *
    * A press of make_layout goes the same way: the masterpod has the
@@ -3453,15 +3453,16 @@ export class MasterpodApiService {
    * { values, names }: `values` holds the two boxes of the row's form,
    * `description`, at most 4,000 characters, and `name`, at most 40;
    * `names` is { boxes, lists }, the names of the boxes and of the lists
-   * of the tool's buttons that make documents, as the page has them. It
-   * counts as one of the day's questions to the large model. Its answer
+   * of the tool's buttons that make documents, as the page has them. What
+   * it costs counts toward the anoPod's total limit, as a question to the
+   * large model does. Its answer
    * has no line of text: after the empty lines comes one last line,
    * `{ done: true, name, note }`, where `note` is what the model wrote
    * about a thing that it left out and is empty when it left nothing
    * out, or `{ error }`, which is `layout not made` when nothing is
    * kept, or one of the three of a question. Its refusals: 503 large
    * model is off and documents are off, 400 invalid values and invalid
-   * names, 409 too many layouts, and 429 too many questions today.
+   * names, 409 too many layouts, and 429 total limit reached.
    */
   askAnoToolModel(press: AnoToolPress, onLine: (line: unknown) => void, picture?: Blob): Promise<ApiResponse<LinesRead>> {
     const sent = picture === undefined ? this.session.sign('/press-anotool-button', press) : this.formOf('/press-anotool-button', press, picture);
@@ -3552,9 +3553,9 @@ export class MasterpodApiService {
    * it (getToolMakerMessage).
    * All of it travels in the clear inside the signed request: the
    * masterpod hands it to OpenAI's model, which answers as Joy and makes
-   * the tool. No message carries a picture. A message counts as one of
-   * the pod's messages of the day in the tool maker, which the masterpod
-   * counts apart from its messages to Joy. `keys` is for a new anoCloudTool
+   * the tool. No message carries a picture. What a message costs counts
+   * toward the pod's tools limit and toward its total limit, the
+   * masterpod's two limits by cost. `keys` is for a new anoCloudTool
    * alone: the keys that this wallet made for it, new ones with every
    * message, of which the masterpod takes the ones of the message with
    * which it writes the draft for the first time. They do not go to OpenAI.
@@ -3579,9 +3580,9 @@ export class MasterpodApiService {
    * kept tool of this pod; 503 tool maker is off; for a new tool while
    * the pod has no draft, 409 too many tools, which carries `perPod`
    * beside `error`, and 429 too many tools today, which carries `nextAt`
-   * and `perDay`; 429 too many messages today, which carries `nextAt`, the
-   * moment at which the masterpod's day ends, and `perDay`, the number of
-   * messages of one day; 409 joy is still answering, while the pod's
+   * and `perDay`; 429 total limit reached and 429 tools limit reached,
+   * each of which carries `nextAt`, the
+   * moment at which the masterpod's day ends; 409 joy is still answering, while the pod's
    * message before is still under way at the masterpod; 400 invalid
    * message; and 503 anotools unavailable.
    *

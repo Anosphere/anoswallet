@@ -989,17 +989,16 @@ export class ToolMakerService {
     return read;
   }
 
-  /** The sentence for a refusal of /ask-tool-maker: the tool maker's own, among them the one for the day's number of messages, Joy's own for the two that /ask-joy answers too, and anything else as the wallet shows every refusal. */
+  /** The sentence for a refusal of /ask-tool-maker: the tool maker's own, among them the one for an anoPod that has nothing left of its tools limit, the limit for making tools; Joy's own for the three that /ask-joy answers too, among them the one for the total limit; and anything else as the wallet shows every refusal. Each of the two limits is told with the moment at which it resets. */
   private refusalWords(res: ApiResponse<unknown>): string {
     const words = this.lang.words();
     const reason = (res.body as Partial<ApiError> | null)?.error;
     if (reason === 'tool maker is off') return words.toolMaker.off;
     if (res.status === 409 && reason === 'joy is still answering') return words.toolMaker.stillAnswering;
     if (res.status === 404 && reason === 'tool not found') return words.anotools.notYours;
-    if (res.status === 429 && reason === 'too many messages today') {
-      const { nextAt, perDay } = res.body as { nextAt?: unknown; perDay?: unknown };
-      const end = this.dayEnd(nextAt);
-      if (typeof perDay === 'number') return words.toolMaker.messagesToday(perDay, end.time, end.tomorrow);
+    if (res.status === 429 && (reason === 'tools limit reached' || reason === 'total limit reached')) {
+      const time = this.dayEnd((res.body as { nextAt?: unknown } | null)?.nextAt);
+      return reason === 'tools limit reached' ? words.toolMaker.toolsLimit(time) : words.joy.totalLimit(time);
     }
     if (reason === 'conversation too long') return words.joy.messageTooLong;
     if (reason === 'memory too long') return words.joy.memoryTooLong;
@@ -1015,12 +1014,12 @@ export class ToolMakerService {
     return words.cutOff;
   }
 
-  /** When the masterpod's day ends, as a time of the member's own clock, and whether that time lies on the day after today by that clock: the tool maker's messages are counted for a day of UTC, apart from Joy's own chat, and the refusal names the moment at which that day ends. When it names none, the day ends at the next midnight of UTC. */
-  private dayEnd(nextAt: unknown): { time: string; tomorrow: boolean } {
+  /** When the masterpod's day ends, as a time of the member's own clock: each of the two limits gets its next amount when a day of UTC ends, and the refusal names that moment (`nextAt`). When it names none, the day ends at the next midnight of UTC. */
+  private dayEnd(nextAt: unknown): string {
     const now = new Date();
     const named = typeof nextAt === 'string' ? new Date(nextAt) : new Date(Number.NaN);
     const end = Number.isNaN(named.getTime()) ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)) : named;
-    return { time: end.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' }), tomorrow: end.toDateString() !== now.toDateString() };
+    return end.toLocaleTimeString(this.lang.tag(), { hour: 'numeric', minute: '2-digit' });
   }
 
   /** The chat as it stands goes into the browser's database, encrypted, with what it is about and the draft's id; an empty chat takes the pod's entry out. Without the encryption key, and where the browser refuses its database, the chat is held here alone, until the tool maker is opened the next time. */
