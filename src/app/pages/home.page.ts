@@ -636,8 +636,9 @@ export class HomePage {
    * same moment, which starts the day until the next box. No box is
    * opened over another box. Three of the box's four ways out lead
    * somewhere. "To the Wallet page" opens the Wallet page and nothing
-   * more. "Ask Joy" opens Joy's page with the box's question in her
-   * message box, in front of what the box holds, not sent; the question
+   * more. "Ask Joy" opens the chat with Joy (/joy/chat) with the box's
+   * question in her message box, in front of what the box holds, not
+   * sent; the question
    * is put in after the page has opened, because Joy's page empties the
    * message box the first time it opens in a login (joy.service, open).
    * "Don't remind me again" opens the Reminders page, where the person
@@ -655,7 +656,7 @@ export class HomePage {
       this.reminder.toWallet();
       await this.router.navigateByUrl('/wallet');
     } else if (choice === 'joy') {
-      await this.router.navigateByUrl('/joy');
+      await this.router.navigateByUrl('/joy/chat');
       const question = this.t().spendingReminder.joyQuestion;
       this.joy.draft.update((draft) => (draft.trim() === '' ? question : `${question}\n${draft}`));
     } else if (choice === 'reminders') {

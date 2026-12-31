@@ -54,8 +54,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * page are keepers.service's.
  *
  * THE UPLOAD. The wallet sends the file that the phone hands over for a
- * picked video, as it is, in parts (video-upload.ts, which every upload
- * of a video in this wallet shares): a connection that is lost costs one
+ * picked video, as it is, in parts (video-upload.ts, which the uploads
+ * of a keeper's, a post's and a chat's video share): a connection that is lost costs one
  * part, which is sent again every few seconds until it gets through.
  * The wallet converts nothing, and for the upload it reads nothing of
  * the video but its first bytes, for its date (video-file.ts). The

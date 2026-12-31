@@ -1432,6 +1432,113 @@ export type VideoStanding =
   | { videoId: string; state: 'saved'; chatRoomId: string; keeperId?: undefined; postId?: undefined; bytes: number; milliseconds: number; width: number; height: number; head: string; still: string }
   | { videoId: string; state: Exclude<VideoState, 'saved'>; received?: number; fileBytes?: number; reason?: string | null; chatRoomId?: string };
 
+/** A category of anoCut's library, as /get-anocut hands it out: its id, and its name in English and in Thai. A music category also names its group, `mood` or `style`, under which the editor's page shows it. */
+export interface AnoCutCategory {
+  id: string;
+  en: string;
+  th: string;
+  group?: string;
+}
+
+/** The numbers that the editor's page holds itself to, as /get-anocut names them: `videos`, how many videos an edit takes; `maxSeconds`, how long they may be together; `maxFileBytes`, the most bytes of one video's file; `partBytes`, how many bytes one part of an upload holds; `sentenceChars`, how many characters the sentence to Joy takes; and `musicCategories`, how many music categories a member taps at the most. */
+export interface AnoCutLimits {
+  videos: number;
+  maxSeconds: number;
+  maxFileBytes: number;
+  partBytes: number;
+  sentenceChars: number;
+  musicCategories: number;
+}
+
+/** One video of an edit, as the masterpod lists it: its place, 1 to 5, in whose order the videos are joined; the number of bytes of the phone's file, and how many of them have arrived; and where it stands: `receiving` while parts are taken, `waiting` once the file is whole, `converting`, `done`, `refused`, with the reason `not a video` or `too long`, and `failed`. Once the video is read, its length in seconds and its picture's width and height. */
+export interface AnoCutVideo {
+  place: number;
+  bytes: number;
+  received: number;
+  state: 'receiving' | 'waiting' | 'converting' | 'done' | 'refused' | 'failed';
+  seconds: number | null;
+  width: number | null;
+  height: number | null;
+  reason: string | null;
+}
+
+/** What a member clicked for an edit: cut the pauses; remove background noise; captions of what is said; music, as the ids of up to three music categories; and a face effect, as its id, or null for none. */
+export interface AnoCutClicks {
+  pauses: boolean;
+  noise: boolean;
+  captions: boolean;
+  music: string[];
+  face: string | null;
+}
+
+/** What the editing program says it made of an edit, which the editor's page words itself: the length of the joined videos and of the finished video, in seconds; how many pauses were cut and how many seconds they were together, null when none were asked for; `cuts`, the stretches that were cut because of the sentence, in seconds of the uploaded videos as joined; whether the noise was removed; `music`, null when no music was asked for, and otherwise whether a track was found and the ids of the asked categories that the taken track lacks; how many of each other thing were put in; and `leftOut`, one line for each thing that was asked for and not made, with what it was and why. */
+export interface AnoCutMade {
+  secondsIn: number;
+  secondsOut: number;
+  pauses: { count: number; seconds: number } | null;
+  cuts: { from: number; to: number }[];
+  noise: boolean;
+  music: { found: boolean; missing: string[] } | null;
+  face: number;
+  stickers: number;
+  overlays: number;
+  texts: number;
+  captions: number;
+  looks: number;
+  speeds: number;
+  changes: number;
+  leftOut: { kind: string; why: string }[];
+}
+
+/**
+ * The pod's edit, as /get-anocut and /get-anocut-edit hand it out. A pod
+ * has one edit at the most. `state` says where it stands: `uploading`,
+ * while videos can be sent and taken out and the edit can be started;
+ * `working`, from the start on, while nothing can be changed; `ready`;
+ * and `failed`. With it: the videos, in the order of their places; the
+ * clicks and the sentence that the edit was last started with, the
+ * clicks null for an edit that was never started; while it is `working`,
+ * `step`, which is `waiting`, with `before`, how many edits stand in
+ * front of it, `reading`, `asking`, while Joy reads the sentence, or
+ * `making`, and null when the editing server could not be asked; `joy`,
+ * once the sentence was read: one sentence of the AI model's on what it
+ * did and one on what it could not do, each null when there is none;
+ * when it is `ready`, `made` (AnoCutMade) and `video`, the finished
+ * video's bytes, its length in seconds and its picture's width and
+ * height; and when it is `failed`, `why`: `failed`, the video could not
+ * be made, which is also what an edit says whose sentence could not be
+ * read, or `gone`, its files are no longer there.
+ */
+export interface AnoCutEdit {
+  editId: string;
+  state: 'uploading' | 'working' | 'ready' | 'failed';
+  videos: AnoCutVideo[];
+  clicks: AnoCutClicks | null;
+  sentence: string;
+  step: 'waiting' | 'reading' | 'asking' | 'making' | null;
+  before: number | null;
+  joy: { did: string | null; couldNot: string | null } | null;
+  made: AnoCutMade | null;
+  video: { bytes: number; seconds: number; width: number; height: number } | null;
+  why: 'failed' | 'gone' | null;
+}
+
+/** What /get-anocut answers, which is what the editor's page needs when it opens: `sentences`, false while the masterpod cannot have a sentence read, and the page then shows no box for one; the page's numbers (AnoCutLimits); the categories of the library's face effects and of its music; and the pod's edit, or null when it has none. */
+export interface AnoCutOpening {
+  sentences: boolean;
+  limits: AnoCutLimits;
+  categories: { face: AnoCutCategory[]; music: AnoCutCategory[] };
+  edit: AnoCutEdit | null;
+}
+
+/** A face effect, as /list-anocut-face-effects hands it out: its id, its name in English and in Thai, and its small picture, a WebP file as base64. */
+export interface AnoCutFaceEffect {
+  id: string;
+  en: string;
+  th: string;
+  picture: string;
+}
+
 /** The three sizes in which a keeper is kept, by the names that /add-keeper and /get-keeper use: the small picture of the list, the picture of the keeper's own page, and the original. */
 export type KeeperSize = 'thumbnail' | 'medium' | 'original';
 
@@ -3251,6 +3358,88 @@ export class MasterpodApiService {
   /** Deletes a video that this pod sent into a chat, for everybody: 200 { videoId, deleted: true }, also for a video that was deleted before. A video that is still on its way is ended and never saved. The masterpod cannot read a chat's messages, so the wallet sends this beside /delete-message when the member deletes a message that names a video. 404 video not found for an id that names no chat's video of this pod. The masterpod answers it while videos are off too. */
   deleteVideo(videoId: string, timeoutMs: number): Promise<ApiResponse<{ videoId: string; deleted: boolean }>> {
     return this.signed('/delete-video', { videoId }, false, timeoutMs);
+  }
+
+  // --- level setup: anoCut, the wallet's video editor ---
+  //
+  // A member picks up to five videos, clicks common edits, may write one
+  // sentence to Joy for anything else, and gets one edited video back,
+  // which the masterpod has made on the editing server. A pod has one
+  // edit at the most, named by an id that this wallet makes, 32 random
+  // bytes as hex. While the masterpod has anoCut off, each of the ten
+  // answers 503 anocut is off; each answers 503 anocut unavailable when
+  // the editing server or the database gave no usable answer; and a
+  // request that names an edit answers 404 edit not found when the pod
+  // has no edit of that id. The finished video is read from this wallet's
+  // server at /anocut-play/<the play's id>: by the browser's own player,
+  // and by this wallet's own code for a download. `timeoutMs` is how long
+  // the wallet waits for the answer of each.
+
+  /** What the editor's page needs when it opens (AnoCutOpening): whether a sentence can be written, the page's numbers, the categories of the library, and the pod's edit, or null when it has none. The request carries nothing. */
+  getAnoCut(timeoutMs: number): Promise<ApiResponse<AnoCutOpening>> {
+    return this.signed('/get-anocut', {}, false, timeoutMs);
+  }
+
+  /** Where the pod's edit stands: { edit }, an AnoCutEdit, or null for a pod that has none. The request carries nothing. `quiet` keeps the call out of the wallet's log: the editor's page asks every few seconds while a video is being prepared and while an edit is being made. */
+  getAnoCutEdit(timeoutMs: number, quiet = false): Promise<ApiResponse<{ edit: AnoCutEdit | null }>> {
+    return this.signed('/get-anocut-edit', {}, quiet, timeoutMs);
+  }
+
+  /** Starts the upload of one video of an edit, at a place from 1 to 5: 201 { received: 0, partBytes }, or 200 { received, partBytes } for a video that the editing server has parts of already, which is how a start that was sent a second time is answered. `received` is the byte at which the next part begins, and `partBytes` how many bytes one part holds. A pod that has no edit gets one by its first start, and a pod whose edit has another id gets this one in its place, with the other one's videos deleted. 409 edit under way, while the pod's edit is being made; 409 another file, when the place holds a file of another length, which is taken out first; 413 video too large; 400 invalid <field>. */
+  startAnoCutVideo(editId: string, place: number, fileBytes: number, timeoutMs: number): Promise<ApiResponse<{ received: number; partBytes: number }>> {
+    return this.signed('/start-anocut-video', { editId, place, fileBytes }, false, timeoutMs);
+  }
+
+  /** Sends one part of a video of an edit: a form with two parts, the signed request and `part`, the bytes. The signed request names the edit, the video's place, the byte of the file at which the part begins, the part's number of bytes and SHA-256, and the file's number of bytes. 200 { received, state }: how many bytes of the file the editing server has now, and `waiting` in the place of `receiving` when that is the whole file. 409 wrong place, with `received`, the byte at which the next part has to begin; 409 edit under way; 409 another file; 400 invalid part; 503 anocut busy, when the editing server has no room for the part. The call is not written into the wallet's log while it is answered with a 200: an upload is many parts. */
+  addAnoCutPart(part: { editId: string; place: number; at: number; partBytes: number; partSha256: string; fileBytes: number }, bytes: Blob, timeoutMs: number): Promise<ApiResponse<{ received: number; state: string }>> {
+    return this.signedUpload('/add-anocut-part', part, bytes, timeoutMs, 'part', true);
+  }
+
+  /** Takes one video out of an edit, whatever has arrived of it: 200 {}. 409 edit under way, while the edit is being made. */
+  removeAnoCutVideo(editId: string, place: number, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/remove-anocut-video', { editId, place }, false, timeoutMs);
+  }
+
+  /**
+   * Starts an edit: the editing server joins the edit's videos in the
+   * order of their places and makes one video of them, by the clicks
+   * and, when one is written, by the sentence. The sentence, 0 to 1,000
+   * characters, travels in the clear inside the signed request: the
+   * masterpod hands it to an AI model of Google's, which reads it for
+   * Joy. An edit that is ready, or that failed, is started anew in the
+   * same way, from the same videos.
+   *
+   * 200 { state: "working" }. The refusals: 409 edit under way; 409 no
+   * video; 409 videos not ready, while a video is still received or
+   * converted; 409 video refused, when a video that was refused or that
+   * failed has to be taken out first; 409 videos too long; 400 invalid
+   * clicks and 400 invalid sentence; and for an edit with a sentence
+   * 503 sentences are off and 429 total limit reached, which carries
+   * `nextAt`, the moment at which the masterpod's day ends, as the same
+   * refusal of /ask-joy does.
+   */
+  startAnoCutEdit(editId: string, clicks: AnoCutClicks, sentence: string, timeoutMs: number): Promise<ApiResponse<{ state: string }>> {
+    return this.signed('/start-anocut-edit', { editId, clicks, sentence }, false, timeoutMs);
+  }
+
+  /** Twelve face effects of one category of the library, taken by chance among the ones that the page has not shown: `shown` is the ids that it has shown, 240 at the most. 200 { effects, total }: the effects (AnoCutFaceEffect), filled up from the shown ones when fewer than twelve are left, and how many the category holds. */
+  listAnoCutFaceEffects(category: string, shown: string[], timeoutMs: number): Promise<ApiResponse<{ effects: AnoCutFaceEffect[]; total: number }>> {
+    return this.signed('/list-anocut-face-effects', { category, shown }, true, timeoutMs);
+  }
+
+  /** Starts a play of the finished video of an edit that is ready: 200 { playId, bytes }, the play's id, 64 hex characters, under which this wallet's server is asked for the video, and the video's number of bytes. The pod's other plays of an edit are ended by it. 409 not ready. */
+  startAnoCutPlay(editId: string, timeoutMs: number): Promise<ApiResponse<{ playId: string; bytes: number }>> {
+    return this.signed('/start-anocut-play', { editId }, false, timeoutMs);
+  }
+
+  /** Ends a play of the finished video of an edit, also one that was over already. The call is not written into the wallet's log. */
+  endAnoCutPlay(playId: string, timeoutMs: number): Promise<ApiResponse<unknown>> {
+    return this.signed('/end-anocut-play', { playId }, true, timeoutMs);
+  }
+
+  /** Deletes the pod's edit in whatever state, with its videos and its finished video: 200 {}. An edit that is being made is stopped. */
+  deleteAnoCutEdit(editId: string, timeoutMs: number): Promise<ApiResponse<Record<string, never>>> {
+    return this.signed('/delete-anocut-edit', { editId }, false, timeoutMs);
   }
 
   // --- level setup: anoTools, the small apps that a member has in their anoPod ---

@@ -57,8 +57,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * own page and the anoBox show a post's video with post-video.component.
  *
  * THE UPLOAD. The wallet sends the file that the phone hands over for a
- * picked video, as it is, in parts (video-upload.ts, which every upload
- * of a video in this wallet shares). The post's text goes with the
+ * picked video, as it is, in parts (video-upload.ts, which the uploads
+ * of a keeper's, a post's and a chat's video share). The post's text goes with the
  * upload's start, because the masterpod writes the post by itself: when
  * the file is whole, the masterpod has the video converted, has six
  * pictures of it checked as the pictures of a post are, and then writes

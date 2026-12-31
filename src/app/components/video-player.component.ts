@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { LanguageService } from '../services/language.service';
@@ -60,6 +60,16 @@ let lastStart: Promise<void> = Promise.resolve();
  * play at the same second. After RENEWALS new plays in a row during
  * which the video did not move either, it says that the video cannot be
  * played right now.
+ *
+ * A page whose video is no video keeper, post's video or chat's video
+ * hands this part three things more. The editor's page of anoCut does,
+ * for the video that anoCut made: `address`, the address at this
+ * wallet's server under which a play of that video is asked for; `end`,
+ * the request that tells the masterpod that such a play is over; and
+ * `held`, true while the page itself reads the video through a play of
+ * its own, for a download. The masterpod keeps one such play for a pod,
+ * so while `held` is true this part's own play is ended, and its play
+ * button is off.
  */
 @Component({
   selector: 'app-video-player',
@@ -73,7 +83,7 @@ let lastStart: Promise<void> = Promise.resolve();
           controls
           playsinline
           preload="auto"
-          [src]="'/video-play/' + id"
+          [src]="address() + id"
           [poster]="poster()"
           (loadedmetadata)="onLoaded(player)"
           (play)="onPlay()"
@@ -88,7 +98,7 @@ let lastStart: Promise<void> = Promise.resolve();
         } @else {
           <div class="picture none" [style.aspect-ratio]="ratio()"></div>
         }
-        <button type="button" class="play" (click)="play()" [disabled]="starting()" [attr.aria-label]="t().keepers.play"><mat-icon>play_arrow</mat-icon></button>
+        <button type="button" class="play" (click)="play()" [disabled]="starting() || held()" [attr.aria-label]="t().keepers.play"><mat-icon>play_arrow</mat-icon></button>
         <span class="length">{{ length() }}</span>
       }
     </div>
@@ -123,6 +133,12 @@ export class VideoPlayerComponent {
   readonly ratio = input('16 / 9');
   /** Starts a play at the masterpod and answers the play's id, 64 hex characters, or null when none was started. */
   readonly start = input.required<() => Promise<string | null>>();
+  /** The address at this wallet's server under which the player asks for the video of a play, as far as the play's id: that of a video's play, unless the page names another. */
+  readonly address = input('/video-play/');
+  /** Tells the masterpod that a play is over. Null stands for the end of a video's play; a page that names another address hands the end that belongs to it. */
+  readonly end = input<((playId: string) => Promise<unknown>) | null>(null);
+  /** True while the page reads the video through a play of its own: this part's own play is ended then, and its play button is off. */
+  readonly held = input(false);
 
   private readonly api = inject(MasterpodApiService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -150,6 +166,10 @@ export class VideoPlayerComponent {
   private gone = false;
 
   constructor() {
+    // The page begins to read the video through a play of its own: this part's play is ended, and the still picture stands again at the second where the video stood.
+    effect(() => {
+      if (this.held()) untracked(() => this.rest());
+    });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
       this.endPlay();
@@ -163,7 +183,7 @@ export class VideoPlayerComponent {
 
   /** The play button: a play is started, and the player takes the still picture's place. It begins at the second where the last play of this part stood. */
   protected async play(): Promise<void> {
-    if (this.starting() || this.playId() !== null) return;
+    if (this.starting() || this.playId() !== null || this.held()) return;
     // Another video of the page that plays, stands paused or is being started goes back to its still picture, and its play is ended. This part takes the page's one place now, so a tap on a third video in the next moment finds it taken.
     if (playing !== null && playing !== this) playing.rest();
     playing = this;
@@ -323,9 +343,10 @@ export class VideoPlayerComponent {
     this.tellEnd(id);
   }
 
-  /** Tells the masterpod that a play is over, so that it deletes the key now and not minutes later. The answer is not waited for. */
+  /** Tells the masterpod that a play is over, so that it deletes the key now and not minutes later: with the page's own request when it handed one, and as the end of a video's play otherwise. The answer is not waited for. */
   private tellEnd(playId: string): void {
-    void this.api.endVideoPlay(playId, END_TIMEOUT_MS).catch(() => {});
+    const end = this.end();
+    void (end === null ? this.api.endVideoPlay(playId, END_TIMEOUT_MS) : end(playId)).catch(() => {});
   }
 
   private clearTimers(): void {

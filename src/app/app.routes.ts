@@ -12,6 +12,7 @@ import { AnalyticsPage } from './pages/analytics.page';
 import { AnoBoxPage } from './pages/anobox.page';
 import { AnoPodPage } from './pages/anopod.page';
 import { AnoCirclePage } from './pages/anocircle.page';
+import { AnoCutPage } from './pages/anocut.page';
 import { AnoCloudToolPeoplePage } from './pages/anocloudtool-people.page';
 import { AnoSharePage } from './pages/anoshare.page';
 import { AnoStorePage } from './pages/anostore.page';
@@ -49,6 +50,7 @@ import { HelpRequestsPage } from './pages/help-requests.page';
 import { HelpPage } from './pages/help.page';
 import { HomePage } from './pages/home.page';
 import { IdentityPage } from './pages/identity.page';
+import { JoyHomePage } from './pages/joy-home.page';
 import { JoyMemoryPage } from './pages/joy-memory.page';
 import { JoyPage } from './pages/joy.page';
 import { KeeperPage } from './pages/keeper.page';
@@ -244,8 +246,11 @@ export const routes: Routes = [
   { path: 'events/new', component: EventFormPage, canActivate: [sessionGuard], title: 'New event' },
   { path: 'events/:eventId', component: EventPage, canActivate: [sessionGuard], title: 'Event' },
   { path: 'events/:eventId/edit', component: EventFormPage, canActivate: [sessionGuard], title: 'Edit event' },
-  { path: 'joy', component: JoyPage, canActivate: [sessionGuard], title: 'Joy' },
+  // The four pages of the Joy tab: the Joy screen with its icons, the chat with Joy and the page of her memory file, and anoCut, the wallet's video editor.
+  { path: 'joy', component: JoyHomePage, canActivate: [sessionGuard], title: 'Joy' },
+  { path: 'joy/chat', component: JoyPage, canActivate: [sessionGuard], title: 'joyChat' },
   { path: 'joy/memory', component: JoyMemoryPage, canActivate: [sessionGuard], title: "Joy's memory" },
+  { path: 'joy/anocut', component: AnoCutPage, canActivate: [sessionGuard], title: 'anoCut' },
   { path: 'marketplace', component: MarketplacePage, canActivate: [sessionGuard], title: 'Marketplace' },
   { path: 'marketplace/new', component: ListingNewPage, canActivate: [sessionGuard], title: 'New listing' },
   { path: 'marketplace/mine', component: MyListingsPage, canActivate: [sessionGuard], title: 'Your listings' },

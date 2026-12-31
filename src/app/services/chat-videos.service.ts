@@ -87,8 +87,8 @@ function limited<T>(request: Promise<T>): Promise<T | null> {
  * conversation draws a video message with chat-video.component.
  *
  * THE UPLOAD. The wallet sends the file that the phone hands over for a
- * picked video, as it is, in parts (video-upload.ts, which every upload
- * of a video in this wallet shares). The start names the chat and the
+ * picked video, as it is, in parts (video-upload.ts, which the uploads
+ * of a keeper's, a post's and a chat's video share). The start names the chat and the
  * public halves of the key pair that the video is encrypted to, which
  * this wallet works out from the room's key and the video's id
  * (CryptoService.chatVideoPair). A pod sends one video at a time.
