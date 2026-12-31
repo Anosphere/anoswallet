@@ -105,6 +105,15 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
  * masterpod's 206 comes back with its range and its length; the lines
  * are where createApp mounts it.
  *
+ * A fourth address outside /api is asked of the masterpod: GET
+ * /anocut-play/<a play's 64 hex characters>, a range of the video that
+ * anoCut, the wallet's video editor, made for a member. It goes the way
+ * of a video's play, with the play's bytes in a header of its own. The
+ * browser's player asks it while the member watches the video, and the
+ * wallet's own code asks it, range after range, when the member
+ * downloads the video (connect-src 'self' lets it); the lines are where
+ * createApp mounts it.
+ *
  * The files of the tools of the anoStore are not served under an address
  * of the wallet. A tool of the anoStore is one folder of files that an
  * approved maker made and that a member adds in the wallet, and its
@@ -159,6 +168,8 @@ const PAGE_HEADERS = Object.freeze({
  * /api on this address, but for two: the update check's read of the page
  * itself (wallet spec 8.1) and, since the personal sites, the page's own
  * fetch of an encrypted picture under /site-pictures (wallet spec 19.3).
+ * The page's own code also reads the video that anoCut made, range after
+ * range, under /anocut-play, when a member downloads it.
  * script-src 'self' needs a build that writes no
  * script into the page itself: inlineCritical is false in angular.json.
  * It also holds for a worker, since no rule here names workers: the
@@ -175,7 +186,8 @@ const PAGE_HEADERS = Object.freeze({
  * set, connect-src names this program's own address alone.
  *
  * media-src names what a player in a page may play: a play of a video,
- * which comes from this program's own address (/video-play), and an
+ * which comes from this program's own address (/video-play, and
+ * /anocut-play for the video that anoCut made), and an
  * address of the browser's own for a video that a member has just
  * picked, from which the page reads the video's length before a byte of
  * it is sent, and from which the Upload keepers page shows the video's
@@ -463,6 +475,13 @@ function ownStreamHeaders(proxyRes) {
  * characters, as the masterpod made them.
  */
 const VIDEO_PLAY_PATH = /^\/video-play\/([0-9a-f]{64})$/;
+
+/**
+ * The address of a play of the video that anoCut made, at this program,
+ * with nothing before it and nothing after it: the play's 32 random bytes
+ * as 64 small hex characters, as the masterpod made them.
+ */
+const ANOCUT_PLAY_PATH = /^\/anocut-play\/([0-9a-f]{64})$/;
 
 /**
  * For how long this program holds its answer back when the masterpod
@@ -1126,6 +1145,46 @@ export function createApp(config) {
     }),
   );
   app.use('/video-play', (req, res) => {
+    res.status(404).json({ error: 'Not Found', path: req.originalUrl });
+  });
+
+  // A play of the video that anoCut made, the way of a video's play:
+  // GET /anocut-play/<the play's 64 hex characters> is asked of the
+  // masterpod as GET /anocut-play, with the play's characters in the
+  // header X-Anocut-Play and not in the address, so that the request log
+  // of the doormen in front of the masterpod holds no address that plays
+  // such a video. Of the browser's headers only Range goes with the ask.
+  // The answer is handed on by ownVideoAnswer. A masterpod that does not
+  // answer is a 502 with no body, held back as that function holds a 404
+  // back. Whatever else is under /anocut-play, an address of another form
+  // or a method other than GET, is a 404. Nothing under it is kept by a
+  // browser.
+  app.use('/anocut-play', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const play = req.method === 'GET' ? ANOCUT_PLAY_PATH.exec(req.originalUrl) : null;
+    const range = req.headers.range;
+    for (const name of Object.keys(req.headers)) {
+      if (name !== 'connection') delete req.headers[name];
+    }
+    if (play !== null) {
+      req.headers['x-anocut-play'] = play[1];
+      if (typeof range === 'string') req.headers.range = range;
+    }
+    next();
+  });
+  app.use(
+    createProxyMiddleware({
+      target: config.masterpodUrl,
+      changeOrigin: true,
+      proxyTimeout: config.proxyTimeoutMs,
+      timeout: config.proxyTimeoutMs,
+      pathFilter: (path, req) => req.headers['x-anocut-play'] !== undefined && ANOCUT_PLAY_PATH.test(req.url),
+      pathRewrite: () => '/anocut-play',
+      selfHandleResponse: true,
+      on: { error: (err, req, res) => answerHeldBack(res, 502), proxyRes: ownVideoAnswer },
+    }),
+  );
+  app.use('/anocut-play', (req, res) => {
     res.status(404).json({ error: 'Not Found', path: req.originalUrl });
   });
 

@@ -35,8 +35,9 @@ function keyboardHasMic(): boolean {
 }
 
 /**
- * Joy (wallet spec 8.2; 2026-11-24, section 11; 4.18), at /joy: the
- * member's chat with the wallet's AI. One frame as high as the screen
+ * Joy (wallet spec 8.2; 2026-11-24, section 11; 4.18), at /joy/chat: the
+ * member's chat with the wallet's AI. It is reached by the icon joyChat
+ * of the Joy screen (joy-home.page). One frame as high as the screen
  * leaves: a header with Joy's name, Memory, which goes to the page of the
  * memory file (/joy/memory), and New chat; one line that says what Joy is
  * and that what is written to her leaves the wallet; the thread; and the

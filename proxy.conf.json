@@ -18,5 +18,10 @@
     "target": "http://localhost:4300",
     "secure": false,
     "changeOrigin": false
+  },
+  "/anocut-play": {
+    "target": "http://localhost:4300",
+    "secure": false,
+    "changeOrigin": false
   }
 }

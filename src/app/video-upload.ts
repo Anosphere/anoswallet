@@ -2,8 +2,10 @@ import { CryptoService } from './services/crypto.service';
 import { MasterpodApiService, VideoUploadStart } from './services/masterpod-api.service';
 
 /**
- * The sending of one video's file to the masterpod, in parts: what every
- * upload of a video in this wallet shares, whatever the video is for.
+ * The sending of one video's file to the masterpod, in parts: what the
+ * uploads of a video keeper, of a post's video and of a chat's video
+ * share. A video of an edit of anoCut has a sender of its own
+ * (anocut-upload.ts).
  *
  * The wallet sends the file that the phone hands over for a picked
  * video, as it is. First the start (/start-video-upload), which the

@@ -16,7 +16,8 @@ import { LanguageService } from '../services/language.service';
 /**
  * Joy's memory (wallet spec 8.2; 2026-11-24, section 11; 4.18), at
  * /joy/memory, reached by Memory on the Joy page: the member's memory
- * file, which Joy reads with every message and adds to herself. What it
+ * file, which Joy reads with every message and adds to herself. The
+ * link at its top leads back to the chat with Joy, at /joy/chat. What it
  * is, in three sentences; the file's text in a box the member can write
  * in; how full the file is, in percent of the masterpod's limit
  * (JOY_MEMORY_MAX_BYTES); Save, which stores the text in the place of
@@ -34,7 +35,7 @@ import { LanguageService } from '../services/language.service';
         <mat-card-title>{{ t().joy.memoryTitle }}</mat-card-title>
       </mat-card-header>
       <mat-card-content>
-        <p><a mat-button routerLink="/joy"><mat-icon>arrow_back</mat-icon> {{ t().joy.title }}</a></p>
+        <p><a mat-button routerLink="/joy/chat"><mat-icon>arrow_back</mat-icon> {{ t().joy.title }}</a></p>
         <p>{{ t().joy.memoryWhat }}</p>
         <p>{{ t().joy.memoryYours }}</p>
         <p class="muted">{{ t().joy.memoryKept }}</p>

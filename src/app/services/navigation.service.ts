@@ -36,7 +36,9 @@ export function anoBoxCount(anoBoxNew: number): number | string {
  * wallet spec 16, and since wallet spec 19 the personal sites), Events (the
  * list of events, each a video call at a set time that every member can
  * find and join; the plan is forclaude/events-plan-1.md), Joy (the wallet's
- * AI, since 2026-11-24; wallet spec 4.18), marketplace, DAO
+ * AI, since 2026-11-24; wallet spec 4.18: the entry opens the Joy screen,
+ * whose icons lead to anoCut, the wallet's video editor, and to the chat
+ * with Joy), marketplace, DAO
  * and account once it is, and Help after it, where a member asks the
  * moderators for help, in every edition; Moderation and, since the
  * business pods (wallet spec 14.3), Business pods, and Help requests, in
